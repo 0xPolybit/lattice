@@ -1,0 +1,175 @@
+# 14 · Decisions
+
+> **Status:** draft v1.1 (2026-11-28) · fifteen decisions · each shows the reason, the alternatives rejected, and when to revisit it
+
+**Status key.** *Owner decision* means the project owner agreed to this on 2026-11-28. *Blueprint default* means this is the blueprint's own choice, which follows from the decisions above it. Blueprint defaults remain open to change through the usual review.
+
+| ID | Decision | Status |
+|---|---|---|
+| ADR-001 | The schema is a plain YAML file, not RDF | Blueprint default |
+| ADR-002 | Our own simple schema language, with exports to standard formats and a LinkML export in Phase 4 | Owner decision |
+| ADR-003 | Records are append-only JSON Lines files, one per class | Blueprint default |
+| ADR-004 | Packages travel through PyPI, npm, and cargo; Lattice has no registry | Blueprint default |
+| ADR-005 | One Rust core, with thin Python and Node bindings and a command line from the same code | Blueprint default |
+| ADR-006 | AI drafting is optional and off by default; local models first; hosted models need consent on every run | Owner decision |
+| ADR-007 | Every drafted proposal must quote its source verbatim; nothing is accepted automatically unless the user asks | Blueprint default |
+| ADR-008 | Local first: no server, no account, no telemetry in version 1 | Blueprint default |
+| ADR-009 | Plugins are separate programs that speak JSON Lines | Blueprint default |
+| ADR-010 | Enterprise features are deferred and archived | Blueprint default |
+| ADR-011 | The YAML parser is chosen by a spike; `serde_yaml` is not used | Blueprint default; parser chosen in Phase 0 |
+| ADR-012 | Checks outside the standard are documented, not hidden | Blueprint default |
+| ADR-013 | The project keeps MIT; dependencies must be permissive | Owner decision |
+| ADR-014 | The project is Lattice; the packages are `lattice-ontology`, with the Python import `lattice_ontology` | Owner decision |
+| ADR-015 | Ontology packages use semantic versions with fixed diff rules; one version number for Lattice across all registries | Blueprint default |
+
+---
+
+## ADR-001 · The schema is a plain YAML file
+
+**Decision.** The design lives in `ontology.yaml`, a text file that people read, edit, and review. Standard formats such as OWL and SHACL are generated from it.
+
+**Why.** Writing RDF by hand is the main obstacle for the people this tool is for. A text file also works with every existing tool for diffs and reviews.
+
+**Alternatives rejected.** *RDF or OWL as the source.* It is powerful, but hard to learn, and it hides the design in a dense syntax.
+
+**Revisit when.** Users in the target audience ask for RDF editing directly, or a standard requires a different source format.
+
+## ADR-002 · Our own simple schema language
+
+**Decision (owner, 2026-11-28).** Lattice defines its own YAML schema language ([04](04-schema-language.md)). It exports to OWL, SHACL, JSON Schema, Python, TypeScript, and Markdown. A LinkML export is planned for Phase 4.
+
+**Why.** LinkML is mature, but it is built around Python. Reading its full meta-model in the Rust core would be a large task, and it would make the first version heavy. A smaller language is easier to learn, and the LinkML export keeps the two tools compatible.
+
+**Alternatives rejected.** *Adopt LinkML directly.* It would tie the core to a Python toolchain, and the language is much larger than version 1 needs.
+
+**Revisit when.** Users ask for LinkML compatibility in version 1, or LinkML gains support that makes reading its language practical from Rust.
+
+## ADR-003 · Records are append-only JSON Lines files
+
+**Decision.** Records are written as one JSON object per line, one file per class. Lines are only ever added. The current state is computed from the lines ([05](05-data-and-storage.md)).
+
+**Why.** Plain files can be diffed, reviewed, and restored with git. Nothing is lost, because history is kept. No database is needed.
+
+**Alternatives rejected.** *A database by default.* It adds a service to install and back up, and it hides the data from git. *Editing records in place.* It loses history.
+
+**Revisit when.** Data sets become too large for files to load quickly. An SQLite backend then keeps the same interface.
+
+## ADR-004 · Packages travel through existing package managers
+
+**Decision.** An ontology is a normal PyPI, npm, or cargo package, or a path or git source. Lattice finds installed packages, records them in a lock file, and runs no registry ([06](06-packages-and-networks.md)).
+
+**Why.** Developers already know these tools, and they already handle installation, versions, and publishing. Building a registry would be a large project with no clear gain.
+
+**Alternatives rejected.** *A Lattice registry.* It would need hosting, accounts, and moderation.
+
+**Revisit when.** There is clear demand for ontologies that are not code packages, such as standalone downloads.
+
+## ADR-005 · One Rust core, with thin bindings
+
+**Decision.** All behaviour lives in one Rust library. The command line, the Python library (PyO3 with maturin), and the Node library (napi-rs) are thin layers over it ([03](03-architecture.md)).
+
+**Why.** One implementation means one set of rules. Rust is fast, and it produces a single binary.
+
+**Alternatives rejected.** *Separate implementations per language.* They would drift apart. *Python only.* It would be slower on large data, and it would not reach the Node audience.
+
+**Revisit when.** A language binding cannot offer something its users need through the core's interface.
+
+## ADR-006 · AI drafting is optional and off by default
+
+**Decision (owner, 2026-11-28).** Drafting uses a model only when the user configures a provider. It is off by default. Local models, through Ollama, are the recommended first choice. A hosted provider needs consent on every run, given with `--consent-hosted`. That consent is never saved in a file ([08](08-ai-drafting.md)).
+
+**Why.** Many people need no model at all. Private documents should never leave a machine without the user's choice, and a per-run consent keeps that choice visible.
+
+**Alternatives rejected.** *A hosted model by default.* It would send data without an explicit decision. *A saved consent setting.* It would send data on later runs without anyone noticing.
+
+**Revisit when.** Local models reach a quality that makes a default safe, with the user's agreement.
+
+## ADR-007 · Drafts must quote their sources
+
+**Decision.** Every proposal must cite quotes that appear verbatim in the source text. Proposals without a verified quote are rejected. Nothing is accepted without a person's decision, unless they ask for it on the command line.
+
+**Why.** It is the simplest defence against invented structure, and it lets a reviewer check each item in seconds.
+
+**Alternatives rejected.** *Showing model confidence instead.* Model confidence is not a probability, and presenting it as one would mislead reviewers.
+
+**Revisit when.** Never for grounding. The review rules may be relaxed for a class of items after they have been measured.
+
+## ADR-008 · Local first
+
+**Decision.** Version 1 needs no server, no account, and no telemetry. The only network use is an optional model provider or plugin, chosen by the user ([11](11-security-and-privacy.md)).
+
+**Why.** It keeps the tool simple, private, and easy to try.
+
+**Alternatives rejected.** *A hosted service from the start.* It would add cost and accounts before the core is proven.
+
+**Revisit when.** The owner decides to offer a hosted service ([13](13-roadmap-and-decisions.md)).
+
+## ADR-009 · Plugins are separate programs
+
+**Decision.** A source plugin is an executable named `lattice-source-<name>`. It writes JSON Lines to standard output, and it can be written in any language ([09](09-sources-and-plugins.md)).
+
+**Why.** Any team can add a source without changing Lattice. Separate programs are easier to install and update than code built into the core.
+
+**Alternatives rejected.** *Plugins loaded inside the core.* They would need one binary per language, and a crash would take the core down.
+
+**Revisit when.** Plugins need sandboxing. Version 1 does not provide it, and that limit is stated.
+
+## ADR-010 · Enterprise features are deferred
+
+**Decision.** Server operation, access control, audit ledgers, data residency, and federation are not part of version 1. Their earlier design is archived in [later/](later/README.md).
+
+**Why.** The first users need a simple tool. Enterprise features would delay that and add complexity the early users do not need.
+
+**Alternatives rejected.** *Build the enterprise design first.* It answers the wrong question for the first users.
+
+**Revisit when.** Phase 4 is complete, and real users ask for these features.
+
+## ADR-011 · The YAML parser is chosen by a spike
+
+**Decision.** Phase 0 compares `saphyr` (MIT or Apache-2.0, updated in November 2026) and `yaml-rust2` (MIT or Apache-2.0, updated in November 2026). It keeps the one that reads our files correctly and safely. `serde_yaml` is not used. Its repository is archived, and its last release was in March 2024.
+
+**Why.** The parser reads every file a user writes, so it must be maintained and safe.
+
+**Alternatives rejected.** *`serde_yaml`,* which is deprecated. *`serde_yml`,* a pre-1.0 fork with uncertain maintenance.
+
+**Revisit when.** The chosen parser is abandoned, or the spike finds a safety problem.
+
+## ADR-012 · Checks outside the standard are documented
+
+**Decision.** Some rules, such as uniqueness, cannot be expressed in standard SHACL. Lattice checks them itself, and the exports record that they are checked outside the standard ([04](04-schema-language.md)).
+
+**Why.** Users should never be surprised by a rule that exists in one format and not in another.
+
+**Alternatives rejected.** *Hide the gap.* It would give false confidence in the exported shapes.
+
+**Revisit when.** A standard adds the missing construct.
+
+## ADR-013 · Licence and dependencies
+
+**Decision (owner, 2026-11-28).** The project keeps the MIT licence in its `LICENSE` file. Dependencies must be permissive: MIT, Apache-2.0, BSD, or ISC. The research sources are read for ideas only, and no code is copied from them. The owlready2 library is not used, because its licence is LGPL-3.0 ([11](11-security-and-privacy.md)).
+
+**Why.** Permissive licences are simple for users and for companies that adopt the tool.
+
+**Alternatives rejected.** *Copyleft dependencies.* They would limit how the tool can be used. *Copying code from Ontexus.* Its PolyForm Noncommercial licence forbids it.
+
+**Revisit when.** The owner chooses a different licence.
+
+## ADR-014 · Project and package names
+
+**Decision (owner, 2026-11-28).** The project is Lattice. The packages are `lattice-ontology` on PyPI, npm, and crates.io. The Python import is `lattice_ontology`, and the command is `lattice`. The names are reserved by publishing the first release. A trademark search for "Lattice" comes before launch ([13](13-roadmap-and-decisions.md), section 4).
+
+**Why.** The name is free on all three registries, at the check, and it is consistent across them.
+
+**Alternatives rejected.** *The bare name `lattice`,* which is taken on all three registries. *Different names per registry,* which would confuse users.
+
+**Revisit when.** The trademark search finds a conflict, or the owner changes the project name.
+
+## ADR-015 · Versions
+
+**Decision.** Ontology packages follow semantic versioning, and the diff rules in [06](06-packages-and-networks.md) decide what kind of bump a change needs. Lattice itself uses one version number on all three registries.
+
+**Why.** Users know what a version number means. Using one number for the tool everywhere avoids confusion about which release they have.
+
+**Alternatives rejected.** *Calendar versions for ontologies.* They say nothing about compatibility.
+
+**Revisit when.** Users find the diff rules unclear. The rules are then refined, not replaced.
