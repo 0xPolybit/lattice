@@ -1,0 +1,180 @@
+# 04 · Schema language
+
+> **Status:** draft v1 (2026-11-28) · blueprint only · this is the part most users will read
+
+The schema language lets you describe a domain in a YAML file. You need no knowledge of RDF or OWL. The design goals are:
+
+- readable in two minutes;
+- covers most domain models without workarounds;
+- mistakes produce messages that say what to fix;
+- every feature maps onto a standard format on export.
+
+## A complete example
+
+This is a small shop, the example used throughout the blueprint.
+
+```yaml
+name: shop
+version: 0.1.0
+description: A small online shop.
+namespace: https://example.org/shop#
+
+enums:
+  OrderStatus:
+    values: [pending, paid, shipped, cancelled]
+
+classes:
+  Customer:
+    description: A person or company that buys from the shop.
+    synonyms: [client, buyer]
+    attributes:
+      name:  {type: string, required: true}
+      email: {type: string, required: true, unique: true, pattern: "^[^@]+@[^@]+$"}
+
+  Product:
+    description: Something the shop sells.
+    attributes:
+      sku:   {type: string, required: true, unique: true}
+      price: {type: decimal, required: true, unit: EUR, min: 0}
+
+  Order:
+    description: A purchase made by one customer.
+    attributes:
+      placed_at: {type: datetime, required: true}
+      status:    {type: OrderStatus, required: true}
+    relations:
+      customer: {to: Customer, required: true}   # exactly one customer
+      items:    {to: Product, many: true}         # zero or more products
+```
+
+## Top-level keys
+
+| Key | Required | Meaning |
+|---|---|---|
+| `name` | yes | Lowercase letters, digits, and hyphens. Used as the package name. |
+| `version` | yes | A semantic version, such as `0.1.0` ([06](06-packages-and-networks.md)). |
+| `description` | no | One or two sentences. |
+| `namespace` | for exports | The base address for names in OWL and JSON-LD. |
+| `imports` | no | Other ontology packages and the version ranges accepted, such as `schema-core: "^1.2"`. |
+| `enums` | no | Named lists of allowed values. |
+| `classes` | yes | At least one class. |
+
+## Classes
+
+| Key | Meaning |
+|---|---|
+| `description` | Recommended. Used in exports and in drafting. |
+| `synonyms` | Other names for the class. Used when matching drafts and documents. |
+| `examples` | Example instances, in plain text. |
+| `is_a` | The parent class. One parent only in version 1. May name an imported class as `package:Class`. |
+| `abstract` | `true` means no records of this class can be created directly. Used for base classes. |
+| `attributes` | Scalar values, such as text, numbers, and dates. |
+| `relations` | Links to other classes. |
+
+## Attributes
+
+| Key | Meaning |
+|---|---|
+| `type` | Required. One of `string`, `integer`, `decimal`, `boolean`, `date`, `datetime`, or the name of an enum. |
+| `required` | `true` means every record must have a value. Default `false`. |
+| `unique` | `true` means no two records of the class may share a value. Not allowed with `many`. |
+| `many` | `true` means the attribute holds a list of values. Default `false`. |
+| `pattern` | A regular expression that string values must match. |
+| `min`, `max` | Limits for numbers. |
+| `unit` | A label such as `EUR` or `kg`. It is documentation in version 1. Lattice does not convert units. |
+| `description`, `synonyms`, `examples` | As for classes. |
+
+## Relations
+
+| Key | Meaning |
+|---|---|
+| `to` | Required. The target class, local or `package:Class`. |
+| `many` | `false` means at most one target. `true` means any number. |
+| `required` | `true` means at least one target. |
+| `inverse` | An optional name for the reverse link, such as `orders` on `Customer`. |
+| `description` | As for classes. |
+
+Relation meanings in plain words:
+
+| `many` | `required` | Meaning |
+|---|---|---|
+| false | true | exactly one |
+| false | false | zero or one |
+| true | false | zero or more |
+| true | true | one or more |
+
+## Enums
+
+An enum has `values`, a list of unique names, and an optional `description`. An attribute uses an enum by naming it in `type`.
+
+## Names
+
+- Class names use `CamelCase`, such as `CustomerOrder`.
+- Attribute, relation, and enum-value names use `snake_case`, such as `placed_at`.
+- Attribute and relation names must be unique within a class.
+- `id`, `op`, `at`, `source`, and `class` are reserved. They are used by the record format ([05](05-data-and-storage.md)).
+
+Names that break these conventions produce warnings. They do not stop a check.
+
+## Checks and messages
+
+Errors stop a check. Warnings and hints do not. Every error has a code, and every message gives the location and, where possible, a fix. Here is an example:
+
+```text
+error[LAT-E002]: relation 'customer' on class 'Order' points to 'Custmer', which is not a class.
+  --> ontology.yaml:24:14
+   |
+24 |     customer: {to: Custmer, required: true}
+   |                    ^^^^^^^
+help: did you mean 'Customer'?
+```
+
+Other checks in version 1:
+
+| Code | Check | Level |
+|---|---|---|
+| LAT-E001 | Unknown type | error |
+| LAT-E002 | Unknown class in `to` or `is_a` | error |
+| LAT-E003 | Duplicate name in a class | error |
+| LAT-E004 | Inheritance cycle | error |
+| LAT-E005 | Enum with no values, or duplicate values | error |
+| LAT-E006 | `pattern` is not a valid regular expression | error |
+| LAT-E007 | `min` is greater than `max` | error |
+| LAT-E008 | `unique` combined with `many` | error |
+| LAT-E009 | Unknown imported package | error |
+| LAT-W001 | Name does not follow the convention | warning |
+| LAT-W002 | Class has no description | warning |
+| LAT-W003 | `unit` used on a non-numeric type | warning |
+| LAT-H001 | Enum or class never used | hint |
+
+## How each concept maps to other formats
+
+| Concept | OWL (Turtle) | SHACL | JSON Schema | Python | TypeScript |
+|---|---|---|---|---|---|
+| Class | `owl:Class` | a node shape | an object schema | a dataclass | an interface |
+| `is_a` | `rdfs:subClassOf` | flattened into the child's shape | `allOf` with a reference | subclass | `extends` |
+| Scalar attribute | datatype property with an XSD range | `sh:datatype`, `sh:minCount` for required, `sh:maxCount 1` unless many, `sh:pattern`, `sh:minInclusive`, `sh:maxInclusive` | typed property | typed field | typed field |
+| `unique` | recorded as an annotation | not in SHACL Core. Checked by Lattice | not expressible | not expressible | not expressible |
+| Relation | object property, with `owl:FunctionalProperty` when `many` is false | `sh:class`, with cardinality | an identifier, or a list of identifiers | a string identifier | a string identifier |
+| Enum | class with `owl:oneOf` | `sh:in` | `enum` | `Enum` subclass | union of literal types |
+| `description` | `rdfs:comment` | `sh:description` | `description` | docstring | a doc comment |
+| `synonyms` | `skos:altLabel` | none | none | none | none |
+
+Two consequences matter for users. The SHACL export does not check uniqueness, because SHACL Core cannot express it, so Lattice checks uniqueness itself. Relations are exported as identifiers in JSON Schema and in code, so the links are resolved only when records are queried.
+
+## Patterns for common needs
+
+- **A relation that carries its own facts** (for example, an employment with a start date) becomes its own class, with two relations pointing at the people involved. Version 1 has no relations with attributes.
+- **Two parents** are not supported. Use a shared class with a relation, or split the design.
+- **Rules such as "if status is paid, shipping date is required"** are not supported in version 1. Check them in your own code, or wait for a later version.
+
+## What the language does not do in version 1
+
+- Multiple inheritance.
+- Relations with their own attributes.
+- Rules and conditions between values.
+- Unit conversion.
+- Full OWL reasoning or description logic.
+- Identity between records beyond their `id`.
+
+Each of these is a candidate for a later version, and each is listed in [13](13-roadmap-and-decisions.md).

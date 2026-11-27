@@ -1,0 +1,101 @@
+# 03 · Architecture
+
+> **Status:** draft v1 (2026-11-28) · blueprint only
+
+## The idea in one picture
+
+```text
+  ontology.yaml ──┐
+  data/*.jsonl ───┼──►  Lattice core (Rust)  ──►  checks · exports · queries · diff
+  lattice.toml ───┤            ▲
+  lattice.lock ───┘            │  the same behaviour everywhere
+                               │
+   lattice (command line)   lattice_ontology (Python)   lattice-ontology (Node)   lattice-ontology (Rust crate)
+```
+
+There is one core. Every interface is a thin layer over it, so a rule that holds in Python also holds in the command line and in Node.
+
+## Parts
+
+| Part | Job | Notes |
+|---|---|---|
+| **Schema reader** | Reads `ontology.yaml` and resolves names | Uses a maintained YAML parser ([14](14-decisions.md), ADR-011) |
+| **Checker** | Applies the rules in [04](04-schema-language.md) and writes friendly messages | Errors, warnings, and hints |
+| **Model** | The in-memory form of a checked schema | Classes, attributes, relations, enums, and imports |
+| **Record store** | Reads and writes the JSON Lines files, and builds an in-memory index | An optional SQLite store has the same interface ([05](05-data-and-storage.md)) |
+| **Validator** | Checks records against the schema | Types, required values, uniqueness, enums, and relation targets |
+| **Query engine** | Filters records and follows relations | Optional SPARQL through Oxigraph, behind a feature flag |
+| **Exporters** | Writes OWL, SHACL, JSON Schema, Python, TypeScript, and Markdown | Each exporter has golden-file tests |
+| **Diff** | Compares two versions of a schema and classifies the changes | Used by the command line and in continuous integration |
+| **Package resolver** | Finds ontology packages and records them in `lattice.lock` | Uses the package managers' own installs ([06](06-packages-and-networks.md)) |
+| **Drafting** | Proposes a draft ontology from documents, with optional models | Off by default ([08](08-ai-drafting.md)) |
+| **Sources** | Reads documents from files, exports, and plugins | Plugins are separate programs ([09](09-sources-and-plugins.md)) |
+
+## Interfaces
+
+| Interface | Package name | Who uses it |
+|---|---|---|
+| Command line | `lattice` | Everyone. Installed by `pip`, `npm`, or `cargo`. |
+| Python library | `lattice_ontology` (PyPI: `lattice-ontology`) | App developers and data people |
+| Node library | `lattice-ontology` (npm) | Web and Node developers |
+| Rust crate | `lattice-ontology` (crates.io) | Rust developers, and the source of everything else |
+
+The Python and Node libraries are built with PyO3 and maturin, and with napi-rs. Both are thin. They call the Rust core and convert values, and they add no logic of their own ([10](10-install-and-distribution.md)).
+
+## Project layout (what a user sees)
+
+```text
+shop/
+├── ontology.yaml        the design (text, reviewed in git)
+├── lattice.toml         project settings; no secrets
+├── lattice.lock         pinned versions and digests of imported packages
+├── data/                records, one JSON Lines file per class
+│   ├── customer.jsonl
+│   └── order.jsonl
+└── .lattice/            caches and logs; ignored by git
+```
+
+## Repository layout (proposed)
+
+```text
+Cargo.toml               workspace
+crates/lattice-ontology/ the library and the `lattice` command line
+bindings/python/         PyO3 and maturin → PyPI `lattice-ontology`
+bindings/node/           napi-rs → npm `lattice-ontology`
+examples/                runnable examples, tested in all three languages
+docs/                    this blueprint
+web/                     landing page (reserved; not built yet)
+```
+
+## Technology choices
+
+Each library below was checked on 2026-11-28 for licence and maintenance ([15](15-references.md)).
+
+| Need | Choice | Licence | Note |
+|---|---|---|---|
+| Language | Rust (current stable) | n/a | Fast, and it produces one binary |
+| Command line | `clap` 4.x | MIT or Apache-2.0 | Standard |
+| YAML | `saphyr` or `yaml-rust2`, chosen in a spike | MIT or Apache-2.0 | `serde_yaml` is deprecated and not used |
+| JSON | `serde`, `serde_json` | MIT or Apache-2.0 | Standard |
+| AI model calls (optional) | `reqwest` 0.13.x | MIT or Apache-2.0 | Used only when a provider is configured |
+| Local record store (optional) | `rusqlite` 0.43.x | MIT | Bundles SQLite |
+| Turtle writer | `oxttl` 0.2.x | MIT or Apache-2.0 | Correct escaping for the OWL export |
+| SPARQL (optional) | Oxigraph | Apache-2.0 or MIT | Behind a feature flag |
+| Python binding | PyO3 with maturin | Apache-2.0 | abi3 wheels, one wheel per platform |
+| Node binding | napi-rs | MIT | Prebuilt binaries per platform |
+
+## Design rules
+
+1. **Text first.** The design is a YAML file a person can read. Machines read it too, and they never need a database to do so.
+2. **Data as files.** Records are plain files, so they can be diffed, reviewed, and restored with the usual tools.
+3. **No service.** Nothing runs in the background, and nothing needs a network connection, except an AI provider the user has chosen.
+4. **One core, three front doors.** Behaviour is defined once, in Rust. The language bindings are thin.
+5. **Same examples everywhere.** Each example runs in the command line, Python, and Node, and CI checks that the outputs match.
+6. **Safe by default.** Schemas, records, and model output are treated as data, never as code.
+
+## Testing
+
+- **Golden files** for every exporter. A change to an output shows up as a reviewable diff.
+- **Property tests** for diff and validation, which generate random schemas and check the invariants.
+- **Install tests** on Linux, macOS, and Windows for every package manager, in continuous integration.
+- **Cross-language tests** that run the same examples in Rust, Python, and Node.

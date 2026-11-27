@@ -1,0 +1,69 @@
+# 00 · Summary
+
+> **Status:** draft v1.1 (2026-11-28) · owner decisions applied · blueprint only · no code yet
+
+## What it is
+
+Lattice is a small, fast tool for designing ontologies. An ontology is a formal description of the things in a domain: what kinds of things exist, what facts each one has, and how they connect.
+
+You describe your domain in a simple YAML file. Lattice checks it and explains mistakes in plain words. It exports the design to the formats other tools understand, such as OWL for Protégé, SHACL for validators, JSON Schema for LLM outputs, and typed code for Python and TypeScript. It also stores and queries records that follow your design.
+
+Nothing runs in the background. There is no server and no account.
+
+It is for people who need a domain model now. The first users are app developers who need a model for an app, an assistant, or a data pipeline. Domain experts come second, and they can start from their own documents. Small teams come third.
+
+## Install
+
+```bash
+pip install lattice-ontology        # or: npm install lattice-ontology · cargo install lattice-ontology
+```
+
+The command is `lattice`. The Python library is `lattice_ontology`.
+
+## A two-minute tour
+
+```bash
+lattice init shop --template shop     # creates ontology.yaml, lattice.toml and data/
+cd shop
+lattice check                         # validates the design, with plain-language hints
+lattice export owl > shop.ttl         # opens in Protégé and other ontology tools
+lattice export python > models.py     # typed classes for your application
+lattice import customers.csv --as Customer
+lattice query Order --where status=pending --follow customer
+```
+
+## What version 1 includes
+
+- **A schema language** with classes, attributes, relations, enums, inheritance, and simple constraints (`required`, `unique`, `pattern`, `min`, `max`, `many`).
+- **Friendly checks**, with "did you mean" hints.
+- **Exports** to OWL (Turtle), SHACL shapes, JSON Schema, Python dataclasses, TypeScript interfaces, and Markdown documentation.
+- **Records** stored as plain JSON Lines files in your project, so git can track them. Import from CSV and JSON, validate on write, and query.
+- **Packages.** An ontology is an ordinary PyPI, npm, or crates package. Other packages depend on it by name. Lattice resolves it from what is installed, or from a folder or a git repository.
+- **Diff.** Classifies changes as breaking, additive, or cosmetic, and can fail a build on a breaking change.
+- **Optional AI drafting.** Off by default. A local model, through Ollama, is the recommended choice. A hosted model needs consent on every run. Every proposal must quote its source, and you accept or reject each one.
+- **Python, Node, and Rust libraries**, plus one command-line tool. All three behave the same.
+
+## What version 1 does not include
+
+- No server, accounts, or web app. A browser playground may come later.
+- No enterprise features: access control, audit ledger, multi-tenancy, data residency, or federation. These are archived in [later/](later/README.md).
+- No full OWL reasoning. Lattice checks its own rules. External reasoners can run on the exports.
+- No automatic publishing. You publish with the tools you already use.
+
+## How it is built
+
+A Rust core does the parsing, checking, exporting, and querying, so it is fast and runs on Linux, macOS, and Windows. Python and Node packages wrap the same core, so the three interfaces behave the same. See [03](03-architecture.md).
+
+## Decisions made
+
+On 2026-11-28 the project owner agreed with each recommendation. The full records are in [14](14-decisions.md).
+
+1. **Name.** The project is Lattice. The packages are `lattice-ontology`, and the command is `lattice`. A trademark search comes before launch.
+2. **Schema language.** Lattice has its own simple YAML language. A LinkML export is planned for Phase 4.
+3. **First audience.** App developers first, then domain experts, then small teams. Enterprise is deferred.
+4. **Licence.** The project keeps the MIT licence.
+5. **AI drafting.** Off by default. Local models come first. A hosted model needs consent on every run.
+
+## Status
+
+This is a blueprint. The next step is Phase 0 ([13](13-roadmap-and-decisions.md)): build the schema language and its checker, and prove that the install works from PyPI, npm, and cargo.

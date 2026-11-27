@@ -1,0 +1,56 @@
+# 11 · Security and privacy
+
+> **Status:** draft v1 (2026-11-28) · blueprint only · decisions: ADR-008, ADR-013
+
+Lattice is a local tool. Most of its security comes from what it refuses to do: it runs nothing from the files it reads, it writes only inside the project, and it talks to the network only when the user configures it to.
+
+## Principles
+
+1. **Local first.** Every core task works offline.
+2. **No telemetry in version 1.** Lattice sends no usage data anywhere.
+3. **Data is data.** Schemas, records, documents, and model output are never executed.
+4. **Writes stay inside the project.** Lattice writes to the project folder, the `.lattice` folder inside it, and the explicit output paths the user gives.
+5. **Secrets come from the environment.** They never go into a project file, a log, or a cache.
+6. **The user chooses the network.** Lattice connects only to a model provider or a plugin the user has configured.
+
+## Threats and controls
+
+| Threat | Example | Control |
+|---|---|---|
+| Prompt injection | A document tells the model to add a class named "Admin" | The model's output is validated, and every proposal must quote its source. Injected instructions are only text. |
+| Fabricated evidence | The model invents a quote | Quotes must appear verbatim in the source. Unverified proposals are rejected. |
+| Malicious schema | A YAML file that expands enormously (a "YAML bomb") | Limits on file size, nesting depth, and alias expansion. Tested with known bomb files. |
+| Malicious plugin | A plugin reads files it should not | Plugins are shown and confirmed before first use. They are not sandboxed in version 1, and this is stated. |
+| Path tricks | An import or export writes outside the project | Paths are resolved and checked against the project folder before any write. |
+| Secret leakage | An API key ends up in a committed file | Keys are read only from the environment. Lattice refuses to write a value that looks like a key into a project file. |
+| Data exposure to a provider | Personal documents sent to a hosted model | Consent on every run that uses a hosted provider. The local option. Logs record names and hashes only. |
+| Compromised dependency | A library with a known vulnerability | `cargo audit` and `cargo deny` run in continuous integration. The lock file pins versions. |
+| Compromised release | A tampered package on a registry | Trusted publishing, provenance, and signed checksums. Users can verify them. |
+| Log leakage | Document text appears in a log | Logs record identifiers, counts, and times. Content is never logged. |
+
+## Personal data
+
+Records about people are personal data. Lattice does not encrypt them. The protection comes from the folder's permissions and from disk encryption, both of which are the user's to manage.
+
+`lattice forget` removes every line about one record, after confirmation. Git history can still hold older copies. Removing those means rewriting the history, which the tool does not do for the user. The documentation says so plainly.
+
+## Licences
+
+| Item | Position |
+|---|---|
+| Lattice itself | MIT, as in the repository's existing `LICENSE` file. The owner has decided to keep it ([13](13-roadmap-and-decisions.md)). |
+| Dependencies | Permissive licences only: MIT, Apache-2.0, BSD, or ISC. Enforced by `cargo deny`. |
+| Other tools in the research | Read for ideas only. No code is copied from them. This includes Ontexus (PolyForm Noncommercial) and the memory-paper code, which has no licence. |
+| owlready2 | Not used. It is LGPL-3.0, which conflicts with the permissive policy. |
+| Ontology packages | Each package keeps its own licence. Lattice shows the licence of each imported package in `lattice graph`. |
+
+## Supply chain
+
+- Dependencies are pinned in the lock files.
+- Continuous integration runs `cargo audit`, `cargo deny`, and the install tests.
+- Release artifacts are signed, and each release includes checksums and provenance.
+- Publishing uses trusted publishing (PyPI) and provenance (npm), so no long-lived upload token is needed for PyPI.
+
+## Reporting a vulnerability
+
+A `SECURITY.md` file with a private reporting address is planned for the first public release. Until then, report problems privately to the project owner.

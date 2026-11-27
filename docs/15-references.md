@@ -1,0 +1,74 @@
+# 15 · References and verification
+
+> **Status:** draft v1 (2026-11-28). Every licence, version, and star count was checked on that date, through the GitHub API, the crates.io API, the PyPI and npm endpoints, or the repository's licence file. Re-check before any release, since these change.
+
+The enterprise-era references are kept in [later/enterprise-v0.2/15-references.md](later/enterprise-v0.2/15-references.md).
+
+## Tools compared in the landscape
+
+| Tool | Repository | Licence (verified) | Stars | Last update (verified) | Note |
+|---|---|---|---|---|---|
+| LinkML | `linkml/linkml` | Apache-2.0 | 709 | 2026-11-27 | About thirty generator modules in its source tree, including OWL, SHACL, ShEx, Python, Java, Go, GraphQL, Protocol Buffers, SQL, OpenAPI, documentation, JSON-LD, RDF, and SPARQL |
+| Protégé | `protegeproject/protege` | BSD-style licence, Stanford (from `license.txt`) | 1,661 | 2026-11-27 | Java desktop editor |
+| rdflib | `RDFLib/rdflib` | BSD-3-Clause | 2,569 | 2026-11-26 | Python RDF library |
+| pySHACL | `RDFLib/pySHACL` | Apache-2.0 | 376 | 2026-11-25 | Python SHACL validator, for testing our exports |
+| owlready2 | `pwin/owlready2` | LGPL-3.0 | 222 | 2026-11-27 | Not used, because of the licence |
+| NVIDIA Auto Ontology [S1] | `NVIDIA/auto-ontology` | Apache-2.0 | 15,413 | 2026-11-27 | See [02](02-landscape.md) |
+| HelixDB Foundry [S3] | `HelixDB/helix-foundry` | Apache-2.0 | 2,202 | 2026-11-27 | See [02](02-landscape.md) |
+| Ontexus [S2] | `jingw2/ontexus` | PolyForm Noncommercial 1.0.0 (from the LICENSE file; GitHub shows "Other") | 606 | 2026-11-27 | No code reused |
+
+## Libraries and parsers (crates.io)
+
+| Crate | Version | Licence (verified) | Status | Use in Lattice |
+|---|---|---|---|---|
+| `serde_yaml` | 0.9.34+deprecated | not reviewed | Deprecated. Last update 2024-03-25. Repository archived. | Not used |
+| `serde_yml` | 0.0.13 | not reviewed | Pre-1.0 fork, last update 2026-05-27 | Not used |
+| `saphyr` | 0.4.1 | MIT OR Apache-2.0 | Updated 2026-11-25 | Candidate parser ([14](14-decisions.md), ADR-011) |
+| `yaml-rust2` | 0.13.2 | MIT OR Apache-2.0 | Updated 2026-11-21 | Candidate parser |
+| `clap` | 4.6.10 | MIT OR Apache-2.0 | Maintained | Command line |
+| `rusqlite` | 0.43.0 | MIT | Maintained | Optional SQLite store |
+| `oxttl` | 0.2.5 | MIT OR Apache-2.0 | Maintained | Turtle writer for the OWL export |
+| `reqwest` | 0.13.5 | MIT OR Apache-2.0 | Updated 2026-09-08 | Model provider calls |
+
+## Bindings and tools
+
+| Project | Repository | Licence (verified) | Stars | Use |
+|---|---|---|---|---|
+| PyO3 | `PyO3/pyo3` | Apache-2.0 | 16,391 | Python binding |
+| maturin | `PyO3/maturin` | Apache-2.0 | 5,934 | Python packaging |
+| napi-rs | `napi-rs/napi-rs` | MIT (from the LICENSE file; GitHub shows no recognized licence) | 8,072 | Node binding |
+| Oxigraph | `oxigraph/oxigraph` | Apache-2.0 or MIT | 2,069 | Optional SPARQL |
+| cargo-deny | `EmbarkStudios/cargo-deny` | Apache-2.0 | 2,511 | Licence and advisory checks in continuous integration |
+
+## Names (checked 2026-11-28)
+
+A 404 means no package with that name existed at the check. It does not reserve the name. The owner has decided to use `lattice-ontology`, and the name is reserved by publishing the first release.
+
+| Name | crates.io | PyPI | npm |
+|---|---|---|---|
+| `lattice` | taken | taken | taken |
+| `lattice-core` | taken (0.1.0) | not checked | `@lattice/core` reported taken, not checked independently |
+| `lattice-ontology` | free | free | free |
+| `latticedb` | free | taken | free |
+
+## Research sources (S1–S10)
+
+The research sources are summarized in [02](02-landscape.md). The memory papers were checked in their full HTML text, and several specific claims were confirmed in that text:
+
+- S4's statement that human validation had not been run, and its "retraction is not deletion" argument.
+- S6's per-task figures and its three baselines.
+- S7's persistent-graph numbers, and its explanation based on interference.
+- S8's use of PageRank for expansion.
+- S9's inconsistent list of lifecycle states.
+- S10's synthesis stages and its 33% compute saving.
+- S5's Table 10 figure of 81,604 tokens per query. A figure of about 30,000 tokens, cited in one draft, could not be confirmed, and it is not used.
+
+Where a claim rested only on a summary from a page-reading tool, the blueprint does not rely on it.
+
+## Method
+
+- **Repositories and licences:** the GitHub API, through the GitHub CLI, and the repository's own licence file where detection failed.
+- **Crates:** the crates.io API for versions, update dates, and licence fields.
+- **Names:** the public PyPI and npm endpoints, and the crates.io API.
+- **Papers:** full HTML text, searched for the exact claims the blueprint uses. Quotations are verbatim.
+- **Code:** nothing from any listed repository was run, and nothing was benchmarked.
