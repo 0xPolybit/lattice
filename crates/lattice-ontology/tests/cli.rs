@@ -167,3 +167,165 @@ fn show_without_an_ontology_file_is_a_usage_error() {
     assert!(err.contains("cannot read ontology.yaml"), "{err}");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn fmt_rewrites_the_file_once_and_then_leaves_it_alone() {
+    let dir = empty_folder("fmt-rewrite");
+    std::fs::write(
+        dir.join("ontology.yaml"),
+        "version: 0.1.0\nname: \"shop\"\nclasses:\n  Customer:\n    description: A buyer\n",
+    )
+    .expect("the file is written");
+    let (code, out, err) = run_in(&dir, &["fmt"]);
+    assert_eq!(code, 0, "{err}");
+    assert!(out.contains("Formatted ontology.yaml."), "{out}");
+    assert_eq!(
+        std::fs::read_to_string(dir.join("ontology.yaml")).expect("the file is read"),
+        "name: shop\nversion: 0.1.0\n\nclasses:\n  Customer:\n    description: A buyer\n"
+    );
+    let (code, out, _) = run_in(&dir, &["fmt", "--check"]);
+    assert_eq!(code, 0);
+    assert!(out.contains("already formatted"), "{out}");
+    assert_eq!(
+        std::fs::read_dir(&dir).expect("the folder is read").count(),
+        1,
+        "a temporary file was left behind"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn fmt_on_a_folder_without_an_ontology_file_is_a_usage_error() {
+    let dir = empty_folder("fmt-missing");
+    let (code, _, err) = run_in(&dir, &["fmt"]);
+    assert_eq!(code, 2);
+    assert!(err.contains("cannot read ontology.yaml"), "{err}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn fmt_refuses_a_comment_after_a_byte_order_mark_and_leaves_the_file_alone() {
+    let dir = empty_folder("fmt-bom-comment");
+    let original = "\u{feff}# header\nname: shop\nversion: 0.1.0\nclasses:\n  Customer:\n    description: A buyer\n";
+    std::fs::write(dir.join("ontology.yaml"), original).expect("the file is written");
+    let (code, _, err) = run_in(&dir, &["fmt"]);
+    assert_eq!(code, 2);
+    assert!(err.contains("Line 1 has a '#'"), "{err}");
+    assert_eq!(
+        std::fs::read_to_string(dir.join("ontology.yaml")).expect("the file is read"),
+        original
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[cfg(unix)]
+#[test]
+fn fmt_keeps_the_permissions_of_the_file() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = empty_folder("fmt-permissions");
+    let path = dir.join("ontology.yaml");
+    std::fs::write(
+        &path,
+        "version: 0.1.0\nname: shop\nclasses:\n  Customer: {}\n",
+    )
+    .expect("the file is written");
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600))
+        .expect("the permissions are set");
+    let (code, out, err) = run_in(&dir, &["fmt"]);
+    assert_eq!(code, 0, "{out}{err}");
+    let mode = std::fs::metadata(&path)
+        .expect("the file has metadata")
+        .permissions()
+        .mode()
+        & 0o777;
+    assert_eq!(mode, 0o600);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[cfg(unix)]
+#[test]
+fn fmt_will_not_replace_a_link() {
+    let dir = empty_folder("fmt-link");
+    let target = dir.join("target.yaml");
+    let original = "version: 0.1.0\nname: shop\nclasses:\n  Customer: {}\n";
+    std::fs::write(&target, original).expect("the target is written");
+    std::os::unix::fs::symlink(&target, dir.join("ontology.yaml")).expect("the link is made");
+    let (code, _, err) = run_in(&dir, &["fmt"]);
+    assert_eq!(code, 2);
+    assert!(err.contains("is a link to another file"), "{err}");
+    assert_eq!(
+        std::fs::read_to_string(&target).expect("the target is read"),
+        original
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[cfg(unix)]
+#[test]
+fn fmt_will_not_replace_a_file_that_has_two_names() {
+    let dir = empty_folder("fmt-hard-link");
+    let path = dir.join("ontology.yaml");
+    let original = "version: 0.1.0\nname: shop\nclasses:\n  Customer: {}\n";
+    std::fs::write(&path, original).expect("the file is written");
+    std::fs::hard_link(&path, dir.join("other.yaml")).expect("the second name is made");
+    let (code, _, err) = run_in(&dir, &["fmt"]);
+    assert_eq!(code, 2);
+    assert!(err.contains("more than one name"), "{err}");
+    assert_eq!(
+        std::fs::read_to_string(&path).expect("the file is read"),
+        original
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn fmt_check_reports_a_change_without_writing_it() {
+    let dir = empty_folder("fmt-check");
+    let original = "version: 0.1.0\nname: shop\nclasses:\n  Customer:\n    description: A buyer\n";
+    std::fs::write(dir.join("ontology.yaml"), original).expect("the file is written");
+    let (code, out, _) = run_in(&dir, &["fmt", "--check"]);
+    assert_eq!(code, 1, "{out}");
+    assert!(out.contains("would change"), "{out}");
+    assert_eq!(
+        std::fs::read_to_string(dir.join("ontology.yaml")).expect("the file is read"),
+        original
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn fmt_refuses_a_file_with_a_comment_and_leaves_it_alone() {
+    let dir = empty_folder("fmt-comment");
+    let original =
+        std::fs::read(shop_example().join("ontology.yaml")).expect("the shop example is read");
+    std::fs::write(dir.join("ontology.yaml"), &original).expect("the copy is written");
+    let (code, _, err) = run_in(&dir, &["fmt"]);
+    assert_eq!(code, 2);
+    assert!(err.contains("fmt cannot keep comments yet"), "{err}");
+    assert_eq!(
+        std::fs::read(dir.join("ontology.yaml")).expect("the file is read"),
+        original
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn fmt_refuses_a_file_with_errors_and_leaves_it_alone() {
+    let dir = empty_folder("fmt-errors");
+    let original =
+        std::fs::read(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/shop-typo.yaml"))
+            .expect("the fixture is read");
+    std::fs::write(dir.join("ontology.yaml"), &original).expect("the copy is written");
+    let (code, out, _) = run_in(&dir, &["fmt"]);
+    assert_eq!(code, 1, "{out}");
+    assert!(out.contains("error[LAT-E002]"), "{out}");
+    assert!(
+        out.contains("lattice fmt did not change the file."),
+        "{out}"
+    );
+    assert_eq!(
+        std::fs::read(dir.join("ontology.yaml")).expect("the file is read"),
+        original
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
