@@ -1,0 +1,7 @@
+name: "{{name}}"
+version: 0.1.0
+description: Describe your domain in one or two sentences.
+
+classes:
+  Thing:
+    description: Replace this with the first kind of thing in your domain.

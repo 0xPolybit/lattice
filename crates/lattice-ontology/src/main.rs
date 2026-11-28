@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use clap::{Arg, Command};
-use lattice_ontology::{check_bytes, render, summary};
+use lattice_ontology::{check_bytes, init, render, summary};
 
 fn main() -> ExitCode {
     let cli = Command::new("lattice")
@@ -15,6 +15,25 @@ fn main() -> ExitCode {
         .about("Design, check, and export ontologies from plain YAML files")
         .subcommand_required(true)
         .arg_required_else_help(true)
+        .subcommand(
+            Command::new("init")
+                .about(
+                    "Create a project folder with a starter ontology.yaml and an empty data folder",
+                )
+                .arg(
+                    Arg::new("name")
+                        .value_name("NAME")
+                        .required(true)
+                        .help("The project name, which is also the folder name, such as shop"),
+                )
+                .arg(
+                    Arg::new("template")
+                        .long("template")
+                        .value_name("TEMPLATE")
+                        .default_value(init::DEFAULT_TEMPLATE)
+                        .help("The starter to use: blank, or shop"),
+                ),
+        )
         .subcommand(
             Command::new("check")
                 .about("Check ontology.yaml and list its errors, warnings, and hints")
@@ -27,11 +46,33 @@ fn main() -> ExitCode {
         );
     let matches = cli.get_matches();
     match matches.subcommand() {
+        Some(("init", sub)) => {
+            let name = sub.get_one::<String>("name").map_or("", String::as_str);
+            let template = sub
+                .get_one::<String>("template")
+                .map_or(init::DEFAULT_TEMPLATE, String::as_str);
+            create_project(name, template)
+        }
         Some(("check", sub)) => {
             let path = PathBuf::from(sub.get_one::<String>("path").map_or(".", String::as_str));
             check(&path)
         }
         _ => ExitCode::from(2),
+    }
+}
+
+/// Creates the project folder in the current folder. Refusals are usage errors (exit 2).
+fn create_project(name: &str, template: &str) -> ExitCode {
+    match init::create(Path::new("."), name, template) {
+        Ok(_) => {
+            println!("Created {name}/ from the {template} template.");
+            println!("Next: cd {name}, then run `lattice check`.");
+            ExitCode::SUCCESS
+        }
+        Err(error) => {
+            eprintln!("lattice: {error}");
+            ExitCode::from(2)
+        }
     }
 }
 

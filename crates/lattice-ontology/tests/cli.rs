@@ -1,5 +1,6 @@
 //! Tests for the `lattice` command line: exit codes and the printed output.
 
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 fn lattice(args: &[&str]) -> (i32, String) {
@@ -34,4 +35,57 @@ fn check_fails_on_a_typo_and_prints_the_code_and_the_hint() {
 fn a_missing_file_is_a_usage_error() {
     let (code, _) = lattice(&["check", "no-such-file.yaml"]);
     assert_eq!(code, 2);
+}
+
+/// Runs the binary with `dir` as the working folder. Returns the exit code and stdout.
+fn lattice_in(dir: &Path, args: &[&str]) -> (i32, String) {
+    let output = Command::new(env!("CARGO_BIN_EXE_lattice"))
+        .args(args)
+        .current_dir(dir)
+        .output()
+        .expect("the lattice binary runs");
+    (
+        output.status.code().unwrap_or(-1),
+        String::from_utf8_lossy(&output.stdout).into_owned(),
+    )
+}
+
+/// An empty folder for one test. Any earlier run's folder is cleared first.
+fn empty_folder(label: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("lattice-cli-{}-{label}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("the folder is made");
+    dir
+}
+
+#[test]
+fn init_then_check_works_from_the_command_line() {
+    let dir = empty_folder("init-check");
+    let (code, out) = lattice_in(&dir, &["init", "demo", "--template", "shop"]);
+    assert_eq!(code, 0, "{out}");
+    assert!(
+        out.contains("Created demo/ from the shop template."),
+        "{out}"
+    );
+    let (code, out) = lattice_in(&dir, &["check", "demo"]);
+    assert_eq!(code, 0, "{out}");
+    assert!(out.ends_with("0 errors, 0 warnings, 0 hints\n"), "{out}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn init_uses_the_blank_template_when_none_is_named() {
+    let dir = empty_folder("init-default");
+    let (code, out) = lattice_in(&dir, &["init", "policy-kb"]);
+    assert_eq!(code, 0, "{out}");
+    assert!(out.contains("from the blank template"), "{out}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn init_with_a_bad_name_is_a_usage_error() {
+    let dir = empty_folder("init-bad-name");
+    let (code, _) = lattice_in(&dir, &["init", "My Shop"]);
+    assert_eq!(code, 2);
+    let _ = std::fs::remove_dir_all(&dir);
 }
