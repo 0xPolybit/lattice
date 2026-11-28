@@ -1,0 +1,22 @@
+[package]
+name = "lattice-ontology"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Plug-and-play ontology design: the Lattice schema reader, checker, and command line."
+readme = "README.md"
+# Not published yet. The first release reserves the name (docs/14, ADR-014).
+publish = false
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "lattice"
+path = "src/main.rs"
+
+[dependencies]
+# ADR-011: saphyr's event parser. Pinned, because the reader depends on its event API.
+saphyr-parser = "=0.4.1"
+regex = "1"
+clap = "4"

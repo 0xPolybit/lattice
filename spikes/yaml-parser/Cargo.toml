@@ -1,0 +1,16 @@
+[package]
+name = "lattice-yaml-spike"
+version = "0.1.0"
+edition = "2021"
+publish = false
+license = "MIT"
+description = "Throwaway spike that compares saphyr and yaml-rust2 for the Lattice schema reader (ADR-011). Not part of the product."
+
+[dependencies]
+saphyr = "=0.4.1"
+# saphyr's event API lives in its parser crate, which saphyr re-exports only partly.
+saphyr-parser = "=0.4.1"
+yaml-rust2 = "=0.13.2"
+
+# Keep this spike out of any parent workspace.
+[workspace]

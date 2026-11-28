@@ -23,8 +23,11 @@ The enterprise-era references are kept in [later/enterprise-v0.2/15-references.m
 |---|---|---|---|---|
 | `serde_yaml` | 0.9.34+deprecated | not reviewed | Deprecated. Last update 2024-03-25. Repository archived. | Not used |
 | `serde_yml` | 0.0.13 | not reviewed | Pre-1.0 fork, last update 2026-05-27 | Not used |
-| `saphyr` | 0.4.1 | MIT OR Apache-2.0 | Updated 2026-11-25 | Candidate parser ([14](14-decisions.md), ADR-011) |
-| `yaml-rust2` | 0.13.2 | MIT OR Apache-2.0 | Updated 2026-11-21 | Candidate parser |
+| `saphyr` | 0.4.1 | MIT OR Apache-2.0 | Updated 2026-11-25 | Parser project. The reader uses its event parser, below ([14](14-decisions.md), ADR-011) |
+| `saphyr-parser` | 0.4.1 | MIT OR Apache-2.0 | Updated 2026-11-25 | Event parser used by the schema reader (ADR-011) |
+| `unicode-ident` | 1.0.27 | (MIT OR Apache-2.0) AND Unicode-3.0 | Transitive, compile-time only (through `thiserror` in `saphyr-parser`) | Unicode-3.0 added to ADR-013's list on 2026-11-28 (ADR-011) |
+| `regex` | 1.13.2 | MIT OR Apache-2.0 | Maintained | Checks `pattern` values and version strings (docs/04) |
+| `yaml-rust2` | 0.13.2 | MIT OR Apache-2.0 | Updated 2026-11-21 | Not chosen. Fails a required check: a NUL byte silently truncates the file (ADR-011) |
 | `clap` | 4.6.10 | MIT OR Apache-2.0 | Maintained | Command line |
 | `rusqlite` | 0.43.0 | MIT | Maintained | Optional SQLite store |
 | `oxttl` | 0.2.5 | MIT OR Apache-2.0 | Maintained | Turtle writer for the OWL export |

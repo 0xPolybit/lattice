@@ -1,0 +1,4 @@
+
+thread 'main' (3612) has overflowed its stack
+
+thread 'main' (27168) has overflowed its stack

@@ -109,19 +109,19 @@ An enum has `values`, a list of unique names, and an optional `description`. An 
 
 ## Names
 
-- Class names use `CamelCase`, such as `CustomerOrder`.
+- Class and enum names use `CamelCase`, such as `CustomerOrder`.
 - Attribute, relation, and enum-value names use `snake_case`, such as `placed_at`.
 - Attribute and relation names must be unique within a class.
 - `id`, `op`, `at`, `source`, and `class` are reserved. They are used by the record format ([05](05-data-and-storage.md)).
 
-Names that break these conventions produce warnings. They do not stop a check.
+Names that break these conventions produce warnings. They do not stop a check. The exception is a reserved name used for an attribute or relation (LAT-E019), because the record format would break.
 
 ## Checks and messages
 
 Errors stop a check. Warnings and hints do not. Every error has a code, and every message gives the location and, where possible, a fix. Here is an example:
 
 ```text
-error[LAT-E002]: relation 'customer' on class 'Order' points to 'Custmer', which is not a class.
+error[LAT-E002]: relation 'customer' on class 'Order' points to 'Custmer', which is not a class
   --> ontology.yaml:24:14
    |
 24 |     customer: {to: Custmer, required: true}
@@ -146,6 +146,27 @@ Other checks in version 1:
 | LAT-W002 | Class has no description | warning |
 | LAT-W003 | `unit` used on a non-numeric type | warning |
 | LAT-H001 | Enum or class never used | hint |
+
+What "never used" means in version 1. An enum is unused when no attribute uses it as its type. A class is unused when, in a file with at least two classes, no relation points to it, it has no parent, it is nobody's parent, and it has no relations of its own. Hints are shown only when the file has no errors, because an error, such as a misspelled class, can make a class look unused.
+
+### Codes for the reader and the shape checks
+
+The reader and the shape checks add codes that the table above does not list. Each one carries a hint.
+
+| Code | Check | Level |
+|---|---|---|
+| LAT-E010 | The file is not valid YAML, is not UTF-8, or contains a NUL byte | error |
+| LAT-E011 | The file is larger than 1 MiB | error |
+| LAT-E012 | A YAML feature the schema does not allow: an anchor (`&`), an alias (`*`), a tag (such as `!!str`), a second document, or a key that is a list or a mapping | error |
+| LAT-E013 | Nesting is deeper than 64 levels, for block and flow nesting alike | error |
+| LAT-E014 | A key appears twice in one mapping | error |
+| LAT-E015 | A required key is missing or has no value | error |
+| LAT-E016 | A value has the wrong kind, such as a list where text is expected, or `"true"` in quotes where a boolean is expected | error |
+| LAT-E017 | An unknown key. The closest known key is suggested | error |
+| LAT-E018 | The top-level `name` or `version` is not valid | error |
+| LAT-E019 | A reserved name (`id`, `op`, `at`, `source`, `class`) is used for an attribute or relation | error |
+
+Three more rules apply in version 1. Imports are not supported yet, so each one produces LAT-E009, and so does any reference to a package, such as `schema-core:Party`. A `pattern` must be a valid regular expression in Rust's syntax (LAT-E006). The exports may need a simpler pattern, and that check comes with the exporters.
 
 ## How each concept maps to other formats
 

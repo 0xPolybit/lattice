@@ -1,0 +1,8 @@
+name: dup
+version: 0.1.0
+namespace: https://example.org/dup#
+classes:
+  Customer:
+    attributes:
+      name: {type: string, required: true}
+      name: {type: integer}

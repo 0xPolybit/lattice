@@ -1,0 +1,7 @@
+name: shop
+version: 0.1.0
+classes:
+  Customer:
+    attributes:
+      name: {type: string}
+     email: {type: string}

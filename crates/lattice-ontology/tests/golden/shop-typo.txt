@@ -1,0 +1,7 @@
+error[LAT-E002]: relation 'customer' on class 'Order' points to 'Custmer', which is not a class
+  --> shop-typo.yaml:30:22
+   |
+30 |       customer: {to: Custmer, required: true}   # exactly one customer
+   |                      ^^^^^^^
+help: did you mean 'Customer'?
+
