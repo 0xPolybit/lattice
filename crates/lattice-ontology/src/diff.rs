@@ -1,0 +1,640 @@
+//! `lattice diff`: compares two versions of a design, and sorts each change into breaking,
+//! additive, or cosmetic (docs/06).
+//!
+//! A breaking change can make a record, or a program that uses the old design, fail. An additive
+//! change only adds something that old records and programs can ignore. A cosmetic change alters
+//! words, not meaning. Renames are not detected: a renamed class or attribute is a removal and an
+//! addition, so it counts as breaking.
+
+use std::cmp::Ordering;
+
+use crate::schema::{Attribute, Class, Number, Relation, Schema, Spanned, Text};
+
+/// How a change affects the people and programs that use the design.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Category {
+    Breaking,
+    Additive,
+    Cosmetic,
+}
+
+impl Category {
+    /// The word that is printed for this category.
+    pub fn label(self) -> &'static str {
+        match self {
+            Category::Breaking => "breaking",
+            Category::Additive => "additive",
+            Category::Cosmetic => "cosmetic",
+        }
+    }
+}
+
+/// One difference between the old design and the new one.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Change {
+    pub category: Category,
+    /// Where the change is: the package, an enum, a class, or `Class.member`.
+    pub location: String,
+    pub message: String,
+}
+
+/// Every difference from `old` to `new`, in the order of the new design. Removed items come last
+/// in their section.
+pub fn compare(old: &Schema, new: &Schema) -> Vec<Change> {
+    let mut changes = Vec::new();
+    package_changes(old, new, &mut changes);
+    enum_changes(old, new, &mut changes);
+    class_changes(old, new, &mut changes);
+    changes
+}
+
+/// The changes, one per line, with a summary line at the end. A design with no change says so.
+pub fn render(changes: &[Change]) -> String {
+    if changes.is_empty() {
+        return "No changes.\n".to_string();
+    }
+    let width = changes
+        .iter()
+        .map(|change| change.location.chars().count())
+        .max()
+        .unwrap_or(0);
+    let mut out = String::new();
+    for change in changes {
+        out.push_str(&format!(
+            "{:<9} {:<width$}  {}\n",
+            change.category.label(),
+            change.location,
+            change.message
+        ));
+    }
+    let count = |category: Category| {
+        changes
+            .iter()
+            .filter(|change| change.category == category)
+            .count()
+    };
+    let total = changes.len();
+    out.push_str(&format!(
+        "{total} change{}: {} breaking, {} additive, {} cosmetic\n",
+        if total == 1 { "" } else { "s" },
+        count(Category::Breaking),
+        count(Category::Additive),
+        count(Category::Cosmetic),
+    ));
+    out
+}
+
+fn push(out: &mut Vec<Change>, category: Category, location: &str, message: impl Into<String>) {
+    out.push(Change {
+        category,
+        location: location.to_string(),
+        message: message.into(),
+    });
+}
+
+fn package_changes(old: &Schema, new: &Schema, out: &mut Vec<Change>) {
+    let location = new
+        .name
+        .as_ref()
+        .or(old.name.as_ref())
+        .map_or_else(|| "(package)".to_string(), |name| name.value.clone());
+    if let (Some(before), Some(after)) = (&old.name, &new.name) {
+        if before.value != after.value {
+            push(
+                out,
+                Category::Breaking,
+                &location,
+                format!(
+                    "package name changed from {} to {}",
+                    before.value, after.value
+                ),
+            );
+        }
+    }
+    match (&old.namespace, &new.namespace) {
+        (Some(_), None) => push(out, Category::Breaking, &location, "namespace removed"),
+        (None, Some(after)) => push(
+            out,
+            Category::Additive,
+            &location,
+            format!("namespace added: {}", after.value),
+        ),
+        (Some(before), Some(after)) if before.value != after.value => push(
+            out,
+            Category::Breaking,
+            &location,
+            format!("namespace changed from {} to {}", before.value, after.value),
+        ),
+        _ => {}
+    }
+    import_changes(old, new, &location, out);
+    cosmetic_text(
+        out,
+        &location,
+        "description",
+        old.description.as_ref(),
+        new.description.as_ref(),
+    );
+}
+
+/// Imports name the packages that a design depends on, with the range of versions it accepts. A
+/// removed import is breaking. A changed range is breaking too, because comparing two version
+/// ranges is not done yet, so every change is treated as the stricter case.
+fn import_changes(old: &Schema, new: &Schema, location: &str, out: &mut Vec<Change>) {
+    for after in &new.imports {
+        match old
+            .imports
+            .iter()
+            .find(|i| i.name.value == after.name.value)
+        {
+            None => push(
+                out,
+                Category::Additive,
+                location,
+                format!(
+                    "import added: {} {}",
+                    after.name.value,
+                    text(&after.range).unwrap_or("(any version)")
+                ),
+            ),
+            Some(before) => {
+                if text(&before.range) != text(&after.range) {
+                    push(
+                        out,
+                        Category::Breaking,
+                        location,
+                        format!(
+                            "import {} range changed from {} to {}",
+                            after.name.value,
+                            text(&before.range).unwrap_or("(any version)"),
+                            text(&after.range).unwrap_or("(any version)")
+                        ),
+                    );
+                }
+            }
+        }
+    }
+    for before in &old.imports {
+        if !new
+            .imports
+            .iter()
+            .any(|i| i.name.value == before.name.value)
+        {
+            push(
+                out,
+                Category::Breaking,
+                location,
+                format!("import removed: {}", before.name.value),
+            );
+        }
+    }
+}
+
+fn enum_changes(old: &Schema, new: &Schema, out: &mut Vec<Change>) {
+    for after in &new.enums {
+        let location = after.name.value.as_str();
+        match old.enums.iter().find(|e| e.name.value == after.name.value) {
+            None => push(out, Category::Additive, location, "enum added"),
+            Some(before) => {
+                for value in &after.values {
+                    if !before.values.iter().any(|v| v.value == value.value) {
+                        push(
+                            out,
+                            Category::Additive,
+                            location,
+                            format!("value added: {}", value.value),
+                        );
+                    }
+                }
+                for value in &before.values {
+                    if !after.values.iter().any(|v| v.value == value.value) {
+                        push(
+                            out,
+                            Category::Breaking,
+                            location,
+                            format!("value removed: {}", value.value),
+                        );
+                    }
+                }
+                cosmetic_text(
+                    out,
+                    location,
+                    "description",
+                    before.description.as_ref(),
+                    after.description.as_ref(),
+                );
+            }
+        }
+    }
+    for before in &old.enums {
+        if !new.enums.iter().any(|e| e.name.value == before.name.value) {
+            push(out, Category::Breaking, &before.name.value, "enum removed");
+        }
+    }
+}
+
+fn class_changes(old: &Schema, new: &Schema, out: &mut Vec<Change>) {
+    for after in &new.classes {
+        match old
+            .classes
+            .iter()
+            .find(|c| c.name.value == after.name.value)
+        {
+            None => push(out, Category::Additive, &after.name.value, "class added"),
+            Some(before) => class_pair(before, after, out),
+        }
+    }
+    for before in &old.classes {
+        if !new
+            .classes
+            .iter()
+            .any(|c| c.name.value == before.name.value)
+        {
+            push(out, Category::Breaking, &before.name.value, "class removed");
+        }
+    }
+}
+
+fn class_pair(old: &Class, new: &Class, out: &mut Vec<Change>) {
+    let location = new.name.value.as_str();
+    match (&old.is_a, &new.is_a) {
+        (None, Some(parent)) => push(
+            out,
+            Category::Breaking,
+            location,
+            format!("now inherits from {}", parent.value),
+        ),
+        (Some(parent), None) => push(
+            out,
+            Category::Breaking,
+            location,
+            format!("no longer inherits from {}", parent.value),
+        ),
+        (Some(before), Some(after)) if before.value != after.value => push(
+            out,
+            Category::Breaking,
+            location,
+            format!("parent changed from {} to {}", before.value, after.value),
+        ),
+        _ => {}
+    }
+    let was_abstract = flag(old.is_abstract.as_ref());
+    let is_abstract = flag(new.is_abstract.as_ref());
+    if was_abstract != is_abstract {
+        if is_abstract {
+            push(
+                out,
+                Category::Breaking,
+                location,
+                "now abstract, so records cannot be created directly",
+            );
+        } else {
+            push(out, Category::Additive, location, "no longer abstract");
+        }
+    }
+    cosmetic_text(
+        out,
+        location,
+        "description",
+        old.description.as_ref(),
+        new.description.as_ref(),
+    );
+    cosmetic_list(out, location, "synonyms", &old.synonyms, &new.synonyms);
+    cosmetic_list(out, location, "examples", &old.examples, &new.examples);
+
+    for after in &new.attributes {
+        let member = format!("{}.{}", location, after.name.value);
+        match old
+            .attributes
+            .iter()
+            .find(|a| a.name.value == after.name.value)
+        {
+            None if flag(after.required.as_ref()) => {
+                push(out, Category::Breaking, &member, "required attribute added")
+            }
+            None => push(out, Category::Additive, &member, "optional attribute added"),
+            Some(before) => attribute_pair(before, after, &member, out),
+        }
+    }
+    for before in &old.attributes {
+        if !new
+            .attributes
+            .iter()
+            .any(|a| a.name.value == before.name.value)
+        {
+            let member = format!("{}.{}", location, before.name.value);
+            push(out, Category::Breaking, &member, "attribute removed");
+        }
+    }
+    for after in &new.relations {
+        let member = format!("{}.{}", location, after.name.value);
+        match old
+            .relations
+            .iter()
+            .find(|r| r.name.value == after.name.value)
+        {
+            None if flag(after.required.as_ref()) => {
+                push(out, Category::Breaking, &member, "required relation added")
+            }
+            None => push(out, Category::Additive, &member, "optional relation added"),
+            Some(before) => relation_pair(before, after, &member, out),
+        }
+    }
+    for before in &old.relations {
+        if !new
+            .relations
+            .iter()
+            .any(|r| r.name.value == before.name.value)
+        {
+            let member = format!("{}.{}", location, before.name.value);
+            push(out, Category::Breaking, &member, "relation removed");
+        }
+    }
+}
+
+fn attribute_pair(old: &Attribute, new: &Attribute, member: &str, out: &mut Vec<Change>) {
+    let (before, after) = (text(&old.ty), text(&new.ty));
+    if before != after {
+        push(
+            out,
+            Category::Breaking,
+            member,
+            format!(
+                "type changed from {} to {}",
+                before.unwrap_or("(none)"),
+                after.unwrap_or("(none)")
+            ),
+        );
+    }
+    flag_change(
+        out,
+        member,
+        flag(old.required.as_ref()),
+        flag(new.required.as_ref()),
+        (Category::Breaking, "now required"),
+        (Category::Additive, "no longer required"),
+    );
+    flag_change(
+        out,
+        member,
+        flag(old.unique.as_ref()),
+        flag(new.unique.as_ref()),
+        (Category::Breaking, "now unique"),
+        (Category::Additive, "no longer unique"),
+    );
+    flag_change(
+        out,
+        member,
+        flag(old.many.as_ref()),
+        flag(new.many.as_ref()),
+        (Category::Breaking, "now a list"),
+        (Category::Breaking, "no longer a list"),
+    );
+    pattern_change(out, member, text(&old.pattern), text(&new.pattern));
+    bound_change(
+        out,
+        member,
+        "minimum",
+        old.min.as_ref(),
+        new.min.as_ref(),
+        true,
+    );
+    bound_change(
+        out,
+        member,
+        "maximum",
+        old.max.as_ref(),
+        new.max.as_ref(),
+        false,
+    );
+    unit_change(out, member, old.unit.as_ref(), new.unit.as_ref());
+    cosmetic_text(
+        out,
+        member,
+        "description",
+        old.description.as_ref(),
+        new.description.as_ref(),
+    );
+    cosmetic_list(out, member, "synonyms", &old.synonyms, &new.synonyms);
+    cosmetic_list(out, member, "examples", &old.examples, &new.examples);
+}
+
+fn relation_pair(old: &Relation, new: &Relation, member: &str, out: &mut Vec<Change>) {
+    let (before, after) = (text(&old.to), text(&new.to));
+    if before != after {
+        push(
+            out,
+            Category::Breaking,
+            member,
+            format!(
+                "target changed from {} to {}",
+                before.unwrap_or("(none)"),
+                after.unwrap_or("(none)")
+            ),
+        );
+    }
+    flag_change(
+        out,
+        member,
+        flag(old.required.as_ref()),
+        flag(new.required.as_ref()),
+        (Category::Breaking, "now required"),
+        (Category::Additive, "no longer required"),
+    );
+    flag_change(
+        out,
+        member,
+        flag(old.many.as_ref()),
+        flag(new.many.as_ref()),
+        (Category::Breaking, "now allows many targets"),
+        (Category::Breaking, "now allows only one target"),
+    );
+    match (&old.inverse, &new.inverse) {
+        (None, Some(inverse)) => push(
+            out,
+            Category::Additive,
+            member,
+            format!("inverse name added: {}", inverse.value),
+        ),
+        (Some(inverse), None) => push(
+            out,
+            Category::Breaking,
+            member,
+            format!("inverse name removed: {}", inverse.value),
+        ),
+        (Some(before), Some(after)) if before.value != after.value => push(
+            out,
+            Category::Breaking,
+            member,
+            format!(
+                "inverse name changed from {} to {}",
+                before.value, after.value
+            ),
+        ),
+        _ => {}
+    }
+    cosmetic_text(
+        out,
+        member,
+        "description",
+        old.description.as_ref(),
+        new.description.as_ref(),
+    );
+}
+
+/// A change to a flag. When the flag turns on, the first message and its category apply. When it
+/// turns off, the second do.
+fn flag_change(
+    out: &mut Vec<Change>,
+    member: &str,
+    was: bool,
+    is: bool,
+    on: (Category, &str),
+    off: (Category, &str),
+) {
+    if was == is {
+        return;
+    }
+    let (category, message) = if is { on } else { off };
+    push(out, category, member, message);
+}
+
+fn pattern_change(out: &mut Vec<Change>, member: &str, old: Option<&str>, new: Option<&str>) {
+    match (old, new) {
+        (None, Some(pattern)) => push(
+            out,
+            Category::Breaking,
+            member,
+            format!("pattern added: {pattern}"),
+        ),
+        (Some(_), None) => push(out, Category::Additive, member, "pattern removed"),
+        (Some(before), Some(after)) if before != after => push(
+            out,
+            Category::Breaking,
+            member,
+            format!("pattern changed from {before} to {after}"),
+        ),
+        _ => {}
+    }
+}
+
+/// A change to a `min` or `max` bound. A lower minimum or a higher maximum admits more values, so
+/// it is additive. Any other change of a bound refuses values that were accepted before.
+fn bound_change(
+    out: &mut Vec<Change>,
+    member: &str,
+    name: &str,
+    old: Option<&Spanned<Number>>,
+    new: Option<&Spanned<Number>>,
+    is_minimum: bool,
+) {
+    match (old, new) {
+        (None, Some(bound)) => push(
+            out,
+            Category::Breaking,
+            member,
+            format!("{name} added: {}", bound.value.text),
+        ),
+        (Some(_), None) => push(out, Category::Additive, member, format!("{name} removed")),
+        (Some(before), Some(after)) => {
+            let order = before.value.compare(&after.value);
+            if order == Ordering::Equal {
+                return;
+            }
+            let raised = order == Ordering::Less;
+            let admits_more = if is_minimum { !raised } else { raised };
+            let verb = if raised { "raised" } else { "lowered" };
+            let category = if admits_more {
+                Category::Additive
+            } else {
+                Category::Breaking
+            };
+            push(
+                out,
+                category,
+                member,
+                format!(
+                    "{name} {verb} from {} to {}",
+                    before.value.text, after.value.text
+                ),
+            );
+        }
+        (None, None) => {}
+    }
+}
+
+/// A change to the unit of a number. The unit is not converted, so a stored number means something
+/// else after its unit changes. Adding a unit where there was none is additive, because the old
+/// numbers keep their meaning.
+fn unit_change(out: &mut Vec<Change>, member: &str, old: Option<&Text>, new: Option<&Text>) {
+    match (text_of(old), text_of(new)) {
+        (Some(before), Some(after)) if before != after => push(
+            out,
+            Category::Breaking,
+            member,
+            format!("unit changed from {before} to {after}"),
+        ),
+        (Some(before), None) => push(
+            out,
+            Category::Breaking,
+            member,
+            format!("unit removed: {before}"),
+        ),
+        (None, Some(after)) => push(
+            out,
+            Category::Additive,
+            member,
+            format!("unit added: {after}"),
+        ),
+        _ => {}
+    }
+}
+
+fn cosmetic_text(
+    out: &mut Vec<Change>,
+    location: &str,
+    field: &str,
+    old: Option<&Text>,
+    new: Option<&Text>,
+) {
+    if text_of(old) != text_of(new) {
+        push(
+            out,
+            Category::Cosmetic,
+            location,
+            format!("{field} changed"),
+        );
+    }
+}
+
+/// A list of text, compared without regard to its order. The words of a synonym list say the same
+/// thing in any order.
+fn cosmetic_list(out: &mut Vec<Change>, location: &str, field: &str, old: &[Text], new: &[Text]) {
+    let mut before: Vec<&str> = old.iter().map(|t| t.value.as_str()).collect();
+    let mut after: Vec<&str> = new.iter().map(|t| t.value.as_str()).collect();
+    before.sort_unstable();
+    after.sort_unstable();
+    if before != after {
+        push(
+            out,
+            Category::Cosmetic,
+            location,
+            format!("{field} changed"),
+        );
+    }
+}
+
+/// The text of an optional value, without its position.
+fn text_of(value: Option<&Text>) -> Option<&str> {
+    value.map(|t| t.value.as_str())
+}
+
+/// The text of an optional field of a design, without its position.
+fn text(value: &Option<Text>) -> Option<&str> {
+    text_of(value.as_ref())
+}
+
+/// Whether a flag is written as true. A flag that is not written is false.
+fn flag(value: Option<&Spanned<bool>>) -> bool {
+    value.is_some_and(|flag| flag.value)
+}

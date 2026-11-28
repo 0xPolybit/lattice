@@ -9,6 +9,7 @@ pub mod add;
 pub mod canon;
 pub mod check;
 pub mod diagnostic;
+pub mod diff;
 pub mod files;
 pub mod init;
 pub mod names;

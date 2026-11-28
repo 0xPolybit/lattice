@@ -9,7 +9,9 @@ use std::process::ExitCode;
 use clap::{Arg, ArgAction, ArgMatches, Command};
 use lattice_ontology::add::{add_to_file, AddError, AttributeSpec, Change, RelationSpec};
 use lattice_ontology::canon::{format_bytes, FormatError};
+use lattice_ontology::diff::{compare, render as render_changes, Category};
 use lattice_ontology::files::{link_problem, write_file_atomic};
+use lattice_ontology::schema::Schema;
 use lattice_ontology::{check_bytes, init, load_bytes, render, show, summary};
 
 fn main() -> ExitCode {
@@ -113,6 +115,29 @@ fn main() -> ExitCode {
                                 .help("Such as customer:Customer:one:required"),
                         ),
                 ),
+        )
+        .subcommand(
+            Command::new("diff")
+                .about("Compare two versions of a design and classify each change as breaking, additive, or cosmetic")
+                .arg(
+                    Arg::new("old")
+                        .value_name("OLD")
+                        .required(true)
+                        .help("The older design: a file, or a folder with ontology.yaml"),
+                )
+                .arg(
+                    Arg::new("new")
+                        .value_name("NEW")
+                        .required(true)
+                        .help("The newer design: a file, or a folder with ontology.yaml"),
+                )
+                .arg(
+                    Arg::new("fail-on")
+                        .long("fail-on")
+                        .value_name("CATEGORY")
+                        .value_parser(["breaking"])
+                        .help("Exit with 1 when a change in this category is found"),
+                ),
         );
     let matches = cli.get_matches();
     match matches.subcommand() {
@@ -133,6 +158,12 @@ fn main() -> ExitCode {
         }
         Some(("fmt", sub)) => format_file(sub.get_flag("check")),
         Some(("add", sub)) => add_from_args(sub),
+        Some(("diff", sub)) => {
+            let old = PathBuf::from(sub.get_one::<String>("old").map_or("", String::as_str));
+            let new = PathBuf::from(sub.get_one::<String>("new").map_or("", String::as_str));
+            let fail_on_breaking = sub.get_one::<String>("fail-on").is_some();
+            diff_designs(&old, &new, fail_on_breaking)
+        }
         _ => ExitCode::from(2),
     }
 }
@@ -341,4 +372,55 @@ fn refuse_add(error: &AddError) -> ExitCode {
     }
     eprintln!("The file was not changed.");
     ExitCode::from(2)
+}
+
+/// Compares two designs, and prints each change. With `fail_on_breaking`, a breaking change exits
+/// with 1. A design that has errors is reported, and the comparison stops there.
+fn diff_designs(old: &Path, new: &Path, fail_on_breaking: bool) -> ExitCode {
+    let old_design = match read_design(old) {
+        Ok(design) => design,
+        Err(code) => return code,
+    };
+    let new_design = match read_design(new) {
+        Ok(design) => design,
+        Err(code) => return code,
+    };
+    let changes = compare(&old_design, &new_design);
+    print!("{}", render_changes(&changes));
+    let breaking = changes
+        .iter()
+        .any(|change| change.category == Category::Breaking);
+    if fail_on_breaking && breaking {
+        ExitCode::from(1)
+    } else {
+        ExitCode::SUCCESS
+    }
+}
+
+/// Reads a design: the file, or the ontology.yaml in the folder. A design with errors is printed as
+/// `check` prints it, and exit code 1 is returned. A file that cannot be read is exit code 2.
+fn read_design(path: &Path) -> Result<Schema, ExitCode> {
+    let file = if path.is_dir() {
+        path.join("ontology.yaml")
+    } else {
+        path.to_path_buf()
+    };
+    let bytes = match std::fs::read(&file) {
+        Ok(bytes) => bytes,
+        Err(error) => {
+            eprintln!("lattice: cannot read {}: {error}", file.display());
+            return Err(ExitCode::from(2));
+        }
+    };
+    let (schema, report) = load_bytes(&bytes);
+    match schema {
+        Some(schema) if !report.has_errors() => Ok(schema),
+        _ => {
+            let name = file.display().to_string();
+            let text = String::from_utf8_lossy(&bytes);
+            print!("{}", render(&report, &name, &text));
+            println!("{name}: {}", summary(&report));
+            Err(ExitCode::from(1))
+        }
+    }
 }
