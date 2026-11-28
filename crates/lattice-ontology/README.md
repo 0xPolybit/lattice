@@ -2,9 +2,9 @@
 
 The Lattice core. It reads `ontology.yaml`, checks it against [docs/04](../../docs/04-schema-language.md), and prints the findings. It is part of Phase 0, after the parser spike ([ADR-011](../../docs/14-decisions.md)).
 
-**Built so far:** the schema reader (with the reader policy from ADR-011), the schema shape checks, the semantic checks, the `lattice check` command, the `lattice init` command with two starter templates, `blank` and `shop`, and the `lattice show` command.
+**Built so far:** the schema reader (with the reader policy from ADR-011), the schema shape checks, the semantic checks, the `lattice check` command, the `lattice init` command with two starter templates, `blank` and `shop`, the `lattice show` command, and the `lattice fmt` command.
 
-**Not built yet:** `fmt`, `add`, `diff`, `export`, `check-data`, the Python and Node bindings, and package imports. Imports and references to packages are reported as LAT-E009 until package support exists.
+**Not built yet:** `add`, `diff`, `export`, `check-data`, the Python and Node bindings, and package imports. Imports and references to packages are reported as LAT-E009 until package support exists.
 
 ## Run it
 
@@ -17,6 +17,8 @@ The command reads `ontology.yaml` in the folder, or the file you name. It prints
 `lattice init NAME` creates a folder named `NAME` in the current folder. The folder holds `ontology.yaml`, `lattice.toml`, a `.gitignore` that ignores `.lattice/`, and an empty `data/` folder. `--template` picks the starter: `blank` (the default) or `shop`. The name must use lowercase letters, digits, and hyphens. The command never writes into a folder that already has files in it.
 
 `lattice show` prints the design in `ontology.yaml`: the name and version, the enums, and every class with its attributes and relations. `lattice show NAME` prints one class, with the members it inherits from its parents. Both need a file that checks with no errors. If the file has errors, `show` prints them as `check` does and exits with `1`. A class name that does not exist exits with `2`, with the closest name as a hint.
+
+`lattice fmt` rewrites `ontology.yaml` in the canonical layout: keys in the order of docs/04, two-space indentation, and quotes only where a value needs them. `lattice fmt --check` writes nothing, and exits with `1` if the file would change. `fmt` refuses a file with errors, and it refuses a file with a comment, because comments are not kept yet. It also refuses a link, or a file with more than one name, because replacing either would leave the other name with the old text. It checks that the new layout reads back as the same design before it writes anything, and it writes through a temporary file.
 
 ## Test it
 
@@ -33,6 +35,7 @@ The tests cover every rule in docs/04, the reader policy (nesting of 64 levels i
 - `src/check.rs`: the rules that need the whole schema, such as class references and inheritance cycles.
 - `src/report.rs` and `src/main.rs`: the findings, their layout, and the command line.
 - `src/show.rs`: the views that `lattice show` prints, the whole design and one class.
+- `src/canon.rs`: the canonical layout that `lattice fmt` writes, and the check that the layout reads back as the same design.
 - `src/names.rs`: naming rules and the suggestions for close matches.
 - `src/init.rs` and `templates/`: the starters that `lattice init` writes.
 
