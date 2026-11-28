@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use clap::{Arg, Command};
-use lattice_ontology::{check_bytes, init, render, summary};
+use lattice_ontology::{check_bytes, init, load_bytes, render, show, summary};
 
 fn main() -> ExitCode {
     let cli = Command::new("lattice")
@@ -43,6 +43,13 @@ fn main() -> ExitCode {
                         .default_value(".")
                         .help("A folder that contains ontology.yaml, or the file itself"),
                 ),
+        )
+        .subcommand(
+            Command::new("show")
+                .about("Print the design in ontology.yaml, or one class from it")
+                .arg(Arg::new("name").value_name("NAME").help(
+                    "A class to show, such as Order. Without it, the whole design is shown.",
+                )),
         );
     let matches = cli.get_matches();
     match matches.subcommand() {
@@ -56,6 +63,10 @@ fn main() -> ExitCode {
         Some(("check", sub)) => {
             let path = PathBuf::from(sub.get_one::<String>("path").map_or(".", String::as_str));
             check(&path)
+        }
+        Some(("show", sub)) => {
+            let name = sub.get_one::<String>("name").map(String::as_str);
+            show_design(name)
         }
         _ => ExitCode::from(2),
     }
@@ -99,4 +110,42 @@ fn check(path: &Path) -> ExitCode {
     } else {
         ExitCode::SUCCESS
     }
+}
+
+/// Prints the design in ontology.yaml, or one class from it. The file must pass the checks with
+/// no errors first, so that a view is never drawn from a broken design.
+fn show_design(name: Option<&str>) -> ExitCode {
+    let file = Path::new("ontology.yaml");
+    let bytes = match std::fs::read(file) {
+        Ok(bytes) => bytes,
+        Err(error) => {
+            eprintln!("lattice: cannot read {}: {error}", file.display());
+            return ExitCode::from(2);
+        }
+    };
+    let (schema, report) = load_bytes(&bytes);
+    let schema = match schema {
+        Some(schema) if !report.has_errors() => schema,
+        _ => {
+            let text = String::from_utf8_lossy(&bytes);
+            print!("{}", render(&report, "ontology.yaml", &text));
+            println!("ontology.yaml: {}", summary(&report));
+            return ExitCode::from(1);
+        }
+    };
+    let text = match name {
+        None => show::overview(&schema),
+        Some(name) => match show::class(&schema, name) {
+            Ok(text) => text,
+            Err(error) => {
+                eprintln!("lattice: {error} in ontology.yaml");
+                if let Some(help) = error.help() {
+                    eprintln!("help: {help}");
+                }
+                return ExitCode::from(2);
+            }
+        },
+    };
+    print!("{text}");
+    ExitCode::SUCCESS
 }

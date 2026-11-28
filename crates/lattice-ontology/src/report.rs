@@ -26,33 +26,51 @@ impl Report {
 
 /// Checks the raw bytes of a file. Text that is not UTF-8 is reported with its position.
 pub fn check_bytes(bytes: &[u8]) -> Report {
+    load_bytes(bytes).1
+}
+
+/// Reads and checks the raw bytes of a file, and returns the schema with the findings. Text that
+/// is not UTF-8 is reported with its position, and no schema is returned for it.
+pub fn load_bytes(bytes: &[u8]) -> (Option<schema::Schema>, Report) {
     match std::str::from_utf8(bytes) {
-        Ok(text) => check_text(text),
+        Ok(text) => load_text(text),
         Err(error) => {
             let valid = std::str::from_utf8(&bytes[..error.valid_up_to()]).unwrap_or_default();
             let pos = yaml::pos_of_byte(valid, valid.len());
             let diagnostic =
                 Diagnostic::new("LAT-E010", pos, 1, "the file is not valid UTF-8 text")
                     .with_help("save the file as UTF-8");
-            Report {
+            let report = Report {
                 diagnostics: vec![diagnostic],
-            }
+            };
+            (None, report)
         }
     }
 }
 
-/// Checks the text of a file: reads it, builds the schema, and runs the checks.
+/// Checks the text of a file.
 pub fn check_text(text: &str) -> Report {
+    load_text(text).1
+}
+
+/// Reads the text of a file, builds the schema, and runs the checks. The schema is returned
+/// whenever the reader could read the text, even when the checks found errors. It is `None` only
+/// when the reader refused the text.
+pub fn load_text(text: &str) -> (Option<schema::Schema>, Report) {
     let mut diagnostics = Vec::new();
-    match yaml::read(text) {
-        Err(diagnostic) => diagnostics.push(diagnostic),
+    let schema = match yaml::read(text) {
+        Err(diagnostic) => {
+            diagnostics.push(diagnostic);
+            None
+        }
         Ok(root) => {
             let schema = schema::build(root.as_ref(), &mut diagnostics);
             check::check(&schema, &mut diagnostics);
+            Some(schema)
         }
-    }
+    };
     diagnostics.sort_by_key(|d| (d.pos.line, d.pos.col));
-    Report { diagnostics }
+    (schema, Report { diagnostics })
 }
 
 /// The count line at the end of a check, such as `0 errors, 1 warning, 0 hints`.

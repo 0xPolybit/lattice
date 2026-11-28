@@ -11,7 +11,8 @@ pub mod init;
 pub mod names;
 pub mod report;
 pub mod schema;
+pub mod show;
 pub mod yaml;
 
 pub use diagnostic::{Diagnostic, Pos, Severity};
-pub use report::{check_bytes, check_text, render, summary, Report};
+pub use report::{check_bytes, check_text, load_bytes, load_text, render, summary, Report};

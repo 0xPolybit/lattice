@@ -2,9 +2,9 @@
 
 The Lattice core. It reads `ontology.yaml`, checks it against [docs/04](../../docs/04-schema-language.md), and prints the findings. It is part of Phase 0, after the parser spike ([ADR-011](../../docs/14-decisions.md)).
 
-**Built so far:** the schema reader (with the reader policy from ADR-011), the schema shape checks, the semantic checks, the `lattice check` command, and the `lattice init` command with two starter templates, `blank` and `shop`.
+**Built so far:** the schema reader (with the reader policy from ADR-011), the schema shape checks, the semantic checks, the `lattice check` command, the `lattice init` command with two starter templates, `blank` and `shop`, and the `lattice show` command.
 
-**Not built yet:** `show`, `fmt`, `add`, `diff`, `export`, `check-data`, the Python and Node bindings, and package imports. Imports and references to packages are reported as LAT-E009 until package support exists.
+**Not built yet:** `fmt`, `add`, `diff`, `export`, `check-data`, the Python and Node bindings, and package imports. Imports and references to packages are reported as LAT-E009 until package support exists.
 
 ## Run it
 
@@ -16,13 +16,15 @@ The command reads `ontology.yaml` in the folder, or the file you name. It prints
 
 `lattice init NAME` creates a folder named `NAME` in the current folder. The folder holds `ontology.yaml`, `lattice.toml`, a `.gitignore` that ignores `.lattice/`, and an empty `data/` folder. `--template` picks the starter: `blank` (the default) or `shop`. The name must use lowercase letters, digits, and hyphens. The command never writes into a folder that already has files in it.
 
+`lattice show` prints the design in `ontology.yaml`: the name and version, the enums, and every class with its attributes and relations. `lattice show NAME` prints one class, with the members it inherits from its parents. Both need a file that checks with no errors. If the file has errors, `show` prints them as `check` does and exits with `1`. A class name that does not exist exits with `2`, with the closest name as a hint.
+
 ## Test it
 
 ```bash
 cargo test -p lattice-ontology
 ```
 
-The tests cover every rule in docs/04, the reader policy (nesting of 64 levels in each form, anchors and alias bombs, duplicate keys, NUL bytes, invalid UTF-8, the 1 MiB limit, and positions counted in characters), the exit codes, a golden file for a known report (`tests/golden/shop-typo.txt`), and the starters that `lattice init` writes.
+The tests cover every rule in docs/04, the reader policy (nesting of 64 levels in each form, anchors and alias bombs, duplicate keys, NUL bytes, invalid UTF-8, the 1 MiB limit, and positions counted in characters), the exit codes, golden files for a known report (`tests/golden/shop-typo.txt`) and for the shop design (`tests/golden/shop-show.txt`), the starters that `lattice init` writes, and the `show` command.
 
 ## Where things are
 
@@ -30,6 +32,7 @@ The tests cover every rule in docs/04, the reader policy (nesting of 64 levels i
 - `src/schema.rs`: builds the schema model and checks the shape of each value.
 - `src/check.rs`: the rules that need the whole schema, such as class references and inheritance cycles.
 - `src/report.rs` and `src/main.rs`: the findings, their layout, and the command line.
+- `src/show.rs`: the views that `lattice show` prints, the whole design and one class.
 - `src/names.rs`: naming rules and the suggestions for close matches.
 - `src/init.rs` and `templates/`: the starters that `lattice init` writes.
 

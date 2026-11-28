@@ -89,3 +89,81 @@ fn init_with_a_bad_name_is_a_usage_error() {
     assert_eq!(code, 2);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// Runs the binary in `dir`. Returns the exit code, stdout, and stderr.
+fn run_in(dir: &Path, args: &[&str]) -> (i32, String, String) {
+    let output = Command::new(env!("CARGO_BIN_EXE_lattice"))
+        .args(args)
+        .current_dir(dir)
+        .output()
+        .expect("the lattice binary runs");
+    (
+        output.status.code().unwrap_or(-1),
+        String::from_utf8_lossy(&output.stdout).into_owned(),
+        String::from_utf8_lossy(&output.stderr).into_owned(),
+    )
+}
+
+/// The shop example folder, which checks clean.
+fn shop_example() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/shop")
+}
+
+#[test]
+fn show_prints_the_whole_design_of_a_new_project() {
+    let dir = empty_folder("show-all");
+    let (code, out) = lattice_in(&dir, &["init", "demo", "--template", "shop"]);
+    assert_eq!(code, 0, "{out}");
+    let (code, out) = lattice_in(&dir.join("demo"), &["show"]);
+    assert_eq!(code, 0, "{out}");
+    assert!(out.starts_with("demo 0.1.0\n"), "{out}");
+    assert!(out.contains("\nOrder\n"), "{out}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn show_with_a_class_name_prints_only_that_class() {
+    let (code, out, err) = run_in(&shop_example(), &["show", "Order"]);
+    assert_eq!(code, 0, "{err}");
+    assert!(out.starts_with("Order\n"), "{out}");
+    assert!(
+        out.contains("    customer  -> Customer  exactly one\n"),
+        "{out}"
+    );
+    assert!(!out.contains("Enums"), "{out}");
+}
+
+#[test]
+fn show_with_a_misspelled_class_suggests_the_right_name() {
+    let (code, _, err) = run_in(&shop_example(), &["show", "Ordr"]);
+    assert_eq!(code, 2);
+    assert!(
+        err.contains("lattice: there is no class named 'Ordr' in ontology.yaml"),
+        "{err}"
+    );
+    assert!(err.contains("help: did you mean 'Order'?"), "{err}");
+}
+
+#[test]
+fn show_on_a_file_with_errors_lists_them_and_exits_1() {
+    let dir = empty_folder("show-errors");
+    std::fs::copy(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/shop-typo.yaml"),
+        dir.join("ontology.yaml"),
+    )
+    .expect("the fixture is copied");
+    let (code, out, _) = run_in(&dir, &["show"]);
+    assert_eq!(code, 1, "{out}");
+    assert!(out.contains("error[LAT-E002]"), "{out}");
+    assert!(out.ends_with("1 error, 0 warnings, 0 hints\n"), "{out}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn show_without_an_ontology_file_is_a_usage_error() {
+    let dir = empty_folder("show-missing");
+    let (code, _, err) = run_in(&dir, &["show"]);
+    assert_eq!(code, 2);
+    assert!(err.contains("cannot read ontology.yaml"), "{err}");
+    let _ = std::fs::remove_dir_all(&dir);
+}

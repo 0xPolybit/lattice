@@ -24,7 +24,7 @@ The command is `lattice`. The Python library is `lattice_ontology`.
 
 ## A two-minute tour
 
-This shows the planned version 1 workflow. So far `lattice init` and `lattice check` work.
+This shows the planned version 1 workflow. So far `lattice init`, `lattice check`, and `lattice show` work.
 
 ```bash
 lattice init shop --template shop     # creates ontology.yaml, lattice.toml and data/
@@ -72,5 +72,5 @@ On 2026-11-28 the project owner agreed with each recommendation. The full record
 
 The blueprint is written, and Phase 0 ([13](13-roadmap-and-decisions.md)) has started.
 
-- **Done:** the YAML parser was chosen by a spike (ADR-011 in [14](14-decisions.md)). The schema reader and checker are built, with the `lattice check` command. `lattice init` creates a project from a starter template.
-- **Still to do:** the commands `show`, `fmt`, `add`, `diff`, and `export`, the six exports, the Python and Node libraries, and the installs from PyPI, npm, and cargo. The exit tests in [13](13-roadmap-and-decisions.md) come last.
+- **Done:** the YAML parser was chosen by a spike (ADR-011 in [14](14-decisions.md)). The schema reader and checker are built, with the `lattice check` command. `lattice init` creates a project from a starter template. `lattice show` prints the design, or one class.
+- **Still to do:** the commands `fmt`, `add`, `diff`, and `export`, the six exports, the Python and Node libraries, and the installs from PyPI, npm, and cargo. The exit tests in [13](13-roadmap-and-decisions.md) come last.
