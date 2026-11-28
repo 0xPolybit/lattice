@@ -6,8 +6,10 @@
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use clap::{Arg, ArgAction, Command};
+use clap::{Arg, ArgAction, ArgMatches, Command};
+use lattice_ontology::add::{add_to_file, AddError, AttributeSpec, Change, RelationSpec};
 use lattice_ontology::canon::{format_bytes, FormatError};
+use lattice_ontology::files::{link_problem, write_file_atomic};
 use lattice_ontology::{check_bytes, init, load_bytes, render, show, summary};
 
 fn main() -> ExitCode {
@@ -61,6 +63,56 @@ fn main() -> ExitCode {
                         .action(ArgAction::SetTrue)
                         .help("Do not write. Exit 1 when the file would change."),
                 ),
+        )
+        .subcommand(
+            Command::new("add")
+                .about("Add a class, an attribute, or a relation to ontology.yaml")
+                .subcommand_required(true)
+                .arg_required_else_help(true)
+                .subcommand(
+                    Command::new("class")
+                        .about("Add a class, which starts with no attributes or relations")
+                        .arg(
+                            Arg::new("name")
+                                .value_name("NAME")
+                                .required(true)
+                                .help("The class name, in CamelCase, such as Invoice"),
+                        ),
+                )
+                .subcommand(
+                    Command::new("attr")
+                        .about("Add an attribute to a class")
+                        .arg(
+                            Arg::new("class")
+                                .value_name("CLASS")
+                                .required(true)
+                                .help("The class to add to"),
+                        )
+                        .arg(
+                            Arg::new("spec")
+                                .value_name("NAME:TYPE[:FLAGS]")
+                                .required(true)
+                                .help(
+                                    "Such as total:decimal:required. The flags are required, unique, and many.",
+                                ),
+                        ),
+                )
+                .subcommand(
+                    Command::new("rel")
+                        .about("Add a relation to a class")
+                        .arg(
+                            Arg::new("class")
+                                .value_name("CLASS")
+                                .required(true)
+                                .help("The class to add to"),
+                        )
+                        .arg(
+                            Arg::new("spec")
+                                .value_name("NAME:TARGET:one|many[:required]")
+                                .required(true)
+                                .help("Such as customer:Customer:one:required"),
+                        ),
+                ),
         );
     let matches = cli.get_matches();
     match matches.subcommand() {
@@ -80,6 +132,7 @@ fn main() -> ExitCode {
             show_design(name)
         }
         Some(("fmt", sub)) => format_file(sub.get_flag("check")),
+        Some(("add", sub)) => add_from_args(sub),
         _ => ExitCode::from(2),
     }
 }
@@ -162,28 +215,6 @@ fn show_design(name: Option<&str>) -> ExitCode {
     ExitCode::SUCCESS
 }
 
-/// Why `fmt` will not replace this file, if it is a link. Replacing a link would leave its target
-/// unformatted, and replacing a file with other names would leave those names with the old text.
-fn link_problem(file: &Path) -> Option<&'static str> {
-    let metadata = std::fs::symlink_metadata(file).ok()?;
-    if metadata.file_type().is_symlink() {
-        return Some(
-            "ontology.yaml is a link to another file, so fmt will not replace it. Run fmt on the \
-             file it points to instead.",
-        );
-    }
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::MetadataExt;
-        if metadata.nlink() > 1 {
-            return Some(
-                "ontology.yaml has more than one name (a hard link), so fmt will not replace it.",
-            );
-        }
-    }
-    None
-}
-
 /// Rewrites ontology.yaml in the canonical layout. With `check_only`, it reports whether the file
 /// would change, and writes nothing.
 fn format_file(check_only: bool) -> ExitCode {
@@ -229,7 +260,7 @@ fn format_file(check_only: bool) -> ExitCode {
         println!("ontology.yaml would change. Run `lattice fmt` to format it.");
         return ExitCode::from(1);
     }
-    if let Err(error) = write_atomic(file, &layout) {
+    if let Err(error) = write_file_atomic(file, &layout) {
         eprintln!(
             "lattice: cannot write ontology.yaml: {error}. If another program has the file open, \
              close it. If the file is read-only, make it writable. Then run fmt again. The file \
@@ -241,67 +272,73 @@ fn format_file(check_only: bool) -> ExitCode {
     ExitCode::SUCCESS
 }
 
-/// Writes a file through a new temporary file in the same folder, then renames it over the old
-/// one, so that an interrupted write leaves the old file in place. The temporary file must not
-/// exist yet, so a link planted at its name is never followed. The old file's permissions are
-/// kept, and the data is flushed to disk before the rename.
-fn write_atomic(path: &Path, text: &str) -> std::io::Result<()> {
-    let folder = match path.parent() {
-        Some(folder) if !folder.as_os_str().is_empty() => folder,
-        _ => Path::new("."),
+/// Runs `add` from the arguments of its subcommand. A spec that cannot be read is refused before
+/// the file is opened.
+fn add_from_args(sub: &ArgMatches) -> ExitCode {
+    let change = match sub.subcommand() {
+        Some(("class", args)) => Ok(Change::Class {
+            name: text_arg(args, "name"),
+        }),
+        Some(("attr", args)) => {
+            AttributeSpec::parse(&text_arg(args, "spec")).map(|spec| Change::Attribute {
+                class: text_arg(args, "class"),
+                spec,
+            })
+        }
+        Some(("rel", args)) => {
+            RelationSpec::parse(&text_arg(args, "spec")).map(|spec| Change::Relation {
+                class: text_arg(args, "class"),
+                spec,
+            })
+        }
+        _ => return ExitCode::from(2),
     };
-    let name = path.file_name().map_or_else(
-        || "ontology.yaml".to_string(),
-        |name| name.to_string_lossy().into_owned(),
-    );
-    let nanos = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |elapsed| elapsed.as_nanos());
-    let temp = folder.join(format!(
-        ".{name}.{}-{nanos}.lattice-tmp",
-        std::process::id()
-    ));
-    // The temporary file has the old file's permissions from the moment it exists, so no other
-    // user can read the new text before the permissions are right. Owners, extended attributes,
-    // and access control lists are not copied.
-    let original = std::fs::metadata(path)?;
-    let mut options = std::fs::OpenOptions::new();
-    options.write(true).create_new(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
-        options.mode(original.permissions().mode());
+    match change {
+        Ok(change) => add_command(&change),
+        Err(error) => refuse_add(&error),
     }
-    let file = options.open(&temp)?;
-    let written = write_and_flush(file, text.as_bytes())
-        .and_then(|()| std::fs::set_permissions(&temp, original.permissions()))
-        .and_then(|()| std::fs::rename(&temp, path));
-    if let Err(error) = written {
-        let _ = std::fs::remove_file(&temp);
-        return Err(error);
-    }
-    sync_folder(folder);
-    Ok(())
 }
 
-/// Writes the bytes and flushes them to disk. The file is closed when this returns.
-fn write_and_flush(mut file: std::fs::File, bytes: &[u8]) -> std::io::Result<()> {
-    use std::io::Write;
-    file.write_all(bytes)?;
-    file.sync_all()
+fn text_arg(args: &ArgMatches, key: &str) -> String {
+    args.get_one::<String>(key).cloned().unwrap_or_default()
 }
 
-/// Flushes a folder's entries to disk, so that a rename survives a power cut. Only Unix lets a
-/// folder be opened and synced this way, so elsewhere this does nothing.
-fn sync_folder(folder: &Path) {
-    #[cfg(unix)]
-    {
-        if let Ok(dir) = std::fs::File::open(folder) {
-            let _ = dir.sync_all();
+/// Adds the item to ontology.yaml in the current folder. A refusal changes nothing.
+fn add_command(change: &Change) -> ExitCode {
+    let file = Path::new("ontology.yaml");
+    match add_to_file(file, change) {
+        Ok(()) => {
+            println!("{}", added_message(change));
+            ExitCode::SUCCESS
+        }
+        Err(AddError::Invalid { report, text }) => {
+            print!("{}", render(&report, "ontology.yaml", &text));
+            println!("ontology.yaml: {}", summary(&report));
+            println!("lattice add did not change the file.");
+            ExitCode::from(1)
+        }
+        Err(error) => refuse_add(&error),
+    }
+}
+
+fn added_message(change: &Change) -> String {
+    match change {
+        Change::Class { name } => format!("Added class {name} to ontology.yaml."),
+        Change::Attribute { class, spec } => {
+            format!("Added attribute {} to {class} in ontology.yaml.", spec.name)
+        }
+        Change::Relation { class, spec } => {
+            format!("Added relation {} to {class} in ontology.yaml.", spec.name)
         }
     }
-    #[cfg(not(unix))]
-    {
-        let _ = folder;
+}
+
+/// Prints why `add` refused, with its hint. A refusal never changes the file.
+fn refuse_add(error: &AddError) -> ExitCode {
+    eprintln!("lattice: {error}");
+    if let Some(help) = error.help() {
+        eprintln!("help: {help}");
     }
+    eprintln!("The file was not changed.");
+    ExitCode::from(2)
 }
