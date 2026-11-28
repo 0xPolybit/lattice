@@ -1,0 +1,8 @@
+flag_true: true
+flag_false: false
+word_no: no
+word_on: on
+nothing: null
+decimal_value: 1.10
+version_text: 0.1.0
+name_unicode: Café

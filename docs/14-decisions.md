@@ -2,7 +2,7 @@
 
 > **Status:** draft v1.1 (2026-11-28) · fifteen decisions · each shows the reason, the alternatives rejected, and when to revisit it
 
-**Status key.** *Owner decision* means the project owner agreed to this on 2026-11-28. *Blueprint default* means this is the blueprint's own choice, which follows from the decisions above it. Blueprint defaults remain open to change through the usual review.
+**Status key.** *Owner decision* means the project owner agreed to this on 2026-11-28. *Blueprint default* means this is the blueprint's own choice, which follows from the decisions above it. Blueprint defaults remain open to change through the usual review. *Spike decision* means a Phase 0 test settled it, and the evidence is linked from the ADR.
 
 | ID | Decision | Status |
 |---|---|---|
@@ -16,9 +16,9 @@
 | ADR-008 | Local first: no server, no account, no telemetry in version 1 | Blueprint default |
 | ADR-009 | Plugins are separate programs that speak JSON Lines | Blueprint default |
 | ADR-010 | Enterprise features are deferred and archived | Blueprint default |
-| ADR-011 | The YAML parser is chosen by a spike; `serde_yaml` is not used | Blueprint default; parser chosen in Phase 0 |
+| ADR-011 | The YAML parser is saphyr's event parser (`saphyr-parser`); `serde_yaml` is not used | Spike decision (2026-11-28); licence settled (ADR-013) |
 | ADR-012 | Checks outside the standard are documented, not hidden | Blueprint default |
-| ADR-013 | The project keeps MIT; dependencies must be permissive | Owner decision |
+| ADR-013 | The project keeps MIT; dependencies must be permissive: MIT, Apache-2.0, BSD, ISC, or Unicode-3.0 | Owner decision (amended 2026-11-28) |
 | ADR-014 | The project is Lattice; the packages are `lattice-ontology`, with the Python import `lattice_ontology` | Owner decision |
 | ADR-015 | Ontology packages use semantic versions with fixed diff rules; one version number for Lattice across all registries | Blueprint default |
 
@@ -124,15 +124,20 @@
 
 **Revisit when.** Phase 4 is complete, and real users ask for these features.
 
-## ADR-011 · The YAML parser is chosen by a spike
+## ADR-011 · The YAML parser is saphyr's event parser
 
-**Decision.** Phase 0 compares `saphyr` (MIT or Apache-2.0, updated in November 2026) and `yaml-rust2` (MIT or Apache-2.0, updated in November 2026). It keeps the one that reads our files correctly and safely. `serde_yaml` is not used. Its repository is archived, and its last release was in March 2024.
+**Decision (spike, 2026-11-28).** The schema reader uses `saphyr-parser` 0.4.1, the event parser of the saphyr project (MIT OR Apache-2.0). It reads the parser's events, builds its own tree, and enforces these rules itself: no anchors or aliases; a nesting limit of 64 levels, for block and flow nesting alike; no duplicate keys; no NUL byte; a leading byte-order mark removed; and 1-based line and character-column positions for every key and value. It never uses a library's loader on input files. The evidence is in [spikes/yaml-parser/RESULTS.md](../spikes/yaml-parser/RESULTS.md).
 
-**Why.** The parser reads every file a user writes, so it must be maintained and safe.
+**Why.** yaml-rust2 fails a required check: a NUL byte makes it silently drop the rest of the file, so a truncated schema would be accepted with no error. Both libraries' loaders overflow the stack on 10,000 levels of nested block sequences, so the reader must not use them. saphyr passed every required check. Its loader also rejects duplicate keys and stops alias bombs with a budget of 100,000 nodes, where yaml-rust2 expanded a six-level bomb to 672,604 nodes.
 
-**Alternatives rejected.** *`serde_yaml`,* which is deprecated. *`serde_yml`,* a pre-1.0 fork with uncertain maintenance.
+**Alternatives rejected.** *yaml-rust2* 0.13.2, which fails a required check (silent truncation after a NUL byte). It also has no alias budget in its loader, and its documentation says its columns are 1-based when they are 0-based. *`serde_yaml`,* which is deprecated. *`serde_yml`,* a pre-1.0 fork with uncertain maintenance.
 
-**Revisit when.** The chosen parser is abandoned, or the spike finds a safety problem.
+**Consequences.**
+- The product depends on `saphyr-parser` 0.4.1 only. That tree has seven crates, all MIT, Apache-2.0, or both, except `unicode-ident`, which is `(MIT OR Apache-2.0) AND Unicode-3.0`. The Unicode-3.0 part is needed only at compile time. `thiserror`, which brings it in, has no feature flag to turn it off. On 2026-11-28 the owner added Unicode-3.0 to ADR-013's list, as recommended, so the decision is final.
+- Nesting: flow nesting is capped by the libraries at 255 levels. Block nesting is capped by neither. saphyr's fix is open pull request #157, "parser: limit block collection nesting depth" (checked 2026-11-28). The reader's own limit of 64 levels is therefore the protection that counts.
+- The file size limit (1 MiB, LAT-E011) and the one-document rule (LAT-E012) are reader policies. Phase 0 built and tested both in `crates/lattice-ontology`.
+
+**Revisit when.** The parser is abandoned, or a later check finds a safety problem.
 
 ## ADR-012 · Checks outside the standard are documented
 
@@ -146,11 +151,13 @@
 
 ## ADR-013 · Licence and dependencies
 
-**Decision (owner, 2026-11-28).** The project keeps the MIT licence in its `LICENSE` file. Dependencies must be permissive: MIT, Apache-2.0, BSD, or ISC. The research sources are read for ideas only, and no code is copied from them. The owlready2 library is not used, because its licence is LGPL-3.0 ([11](11-security-and-privacy.md)).
+**Decision (owner, 2026-11-28).** The project keeps the MIT licence in its `LICENSE` file. Dependencies must be permissive: MIT, Apache-2.0, BSD, ISC, or Unicode-3.0. The research sources are read for ideas only, and no code is copied from them. The owlready2 library is not used, because its licence is LGPL-3.0 ([11](11-security-and-privacy.md)).
 
-**Why.** Permissive licences are simple for users and for companies that adopt the tool.
+**Amended 2026-11-28.** Unicode-3.0 was added to the list, for `unicode-ident`. That crate is a compile-time dependency of `saphyr-parser`, through `thiserror` (see ADR-011). The owner agreed with the recommendation.
 
-**Alternatives rejected.** *Copyleft dependencies.* They would limit how the tool can be used. *Copying code from Ontexus.* Its PolyForm Noncommercial licence forbids it.
+**Why.** Permissive licences are simple for users and for companies that adopt the tool. Unicode-3.0 is also a permissive licence: its only conditions are to keep the copyright and licence notices.
+
+**Alternatives rejected.** *Copyleft dependencies.* They would limit how the tool can be used. *Copying code from Ontexus.* Its PolyForm Noncommercial licence forbids it. *Allowing one crate by name.* It would need an exception list to maintain, for one compile-time dependency.
 
 **Revisit when.** The owner chooses a different licence.
 

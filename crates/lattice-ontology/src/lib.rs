@@ -1,0 +1,16 @@
+//! Lattice core: reads and checks an ontology design written in plain YAML.
+//!
+//! A file passes through four steps. [`yaml`] reads the text under the reader's policy
+//! (ADR-011). [`schema::build`] turns the tree into a typed [`schema::Schema`] and checks
+//! its shape. [`check::check`] applies the rules that need the whole schema. [`report`]
+//! gathers the findings and prints them.
+
+pub mod check;
+pub mod diagnostic;
+pub mod names;
+pub mod report;
+pub mod schema;
+pub mod yaml;
+
+pub use diagnostic::{Diagnostic, Pos, Severity};
+pub use report::{check_bytes, check_text, render, summary, Report};

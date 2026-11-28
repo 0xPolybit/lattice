@@ -1,0 +1,643 @@
+//! The checker: the rules in docs/04 that need the whole schema, such as whether a class that a
+//! relation names exists. Each rule reports at the position of the value it is about.
+
+use std::collections::{HashMap, HashSet};
+use std::sync::OnceLock;
+
+use regex::Regex;
+
+use crate::diagnostic::{Diagnostic, Severity};
+use crate::names::{
+    closest, is_camel_case, is_package_name, is_reserved, is_snake_case, to_camel_case,
+    to_snake_case,
+};
+use crate::schema::{Attribute, Class, Enum, Relation, Schema, Text};
+
+/// The built-in attribute types. Any other type must be the name of an enum.
+pub static BUILT_IN_TYPES: [&str; 6] = [
+    "string", "integer", "decimal", "boolean", "date", "datetime",
+];
+
+/// The pattern for a semantic version, from semver.org.
+const SEMVER: &str = r"^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:-((?:0|[1-9][0-9]*|[0-9]*[a-zA-Z-][0-9a-zA-Z-]*)(?:\.(?:0|[1-9][0-9]*|[0-9]*[a-zA-Z-][0-9a-zA-Z-]*))*))?(?:\+([0-9a-zA-Z-]+(?:\.[0-9a-zA-Z-]+)*))?$";
+
+/// What a type name in `type:` refers to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Resolved {
+    Builtin(&'static str),
+    Enum,
+    Unknown,
+}
+
+/// Runs the rules that need the whole schema. Hints are added only when there are no errors,
+/// because an error, such as a misspelled class, can make a class look unused.
+pub fn check(schema: &Schema, diags: &mut Vec<Diagnostic>) {
+    check_top_level(schema, diags);
+    check_imports(schema, diags);
+    let index = Index::new(schema);
+    for enum_def in &schema.enums {
+        check_enum(enum_def, diags);
+    }
+    for class in &schema.classes {
+        check_class(class, &index, diags);
+    }
+    check_inheritance(schema, &index, diags);
+    if !diags.iter().any(|d| d.severity() == Severity::Error) {
+        check_unused(schema, diags);
+    }
+}
+
+/// The names of the classes and enums, for lookups and suggestions. Declaration order is kept.
+struct Index<'a> {
+    classes: HashMap<&'a str, &'a Class>,
+    class_names: Vec<&'a str>,
+    enum_names: Vec<&'a str>,
+    enum_set: HashSet<&'a str>,
+}
+
+impl<'a> Index<'a> {
+    fn new(schema: &'a Schema) -> Self {
+        Index {
+            classes: schema
+                .classes
+                .iter()
+                .map(|c| (c.name.value.as_str(), c))
+                .collect(),
+            class_names: schema
+                .classes
+                .iter()
+                .map(|c| c.name.value.as_str())
+                .collect(),
+            enum_names: schema.enums.iter().map(|e| e.name.value.as_str()).collect(),
+            enum_set: schema.enums.iter().map(|e| e.name.value.as_str()).collect(),
+        }
+    }
+
+    fn resolve(&self, ty: &str) -> Resolved {
+        match BUILT_IN_TYPES.iter().find(|b| **b == ty) {
+            Some(builtin) => Resolved::Builtin(builtin),
+            None if self.enum_set.contains(ty) => Resolved::Enum,
+            None => Resolved::Unknown,
+        }
+    }
+}
+
+fn check_top_level(schema: &Schema, diags: &mut Vec<Diagnostic>) {
+    if let Some(name) = &schema.name {
+        if !is_package_name(&name.value) {
+            diags.push(
+                Diagnostic::new(
+                    "LAT-E018",
+                    name.pos,
+                    name.len,
+                    format!("the name '{}' is not valid", name.value),
+                )
+                .with_help(
+                    "use lowercase letters, digits, and hyphens only, such as 'shop' or 'shop-2'",
+                ),
+            );
+        }
+    }
+    if let Some(version) = &schema.version {
+        if !is_semver(&version.value) {
+            diags.push(
+                Diagnostic::new(
+                    "LAT-E018",
+                    version.pos,
+                    version.len,
+                    format!("the version '{}' is not a semantic version", version.value),
+                )
+                .with_help("use three numbers separated by dots, such as 0.1.0"),
+            );
+        }
+    }
+}
+
+fn is_semver(version: &str) -> bool {
+    static PATTERN: OnceLock<Regex> = OnceLock::new();
+    PATTERN
+        .get_or_init(|| Regex::new(SEMVER).expect("the semver pattern is valid"))
+        .is_match(version)
+}
+
+/// Imports need packages, which this version cannot read yet. Each one is reported, so that
+/// nothing is silently accepted.
+fn check_imports(schema: &Schema, diags: &mut Vec<Diagnostic>) {
+    for import in &schema.imports {
+        diags.push(
+            Diagnostic::new(
+                "LAT-E009",
+                import.name.pos,
+                import.name.len,
+                format!(
+                    "the import '{}' cannot be checked: packages are not supported in this version",
+                    import.name.value
+                ),
+            )
+            .with_help("remove the import for now"),
+        );
+    }
+}
+
+fn check_enum(enum_def: &Enum, diags: &mut Vec<Diagnostic>) {
+    let name = &enum_def.name;
+    if BUILT_IN_TYPES.contains(&name.value.as_str()) {
+        diags.push(
+            Diagnostic::new(
+                "LAT-E001",
+                name.pos,
+                name.len,
+                format!(
+                    "the enum name '{}' is also the name of a built-in type",
+                    name.value
+                ),
+            )
+            .with_help("choose another name for the enum"),
+        );
+    }
+    if !is_camel_case(&name.value) {
+        diags.push(name_warning(
+            name,
+            "enum name",
+            "CamelCase",
+            to_camel_case(&name.value),
+        ));
+    }
+    if enum_def.values.is_empty() {
+        diags.push(
+            Diagnostic::new(
+                "LAT-E005",
+                name.pos,
+                name.len,
+                format!("enum '{}' has no values", name.value),
+            )
+            .with_help("list at least one value, such as: values: [one, two]"),
+        );
+    }
+    let mut seen: HashSet<&str> = HashSet::new();
+    for value in &enum_def.values {
+        if !is_snake_case(&value.value) {
+            diags.push(name_warning(
+                value,
+                "value",
+                "snake_case",
+                to_snake_case(&value.value),
+            ));
+        }
+        if !seen.insert(value.value.as_str()) {
+            diags.push(
+                Diagnostic::new(
+                    "LAT-E005",
+                    value.pos,
+                    value.len,
+                    format!(
+                        "the value '{}' is listed twice in enum '{}'",
+                        value.value, name.value
+                    ),
+                )
+                .with_help("remove the repeated value"),
+            );
+        }
+    }
+}
+
+fn check_class(class: &Class, index: &Index<'_>, diags: &mut Vec<Diagnostic>) {
+    let name = &class.name;
+    if !is_camel_case(&name.value) {
+        diags.push(name_warning(
+            name,
+            "class name",
+            "CamelCase",
+            to_camel_case(&name.value),
+        ));
+    }
+    let described = class
+        .description
+        .as_ref()
+        .is_some_and(|d| !d.value.trim().is_empty());
+    if !described {
+        diags.push(
+            Diagnostic::new(
+                "LAT-W002",
+                name.pos,
+                name.len,
+                format!("class '{}' has no description", name.value),
+            )
+            .with_help("add a one-line description; exports and drafts use it"),
+        );
+    }
+    if let Some(parent) = &class.is_a {
+        check_class_reference(
+            parent,
+            index,
+            &format!("'is_a' on class '{}'", name.value),
+            diags,
+        );
+    }
+    for attribute in &class.attributes {
+        check_attribute(attribute, index, diags);
+    }
+    for relation in &class.relations {
+        check_relation(relation, class, index, diags);
+    }
+    // Attributes and relations share one list of names within a class.
+    let mut seen: HashSet<&str> = HashSet::new();
+    let names = class
+        .attributes
+        .iter()
+        .map(|a| &a.name)
+        .chain(class.relations.iter().map(|r| &r.name));
+    for n in names {
+        if !seen.insert(n.value.as_str()) {
+            diags.push(
+                Diagnostic::new(
+                    "LAT-E003",
+                    n.pos,
+                    n.len,
+                    format!("'{}' is used twice in class '{}'", n.value, name.value),
+                )
+                .with_help("rename one of them; attributes and relations share one list of names"),
+            );
+        }
+    }
+}
+
+/// `to` and `is_a` name a class in this file. A name with a colon names a package, which this
+/// version cannot read.
+fn check_class_reference(
+    target: &Text,
+    index: &Index<'_>,
+    context: &str,
+    diags: &mut Vec<Diagnostic>,
+) {
+    if target.value.contains(':') {
+        diags.push(
+            Diagnostic::new(
+                "LAT-E009",
+                target.pos,
+                target.len,
+                format!(
+                    "'{}' cannot be checked: packages are not supported in this version",
+                    target.value
+                ),
+            )
+            .with_help("point it at a class in this file for now"),
+        );
+        return;
+    }
+    if index.classes.contains_key(target.value.as_str()) {
+        return;
+    }
+    let diagnostic = Diagnostic::new(
+        "LAT-E002",
+        target.pos,
+        target.len,
+        format!(
+            "{context} points to '{}', which is not a class",
+            target.value
+        ),
+    );
+    let diagnostic = match closest(&target.value, index.class_names.iter().copied()) {
+        Some(suggestion) => diagnostic.with_help(format!("did you mean '{suggestion}'?")),
+        None => diagnostic.with_help("add a class with this name, or correct the spelling"),
+    };
+    diags.push(diagnostic);
+}
+
+fn check_attribute(attribute: &Attribute, index: &Index<'_>, diags: &mut Vec<Diagnostic>) {
+    let name = &attribute.name;
+    if !is_snake_case(&name.value) {
+        diags.push(name_warning(
+            name,
+            "attribute name",
+            "snake_case",
+            to_snake_case(&name.value),
+        ));
+    }
+    if is_reserved(&name.value) {
+        diags.push(reserved_error(name));
+    }
+    let ty = attribute.ty.as_ref().map(|t| (t, index.resolve(&t.value)));
+    if let Some((t, Resolved::Unknown)) = ty {
+        diags.push(unknown_type(t, name, index));
+    }
+    // `known` is false when the type is missing or unknown, so that one mistake does not
+    // produce a second, guessed error.
+    let known = matches!(ty, Some((_, r)) if r != Resolved::Unknown);
+    let numeric = matches!(ty, Some((_, Resolved::Builtin("integer" | "decimal"))));
+    let type_name = attribute.ty.as_ref().map_or("", |t| t.value.as_str());
+
+    if let Some(unit) = &attribute.unit {
+        if known && !numeric {
+            diags.push(
+                Diagnostic::new(
+                    "LAT-W003",
+                    unit.pos,
+                    unit.len,
+                    format!("unit '{}' is used on attribute '{}', which has type '{type_name}'", unit.value, name.value),
+                )
+                .with_help("units apply to integer and decimal attributes; remove the unit, or change the type"),
+            );
+        }
+    }
+    if let Some(pattern) = &attribute.pattern {
+        if known && !matches!(ty, Some((_, Resolved::Builtin("string")))) {
+            diags.push(
+                Diagnostic::new(
+                    "LAT-E016",
+                    pattern.pos,
+                    pattern.len,
+                    format!("pattern applies only to string attributes, but '{}' has type '{type_name}'", name.value),
+                )
+                .with_help("remove the pattern, or change the type to string"),
+            );
+        }
+        if let Err(error) = Regex::new(&pattern.value) {
+            diags.push(
+                Diagnostic::new(
+                    "LAT-E006",
+                    pattern.pos,
+                    pattern.len,
+                    format!(
+                        "the pattern '{}' is not a valid regular expression",
+                        pattern.value
+                    ),
+                )
+                .with_help(format!("the regex parser says: {}", regex_reason(&error))),
+            );
+        }
+    }
+    if known && !numeric {
+        for limit in [&attribute.min, &attribute.max].into_iter().flatten() {
+            diags.push(
+                Diagnostic::new(
+                    "LAT-E016",
+                    limit.pos,
+                    limit.len,
+                    format!("min and max apply only to integer and decimal attributes, but '{}' has type '{type_name}'", name.value),
+                )
+                .with_help("remove min and max, or change the type to integer or decimal"),
+            );
+        }
+    }
+    if let (Some(min), Some(max)) = (&attribute.min, &attribute.max) {
+        if min.value.compare(&max.value) == std::cmp::Ordering::Greater {
+            diags.push(
+                Diagnostic::new(
+                    "LAT-E007",
+                    min.pos,
+                    min.len,
+                    format!(
+                        "min ({}) is greater than max ({}) for attribute '{}'",
+                        min.value.text, max.value.text, name.value
+                    ),
+                )
+                .with_help(
+                    "swap the two values, or change them so that min is no greater than max",
+                ),
+            );
+        }
+    }
+    if let (Some(unique), Some(many)) = (&attribute.unique, &attribute.many) {
+        if unique.value && many.value {
+            diags.push(
+                Diagnostic::new(
+                    "LAT-E008",
+                    unique.pos,
+                    unique.len,
+                    format!("attribute '{}' cannot be both unique and many", name.value),
+                )
+                .with_help("remove 'unique', or remove 'many'"),
+            );
+        }
+    }
+}
+
+fn check_relation(
+    relation: &Relation,
+    class: &Class,
+    index: &Index<'_>,
+    diags: &mut Vec<Diagnostic>,
+) {
+    let name = &relation.name;
+    if !is_snake_case(&name.value) {
+        diags.push(name_warning(
+            name,
+            "relation name",
+            "snake_case",
+            to_snake_case(&name.value),
+        ));
+    }
+    if is_reserved(&name.value) {
+        diags.push(reserved_error(name));
+    }
+    if let Some(target) = &relation.to {
+        let context = format!("relation '{}' on class '{}'", name.value, class.name.value);
+        check_class_reference(target, index, &context, diags);
+    }
+    if let Some(inverse) = &relation.inverse {
+        if is_reserved(&inverse.value) {
+            diags.push(reserved_error(inverse));
+        }
+        if !is_snake_case(&inverse.value) {
+            diags.push(name_warning(
+                inverse,
+                "inverse name",
+                "snake_case",
+                to_snake_case(&inverse.value),
+            ));
+        }
+    }
+}
+
+fn unknown_type(ty: &Text, attribute: &Text, index: &Index<'_>) -> Diagnostic {
+    let diagnostic = Diagnostic::new(
+        "LAT-E001",
+        ty.pos,
+        ty.len,
+        format!(
+            "unknown type '{}' for attribute '{}'",
+            ty.value, attribute.value
+        ),
+    );
+    if index.classes.contains_key(ty.value.as_str()) {
+        return diagnostic.with_help(format!(
+            "'{}' is a class; link to a class with a relation instead",
+            ty.value
+        ));
+    }
+    let candidates = BUILT_IN_TYPES
+        .iter()
+        .copied()
+        .chain(index.enum_names.iter().copied());
+    match closest(&ty.value, candidates) {
+        Some(suggestion) => diagnostic.with_help(format!("did you mean '{suggestion}'?")),
+        None => diagnostic.with_help(
+            "use one of: string, integer, decimal, boolean, date, datetime, or the name of an enum",
+        ),
+    }
+}
+
+fn name_warning(name: &Text, what: &str, style: &str, suggestion: String) -> Diagnostic {
+    let help = if suggestion.is_empty() {
+        format!("use {style}")
+    } else {
+        format!("use {style}, such as '{suggestion}'")
+    };
+    Diagnostic::new(
+        "LAT-W001",
+        name.pos,
+        name.len,
+        format!("{what} '{}' should be {style}", name.value),
+    )
+    .with_help(help)
+}
+
+fn reserved_error(name: &Text) -> Diagnostic {
+    Diagnostic::new(
+        "LAT-E019",
+        name.pos,
+        name.len,
+        format!("'{}' is reserved for the record format", name.value),
+    )
+    .with_help(
+        "choose another name; 'id', 'op', 'at', 'source', and 'class' are used by the records",
+    )
+}
+
+/// The reason the regex parser gives, without the layout of its message.
+fn regex_reason(error: &regex::Error) -> String {
+    let text = error.to_string();
+    text.lines()
+        .rev()
+        .find_map(|line| line.strip_prefix("error: "))
+        .map_or_else(
+            || text.lines().next().unwrap_or_default().to_string(),
+            str::to_string,
+        )
+}
+
+/// Finds inheritance cycles. Each class has at most one parent, so each walk is a single chain.
+fn check_inheritance(schema: &Schema, index: &Index<'_>, diags: &mut Vec<Diagnostic>) {
+    let parent: HashMap<&str, &str> = schema
+        .classes
+        .iter()
+        .filter_map(|c| {
+            let p = c.is_a.as_ref()?.value.as_str();
+            index
+                .classes
+                .contains_key(p)
+                .then_some((c.name.value.as_str(), p))
+        })
+        .collect();
+    let order: HashMap<&str, usize> = index
+        .class_names
+        .iter()
+        .enumerate()
+        .map(|(i, n)| (*n, i))
+        .collect();
+    // Classes whose chain of parents is already known to be finished.
+    let mut done: HashSet<&str> = HashSet::new();
+    for class in &schema.classes {
+        let mut path: Vec<&str> = Vec::new();
+        let mut current = Some(class.name.value.as_str());
+        while let Some(name) = current {
+            if done.contains(name) {
+                break;
+            }
+            if let Some(start) = path.iter().position(|p| *p == name) {
+                report_cycle(&path[start..], index, &order, diags);
+                break;
+            }
+            path.push(name);
+            current = parent.get(name).copied();
+        }
+        done.extend(path);
+    }
+}
+
+fn report_cycle(
+    cycle: &[&str],
+    index: &Index<'_>,
+    order: &HashMap<&str, usize>,
+    diags: &mut Vec<Diagnostic>,
+) {
+    // Reported once per cycle, at the parent of the class that is declared first.
+    let Some(first) = cycle
+        .iter()
+        .copied()
+        .min_by_key(|n| order.get(n).copied().unwrap_or(usize::MAX))
+    else {
+        return;
+    };
+    let Some(class) = index.classes.get(first) else {
+        return;
+    };
+    let Some(is_a) = &class.is_a else {
+        return;
+    };
+    let message = if cycle.len() == 1 {
+        format!("class '{first}' inherits from itself")
+    } else {
+        let mut chain = cycle.to_vec();
+        chain.push(first);
+        format!("inheritance cycle: {}", chain.join(" -> "))
+    };
+    diags.push(
+        Diagnostic::new("LAT-E004", is_a.pos, is_a.len, message).with_help(
+            "a class has one parent, and the chain of parents must end at a class with no parent",
+        ),
+    );
+}
+
+/// Hints about things that are declared but never used. Only run when there are no errors.
+fn check_unused(schema: &Schema, diags: &mut Vec<Diagnostic>) {
+    let used_types: HashSet<&str> = schema
+        .classes
+        .iter()
+        .flat_map(|c| c.attributes.iter())
+        .filter_map(|a| a.ty.as_ref())
+        .map(|t| t.value.as_str())
+        .collect();
+    for enum_def in &schema.enums {
+        if !used_types.contains(enum_def.name.value.as_str()) {
+            diags.push(
+                Diagnostic::new(
+                    "LAT-H001",
+                    enum_def.name.pos,
+                    enum_def.name.len,
+                    format!("enum '{}' is never used", enum_def.name.value),
+                )
+                .with_help("use it as the type of an attribute, or remove it"),
+            );
+        }
+    }
+    // With one class there is nothing to link it to, so the hint would be noise.
+    if schema.classes.len() < 2 {
+        return;
+    }
+    let targets: HashSet<&str> = schema
+        .classes
+        .iter()
+        .flat_map(|c| c.relations.iter())
+        .filter_map(|r| r.to.as_ref())
+        .chain(schema.classes.iter().filter_map(|c| c.is_a.as_ref()))
+        .map(|t| t.value.as_str())
+        .collect();
+    for class in &schema.classes {
+        let linked = !class.relations.is_empty()
+            || class.is_a.is_some()
+            || targets.contains(class.name.value.as_str());
+        if !linked {
+            diags.push(
+                Diagnostic::new(
+                    "LAT-H001",
+                    class.name.pos,
+                    class.name.len,
+                    format!("class '{}' is never used", class.name.value),
+                )
+                .with_help("link it to another class with a relation or a parent, or remove it"),
+            );
+        }
+    }
+}

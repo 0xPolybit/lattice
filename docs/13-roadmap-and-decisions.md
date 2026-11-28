@@ -11,7 +11,7 @@ On 2026-11-28 the project owner agreed with the recommendation on each of the fi
 | Name and packages | The project is **Lattice**. The packages are `lattice-ontology` on PyPI, npm, and crates.io. The Python import is `lattice_ontology`, and the command is `lattice`. | Package names throughout ([10](10-install-and-distribution.md)). Names are reserved by publishing the first release. A trademark search is a launch step (section 4). |
 | Schema language | Lattice has its own simple YAML language ([04](04-schema-language.md)). A LinkML export is planned for Phase 4. | No LinkML dependency in version 1. The export is a later feature. |
 | First audience | **1. App developers**, including people who publish packages for them. **2. Domain experts.** **3. Small teams.** Enterprise is deferred. | The order of work in section 3, and the examples in [12](12-examples.md). |
-| Licence | Keep **MIT**, as in the repository's `LICENSE` file. Dependencies stay permissive. | [11](11-security-and-privacy.md) and ADR-013 |
+| Licence | Keep **MIT**, as in the repository's `LICENSE` file. Dependencies stay permissive: MIT, Apache-2.0, BSD, ISC, or Unicode-3.0. | [11](11-security-and-privacy.md) and ADR-013 |
 | AI drafting | **Off by default.** Local models come first, and Ollama is the recommended option. A hosted model needs consent on every run. | [08](08-ai-drafting.md) and ADR-006 |
 
 ## 2 · Who it is for, phase by phase
@@ -128,7 +128,7 @@ Before the first public release:
 
 These are engineering choices the team settles with tests. They are not questions for the owner.
 
-- The YAML parser: `saphyr` or `yaml-rust2`.
+- The YAML parser: **decided on 2026-11-28** as saphyr's event parser, `saphyr-parser`. See [ADR-011](14-decisions.md) and the [spike results](../spikes/yaml-parser/RESULTS.md).
 - The wording of error messages and hints.
 - The record file details, such as how `at` is filled in when it is left out.
 - The SHACL export details for each constraint.

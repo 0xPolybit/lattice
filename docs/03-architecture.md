@@ -63,6 +63,7 @@ crates/lattice-ontology/ the library and the `lattice` command line
 bindings/python/         PyO3 and maturin → PyPI `lattice-ontology`
 bindings/node/           napi-rs → npm `lattice-ontology`
 examples/                runnable examples, tested in all three languages
+spikes/                  throwaway experiments that settled a decision (each has a RESULTS.md)
 docs/                    this blueprint
 web/                     landing page (reserved; not built yet)
 ```
@@ -75,7 +76,7 @@ Each library below was checked on 2026-11-28 for licence and maintenance ([15](1
 |---|---|---|---|
 | Language | Rust (current stable) | n/a | Fast, and it produces one binary |
 | Command line | `clap` 4.x | MIT or Apache-2.0 | Standard |
-| YAML | `saphyr` or `yaml-rust2`, chosen in a spike | MIT or Apache-2.0 | `serde_yaml` is deprecated and not used |
+| YAML | `saphyr-parser` 0.4.1, the event parser of saphyr, chosen by a spike | MIT or Apache-2.0 | The reader builds its own tree from events. `serde_yaml` is deprecated and not used. See ADR-011. |
 | JSON | `serde`, `serde_json` | MIT or Apache-2.0 | Standard |
 | AI model calls (optional) | `reqwest` 0.13.x | MIT or Apache-2.0 | Used only when a provider is configured |
 | Local record store (optional) | `rusqlite` 0.43.x | MIT | Bundles SQLite |

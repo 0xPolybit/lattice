@@ -1,0 +1,31 @@
+name: shop
+version: 0.1.0
+description: A small online shop.
+namespace: https://example.org/shop#
+
+enums:
+  OrderStatus:
+    values: [pending, paid, shipped, cancelled]
+
+classes:
+  Customer:
+    description: A person or company that buys from the shop.
+    synonyms: [client, buyer]
+    attributes:
+      name:  {type: string, required: true}
+      email: {type: string, required: true, unique: true, pattern: "^[^@]+@[^@]+$"}
+
+  Product:
+    description: Something the shop sells.
+    attributes:
+      sku:   {type: string, required: true, unique: true}
+      price: {type: decimal, required: true, unit: EUR, min: 0}
+
+  Order:
+    description: A purchase made by one customer.
+    attributes:
+      placed_at: {type: datetime, required: true}
+      status:    {type: OrderStatus, required: true}
+    relations:
+      customer: {to: Customer, required: true}   # exactly one customer
+      items:    {to: Product, many: true}         # zero or more products
