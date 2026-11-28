@@ -7,6 +7,7 @@
 
 pub mod check;
 pub mod diagnostic;
+pub mod init;
 pub mod names;
 pub mod report;
 pub mod schema;
