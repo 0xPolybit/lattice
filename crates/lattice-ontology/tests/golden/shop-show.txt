@@ -1,0 +1,26 @@
+shop 0.1.0
+A small online shop.
+
+Enums
+  OrderStatus  pending, paid, shipped, cancelled
+
+Customer
+  A person or company that buys from the shop.
+  attributes
+    name   string  required
+    email  string  required, unique, pattern "^[^@]+@[^@]+$"
+
+Product
+  Something the shop sells.
+  attributes
+    sku    string   required, unique
+    price  decimal  required, min 0, unit EUR
+
+Order
+  A purchase made by one customer.
+  attributes
+    placed_at  datetime     required
+    status     OrderStatus  required
+  relations
+    customer  -> Customer  exactly one
+    items     -> Product   zero or more
