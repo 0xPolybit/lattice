@@ -1,6 +1,6 @@
 # 00 · Summary
 
-> **Status:** draft v1.1 (2026-11-28) · owner decisions applied · blueprint only · no code yet
+> **Status:** draft v1.1 (2026-11-28) · owner decisions applied · blueprint only, with Phase 0 in progress (see Status below)
 
 ## What it is
 
@@ -14,6 +14,8 @@ It is for people who need a domain model now. The first users are app developers
 
 ## Install
 
+The packages are not published yet. Proving that these installs work is part of Phase 0.
+
 ```bash
 pip install lattice-ontology        # or: npm install lattice-ontology · cargo install lattice-ontology
 ```
@@ -21,6 +23,8 @@ pip install lattice-ontology        # or: npm install lattice-ontology · cargo 
 The command is `lattice`. The Python library is `lattice_ontology`.
 
 ## A two-minute tour
+
+This shows the planned version 1 workflow. So far only `lattice check` works.
 
 ```bash
 lattice init shop --template shop     # creates ontology.yaml, lattice.toml and data/
@@ -66,4 +70,7 @@ On 2026-11-28 the project owner agreed with each recommendation. The full record
 
 ## Status
 
-This is a blueprint. The next step is Phase 0 ([13](13-roadmap-and-decisions.md)): build the schema language and its checker, and prove that the install works from PyPI, npm, and cargo.
+The blueprint is written, and Phase 0 ([13](13-roadmap-and-decisions.md)) has started.
+
+- **Done:** the YAML parser was chosen by a spike (ADR-011 in [14](14-decisions.md)). The schema reader and checker are built, with the `lattice check` command.
+- **Still to do:** the `init` templates, the commands `show`, `fmt`, `add`, `diff`, and `export`, the six exports, the Python and Node libraries, and the installs from PyPI, npm, and cargo. The exit tests in [13](13-roadmap-and-decisions.md) come last.

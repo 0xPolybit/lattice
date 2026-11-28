@@ -1,6 +1,6 @@
 # Lattice · blueprint (plug-and-play)
 
-> **Status:** draft v1.1 (2026-11-28) · owner decisions applied · blueprint only · no code yet · replaces the enterprise-first draft, which is archived in [later/](later/README.md)
+> **Status:** draft v1.1 (2026-11-28) · owner decisions applied · blueprint only · Phase 0 in progress · replaces the enterprise-first draft, which is archived in [later/](later/README.md)
 
 Lattice is a small tool for designing ontologies. You describe your domain in a simple YAML file, Lattice checks it, exports it to the formats other tools use, and stores and queries records that follow it. It installs from PyPI, npm, crates.io, or source. It needs no server and no account.
 
