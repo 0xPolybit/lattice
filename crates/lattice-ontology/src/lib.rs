@@ -5,9 +5,11 @@
 //! its shape. [`check::check`] applies the rules that need the whole schema. [`report`]
 //! gathers the findings and prints them.
 
+pub mod add;
 pub mod canon;
 pub mod check;
 pub mod diagnostic;
+pub mod files;
 pub mod init;
 pub mod names;
 pub mod report;

@@ -262,7 +262,7 @@ fn list_line(indent: usize, key: &str, items: &[Text], lines: &mut Vec<String>) 
 
 /// A text value, written plainly when YAML reads the same text back as text, and in double
 /// quotes otherwise.
-fn text_value(text: &str) -> String {
+pub fn text_value(text: &str) -> String {
     static PLAIN: OnceLock<Regex> = OnceLock::new();
     let plain = PLAIN.get_or_init(|| {
         Regex::new(r"^[A-Za-z0-9_][A-Za-z0-9_ ./()+-]*$").expect("the pattern is valid")
