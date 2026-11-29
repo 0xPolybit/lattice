@@ -10,6 +10,7 @@ use clap::{Arg, ArgAction, ArgMatches, Command};
 use lattice_ontology::add::{add_to_file, AddError, AttributeSpec, Change, RelationSpec};
 use lattice_ontology::canon::{format_bytes, FormatError};
 use lattice_ontology::diff::{compare, render as render_changes, Category};
+use lattice_ontology::export::{export, ExportError, Format};
 use lattice_ontology::files::{link_problem, write_file_atomic};
 use lattice_ontology::schema::Schema;
 use lattice_ontology::{check_bytes, init, load_bytes, render, show, summary};
@@ -138,6 +139,17 @@ fn main() -> ExitCode {
                         .value_parser(["breaking"])
                         .help("Exit with 1 when a change in this category is found"),
                 ),
+        )
+        .subcommand(
+            Command::new("export")
+                .about("Write the design in a format that other tools read, to standard output")
+                .arg(
+                    Arg::new("format")
+                        .value_name("FORMAT")
+                        .required(true)
+                        .value_parser(clap::builder::PossibleValuesParser::new(Format::ALL.map(Format::name)))
+                        .help("The format: owl, shacl, jsonschema, python, typescript, or markdown"),
+                ),
         );
     let matches = cli.get_matches();
     match matches.subcommand() {
@@ -163,6 +175,9 @@ fn main() -> ExitCode {
             let new = PathBuf::from(sub.get_one::<String>("new").map_or("", String::as_str));
             let fail_on_breaking = sub.get_one::<String>("fail-on").is_some();
             diff_designs(&old, &new, fail_on_breaking)
+        }
+        Some(("export", sub)) => {
+            export_design(sub.get_one::<String>("format").map_or("", String::as_str))
         }
         _ => ExitCode::from(2),
     }
@@ -421,6 +436,56 @@ fn read_design(path: &Path) -> Result<Schema, ExitCode> {
             print!("{}", render(&report, &name, &text));
             println!("{name}: {}", summary(&report));
             Err(ExitCode::from(1))
+        }
+    }
+}
+
+/// Writes ontology.yaml in one format, to standard output, and nothing else goes there. A format
+/// that is not built yet, a design with errors, and a problem that the format cannot express are
+/// reported on standard error, and nothing is written.
+fn export_design(format_name: &str) -> ExitCode {
+    let Some(format) = Format::from_name(format_name) else {
+        eprintln!("lattice: '{format_name}' is not an export format");
+        return ExitCode::from(2);
+    };
+    if !format.is_built() {
+        eprintln!("lattice: the {} export is not built yet", format.label());
+        return ExitCode::from(2);
+    }
+    let file = Path::new("ontology.yaml");
+    let bytes = match std::fs::read(file) {
+        Ok(bytes) => bytes,
+        Err(error) => {
+            eprintln!("lattice: cannot read {}: {error}", file.display());
+            return ExitCode::from(2);
+        }
+    };
+    let (schema, report) = load_bytes(&bytes);
+    let schema = match schema {
+        Some(schema) if !report.has_errors() => schema,
+        _ => {
+            let text = String::from_utf8_lossy(&bytes);
+            eprint!("{}", render(&report, "ontology.yaml", &text));
+            eprintln!("ontology.yaml: {}", summary(&report));
+            return ExitCode::from(1);
+        }
+    };
+    match export(&schema, format) {
+        Ok(text) => {
+            print!("{text}");
+            ExitCode::SUCCESS
+        }
+        Err(ExportError::NotBuilt(format)) => {
+            eprintln!("lattice: the {} export is not built yet", format.label());
+            ExitCode::from(2)
+        }
+        Err(ExportError::Problems(diagnostics)) => {
+            let problems = lattice_ontology::Report { diagnostics };
+            let text = String::from_utf8_lossy(&bytes);
+            eprint!("{}", render(&problems, "ontology.yaml", &text));
+            eprintln!("ontology.yaml: {}", summary(&problems));
+            eprintln!("lattice export did not write anything.");
+            ExitCode::from(1)
         }
     }
 }

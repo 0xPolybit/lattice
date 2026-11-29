@@ -165,6 +165,7 @@ The reader and the shape checks add codes that the table above does not list. Ea
 | LAT-E017 | An unknown key. The closest known key is suggested | error |
 | LAT-E018 | The top-level `name` or `version` is not valid | error |
 | LAT-E019 | A reserved name (`id`, `op`, `at`, `source`, `class`) is used for an attribute or relation | error |
+| LAT-E020 | A design cannot be written in an export format: a pattern uses a construct that the format reads differently (such as `\d`, `\b`, `\u{...}`, a dot, flags, named groups, a class inside a class, a set operation, or a quantifier that follows another quantifier, `^`, `$`, or nothing, in JSON Schema and SHACL), a name is not allowed by the format's rules, or a namespace is missing for OWL and SHACL | error |
 
 Three more rules apply in version 1. Imports are not supported yet, so each one produces LAT-E009, and so does any reference to a package, such as `schema-core:Party`. A `pattern` must be a valid regular expression in Rust's syntax (LAT-E006). The exports may need a simpler pattern, and that check comes with the exporters.
 
