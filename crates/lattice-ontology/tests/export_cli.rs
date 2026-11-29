@@ -125,11 +125,23 @@ fn export_shacl_prints_the_golden_file_and_nothing_else() {
 }
 
 #[test]
+fn export_python_prints_the_golden_file_and_nothing_else() {
+    let output = lattice(&shop_dir(), &["export", "python"]);
+    assert_eq!(output.status.code(), Some(0), "{}", text(&output.stderr));
+    assert!(output.stderr.is_empty(), "{}", text(&output.stderr));
+    let golden = std::fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden/export/shop.python.py"),
+    )
+    .expect("the golden file is read");
+    assert_eq!(text(&output.stdout), golden);
+}
+
+#[test]
 fn an_unbuilt_format_is_a_usage_error_even_when_the_design_cannot_be_written() {
-    let dir = folder_with("python-digits", DIGITS);
-    let output = lattice(&dir, &["export", "python"]);
+    let dir = folder_with("typescript-digits", DIGITS);
+    let output = lattice(&dir, &["export", "typescript"]);
     assert_eq!(output.status.code(), Some(2));
-    assert!(text(&output.stderr).contains("the Python export is not built yet"));
+    assert!(text(&output.stderr).contains("the TypeScript export is not built yet"));
     assert!(output.stdout.is_empty());
     let _ = std::fs::remove_dir_all(&dir);
 }
