@@ -24,7 +24,8 @@ The package also installs the `lattice` command, with the same commands and exit
 From the repository root:
 
 ```sh
-pip install ./bindings/python        # builds the Rust core with maturin
+pip install ./bindings/python                          # builds the Rust core with maturin
+pip install -r bindings/python/requirements-test.txt   # pySHACL and rdflib, for the exchange tests
 python -m unittest discover -s bindings/python/tests
 ```
 

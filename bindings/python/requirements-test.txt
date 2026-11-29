@@ -1,0 +1,3 @@
+# The pinned test dependencies of test_exchange.py. Install them with: pip install -r requirements-test.txt
+pyshacl==0.40.2
+rdflib==7.6.0
