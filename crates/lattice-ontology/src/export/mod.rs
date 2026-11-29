@@ -6,6 +6,8 @@
 
 pub mod jsonschema;
 pub mod owl;
+pub mod shacl;
+mod turtle;
 
 use crate::diagnostic::Diagnostic;
 use crate::schema::{Schema, Spanned, Text};
@@ -64,7 +66,7 @@ impl Format {
 
     /// Whether the format is written yet.
     pub fn is_built(self) -> bool {
-        matches!(self, Format::Owl | Format::JsonSchema)
+        matches!(self, Format::Owl | Format::Shacl | Format::JsonSchema)
     }
 }
 
@@ -83,6 +85,7 @@ pub enum ExportError {
 pub fn export(schema: &Schema, format: Format) -> Result<String, ExportError> {
     let write: fn(&Schema) -> String = match format {
         Format::Owl => owl::write,
+        Format::Shacl => shacl::write,
         Format::JsonSchema => jsonschema::write,
         _ => return Err(ExportError::NotBuilt(format)),
     };
@@ -103,10 +106,41 @@ pub fn problems(schema: &Schema, format: Format) -> Vec<Diagnostic> {
     if matches!(format, Format::JsonSchema | Format::Shacl) {
         pattern_problems(schema, format, &mut found);
     }
-    if matches!(format, Format::Owl | Format::JsonSchema) {
+    if matches!(format, Format::Owl | Format::JsonSchema | Format::Shacl) {
         name_problems(schema, format, &mut found);
     }
+    if format == Format::Shacl {
+        shape_problems(schema, format, &mut found);
+    }
     found
+}
+
+/// SHACL names the shape of a class by adding `Shape` to the class name, so the shape of `Customer` is
+/// `CustomerShape`. A class or enum with that name would share it, so the design is refused.
+fn shape_problems(schema: &Schema, format: Format, found: &mut Vec<Diagnostic>) {
+    for class in &schema.classes {
+        let shape = shacl::shape_name(&class.name.value);
+        let taken = schema.classes.iter().any(|other| other.name.value == shape)
+            || schema
+                .enums
+                .iter()
+                .any(|enum_def| enum_def.name.value == shape);
+        if taken {
+            found.push(
+                Diagnostic::new(
+                    "LAT-E020",
+                    class.name.pos,
+                    class.name.len,
+                    format!(
+                        "the shape of '{}' would be named '{shape}', which is the name of another class or enum in {}",
+                        class.name.value,
+                        format.label()
+                    ),
+                )
+                .with_help("rename the other class or enum, because each class gets a shape named after it"),
+            );
+        }
+    }
 }
 
 /// OWL and SHACL name things by full addresses, so a design needs a namespace for them, and the
@@ -162,7 +196,7 @@ fn name_problems(schema: &Schema, format: Format, found: &mut Vec<Diagnostic>) {
         .map(|enum_def| &enum_def.name)
         .chain(schema.classes.iter().map(|class| &class.name))
         .collect();
-    if format == Format::Owl {
+    if matches!(format, Format::Owl | Format::Shacl) {
         for class in &schema.classes {
             names.extend(class.attributes.iter().map(|attribute| &attribute.name));
             names.extend(class.relations.iter().map(|relation| &relation.name));
@@ -242,12 +276,18 @@ fn is_plain_name(name: &str) -> bool {
 }
 
 fn pattern_problems(schema: &Schema, format: Format, found: &mut Vec<Diagnostic>) {
+    // SHACL reads a pattern as XPath does. JSON Schema reads it as ECMA-262 does.
+    let dialect = if format == Format::Shacl {
+        Dialect::Xpath
+    } else {
+        Dialect::Ecma
+    };
     for class in &schema.classes {
         for attribute in &class.attributes {
             let Some(pattern) = &attribute.pattern else {
                 continue;
             };
-            if let Some(construct) = pattern_construct(&pattern.value) {
+            if let Some(construct) = pattern_construct(&pattern.value, dialect) {
                 found.push(
                     Diagnostic::new(
                         "LAT-E020",
@@ -286,7 +326,8 @@ const SAME_CHARACTERS: &str =
 const SYNTAX_CHARACTERS: &str = "^$\\.*+?()[]{}|/";
 
 /// The first construct in a pattern that another dialect reads differently from Rust's regular
-/// expressions, or `None` when the pattern can be written as it is.
+/// expressions, or `None` when the pattern can be written as it is. The dialect is the other syntax that
+/// the pattern must read the same way in: ECMA-262 for JSON Schema, or XPath for SHACL.
 ///
 /// A pattern is written only from what reads the same way in JSON Schema's dialect (ECMA-262) and in
 /// Rust: literal characters, escapes of syntax characters, the control escapes, two-digit and
@@ -297,11 +338,12 @@ const SYNTAX_CHARACTERS: &str = "^$\\.*+?()[]{}|/";
 /// (ECMA-262 excludes more line breaks), a class inside a class, the set operations `&&`, `--`, and
 /// `~~`, a `]` that would start an empty class, characters beyond U+FFFF, and the quantifiers that
 /// ECMA-262 rejects: after `^` or `$`, after another quantifier, or with nothing before them.
-pub fn pattern_construct(pattern: &str) -> Option<Construct> {
+pub fn pattern_construct(pattern: &str, dialect: Dialect) -> Option<Construct> {
     let chars: Vec<char> = pattern.chars().collect();
     let mut index = 0;
     let mut in_class = false;
     let mut before = Before::Nothing;
+    let mut class_item = ClassItem::Start;
     while index < chars.len() {
         let c = chars[index];
         if c as u32 > 0xFFFF {
@@ -311,9 +353,13 @@ pub fn pattern_construct(pattern: &str) -> Option<Construct> {
             });
         }
         if c == '\\' {
-            if let Some(construct) = escape_construct(&chars, index, in_class) {
+            if let Some(construct) = escape_construct(&chars, index, in_class, dialect) {
                 return Some(construct);
             }
+            class_item = match chars.get(index + 1) {
+                Some('d' | 'D') => ClassItem::Other,
+                _ => ClassItem::Single,
+            };
             index += 2;
             before = Before::Atom;
             continue;
@@ -342,12 +388,37 @@ pub fn pattern_construct(pattern: &str) -> Option<Construct> {
                         hint: "write the characters out in one class, such as [a-z]",
                     });
                 }
-                _ => {}
+                '^' if dialect == Dialect::Xpath => {
+                    return Some(Construct {
+                        name: "an unescaped ^ inside a class".to_string(),
+                        hint: "write \\^ for a caret inside a class; an unescaped ^ is a negation only at the start of a class",
+                    });
+                }
+                '-' if dialect == Dialect::Xpath => {
+                    // A dash is itself only first or last in a class, and otherwise it is a range between two
+                    // characters, so the character after a range cannot start another one.
+                    let next = chars.get(index + 1);
+                    if class_item == ClassItem::Start || next == Some(&']') {
+                        class_item = ClassItem::Single;
+                    } else if class_item == ClassItem::Single
+                        && matches!(next, Some(end) if !matches!(end, '\\' | '[' | ']' | '-' | '^'))
+                    {
+                        index += 1;
+                        class_item = ClassItem::Range;
+                    } else {
+                        return Some(Construct {
+                            name: "a dash that is not a range".to_string(),
+                            hint: "XPath 2.0 reads a dash as itself only first or last in a class, and as a range only between two characters; write it there, such as [-a] or [a-], or escape it as \\-",
+                        });
+                    }
+                }
+                _ => class_item = ClassItem::Single,
             }
         } else {
             match c {
                 '[' => {
                     in_class = true;
+                    class_item = ClassItem::Start;
                     index += 1;
                     if chars.get(index) == Some(&'^') {
                         index += 1;
@@ -375,7 +446,7 @@ pub fn pattern_construct(pattern: &str) -> Option<Construct> {
                 '{' => {
                     if let Some(end) = quantifier_end(&chars, index) {
                         let text: String = chars[index..=end].iter().collect();
-                        before = match after_quantifier(before, &text) {
+                        before = match after_quantifier(before, &text, dialect) {
                             Ok(next) => next,
                             Err(construct) => return Some(construct),
                         };
@@ -387,21 +458,27 @@ pub fn pattern_construct(pattern: &str) -> Option<Construct> {
                         hint: "write it as \\{, or write a quantifier such as {2,3}",
                     });
                 }
-                '.' => {
+                '.' if dialect == Dialect::Ecma => {
                     return Some(Construct {
                         name: "the dot (.)".to_string(),
                         hint: "write [^\\n] for any character except a line break",
                     });
                 }
-                '(' if chars.get(index + 1) == Some(&'?') && chars.get(index + 2) != Some(&':') => {
+                '(' if chars.get(index + 1) == Some(&'?')
+                    && (dialect == Dialect::Xpath || chars.get(index + 2) != Some(&':')) =>
+                {
                     return Some(Construct {
                         name: "(?...)".to_string(),
-                        hint: "write the group without flags or a name, such as (?:ab|cd); for a letter in either case, write both, such as [aA]",
+                        hint: if dialect == Dialect::Xpath {
+                            "write a plain group, such as (ab|cd); XPath has no flags, names, or non-capturing groups"
+                        } else {
+                            "write the group without flags or a name, such as (?:ab|cd); for a letter in either case, write both, such as [aA]"
+                        },
                     });
                 }
                 '*' | '+' | '?' => {
                     let text = c.to_string();
-                    before = match after_quantifier(before, &text) {
+                    before = match after_quantifier(before, &text, dialect) {
                         Ok(next) => next,
                         Err(construct) => return Some(construct),
                     };
@@ -425,7 +502,66 @@ pub fn pattern_construct(pattern: &str) -> Option<Construct> {
         }
         index += 1;
     }
+    // A class that is still open at the end of the pattern is not a pattern that either dialect reads.
+    if in_class {
+        return Some(Construct {
+            name: "a class that is not closed".to_string(),
+            hint: "close the class with ], such as [a-z]",
+        });
+    }
     None
+}
+
+/// The regular-expression syntax that a pattern must read the same way in, besides Rust's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Dialect {
+    /// ECMA-262, the syntax of JSON Schema's `pattern`.
+    Ecma,
+    /// XPath 2.0 regular expressions, which SPARQL's REGEX uses and so SHACL's `sh:pattern` uses.
+    Xpath,
+}
+
+/// The escapes that XPath 2.0 reads, which SHACL's patterns use: the control escapes `\n`, `\r`, and `\t`,
+/// `\d` and `\D` (the Unicode decimal digits, as in Rust), and a backslash before a syntax character that
+/// XPath names. Every other escape is refused, because XPath 2.0 reads it differently or not at all.
+fn xpath_escape_construct(next: char) -> Option<Construct> {
+    match next {
+        'n' | 'r' | 't' | 'd' | 'D' | '\\' | '.' | '*' | '+' | '?' | '(' | ')' | '[' | ']' | '{'
+        | '}' | '|' | '-' | '$' | '^' => None,
+        'x' | 'u' => Some(Construct {
+            name: format!("\\{next}"),
+            hint: "XPath 2.0 has no hexadecimal escapes; write the character itself",
+        }),
+        'f' | 'v' => Some(Construct {
+            name: format!("\\{next}"),
+            hint: "XPath 2.0 reads only \\n, \\r, and \\t as control escapes; write the character itself",
+        }),
+        's' | 'S' | 'w' | 'W' => Some(Construct {
+            name: format!("\\{next}"),
+            hint: "XPath 2.0 defines \\s and \\w differently from Rust; write the characters out, such as [0-9] or [A-Za-z_]",
+        }),
+        _ if next.is_ascii_alphanumeric() => Some(Construct {
+            name: format!("\\{next}"),
+            hint: SAME_CHARACTERS,
+        }),
+        _ => Some(Construct {
+            name: format!("\\{next}"),
+            hint: "write the character without the backslash",
+        }),
+    }
+}
+
+/// What the last item of a character class was, which decides where an XPath dash may stand.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ClassItem {
+    /// Just after the `[` or the `[^`.
+    Start,
+    /// A character, or an escape of one.
+    Single,
+    /// The end of a range, such as the `z` of `a-z`.
+    Range,
+    /// A class escape, such as `\d`.
+    Other,
 }
 
 /// What comes before the next character of a pattern. It decides whether a quantifier may follow.
@@ -447,7 +583,7 @@ enum Before {
 /// takes a quantifier only after a character, an escape, a class, or a group. Rust also takes one after
 /// `^` or `$`, after another quantifier, and with nothing before it, so those are refused here. A `?`
 /// right after a quantifier makes it lazy, which both dialects read the same way.
-fn after_quantifier(before: Before, text: &str) -> Result<Before, Construct> {
+fn after_quantifier(before: Before, text: &str, dialect: Dialect) -> Result<Before, Construct> {
     match before {
         Before::Atom => Ok(Before::Quantifier),
         Before::Quantifier if text == "?" => Ok(Before::Lazy),
@@ -457,7 +593,11 @@ fn after_quantifier(before: Before, text: &str) -> Result<Before, Construct> {
         }),
         Before::Anchor => Err(Construct {
             name: format!("the quantifier {text} after ^ or $"),
-            hint: "remove the quantifier, because ^ and $ cannot be repeated",
+            hint: if dialect == Dialect::Xpath {
+                "repeating ^ or $ changes nothing, so remove the quantifier"
+            } else {
+                "remove the quantifier, because ECMA-262 does not repeat ^ or $"
+            },
         }),
         Before::Nothing => Err(Construct {
             name: format!("the quantifier {text} with nothing before it"),
@@ -468,8 +608,16 @@ fn after_quantifier(before: Before, text: &str) -> Result<Before, Construct> {
 
 /// The construct that the escape at `index` starts, when the escape reads differently in another
 /// dialect. `in_class` says whether the escape is inside a class.
-fn escape_construct(chars: &[char], index: usize, in_class: bool) -> Option<Construct> {
+fn escape_construct(
+    chars: &[char],
+    index: usize,
+    in_class: bool,
+    dialect: Dialect,
+) -> Option<Construct> {
     let next = *chars.get(index + 1)?;
+    if dialect == Dialect::Xpath {
+        return xpath_escape_construct(next);
+    }
     match next {
         'f' | 'n' | 'r' | 't' | 'v' => None,
         'x' | 'u' if chars.get(index + 2) == Some(&'{') => Some(Construct {
@@ -538,10 +686,14 @@ fn flag(value: Option<&Spanned<bool>>) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{is_namespace, is_plain_name, pattern_construct, problems, Format};
+    use super::{is_namespace, is_plain_name, pattern_construct, problems, Dialect, Format};
 
     fn name_of(pattern: &str) -> Option<String> {
-        pattern_construct(pattern).map(|construct| construct.name)
+        pattern_construct(pattern, Dialect::Ecma).map(|construct| construct.name)
+    }
+
+    fn xpath_name_of(pattern: &str) -> Option<String> {
+        pattern_construct(pattern, Dialect::Xpath).map(|construct| construct.name)
     }
 
     #[test]
@@ -624,6 +776,65 @@ mod tests {
         assert!(!is_plain_name("Order Item"));
         assert!(!is_plain_name("Caf\u{e9}"));
         assert!(!is_plain_name(""));
+    }
+
+    #[test]
+    fn patterns_that_xpath_reads_the_same_way_are_written_as_they_are() {
+        for pattern in [
+            "^[a-z]{2}-[0-9]{3}$",
+            "^(ab|cd)+$",
+            "^[^@]+@[^@]+$",
+            "^\\.\\*\\+\\?\\(\\)\\[\\]\\{\\}\\|\\\\\\-$",
+            "^[$]$",
+            "^[^a]$",
+            "^[\\^a]$",
+            "^[-a]$",
+            "^[a-]$",
+            "^[a-z0-9_-]$",
+            "^[a-z-]$",
+            "^[\\-a]$",
+            "^\\n\\r\\t$",
+            "^é+$",
+            "^\\$\\^$",
+            "^\\d+\\D$",
+            "^[\\d-]$",
+            "^a.b$",
+            "^a+?$",
+            "^a{2,3}?$",
+            "^(ab|cd)+?$",
+        ] {
+            assert_eq!(xpath_name_of(pattern), None, "{pattern}");
+        }
+    }
+
+    #[test]
+    fn constructs_that_xpath_reads_differently_are_named() {
+        let cases = [
+            ("^\\x41$", "\\x"),
+            ("^\\u0042$", "\\u"),
+            ("^\\f$", "\\f"),
+            ("^\\s$", "\\s"),
+            ("^\\w+$", "\\w"),
+            ("^a\\/$", "\\/"),
+            ("^(?:ab)$", "(?...)"),
+            ("^*a$", "the quantifier * after ^ or $"),
+            ("^a+?+$", "the quantifier + after another quantifier"),
+            ("^[a^]$", "an unescaped ^ inside a class"),
+            ("^[a-b-c]$", "a dash that is not a range"),
+            ("^[\\D-z]$", "a dash that is not a range"),
+            ("^[a-z$", "a class that is not closed"),
+            ("^[a-\\d]$", "a dash that is not a range"),
+            ("^[\\d-z]$", "a dash that is not a range"),
+        ];
+        for (pattern, name) in cases {
+            let found = xpath_name_of(pattern);
+            assert!(
+                found
+                    .as_deref()
+                    .is_some_and(|found| found.starts_with(name)),
+                "{pattern}: {found:?}"
+            );
+        }
     }
 
     #[test]
