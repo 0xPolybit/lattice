@@ -9,6 +9,7 @@ pub mod owl;
 pub mod python;
 pub mod shacl;
 mod turtle;
+pub mod typescript;
 
 use crate::diagnostic::Diagnostic;
 use crate::schema::{Schema, Spanned, Text};
@@ -69,7 +70,7 @@ impl Format {
     pub fn is_built(self) -> bool {
         matches!(
             self,
-            Format::Owl | Format::Shacl | Format::JsonSchema | Format::Python
+            Format::Owl | Format::Shacl | Format::JsonSchema | Format::Python | Format::TypeScript
         )
     }
 }
@@ -91,6 +92,7 @@ pub fn export(schema: &Schema, format: Format) -> Result<String, ExportError> {
         Format::Owl => owl::write,
         Format::Shacl => shacl::write,
         Format::Python => python::write,
+        Format::TypeScript => typescript::write,
         Format::JsonSchema => jsonschema::write,
         _ => return Err(ExportError::NotBuilt(format)),
     };
@@ -120,7 +122,58 @@ pub fn problems(schema: &Schema, format: Format) -> Vec<Diagnostic> {
     if format == Format::Python {
         python_name_problems(schema, &mut found);
     }
+    if format == Format::TypeScript {
+        typescript_name_problems(schema, &mut found);
+    }
     found
+}
+
+/// TypeScript declares a class as an interface and an enum as a type, so each needs an identifier that is
+/// not a reserved word or a type that TypeScript predeclares, and a class and an enum may not share a name.
+/// A property name is quoted when it is not an identifier, so the names of attributes and relations are not
+/// checked here.
+fn typescript_name_problems(schema: &Schema, found: &mut Vec<Diagnostic>) {
+    let names = schema
+        .enums
+        .iter()
+        .map(|enum_def| &enum_def.name)
+        .chain(schema.classes.iter().map(|class| &class.name));
+    for name in names {
+        if !is_identifier(&name.value) || typescript::RESERVED.contains(&name.value.as_str()) {
+            found.push(
+                Diagnostic::new(
+                    "LAT-E020",
+                    name.pos,
+                    name.len,
+                    format!(
+                        "the name '{}' cannot be used in TypeScript: a class or an enum needs letters, digits, and underscores, and a name that is not a reserved word or a type that TypeScript predeclares",
+                        name.value
+                    ),
+                )
+                .with_help("rename it, such as 'OrderItem'"),
+            );
+        }
+    }
+    for class in &schema.classes {
+        if schema
+            .enums
+            .iter()
+            .any(|enum_def| enum_def.name.value == class.name.value)
+        {
+            found.push(
+                Diagnostic::new(
+                    "LAT-E020",
+                    class.name.pos,
+                    class.name.len,
+                    format!(
+                        "the name '{}' is used for both an enum and a class, and TypeScript needs one type for each name",
+                        class.name.value
+                    ),
+                )
+                .with_help("rename one of them, such as 'StatusClass' for the class"),
+            );
+        }
+    }
 }
 
 /// Python needs every name to be an identifier, which is stricter than the plain names of the other
@@ -141,7 +194,7 @@ fn python_name_problems(schema: &Schema, found: &mut Vec<Diagnostic>) {
     for name in names {
         // A name with two leading underscores is mangled inside a class body, and a dunder name belongs to
         // Python, so neither can be a field, a class, or an enum.
-        let usable = is_python_identifier(&name.value)
+        let usable = is_identifier(&name.value)
             && !name.value.starts_with("__")
             && !python::KEYWORDS.contains(&name.value.as_str())
             && !python::RESERVED.contains(&name.value.as_str());
@@ -183,7 +236,7 @@ fn python_name_problems(schema: &Schema, found: &mut Vec<Diagnostic>) {
     for enum_def in &schema.enums {
         for value in &enum_def.values {
             let text = value.value.as_str();
-            let usable = is_python_identifier(text)
+            let usable = is_identifier(text)
                 && !python::KEYWORDS.contains(&text)
                 && !text.starts_with('_')
                 && text != "name"
@@ -207,9 +260,9 @@ fn python_name_problems(schema: &Schema, found: &mut Vec<Diagnostic>) {
     }
 }
 
-/// Whether a name is a Python identifier made of ASCII letters, digits, and underscores, and not starting
-/// with a digit.
-fn is_python_identifier(name: &str) -> bool {
+/// Whether a name is an identifier made of ASCII letters, digits, and underscores, and not starting with a
+/// digit. Python and TypeScript both need one for a class.
+pub(super) fn is_identifier(name: &str) -> bool {
     name.chars()
         .next()
         .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
