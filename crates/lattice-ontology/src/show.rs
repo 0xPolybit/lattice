@@ -226,13 +226,13 @@ fn meaning(relation: &Relation) -> String {
 }
 
 /// Whether a flag is written as true. A missing flag counts as false.
-fn is_set(flag: Option<&Spanned<bool>>) -> bool {
+pub(crate) fn is_set(flag: Option<&Spanned<bool>>) -> bool {
     flag.is_some_and(|f| f.value)
 }
 
 /// The parents of a class, nearest first. The walk stops at a parent that is not in the file,
 /// or that repeats, so it always ends, even on a file with an inheritance cycle.
-fn ancestors<'a>(schema: &'a Schema, class: &'a Class) -> Vec<&'a Class> {
+pub(crate) fn ancestors<'a>(schema: &'a Schema, class: &'a Class) -> Vec<&'a Class> {
     let mut found: Vec<&'a Class> = Vec::new();
     let mut current: &'a Class = class;
     while let Some(parent_name) = &current.is_a {

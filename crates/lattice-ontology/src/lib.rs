@@ -3,7 +3,8 @@
 //! A file passes through four steps. [`yaml`] reads the text under the reader's policy
 //! (ADR-011). [`schema::build`] turns the tree into a typed [`schema::Schema`] and checks
 //! its shape. [`check::check`] applies the rules that need the whole schema. [`report`]
-//! gathers the findings and prints them.
+//! gathers the findings and prints them. [`project::Project`] holds one design and runs the same
+//! operations as the command line, for libraries and for the language bindings.
 
 pub mod add;
 pub mod canon;
@@ -14,10 +15,13 @@ pub mod export;
 pub mod files;
 pub mod init;
 pub mod names;
+pub mod project;
+pub mod query;
 pub mod report;
 pub mod schema;
 pub mod show;
 pub mod yaml;
 
 pub use diagnostic::{Diagnostic, Pos, Severity};
+pub use project::{OpenError, Project, ProjectError};
 pub use report::{check_bytes, check_text, load_bytes, load_text, render, summary, Report};

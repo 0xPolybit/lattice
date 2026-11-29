@@ -5,21 +5,30 @@ use std::path::Path;
 
 /// Why a command will not replace this file, if it is a link. Replacing a link would leave its
 /// target unchanged, and replacing a file with other names would leave those names with the old
-/// text.
-pub fn link_problem(file: &Path) -> Option<&'static str> {
+/// text. The reason names the file by its file name.
+pub fn link_problem(file: &Path) -> Option<String> {
     let metadata = std::fs::symlink_metadata(file).ok()?;
+    let name = file_name(file);
     if metadata.file_type().is_symlink() {
-        return Some(
-            "ontology.yaml is a link to another file, so lattice will not replace it. Run the \
-             command on the file it points to instead.",
-        );
+        return Some(format!(
+            "{name} is a link to another file, so lattice will not replace it. Run the \
+             command on the file it points to instead."
+        ));
     }
     if link_count(file).is_some_and(|names| names > 1) {
-        return Some(
-            "ontology.yaml has more than one name (a hard link), so lattice will not replace it.",
-        );
+        return Some(format!(
+            "{name} has more than one name (a hard link), so lattice will not replace it."
+        ));
     }
     None
+}
+
+/// The file's own name, such as `ontology.yaml`, for a message. A path without a name is shown whole.
+fn file_name(file: &Path) -> String {
+    file.file_name().map_or_else(
+        || file.display().to_string(),
+        |name| name.to_string_lossy().into_owned(),
+    )
 }
 
 /// How many names a file has, where the platform says so.

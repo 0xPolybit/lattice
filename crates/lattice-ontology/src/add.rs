@@ -138,8 +138,8 @@ pub enum AddError {
     /// The file has errors, so nothing is added. The report and the file's text are kept for
     /// printing.
     Invalid { report: Report, text: String },
-    /// The file is a link, or has more than one name.
-    Link(&'static str),
+    /// The file is a link, or has more than one name. The message names the file.
+    Link(String),
     /// The file could not be read or written.
     Io(std::io::Error),
     /// No class has this name.
@@ -179,6 +179,8 @@ pub enum AddError {
     NotSafe,
 }
 
+/// The messages for `Invalid` and `Io` name ontology.yaml, the file that the command changes. The
+/// library's `Project` names the file it was given instead.
 impl fmt::Display for AddError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -270,8 +272,9 @@ impl AddError {
     }
 }
 
-/// Adds the item to ontology.yaml at `path`, and writes the result. A refusal writes nothing.
-pub fn add_to_file(path: &Path, change: &Change) -> Result<(), AddError> {
+/// Adds the item to the design file at `path`, and writes the result. It returns the text that was
+/// written. A refusal writes nothing.
+pub fn add_to_file(path: &Path, change: &Change) -> Result<String, AddError> {
     if let Some(problem) = link_problem(path) {
         return Err(AddError::Link(problem));
     }
@@ -286,7 +289,8 @@ pub fn add_to_file(path: &Path, change: &Change) -> Result<(), AddError> {
         }
     };
     let edited = add_to_text(&text, change)?;
-    write_file_atomic(path, &edited).map_err(AddError::Io)
+    write_file_atomic(path, &edited).map_err(AddError::Io)?;
+    Ok(edited)
 }
 
 /// The text of a design with the item added. The result has been read back, and it is the old
