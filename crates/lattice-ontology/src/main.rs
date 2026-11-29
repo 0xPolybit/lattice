@@ -353,7 +353,7 @@ fn text_arg(args: &ArgMatches, key: &str) -> String {
 fn add_command(change: &Change) -> ExitCode {
     let file = Path::new("ontology.yaml");
     match add_to_file(file, change) {
-        Ok(()) => {
+        Ok(_) => {
             println!("{}", added_message(change));
             ExitCode::SUCCESS
         }
