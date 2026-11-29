@@ -15,6 +15,9 @@ classifiers = [
     "Operating System :: OS Independent",
 ]
 
+[project.scripts]
+lattice = "lattice_ontology:main"
+
 [tool.maturin]
 python-source = "python"
 module-name = "lattice_ontology._lattice"

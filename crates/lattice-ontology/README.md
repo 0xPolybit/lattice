@@ -56,7 +56,8 @@ The tests cover every rule in docs/04, the reader policy (nesting of 64 levels i
 - `src/yaml.rs`: the reader. It builds the tree from saphyr's event parser and enforces the policy.
 - `src/schema.rs`: builds the schema model and checks the shape of each value.
 - `src/check.rs`: the rules that need the whole schema, such as class references and inheritance cycles.
-- `src/report.rs` and `src/main.rs`: the findings, their layout, and the command line.
+- `src/report.rs`: the findings and their layout.
+- `src/cli.rs`: the command line. It writes to the two streams it is given, so the binary and the Python package show the same output. `src/main.rs` is the binary that runs it.
 - `src/show.rs`: the views that `lattice show` prints, the whole design and one class.
 - `src/canon.rs`: the canonical layout that `lattice fmt` writes, and the check that the layout reads back as the same design.
 - `src/add.rs`: the `lattice add` command, which inserts the new lines as text.
