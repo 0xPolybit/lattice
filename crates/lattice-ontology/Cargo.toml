@@ -20,6 +20,8 @@ path = "src/main.rs"
 saphyr-parser = "=0.4.1"
 regex = "1"
 clap = "4"
+# Parses a namespace as an IRI (RFC 3987), so that a name can be joined to it. Licence: MIT OR Apache-2.0.
+oxiri = "0.2.11"
 
 [target.'cfg(windows)'.dependencies]
 # Reads how many names a file has on Windows, which the standard library does not offer yet.
@@ -27,4 +29,6 @@ clap = "4"
 windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Storage_FileSystem"] }
 
 [dev-dependencies]
+oxrdf = "=0.3.5"
+oxttl = "0.2.5"
 serde_json = "1.0.154"

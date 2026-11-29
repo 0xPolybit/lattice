@@ -30,7 +30,8 @@ The enterprise-era references are kept in [later/enterprise-v0.2/15-references.m
 | `yaml-rust2` | 0.13.2 | MIT OR Apache-2.0 | Updated 2026-11-21 | Not chosen. Fails a required check: a NUL byte silently truncates the file (ADR-011) |
 | `clap` | 4.6.10 | MIT OR Apache-2.0 | Maintained | Command line |
 | `rusqlite` | 0.43.0 | MIT | Maintained | Optional SQLite store |
-| `oxttl` | 0.2.5 | MIT OR Apache-2.0 | Maintained | Turtle writer for the OWL export |
+| `oxttl` | 0.2.5 | MIT OR Apache-2.0 | Maintained | Reads the OWL export back in the tests. The writer is hand-written, because the serializer cannot write RDF lists. |
+| `oxrdf` | 0.3.5 | MIT OR Apache-2.0 | Maintained | Terms and triples for the OWL export tests |
 | `reqwest` | 0.13.5 | MIT OR Apache-2.0 | Updated 2026-09-08 | Model provider calls |
 
 ## Bindings and tools

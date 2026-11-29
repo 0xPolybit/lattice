@@ -77,11 +77,39 @@ fn an_unknown_format_is_a_usage_error() {
 }
 
 #[test]
-fn owl_is_not_built_yet() {
+fn export_owl_prints_the_golden_file_and_nothing_else() {
     let output = lattice(&shop_dir(), &["export", "owl"]);
-    assert_eq!(output.status.code(), Some(2));
-    assert!(text(&output.stderr).contains("the OWL export is not built yet"));
-    assert!(output.stdout.is_empty());
+    assert_eq!(output.status.code(), Some(0), "{}", text(&output.stderr));
+    assert!(output.stderr.is_empty(), "{}", text(&output.stderr));
+    let golden = std::fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden/export/shop.owl.ttl"),
+    )
+    .expect("the golden file is read");
+    assert_eq!(text(&output.stdout), golden);
+}
+
+/// A design without a namespace, which OWL needs.
+const NO_NAMESPACE: &str = r#"name: shop
+version: 0.1.0
+description: A test design.
+classes:
+  Thing:
+    description: A thing.
+"#;
+
+#[test]
+fn a_design_without_a_namespace_is_refused_for_owl_and_writes_nothing() {
+    let dir = folder_with("owl-no-namespace", NO_NAMESPACE);
+    let output = lattice(&dir, &["export", "owl"]);
+    assert_eq!(output.status.code(), Some(1));
+    assert!(output.stdout.is_empty(), "{}", text(&output.stdout));
+    let stderr = text(&output.stderr);
+    assert!(stderr.contains("LAT-E020"), "{stderr}");
+    assert!(
+        stderr.contains("lattice export did not write anything."),
+        "{stderr}"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
