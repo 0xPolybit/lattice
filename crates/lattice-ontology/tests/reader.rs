@@ -117,10 +117,59 @@ fn an_anchor_is_rejected_even_without_an_alias() {
 }
 
 #[test]
-fn an_alias_bomb_is_rejected_without_being_expanded() {
+fn an_anchored_mapping_is_refused_at_its_anchor() {
+    // A mapping carries an anchor too, at the root and below a key.
+    let root = yaml::read("&m\nname: shop\n").unwrap_err();
+    assert_eq!((root.code, root.pos), ("LAT-E012", Pos { line: 1, col: 1 }));
+    assert!(root.message.contains("anchors"), "{}", root.message);
+    let nested = yaml::read("a: &m\n  b: 1\n").unwrap_err();
+    assert_eq!(
+        (nested.code, nested.pos),
+        ("LAT-E012", Pos { line: 1, col: 4 })
+    );
+    assert!(nested.message.contains("anchors"), "{}", nested.message);
+}
+
+#[test]
+fn an_alias_with_no_anchor_is_refused_as_an_alias() {
+    // The parser reports an alias whose anchor it has not seen. The finding says what the file may not contain.
+    let error = yaml::read("a: *x\n").unwrap_err();
+    assert_eq!(
+        (error.code, error.pos),
+        ("LAT-E012", Pos { line: 1, col: 4 })
+    );
+    assert!(error.message.contains("aliases"), "{}", error.message);
+}
+
+#[test]
+fn a_billion_laughs_bomb_is_refused_at_its_first_anchor() {
+    // The first anchor is refused on sight, so no alias is read and nothing expands. The position shows that the
+    // reader stopped at the anchor. The time bound is only a sanity check.
     let started = Instant::now();
-    assert_eq!(yaml::read(&bomb(6)).unwrap_err().code, "LAT-E012");
+    let error = yaml::read(&bomb(6)).unwrap_err();
+    assert_eq!(
+        (error.code, error.pos),
+        ("LAT-E012", Pos { line: 1, col: 5 })
+    );
+    assert!(error.message.contains("anchors"), "{}", error.message);
     assert!(started.elapsed() < Duration::from_secs(5));
+}
+
+#[test]
+fn a_list_or_a_mapping_as_a_key_is_refused_at_its_bracket() {
+    for text in ["{[a]: 1}\n", "{{a: 1}: 2}\n"] {
+        let error = yaml::read(text).unwrap_err();
+        assert_eq!(
+            (error.code, error.pos),
+            ("LAT-E012", Pos { line: 1, col: 2 }),
+            "{text}"
+        );
+        assert!(
+            error.message.contains("keys must be plain text"),
+            "{}",
+            error.message
+        );
+    }
 }
 
 #[test]

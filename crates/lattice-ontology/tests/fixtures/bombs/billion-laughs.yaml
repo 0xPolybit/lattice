@@ -1,0 +1,7 @@
+name: shop
+version: 0.1.0
+description: &lol0 [lol, lol, lol, lol, lol, lol, lol, lol, lol]
+classes:
+  Order:
+    description: &lol1 [*lol0, *lol0, *lol0, *lol0, *lol0, *lol0, *lol0, *lol0, *lol0]
+    examples: &lol2 [*lol1, *lol1, *lol1, *lol1, *lol1, *lol1, *lol1, *lol1, *lol1]

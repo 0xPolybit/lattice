@@ -120,21 +120,22 @@ pub fn pos_of_byte(text: &str, index: usize) -> Pos {
     }
 }
 
+/// The finding for a file over the size limit. Its position is the start of the file, because no part of the file is
+/// read, so it has no line to point into.
+pub fn too_large(len: u64) -> Diagnostic {
+    Diagnostic::new(
+        "LAT-E011",
+        Pos::START,
+        0,
+        format!("the file is {len} bytes, over the limit of {MAX_BYTES} bytes"),
+    )
+    .with_help("look for pasted data or generated content that does not belong in the schema")
+}
+
 /// Reads one document. Returns `Ok(None)` when the file has no content.
 pub fn read(text: &str) -> Result<Option<Node>, Diagnostic> {
     if text.len() > MAX_BYTES {
-        return Err(Diagnostic::new(
-            "LAT-E011",
-            Pos::START,
-            0,
-            format!(
-                "the file is {} bytes, over the limit of {MAX_BYTES} bytes",
-                text.len()
-            ),
-        )
-        .with_help(
-            "look for pasted data or generated content that does not belong in the schema",
-        ));
+        return Err(too_large(text.len() as u64));
     }
     let text = strip_bom(text);
     if let Some(index) = text.find('\0') {
@@ -295,6 +296,9 @@ impl Builder {
                 }
                 _ => return Err(internal("a mapping ends where no mapping was open")),
             },
+            // An alias names an anchor the parser has already sent, and every anchor is refused as it arrives, so
+            // `read` never reaches this arm. It stays so that an alias cannot fall through to `_` below and be
+            // dropped without a word.
             Event::Alias(_) => {
                 return Err(Diagnostic::new(
                     "LAT-E012",
@@ -448,6 +452,17 @@ fn anchor_error(at: Pos, len: usize) -> Diagnostic {
 /// Turns a parser error into a diagnostic. `col` is the parser's own, counted from 0.
 fn parser_error(line: usize, col: usize, info: &str) -> Diagnostic {
     let pos = Pos { line, col: col + 1 };
+    if info.contains("unknown anchor") {
+        // The parser reports an alias whose anchor it has not seen. It is an alias all the same, so it gets the
+        // alias finding, not the generic one for text that is not YAML.
+        return Diagnostic::new(
+            "LAT-E012",
+            pos,
+            1,
+            "aliases (*name) are not allowed in ontology files",
+        )
+        .with_help("write the value out in full where it is needed");
+    }
     if info.contains("recursion limit") {
         // The parser's own limit for flow nesting is reached before ours, at 256 levels.
         return Diagnostic::new(
@@ -482,6 +497,17 @@ mod tests {
     fn positions_are_counted_in_characters() {
         assert_eq!(pos_of_byte("é\nab", 3), Pos { line: 2, col: 1 });
         assert_eq!(pos_of_byte("éa", 2), Pos { line: 1, col: 2 });
+    }
+
+    #[test]
+    fn an_alias_event_is_refused_as_a_backstop() {
+        // `read` never sends an alias here, because the anchor it names is refused first. This feeds the event
+        // directly, so the arm is tested and cannot quietly stop working.
+        let error = Builder::default()
+            .feed(Event::Alias(1), Pos::START, 1)
+            .unwrap_err();
+        assert_eq!(error.code, "LAT-E012");
+        assert!(error.message.contains("aliases"), "{}", error.message);
     }
 
     #[test]

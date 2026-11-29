@@ -15,8 +15,9 @@ use crate::canon::{format_bytes, FormatError};
 use crate::diff::{compare, render as render_changes, Category};
 use crate::export::{export, ExportError, Format};
 use crate::files::{link_problem, write_file_atomic};
+use crate::report::{load_file, read_contents, too_large_report, Contents};
 use crate::schema::Schema;
-use crate::{check_bytes, init, load_bytes, render, show, summary};
+use crate::{init, render, show, summary};
 
 /// Runs the `lattice` command with the arguments, which start with the program name as they do on the command
 /// line. The command writes to the two streams it is given, which the binary takes from the process and a host
@@ -303,19 +304,17 @@ fn check(path: &Path, console: &mut Console<'_>) -> u8 {
     } else {
         path.to_path_buf()
     };
-    let bytes = match std::fs::read(&file) {
-        Ok(bytes) => bytes,
+    let loaded = match load_file(&file) {
+        Ok(loaded) => loaded,
         Err(error) => {
             console.warn_line(format!("lattice: cannot read {}: {error}", file.display()));
             return 2;
         }
     };
     let name = file.display().to_string();
-    let text = String::from_utf8_lossy(&bytes);
-    let report = check_bytes(&bytes);
-    console.say(render(&report, &name, &text));
-    console.say_line(format!("{name}: {}", summary(&report)));
-    if report.has_errors() {
+    console.say(render(&loaded.report, &name, &loaded.text));
+    console.say_line(format!("{name}: {}", summary(&loaded.report)));
+    if loaded.report.has_errors() {
         1
     } else {
         0
@@ -326,20 +325,18 @@ fn check(path: &Path, console: &mut Console<'_>) -> u8 {
 /// first, so that a view is never drawn from a broken design.
 fn show_design(name: Option<&str>, console: &mut Console<'_>) -> u8 {
     let file = Path::new("ontology.yaml");
-    let bytes = match std::fs::read(file) {
-        Ok(bytes) => bytes,
+    let loaded = match load_file(file) {
+        Ok(loaded) => loaded,
         Err(error) => {
             console.warn_line(format!("lattice: cannot read {}: {error}", file.display()));
             return 2;
         }
     };
-    let (schema, report) = load_bytes(&bytes);
-    let schema = match schema {
-        Some(schema) if !report.has_errors() => schema,
+    let schema = match loaded.schema {
+        Some(schema) if !loaded.report.has_errors() => schema,
         _ => {
-            let text = String::from_utf8_lossy(&bytes);
-            console.say(render(&report, "ontology.yaml", &text));
-            console.say_line(format!("ontology.yaml: {}", summary(&report)));
+            console.say(render(&loaded.report, "ontology.yaml", &loaded.text));
+            console.say_line(format!("ontology.yaml: {}", summary(&loaded.report)));
             return 1;
         }
     };
@@ -368,8 +365,15 @@ fn format_file(check_only: bool, console: &mut Console<'_>) -> u8 {
         console.warn_line(format!("lattice: {problem} The file was not changed."));
         return 2;
     }
-    let bytes = match std::fs::read(file) {
-        Ok(bytes) => bytes,
+    let bytes = match read_contents(file) {
+        Ok(Contents::Bytes(bytes)) => bytes,
+        Ok(Contents::TooLarge(len)) => {
+            let report = too_large_report(len);
+            console.say(render(&report, "ontology.yaml", ""));
+            console.say_line(format!("ontology.yaml: {}", summary(&report)));
+            console.say_line("lattice fmt did not change the file.");
+            return 1;
+        }
         Err(error) => {
             console.warn_line(format!("lattice: cannot read {}: {error}", file.display()));
             return 2;
@@ -521,21 +525,19 @@ fn read_design(path: &Path, console: &mut Console<'_>) -> Result<Schema, u8> {
     } else {
         path.to_path_buf()
     };
-    let bytes = match std::fs::read(&file) {
-        Ok(bytes) => bytes,
+    let loaded = match load_file(&file) {
+        Ok(loaded) => loaded,
         Err(error) => {
             console.warn_line(format!("lattice: cannot read {}: {error}", file.display()));
             return Err(2);
         }
     };
-    let (schema, report) = load_bytes(&bytes);
-    match schema {
-        Some(schema) if !report.has_errors() => Ok(schema),
+    match loaded.schema {
+        Some(schema) if !loaded.report.has_errors() => Ok(schema),
         _ => {
             let name = file.display().to_string();
-            let text = String::from_utf8_lossy(&bytes);
-            console.say(render(&report, &name, &text));
-            console.say_line(format!("{name}: {}", summary(&report)));
+            console.say(render(&loaded.report, &name, &loaded.text));
+            console.say_line(format!("{name}: {}", summary(&loaded.report)));
             Err(1)
         }
     }
@@ -549,20 +551,18 @@ fn export_design(format_name: &str, console: &mut Console<'_>) -> u8 {
         return 2;
     };
     let file = Path::new("ontology.yaml");
-    let bytes = match std::fs::read(file) {
-        Ok(bytes) => bytes,
+    let loaded = match load_file(file) {
+        Ok(loaded) => loaded,
         Err(error) => {
             console.warn_line(format!("lattice: cannot read {}: {error}", file.display()));
             return 2;
         }
     };
-    let (schema, report) = load_bytes(&bytes);
-    let schema = match schema {
-        Some(schema) if !report.has_errors() => schema,
+    let schema = match loaded.schema {
+        Some(schema) if !loaded.report.has_errors() => schema,
         _ => {
-            let text = String::from_utf8_lossy(&bytes);
-            console.warn(render(&report, "ontology.yaml", &text));
-            console.warn_line(format!("ontology.yaml: {}", summary(&report)));
+            console.warn(render(&loaded.report, "ontology.yaml", &loaded.text));
+            console.warn_line(format!("ontology.yaml: {}", summary(&loaded.report)));
             return 1;
         }
     };
@@ -573,8 +573,7 @@ fn export_design(format_name: &str, console: &mut Console<'_>) -> u8 {
         }
         Err(ExportError::Problems(diagnostics)) => {
             let problems = crate::Report { diagnostics };
-            let text = String::from_utf8_lossy(&bytes);
-            console.warn(render(&problems, "ontology.yaml", &text));
+            console.warn(render(&problems, "ontology.yaml", &loaded.text));
             console.warn_line(format!("ontology.yaml: {}", summary(&problems)));
             console.warn_line("lattice export did not write anything.");
             1
