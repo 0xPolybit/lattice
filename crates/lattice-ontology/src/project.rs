@@ -13,7 +13,7 @@ use crate::canon::{self, FormatError};
 use crate::diff;
 use crate::export::{self, ExportError, Format};
 use crate::query::{self, ClassInfo, EnumInfo};
-use crate::report::{load_bytes, load_text, summary, Report};
+use crate::report::{load_file, load_text, summary, Report};
 use crate::schema::Schema;
 use crate::show::{self, ShowError};
 
@@ -35,16 +35,15 @@ impl Project {
         } else {
             path.to_path_buf()
         };
-        let bytes = std::fs::read(&file).map_err(|error| OpenError::Read {
+        let loaded = load_file(&file).map_err(|error| OpenError::Read {
             file: file.clone(),
             error,
         })?;
-        let (schema, report) = load_bytes(&bytes);
         Ok(Project {
             path: Some(file),
-            text: String::from_utf8_lossy(&bytes).into_owned(),
-            schema,
-            report,
+            text: loaded.text,
+            schema: loaded.schema,
+            report: loaded.report,
         })
     }
 
@@ -70,7 +69,8 @@ impl Project {
     }
 
     /// The text of the design, as it was read. Bytes that are not UTF-8 appear as the replacement
-    /// character, and such a design has an error.
+    /// character, and such a design has an error. A file over the size limit is not read, so its text
+    /// is empty and its one error is its size.
     pub fn text(&self) -> &str {
         &self.text
     }

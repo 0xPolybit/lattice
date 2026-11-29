@@ -13,7 +13,7 @@ use crate::check::BUILT_IN_TYPES;
 use crate::diagnostic::Pos;
 use crate::files::{link_problem, write_file_atomic};
 use crate::names::{closest, is_camel_case, is_reserved, is_snake_case};
-use crate::report::{load_bytes, load_text, Report};
+use crate::report::{load_bytes, load_text, read_contents, too_large_report, Contents, Report};
 use crate::schema::{Attribute, Class, Relation, Schema, Spanned, Text};
 
 /// What `add` is asked to add.
@@ -278,7 +278,15 @@ pub fn add_to_file(path: &Path, change: &Change) -> Result<String, AddError> {
     if let Some(problem) = link_problem(path) {
         return Err(AddError::Link(problem));
     }
-    let bytes = std::fs::read(path).map_err(AddError::Io)?;
+    let bytes = match read_contents(path).map_err(AddError::Io)? {
+        Contents::Bytes(bytes) => bytes,
+        Contents::TooLarge(len) => {
+            return Err(AddError::Invalid {
+                report: too_large_report(len),
+                text: String::new(),
+            })
+        }
+    };
     let text = match std::str::from_utf8(&bytes) {
         Ok(text) => text.to_string(),
         Err(_) => {
