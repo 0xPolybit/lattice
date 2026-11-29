@@ -273,7 +273,7 @@ fn write_value(value: &Json, depth: usize, out: &mut String) {
 }
 
 /// A JSON string, with the characters that JSON requires written as escapes.
-fn quote(value: &str) -> String {
+pub(super) fn quote(value: &str) -> String {
     let mut out = String::from("\"");
     for ch in value.chars() {
         match ch {
