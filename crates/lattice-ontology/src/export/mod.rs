@@ -6,6 +6,7 @@
 
 pub mod jsonschema;
 pub mod owl;
+pub mod python;
 pub mod shacl;
 mod turtle;
 
@@ -66,7 +67,10 @@ impl Format {
 
     /// Whether the format is written yet.
     pub fn is_built(self) -> bool {
-        matches!(self, Format::Owl | Format::Shacl | Format::JsonSchema)
+        matches!(
+            self,
+            Format::Owl | Format::Shacl | Format::JsonSchema | Format::Python
+        )
     }
 }
 
@@ -86,6 +90,7 @@ pub fn export(schema: &Schema, format: Format) -> Result<String, ExportError> {
     let write: fn(&Schema) -> String = match format {
         Format::Owl => owl::write,
         Format::Shacl => shacl::write,
+        Format::Python => python::write,
         Format::JsonSchema => jsonschema::write,
         _ => return Err(ExportError::NotBuilt(format)),
     };
@@ -112,7 +117,103 @@ pub fn problems(schema: &Schema, format: Format) -> Vec<Diagnostic> {
     if format == Format::Shacl {
         shape_problems(schema, format, &mut found);
     }
+    if format == Format::Python {
+        python_name_problems(schema, &mut found);
+    }
     found
+}
+
+/// Python needs every name to be an identifier, which is stricter than the plain names of the other
+/// formats: a hyphen is not allowed in one, and neither is a keyword or a name that the generated module
+/// uses. A class and an enum may not share a name, and an enum value becomes a member name, so it must be
+/// an identifier too, not starting with an underscore, and not `name` or `value`, which `Enum` uses.
+fn python_name_problems(schema: &Schema, found: &mut Vec<Diagnostic>) {
+    let mut names: Vec<&Text> = schema
+        .enums
+        .iter()
+        .map(|enum_def| &enum_def.name)
+        .chain(schema.classes.iter().map(|class| &class.name))
+        .collect();
+    for class in &schema.classes {
+        names.extend(class.attributes.iter().map(|attribute| &attribute.name));
+        names.extend(class.relations.iter().map(|relation| &relation.name));
+    }
+    for name in names {
+        // A name with two leading underscores is mangled inside a class body, and a dunder name belongs to
+        // Python, so neither can be a field, a class, or an enum.
+        let usable = is_python_identifier(&name.value)
+            && !name.value.starts_with("__")
+            && !python::KEYWORDS.contains(&name.value.as_str())
+            && !python::RESERVED.contains(&name.value.as_str());
+        if !usable {
+            found.push(
+                Diagnostic::new(
+                    "LAT-E020",
+                    name.pos,
+                    name.len,
+                    format!(
+                        "the name '{}' cannot be used in Python: a name must be letters, digits, and underscores, must not start with two underscores, and must not be a keyword or a name that the module uses",
+                        name.value
+                    ),
+                )
+                .with_help("rename it, such as 'order_item'"),
+            );
+        }
+    }
+    for class in &schema.classes {
+        if schema
+            .enums
+            .iter()
+            .any(|enum_def| enum_def.name.value == class.name.value)
+        {
+            found.push(
+                Diagnostic::new(
+                    "LAT-E020",
+                    class.name.pos,
+                    class.name.len,
+                    format!(
+                        "the name '{}' is used for both an enum and a class, and Python needs one definition for each name",
+                        class.name.value
+                    ),
+                )
+                .with_help("rename one of them, such as 'StatusClass' for the class"),
+            );
+        }
+    }
+    for enum_def in &schema.enums {
+        for value in &enum_def.values {
+            let text = value.value.as_str();
+            let usable = is_python_identifier(text)
+                && !python::KEYWORDS.contains(&text)
+                && !text.starts_with('_')
+                && text != "name"
+                && text != "value"
+                && text != "mro";
+            if !usable {
+                found.push(
+                    Diagnostic::new(
+                        "LAT-E020",
+                        value.pos,
+                        value.len,
+                        format!(
+                            "the value '{text}' of '{}' cannot be a member name in Python",
+                            enum_def.name.value
+                        ),
+                    )
+                    .with_help("write the value with letters, digits, and underscores, such as in_progress; it must not start with an underscore, and it must not be name, value, or mro, which Enum uses"),
+                );
+            }
+        }
+    }
+}
+
+/// Whether a name is a Python identifier made of ASCII letters, digits, and underscores, and not starting
+/// with a digit.
+fn is_python_identifier(name: &str) -> bool {
+    name.chars()
+        .next()
+        .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
+        && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
 }
 
 /// SHACL names the shape of a class by adding `Shape` to the class name, so the shape of `Customer` is
