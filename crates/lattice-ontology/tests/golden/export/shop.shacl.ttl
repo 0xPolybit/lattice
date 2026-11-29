@@ -1,0 +1,60 @@
+@prefix : <https://example.org/shop#> .
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+:CustomerShape a sh:NodeShape ;
+    sh:targetClass :Customer ;
+    sh:description "A person or company that buys from the shop." ;
+    sh:property [
+        sh:path :Customer.name ;
+        sh:datatype xsd:string ;
+        sh:minCount 1 ;
+        sh:maxCount 1
+    ], [
+        sh:path :Customer.email ;
+        sh:datatype xsd:string ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:pattern "^[^@]+@[^@]+$" ;
+        sh:description "Unique: no two records may share a value."
+    ] .
+
+:ProductShape a sh:NodeShape ;
+    sh:targetClass :Product ;
+    sh:description "Something the shop sells." ;
+    sh:property [
+        sh:path :Product.sku ;
+        sh:datatype xsd:string ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:description "Unique: no two records may share a value."
+    ], [
+        sh:path :Product.price ;
+        sh:datatype xsd:decimal ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:minInclusive 0
+    ] .
+
+:OrderShape a sh:NodeShape ;
+    sh:targetClass :Order ;
+    sh:description "A purchase made by one customer." ;
+    sh:property [
+        sh:path :Order.placed_at ;
+        sh:datatype xsd:dateTime ;
+        sh:minCount 1 ;
+        sh:maxCount 1
+    ], [
+        sh:path :Order.status ;
+        sh:in ( :OrderStatus.pending :OrderStatus.paid :OrderStatus.shipped :OrderStatus.cancelled ) ;
+        sh:minCount 1 ;
+        sh:maxCount 1
+    ], [
+        sh:path :Order.customer ;
+        sh:class :Customer ;
+        sh:minCount 1 ;
+        sh:maxCount 1
+    ], [
+        sh:path :Order.items ;
+        sh:class :Product
+    ] .

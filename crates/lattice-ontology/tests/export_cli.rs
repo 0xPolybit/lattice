@@ -113,11 +113,23 @@ fn a_design_without_a_namespace_is_refused_for_owl_and_writes_nothing() {
 }
 
 #[test]
+fn export_shacl_prints_the_golden_file_and_nothing_else() {
+    let output = lattice(&shop_dir(), &["export", "shacl"]);
+    assert_eq!(output.status.code(), Some(0), "{}", text(&output.stderr));
+    assert!(output.stderr.is_empty(), "{}", text(&output.stderr));
+    let golden = std::fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden/export/shop.shacl.ttl"),
+    )
+    .expect("the golden file is read");
+    assert_eq!(text(&output.stdout), golden);
+}
+
+#[test]
 fn an_unbuilt_format_is_a_usage_error_even_when_the_design_cannot_be_written() {
-    let dir = folder_with("shacl-digits", DIGITS);
-    let output = lattice(&dir, &["export", "shacl"]);
+    let dir = folder_with("python-digits", DIGITS);
+    let output = lattice(&dir, &["export", "python"]);
     assert_eq!(output.status.code(), Some(2));
-    assert!(text(&output.stderr).contains("the SHACL export is not built yet"));
+    assert!(text(&output.stderr).contains("the Python export is not built yet"));
     assert!(output.stdout.is_empty());
     let _ = std::fs::remove_dir_all(&dir);
 }
