@@ -4,11 +4,13 @@
 //! (ADR-011). [`schema::build`] turns the tree into a typed [`schema::Schema`] and checks
 //! its shape. [`check::check`] applies the rules that need the whole schema. [`report`]
 //! gathers the findings and prints them. [`project::Project`] holds one design and runs the same
-//! operations as the command line, for libraries and for the language bindings.
+//! operations as the command line, for libraries and for the language bindings. [`cli::run`] is the
+//! command line itself, which the `lattice` binary and the bindings call.
 
 pub mod add;
 pub mod canon;
 pub mod check;
+pub mod cli;
 pub mod diagnostic;
 pub mod diff;
 pub mod export;

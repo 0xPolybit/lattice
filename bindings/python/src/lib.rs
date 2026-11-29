@@ -2,6 +2,7 @@
 //! `Project` and converts what it returns to a Python value. It adds no rules of its own, so a call gives
 //! what the `lattice` command gives.
 
+use std::ffi::OsString;
 use std::path::PathBuf;
 
 use pyo3::create_exception;
@@ -403,6 +404,49 @@ fn relation_dict<'py>(py: Python<'py>, info: &RelationInfo) -> PyResult<Bound<'p
     Ok(dict)
 }
 
+/// A Python text stream, such as `sys.stdout`, as a Rust writer. Each write calls the stream's `write` method, so a
+/// redirect or a capture sees the text in the order the command wrote it.
+struct PyStream<'py> {
+    stream: Bound<'py, PyAny>,
+}
+
+impl std::io::Write for PyStream<'_> {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        let text = std::str::from_utf8(bytes)
+            .map_err(|error| std::io::Error::new(std::io::ErrorKind::InvalidData, error))?;
+        self.stream
+            .call_method1("write", (text,))
+            .map_err(|error| std::io::Error::other(error.to_string()))?;
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        self.stream
+            .call_method0("flush")
+            .map(|_| ())
+            .map_err(|error| std::io::Error::other(error.to_string()))
+    }
+}
+
+/// Runs the `lattice` command in this process, with the arguments as they are on the command line, without the
+/// program name. The output goes to `sys.stdout` and `sys.stderr`, and the command returns its exit code.
+#[pyfunction]
+fn run_cli(py: Python<'_>, args: Vec<OsString>) -> PyResult<u8> {
+    let sys = PyModule::import(py, "sys")?;
+    let mut stdout = PyStream {
+        stream: sys.getattr("stdout")?,
+    };
+    let mut stderr = PyStream {
+        stream: sys.getattr("stderr")?,
+    };
+    let args = std::iter::once(OsString::from("lattice")).chain(args);
+    Ok(lattice_ontology::cli::run_with(
+        args,
+        &mut stdout,
+        &mut stderr,
+    ))
+}
+
 /// The native module, `lattice_ontology._lattice`. The package `lattice_ontology` re-exports its names.
 #[pymodule]
 fn _lattice(module: &Bound<'_, PyModule>) -> PyResult<()> {
@@ -411,6 +455,7 @@ fn _lattice(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add("LatticeError", py.get_type::<LatticeError>())?;
     module.add("ValidationError", py.get_type::<ValidationError>())?;
     module.add("ExportError", py.get_type::<ExportError>())?;
+    module.add_function(wrap_pyfunction!(run_cli, module)?)?;
     module.add("__version__", env!("CARGO_PKG_VERSION"))?;
     Ok(())
 }

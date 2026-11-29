@@ -15,6 +15,8 @@ project.add_attribute("Order", "total:decimal:required", write=True)  # changes 
 
 A design with errors refuses the operations with `ValidationError`, whose `diagnostics` attribute lists each finding with its code, line, column, and hint. A valid design that a format cannot express refuses `export` with `ExportError`, whose `diagnostics` attribute lists each problem in the same way. Any other refusal raises `LatticeError`. A file that cannot be read or written raises `OSError`, or the subclass that Python uses for the failure, such as `FileNotFoundError`.
 
+The package also installs the `lattice` command, with the same commands and exit codes as the Rust binary, so `lattice check` and `lattice export owl` work after `pip install`. `python -m lattice_ontology` runs the same command, and `run_cli` runs it in the current process. The output goes to `sys.stdout` and `sys.stderr`, so a redirect or a capture sees it in order, and `run_cli` returns the exit code. A closed output stream makes the exit code 2.
+
 `Project.from_text` checks text that is already in memory. Its `add_*` methods return the new text unless `write=True` is given, which changes the file as the command does. A number written as a whole number is an `int`, and any other number is a `Decimal`, so no digit is lost.
 
 ## Build and test

@@ -45,7 +45,7 @@ Exports are: `owl` (Turtle), `shacl`, `jsonschema`, `python`, `typescript`, and 
 |---|---|
 | 0 | Success, with no errors |
 | 1 | Errors were found in the schema, the records, or the diff |
-| 2 | The command was used incorrectly |
+| 2 | The command was used incorrectly, a file could not be read, or the output could not be written |
 | 3 | An external step failed, such as an unreachable model provider |
 
 ### Settings and their order
