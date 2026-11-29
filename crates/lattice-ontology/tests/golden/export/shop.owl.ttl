@@ -1,0 +1,67 @@
+@prefix : <https://example.org/shop#> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+<https://example.org/shop#> a owl:Ontology ;
+    owl:versionInfo "0.1.0" ;
+    rdfs:comment "A small online shop." .
+
+:OrderStatus a owl:Class ;
+    owl:equivalentClass [
+        a owl:Class ;
+        owl:oneOf ( :OrderStatus.pending :OrderStatus.paid :OrderStatus.shipped :OrderStatus.cancelled )
+    ] .
+
+:OrderStatus.pending a owl:NamedIndividual, :OrderStatus .
+
+:OrderStatus.paid a owl:NamedIndividual, :OrderStatus .
+
+:OrderStatus.shipped a owl:NamedIndividual, :OrderStatus .
+
+:OrderStatus.cancelled a owl:NamedIndividual, :OrderStatus .
+
+:Customer a owl:Class ;
+    rdfs:comment "A person or company that buys from the shop." ;
+    skos:altLabel "client", "buyer" .
+
+:Customer.name a owl:DatatypeProperty, owl:FunctionalProperty ;
+    rdfs:domain :Customer ;
+    rdfs:range xsd:string .
+
+:Customer.email a owl:DatatypeProperty, owl:FunctionalProperty ;
+    rdfs:domain :Customer ;
+    rdfs:range xsd:string ;
+    rdfs:comment "Unique: no two records may share a value." .
+
+:Product a owl:Class ;
+    rdfs:comment "Something the shop sells." .
+
+:Product.sku a owl:DatatypeProperty, owl:FunctionalProperty ;
+    rdfs:domain :Product ;
+    rdfs:range xsd:string ;
+    rdfs:comment "Unique: no two records may share a value." .
+
+:Product.price a owl:DatatypeProperty, owl:FunctionalProperty ;
+    rdfs:domain :Product ;
+    rdfs:range xsd:decimal .
+
+:Order a owl:Class ;
+    rdfs:comment "A purchase made by one customer." .
+
+:Order.placed_at a owl:DatatypeProperty, owl:FunctionalProperty ;
+    rdfs:domain :Order ;
+    rdfs:range xsd:dateTime .
+
+:Order.status a owl:ObjectProperty, owl:FunctionalProperty ;
+    rdfs:domain :Order ;
+    rdfs:range :OrderStatus .
+
+:Order.customer a owl:ObjectProperty, owl:FunctionalProperty ;
+    rdfs:domain :Order ;
+    rdfs:range :Customer .
+
+:Order.items a owl:ObjectProperty ;
+    rdfs:domain :Order ;
+    rdfs:range :Product .

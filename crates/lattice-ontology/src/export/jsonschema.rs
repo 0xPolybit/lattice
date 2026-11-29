@@ -2,7 +2,7 @@
 //! mapping follows the table in docs/04. `unique` cannot be written in JSON Schema, so it is not
 //! written here, and `lattice check` still enforces it on records.
 
-use super::flag;
+use super::{flag, with_notes, ABSTRACT_NOTE};
 use crate::schema::{Attribute, Class, Enum, Number, Relation, Schema};
 
 /// A JSON value. Object keys keep the order in which they are written.
@@ -81,13 +81,15 @@ fn class_schema(class: &Class) -> Json {
 
 /// The description of a class, with a note when the class is abstract.
 fn description_of(class: &Class) -> Option<String> {
-    let note = "Abstract: create records of a child class instead.";
-    match (&class.description, flag(class.is_abstract.as_ref())) {
-        (Some(description), true) => Some(format!("{} {note}", description.value)),
-        (Some(description), false) => Some(description.value.clone()),
-        (None, true) => Some(note.to_string()),
-        (None, false) => None,
-    }
+    let notes: &[&str] = if flag(class.is_abstract.as_ref()) {
+        &[ABSTRACT_NOTE]
+    } else {
+        &[]
+    };
+    with_notes(
+        class.description.as_ref().map(|text| text.value.as_str()),
+        notes,
+    )
 }
 
 /// The type, properties, and required names of an object.

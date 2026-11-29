@@ -54,7 +54,7 @@ classes:
 | `name` | yes | Lowercase letters, digits, and hyphens. Used as the package name. |
 | `version` | yes | A semantic version, such as `0.1.0` ([06](06-packages-and-networks.md)). |
 | `description` | no | One or two sentences. |
-| `namespace` | for exports | The base address for names in OWL and JSON-LD. |
+| `namespace` | for exports | The base address for names in OWL and JSON-LD. It is an IRI (RFC 3987) with a scheme that ends in `#` or `/` and has no other `#`, such as `https://example.org/shop#`, so that a name can be joined to it. |
 | `imports` | no | Other ontology packages and the version ranges accepted, such as `schema-core: "^1.2"`. |
 | `enums` | no | Named lists of allowed values. |
 | `classes` | yes | At least one class. |
@@ -165,7 +165,7 @@ The reader and the shape checks add codes that the table above does not list. Ea
 | LAT-E017 | An unknown key. The closest known key is suggested | error |
 | LAT-E018 | The top-level `name` or `version` is not valid | error |
 | LAT-E019 | A reserved name (`id`, `op`, `at`, `source`, `class`) is used for an attribute or relation | error |
-| LAT-E020 | A design cannot be written in an export format: a pattern uses a construct that the format reads differently (such as `\d`, `\b`, `\u{...}`, a dot, flags, named groups, a class inside a class, a set operation, or a quantifier that follows another quantifier, `^`, `$`, or nothing, in JSON Schema and SHACL), a name is not allowed by the format's rules, or a namespace is missing for OWL and SHACL | error |
+| LAT-E020 | A design cannot be written in an export format: a pattern uses a construct that the format reads differently (such as `\d`, `\b`, `\u{...}`, a dot, flags, named groups, a class inside a class, a set operation, or a quantifier that follows another quantifier, `^`, `$`, or nothing, in JSON Schema and SHACL), a name is not allowed by the format's rules, or a namespace is missing, or is not an IRI that ends in `#` or `/` with no other `#`, for OWL and SHACL | error |
 
 Three more rules apply in version 1. Imports are not supported yet, so each one produces LAT-E009, and so does any reference to a package, such as `schema-core:Party`. A `pattern` must be a valid regular expression in Rust's syntax (LAT-E006). The exports may need a simpler pattern, and that check comes with the exporters.
 
@@ -181,6 +181,8 @@ Three more rules apply in version 1. Imports are not supported yet, so each one 
 | Enum | class with `owl:oneOf` | `sh:in` | `enum` | `Enum` subclass | union of literal types |
 | `description` | `rdfs:comment` | `sh:description` | `description` | docstring | a doc comment |
 | `synonyms` | `skos:altLabel` | none | none | none | none |
+
+In OWL, each attribute and relation is a property named `Class.name`, so two classes can each have a `name` without sharing one property. An enum value is an individual named `Enum.value`, and any character in the value is percent-encoded. The ontology is named by its namespace exactly as written, so that two namespaces never name one ontology. `unique` is written as a note in the property's comment, because OWL cannot state it. `required`, `pattern`, `min`, `max`, `unit`, `inverse`, and `examples` are not written in OWL, and SHACL and the checks carry them.
 
 Two consequences matter for users. The SHACL export does not check uniqueness, because SHACL Core cannot express it, so Lattice checks uniqueness itself. Relations are exported as identifiers in JSON Schema and in code, so the links are resolved only when records are queried.
 

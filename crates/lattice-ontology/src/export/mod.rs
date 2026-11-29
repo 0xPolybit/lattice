@@ -5,11 +5,12 @@
 //! problem is a diagnostic, LAT-E020, with its place in the file, and nothing is written.
 
 pub mod jsonschema;
+pub mod owl;
 
 use crate::diagnostic::Diagnostic;
-use crate::schema::{Schema, Spanned};
+use crate::schema::{Schema, Spanned, Text};
 
-/// The formats that `lattice export` knows. Only JSON Schema is written so far. The others are
+/// The formats that `lattice export` knows. OWL and JSON Schema are written so far. The others are
 /// named, and asking for one exits with a message that says it is not built yet.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Format {
@@ -63,7 +64,7 @@ impl Format {
 
     /// Whether the format is written yet.
     pub fn is_built(self) -> bool {
-        matches!(self, Format::JsonSchema)
+        matches!(self, Format::Owl | Format::JsonSchema)
     }
 }
 
@@ -80,16 +81,16 @@ pub enum ExportError {
 /// Writes the design in a format. A format that is not written yet is refused, and so is a design
 /// with problems that the format cannot express; the problems are returned.
 pub fn export(schema: &Schema, format: Format) -> Result<String, ExportError> {
-    match format {
-        Format::JsonSchema => {
-            let problems = problems(schema, format);
-            if problems.is_empty() {
-                Ok(jsonschema::write(schema))
-            } else {
-                Err(ExportError::Problems(problems))
-            }
-        }
-        _ => Err(ExportError::NotBuilt(format)),
+    let write: fn(&Schema) -> String = match format {
+        Format::Owl => owl::write,
+        Format::JsonSchema => jsonschema::write,
+        _ => return Err(ExportError::NotBuilt(format)),
+    };
+    let problems = problems(schema, format);
+    if problems.is_empty() {
+        Ok(write(schema))
+    } else {
+        Err(ExportError::Problems(problems))
     }
 }
 
@@ -102,44 +103,71 @@ pub fn problems(schema: &Schema, format: Format) -> Vec<Diagnostic> {
     if matches!(format, Format::JsonSchema | Format::Shacl) {
         pattern_problems(schema, format, &mut found);
     }
-    if format == Format::JsonSchema {
+    if matches!(format, Format::Owl | Format::JsonSchema) {
         name_problems(schema, format, &mut found);
     }
     found
 }
 
-/// OWL and SHACL name things by full addresses, so a design needs a namespace for them. The problem
-/// is reported at the name of the design.
+/// OWL and SHACL name things by full addresses, so a design needs a namespace for them, and the
+/// namespace must be an address that a name can be joined to. A missing namespace is reported at the
+/// name of the design, and a namespace that is not an address at the namespace itself.
 fn namespace_problems(schema: &Schema, format: Format, found: &mut Vec<Diagnostic>) {
-    if schema.namespace.is_some() {
-        return;
+    match &schema.namespace {
+        Some(namespace) => {
+            if !is_namespace(&namespace.value) {
+                found.push(
+                    Diagnostic::new(
+                        "LAT-E020",
+                        namespace.pos,
+                        namespace.len,
+                        format!(
+                            "the namespace '{}' cannot be used in {}: a namespace is an IRI with a scheme, such as https:, that ends in '#' or '/' and has no other '#'",
+                            namespace.value,
+                            format.label()
+                        ),
+                    )
+                    .with_help("write an address such as 'https://example.org/shop#', so that each name can be joined to it"),
+                );
+            }
+        }
+        None => {
+            let Some(name) = &schema.name else {
+                return;
+            };
+            found.push(
+                Diagnostic::new(
+                    "LAT-E020",
+                    name.pos,
+                    name.len,
+                    format!(
+                        "a design needs a namespace to be written in {}",
+                        format.label()
+                    ),
+                )
+                .with_help("add a namespace line, such as 'namespace: https://example.org/shop#'"),
+            );
+        }
     }
-    let Some(name) = &schema.name else {
-        return;
-    };
-    found.push(
-        Diagnostic::new(
-            "LAT-E020",
-            name.pos,
-            name.len,
-            format!(
-                "a design needs a namespace to be written in {}",
-                format.label()
-            ),
-        )
-        .with_help("add a namespace line, such as 'namespace: https://example.org/shop#'"),
-    );
 }
 
-/// Class and enum names become definitions, and a reference names one of them in a link. This
-/// export takes only letters, digits, underscores, and hyphens in a name, which keeps every link
+/// Class and enum names become definitions, and a reference names one of them in a link. OWL also
+/// names each property by its class and its name, so attribute and relation names are checked too.
+/// This export takes only letters, digits, underscores, and hyphens in a name, which keeps every link
 /// plain, and it needs each name once.
 fn name_problems(schema: &Schema, format: Format, found: &mut Vec<Diagnostic>) {
-    let names = schema
+    let mut names: Vec<&Text> = schema
         .enums
         .iter()
         .map(|enum_def| &enum_def.name)
-        .chain(schema.classes.iter().map(|class| &class.name));
+        .chain(schema.classes.iter().map(|class| &class.name))
+        .collect();
+    if format == Format::Owl {
+        for class in &schema.classes {
+            names.extend(class.attributes.iter().map(|attribute| &attribute.name));
+            names.extend(class.relations.iter().map(|relation| &relation.name));
+        }
+    }
     for name in names {
         if !is_plain_name(&name.value) {
             found.push(
@@ -178,6 +206,31 @@ fn name_problems(schema: &Schema, format: Format, found: &mut Vec<Diagnostic>) {
             );
         }
     }
+}
+
+/// The note that an abstract class carries, and the note that a unique attribute carries. Each is a
+/// sentence that follows the description.
+const ABSTRACT_NOTE: &str = "Abstract: create records of a child class instead.";
+const UNIQUE_NOTE: &str = "Unique: no two records may share a value.";
+
+/// A description with the notes after it, or `None` when there is neither.
+fn with_notes(description: Option<&str>, notes: &[&str]) -> Option<String> {
+    let mut parts: Vec<&str> = description.into_iter().collect();
+    parts.extend_from_slice(notes);
+    (!parts.is_empty()).then(|| parts.join(" "))
+}
+
+/// Whether a namespace is an absolute IRI, as RFC 3987 defines one, that ends in '#' or '/', so that a
+/// name can be joined to it. A '#' may appear only at the end, because a name joined after a second
+/// '#' would not be an IRI.
+fn is_namespace(text: &str) -> bool {
+    let ends_well = text.ends_with('#') || text.ends_with('/');
+    let hash_only_at_end = match text.matches('#').count() {
+        0 => true,
+        1 => text.ends_with('#'),
+        _ => false,
+    };
+    ends_well && hash_only_at_end && oxiri::Iri::parse(text).is_ok()
 }
 
 /// Whether a name has only letters, digits, underscores, and hyphens.
@@ -485,7 +538,7 @@ fn flag(value: Option<&Spanned<bool>>) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{is_plain_name, pattern_construct, problems, Format};
+    use super::{is_namespace, is_plain_name, pattern_construct, problems, Format};
 
     fn name_of(pattern: &str) -> Option<String> {
         pattern_construct(pattern).map(|construct| construct.name)
@@ -571,6 +624,35 @@ mod tests {
         assert!(!is_plain_name("Order Item"));
         assert!(!is_plain_name("Caf\u{e9}"));
         assert!(!is_plain_name(""));
+    }
+
+    #[test]
+    fn a_namespace_is_an_address_that_ends_in_hash_or_slash() {
+        for good in [
+            "https://example.org/shop#",
+            "https://example.org/shop/",
+            "urn:shop#",
+            "https://example.org/shop/#",
+            "https://example.org/caf%C3%A9/",
+            "https://example.org/café/",
+        ] {
+            assert!(is_namespace(good), "{good}");
+        }
+        for bad in [
+            "example.org/shop#",
+            "https://example.org/shop",
+            "https://example.org/a b#",
+            "urn:shop:",
+            "https:",
+            "",
+            "https://example.org/a#b#",
+            "https://example.org/a#b/",
+            "https://example.org/%#",
+            "https://example.org/x[1]/",
+            "https://example.org/a\"b/",
+        ] {
+            assert!(!is_namespace(bad), "{bad}");
+        }
     }
 
     #[test]

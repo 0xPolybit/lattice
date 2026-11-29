@@ -80,7 +80,7 @@ Each library below was checked on 2026-11-28 for licence and maintenance ([15](1
 | JSON | `serde`, `serde_json` | MIT or Apache-2.0 | Standard |
 | AI model calls (optional) | `reqwest` 0.13.x | MIT or Apache-2.0 | Used only when a provider is configured |
 | Local record store (optional) | `rusqlite` 0.43.x | MIT | Bundles SQLite |
-| Turtle writer | `oxttl` 0.2.x | MIT or Apache-2.0 | Correct escaping for the OWL export |
+| Turtle reader in the tests | `oxttl` 0.2.x, with `oxrdf` 0.3.x | MIT or Apache-2.0 | Reads the OWL export back, so the golden file is checked by a second parser. The writer is hand-written, because oxttl's serializer cannot write RDF lists (`owl:oneOf`). |
 | SPARQL (optional) | Oxigraph | Apache-2.0 or MIT | Behind a feature flag |
 | Python binding | PyO3 with maturin | Apache-2.0 | abi3 wheels, one wheel per platform |
 | Node binding | napi-rs | MIT | Prebuilt binaries per platform |
