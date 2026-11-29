@@ -1,0 +1,5 @@
+# Line endings. Every text file is stored with LF and checked out with LF on every platform, so that a test that reads a
+# file and compares its lines gives the same result on Windows as elsewhere, whatever core.autocrlf says. The golden
+# files are compared byte for byte, and the templates and examples are embedded and compared line by line. Git detects
+# binary files and leaves them alone.
+* text=auto eol=lf
