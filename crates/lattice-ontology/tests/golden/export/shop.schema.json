@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "shop",
+  "description": "A small online shop.",
+  "$defs": {
+    "OrderStatus": {
+      "enum": ["pending", "paid", "shipped", "cancelled"]
+    },
+    "Customer": {
+      "description": "A person or company that buys from the shop.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "email": {
+          "type": "string",
+          "pattern": "^[^@]+@[^@]+$"
+        }
+      },
+      "required": ["name", "email"]
+    },
+    "Product": {
+      "description": "Something the shop sells.",
+      "type": "object",
+      "properties": {
+        "sku": {
+          "type": "string"
+        },
+        "price": {
+          "type": "number",
+          "minimum": 0
+        }
+      },
+      "required": ["sku", "price"]
+    },
+    "Order": {
+      "description": "A purchase made by one customer.",
+      "type": "object",
+      "properties": {
+        "placed_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "status": {
+          "$ref": "#/$defs/OrderStatus"
+        },
+        "customer": {
+          "type": "string",
+          "description": "The identifier of a Customer record."
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "description": "The identifier of a Product record."
+          }
+        }
+      },
+      "required": ["placed_at", "status", "customer"]
+    }
+  }
+}

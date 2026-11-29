@@ -10,6 +10,7 @@ pub mod canon;
 pub mod check;
 pub mod diagnostic;
 pub mod diff;
+pub mod export;
 pub mod files;
 pub mod init;
 pub mod names;
