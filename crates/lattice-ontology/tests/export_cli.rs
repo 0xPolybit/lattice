@@ -149,13 +149,15 @@ fn export_typescript_prints_the_golden_file_and_nothing_else() {
 }
 
 #[test]
-fn an_unbuilt_format_is_a_usage_error_even_when_the_design_cannot_be_written() {
-    let dir = folder_with("markdown-digits", DIGITS);
-    let output = lattice(&dir, &["export", "markdown"]);
-    assert_eq!(output.status.code(), Some(2));
-    assert!(text(&output.stderr).contains("the Markdown export is not built yet"));
-    assert!(output.stdout.is_empty());
-    let _ = std::fs::remove_dir_all(&dir);
+fn export_markdown_prints_the_golden_file_and_nothing_else() {
+    let output = lattice(&shop_dir(), &["export", "markdown"]);
+    assert_eq!(output.status.code(), Some(0), "{}", text(&output.stderr));
+    assert!(output.stderr.is_empty(), "{}", text(&output.stderr));
+    let golden = std::fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden/export/shop.md"),
+    )
+    .expect("the golden file is read");
+    assert_eq!(text(&output.stdout), golden);
 }
 
 #[test]

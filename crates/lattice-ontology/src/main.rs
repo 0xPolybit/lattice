@@ -440,18 +440,14 @@ fn read_design(path: &Path) -> Result<Schema, ExitCode> {
     }
 }
 
-/// Writes ontology.yaml in one format, to standard output, and nothing else goes there. A format
-/// that is not built yet, a design with errors, and a problem that the format cannot express are
-/// reported on standard error, and nothing is written.
+/// Writes ontology.yaml in one format, to standard output, and nothing else goes there. A design with
+/// errors, and a problem that the format cannot express, are reported on standard error, and nothing is
+/// written.
 fn export_design(format_name: &str) -> ExitCode {
     let Some(format) = Format::from_name(format_name) else {
         eprintln!("lattice: '{format_name}' is not an export format");
         return ExitCode::from(2);
     };
-    if !format.is_built() {
-        eprintln!("lattice: the {} export is not built yet", format.label());
-        return ExitCode::from(2);
-    }
     let file = Path::new("ontology.yaml");
     let bytes = match std::fs::read(file) {
         Ok(bytes) => bytes,
@@ -474,10 +470,6 @@ fn export_design(format_name: &str) -> ExitCode {
         Ok(text) => {
             print!("{text}");
             ExitCode::SUCCESS
-        }
-        Err(ExportError::NotBuilt(format)) => {
-            eprintln!("lattice: the {} export is not built yet", format.label());
-            ExitCode::from(2)
         }
         Err(ExportError::Problems(diagnostics)) => {
             let problems = lattice_ontology::Report { diagnostics };

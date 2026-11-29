@@ -5,6 +5,7 @@
 //! problem is a diagnostic, LAT-E020, with its place in the file, and nothing is written.
 
 pub mod jsonschema;
+pub mod markdown;
 pub mod owl;
 pub mod python;
 pub mod shacl;
@@ -14,8 +15,7 @@ pub mod typescript;
 use crate::diagnostic::Diagnostic;
 use crate::schema::{Schema, Spanned, Text};
 
-/// The formats that `lattice export` knows. OWL and JSON Schema are written so far. The others are
-/// named, and asking for one exits with a message that says it is not built yet.
+/// The formats that `lattice export` writes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Format {
     Owl,
@@ -65,14 +65,6 @@ impl Format {
     pub fn from_name(name: &str) -> Option<Format> {
         Format::ALL.into_iter().find(|format| format.name() == name)
     }
-
-    /// Whether the format is written yet.
-    pub fn is_built(self) -> bool {
-        matches!(
-            self,
-            Format::Owl | Format::Shacl | Format::JsonSchema | Format::Python | Format::TypeScript
-        )
-    }
 }
 
 /// Why a design is not written in a format.
@@ -81,20 +73,18 @@ pub enum ExportError {
     /// The design has problems that the format cannot express. Each is a diagnostic at its place in
     /// the file.
     Problems(Vec<Diagnostic>),
-    /// The format is not written yet.
-    NotBuilt(Format),
 }
 
-/// Writes the design in a format. A format that is not written yet is refused, and so is a design
-/// with problems that the format cannot express; the problems are returned.
+/// Writes the design in a format. A design with problems that the format cannot express is refused, and
+/// the problems are returned.
 pub fn export(schema: &Schema, format: Format) -> Result<String, ExportError> {
     let write: fn(&Schema) -> String = match format {
         Format::Owl => owl::write,
         Format::Shacl => shacl::write,
+        Format::JsonSchema => jsonschema::write,
         Format::Python => python::write,
         Format::TypeScript => typescript::write,
-        Format::JsonSchema => jsonschema::write,
-        _ => return Err(ExportError::NotBuilt(format)),
+        Format::Markdown => markdown::write,
     };
     let problems = problems(schema, format);
     if problems.is_empty() {
