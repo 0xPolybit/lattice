@@ -24,6 +24,7 @@ Start with the summary.
 14. [13 · Roadmap and decisions](13-roadmap-and-decisions.md)
 15. [14 · Decisions (ADR-001 to ADR-015)](14-decisions.md)
 16. [15 · References and verification](15-references.md)
+17. [16 · Shop tutorial](16-shop-tutorial.md)
 
 ## Conventions
 
