@@ -1,0 +1,31 @@
+{
+  "name": "lattice-ontology",
+  "version": "0.1.0",
+  "description": "Read, check, query, change, and export ontology designs written in plain YAML, with the same results as the lattice command.",
+  "license": "MIT",
+  "main": "index.js",
+  "types": "index.d.ts",
+  "bin": {
+    "lattice": "bin/lattice.js"
+  },
+  "files": [
+    "*.node",
+    "bin/",
+    "index.d.ts",
+    "index.js",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=20.17.0"
+  },
+  "napi": {
+    "binaryName": "lattice-ontology"
+  },
+  "scripts": {
+    "build": "napi build --platform --release",
+    "test": "node --test"
+  },
+  "devDependencies": {
+    "@napi-rs/cli": "3.11.1"
+  }
+}
