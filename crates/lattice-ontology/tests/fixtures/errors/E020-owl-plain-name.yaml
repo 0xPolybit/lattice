@@ -1,0 +1,8 @@
+name: shop
+version: 0.1.0
+namespace: https://example.org/shop#
+classes:
+  Order:
+    description: A purchase made by one customer.
+    attributes:
+      order date: {type: date, required: true}

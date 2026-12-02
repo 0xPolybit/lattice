@@ -1,0 +1,11 @@
+name: shop
+version: 0.1.0
+namespace: https://example.org/shop#
+enums:
+  Status:
+    values: [open, name]
+classes:
+  Ticket:
+    description: A request for help.
+    attributes:
+      status: {type: Status, required: true}

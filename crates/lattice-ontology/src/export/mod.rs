@@ -432,24 +432,40 @@ fn pattern_problems(schema: &Schema, format: Format, found: &mut Vec<Diagnostic>
                 continue;
             };
             if let Some(construct) = pattern_construct(&pattern.value, dialect) {
-                found.push(
-                    Diagnostic::new(
-                        "LAT-E020",
-                        pattern.pos,
-                        pattern.len,
-                        format!(
-                            "the pattern of '{}.{}' uses {}, which {} does not read the same way as lattice does",
-                            class.name.value,
-                            attribute.name.value,
-                            construct.name,
-                            format.label()
-                        ),
-                    )
-                    .with_help(construct.hint),
-                );
+                found.push(pattern_diagnostic(
+                    &class.name.value,
+                    &attribute.name.value,
+                    pattern.pos,
+                    pattern.len,
+                    &construct,
+                    format,
+                ));
             }
         }
     }
+}
+
+/// The error for a pattern that uses a construct another dialect reads differently. The export builds it here, and so do
+/// the unit tests, so the hint that a design sees is the one that the tests check.
+fn pattern_diagnostic(
+    class: &str,
+    attribute: &str,
+    pos: crate::Pos,
+    len: usize,
+    construct: &Construct,
+    format: Format,
+) -> Diagnostic {
+    Diagnostic::new(
+        "LAT-E020",
+        pos,
+        len,
+        format!(
+            "the pattern of '{class}.{attribute}' uses {}, which {} does not read the same way as lattice does",
+            construct.name,
+            format.label()
+        ),
+    )
+    .with_help(construct.hint)
 }
 
 /// A construct in a pattern that another dialect reads differently, and what to write instead.
@@ -724,9 +740,10 @@ enum Before {
 }
 
 /// The state after the quantifier `text`, which follows `before`, or the construct to refuse. ECMA-262
-/// takes a quantifier only after a character, an escape, a class, or a group. Rust also takes one after
-/// `^` or `$`, after another quantifier, and with nothing before it, so those are refused here. A `?`
-/// right after a quantifier makes it lazy, which both dialects read the same way.
+/// takes a quantifier only after a character, an escape, a class, or a group, so a quantifier after `^`,
+/// after `$`, or after another quantifier is refused here. A quantifier with nothing before it, as in `*a`,
+/// is refused by the regular-expression check before a design reaches this function. A `?` right after a
+/// quantifier makes it lazy, which both dialects read the same way.
 fn after_quantifier(before: Before, text: &str, dialect: Dialect) -> Result<Before, Construct> {
     match before {
         Before::Atom => Ok(Before::Quantifier),
@@ -830,7 +847,10 @@ fn flag(value: Option<&Spanned<bool>>) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{is_namespace, is_plain_name, pattern_construct, problems, Dialect, Format};
+    use super::{
+        is_namespace, is_plain_name, pattern_construct, pattern_diagnostic, problems, Dialect,
+        Format,
+    };
 
     fn name_of(pattern: &str) -> Option<String> {
         pattern_construct(pattern, Dialect::Ecma).map(|construct| construct.name)
@@ -1023,5 +1043,31 @@ mod tests {
             assert_eq!(found[0].code, "LAT-E020");
         }
         assert!(problems(&schema, Format::JsonSchema).is_empty());
+    }
+
+    #[test]
+    fn the_constructs_the_regex_check_refuses_first_still_carry_hints() {
+        // The regular-expression check refuses these patterns before a design reaches the export, so no file reaches
+        // their hints. The error the export builds for each one comes from the same function, and its hint is checked.
+        for pattern in ["a{x", "[a-z", "*a"] {
+            let construct = pattern_construct(pattern, Dialect::Ecma)
+                .unwrap_or_else(|| panic!("{pattern} is not refused"));
+            let found = pattern_diagnostic(
+                "Thing",
+                "label",
+                crate::Pos::START,
+                1,
+                &construct,
+                Format::JsonSchema,
+            );
+            let help = found
+                .help
+                .as_deref()
+                .unwrap_or_else(|| panic!("{pattern}: the export's error has no hint"));
+            assert!(
+                crate::diagnostic::says_something(help, &found.message),
+                "{pattern}: {help}"
+            );
+        }
     }
 }

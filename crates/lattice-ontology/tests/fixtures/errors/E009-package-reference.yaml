@@ -1,0 +1,9 @@
+name: shop
+version: 0.1.0
+namespace: https://example.org/shop#
+classes:
+  Customer:
+    description: A person or company that buys from the shop.
+    is_a: schema-core:Party
+    attributes:
+      name: {type: string, required: true}

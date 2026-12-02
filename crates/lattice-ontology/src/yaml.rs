@@ -299,15 +299,7 @@ impl Builder {
             // An alias names an anchor the parser has already sent, and every anchor is refused as it arrives, so
             // `read` never reaches this arm. It stays so that an alias cannot fall through to `_` below and be
             // dropped without a word.
-            Event::Alias(_) => {
-                return Err(Diagnostic::new(
-                    "LAT-E012",
-                    at,
-                    len,
-                    "aliases (*name) are not allowed in ontology files",
-                )
-                .with_help("write the value out in full where it is needed"));
-            }
+            Event::Alias(_) => return Err(alias_error(at, len)),
             Event::StreamEnd => self.finished = true,
             _ => {}
         }
@@ -420,12 +412,28 @@ impl Builder {
     }
 }
 
+/// The finding for an alias. The parser reports an alias whose anchor it has not seen, and the builder refuses an alias
+/// that it is sent, so both name this one finding and its hint.
+fn alias_error(at: Pos, len: usize) -> Diagnostic {
+    Diagnostic::new(
+        "LAT-E012",
+        at,
+        len,
+        "aliases (*name) are not allowed in ontology files",
+    )
+    .with_help("write the value out in full where it is needed")
+}
+
+/// A fault in the reader itself. No file reaches it, but it still carries a hint, so that a fault is never printed bare.
 fn internal(message: &str) -> Diagnostic {
     Diagnostic::new(
         "LAT-E010",
         Pos::START,
         0,
         format!("internal reader error: {message}"),
+    )
+    .with_help(
+        "this is a fault in lattice, not in the file; report it with the file that triggers it",
     )
 }
 
@@ -455,21 +463,16 @@ fn parser_error(line: usize, col: usize, info: &str) -> Diagnostic {
     if info.contains("unknown anchor") {
         // The parser reports an alias whose anchor it has not seen. It is an alias all the same, so it gets the
         // alias finding, not the generic one for text that is not YAML.
-        return Diagnostic::new(
-            "LAT-E012",
-            pos,
-            1,
-            "aliases (*name) are not allowed in ontology files",
-        )
-        .with_help("write the value out in full where it is needed");
+        return alias_error(pos, 1);
     }
     if info.contains("recursion limit") {
-        // The parser's own limit for flow nesting is reached before ours, at 256 levels.
+        // The parser has its own limit on nesting, which it can reach before the reader's check does. Its message is
+        // worded apart from the reader's, so that a case can tell the two apart.
         return Diagnostic::new(
             "LAT-E013",
             pos,
             1,
-            format!("nesting is deeper than {MAX_DEPTH} levels; the parser stopped here"),
+            "the parser stopped at a nesting depth beyond its own limit",
         )
         .with_help(format!(
             "flatten the structure; a schema rarely needs more than {MAX_DEPTH} levels"
@@ -508,6 +511,51 @@ mod tests {
             .unwrap_err();
         assert_eq!(error.code, "LAT-E012");
         assert!(error.message.contains("aliases"), "{}", error.message);
+    }
+
+    #[test]
+    fn the_refusals_the_parser_never_causes_still_carry_hints() {
+        // The parser never sends these event sequences, so the reader's checks for them are driven here.
+        let scalar = |text: &'static str| {
+            Event::Scalar(
+                std::borrow::Cow::Borrowed(text),
+                ScalarStyle::Plain,
+                0,
+                None,
+            )
+        };
+        let feed = |events: Vec<Event<'static>>| -> Diagnostic {
+            let mut builder = Builder::default();
+            let mut outcome = Ok(());
+            for event in events {
+                outcome = builder.feed(event, Pos::START, 1);
+                if outcome.is_err() {
+                    break;
+                }
+            }
+            outcome.unwrap_err()
+        };
+        let refusals = [
+            feed(vec![Event::Alias(1)]),
+            feed(vec![scalar("a"), scalar("b")]),
+            feed(vec![
+                Event::MappingStart(0, None),
+                scalar("key"),
+                Event::MappingEnd,
+            ]),
+            internal("a test message"),
+        ];
+        for error in refusals {
+            assert!(
+                error
+                    .help
+                    .as_deref()
+                    .is_some_and(|help| crate::diagnostic::says_something(help, &error.message)),
+                "{} has no hint: {:?}",
+                error.message,
+                error.help
+            );
+        }
     }
 
     #[test]
