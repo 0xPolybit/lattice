@@ -1,9 +1,8 @@
-# Continuous integration for the lattice core, the Python binding, and the Node binding.
+# Continuous integration for the Lattice core, language bindings, and landing page.
 #
-# The core is tested on Linux, macOS, and Windows: its tests (including the export tests that need Python, Node, and
-# the TypeScript compiler, which are ignored by default), clippy with warnings denied, the format check, and a cargo
-# install of the command. The Python binding is built with maturin, installed with pip, and tested. The Node binding
-# is built with napi-rs and tested.
+# The core matrix uses scripts/test_local.py --ci-core for the version guard, tests (including ignored interoperability
+# tests), clippy, formatting, and a clean cargo install. The Python and Node binding jobs build and test their packages;
+# the website job builds the informational landing page.
 name: CI
 
 on:
@@ -39,9 +38,6 @@ jobs:
         with:
           python-version: "3.13"
 
-      - name: Check package versions stay aligned
-        run: python scripts/check_versions.py
-
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
@@ -59,20 +55,8 @@ jobs:
             echo "LATTICE_TSC=$RUNNER_TEMP/typescript/node_modules/typescript/bin/tsc"
           } >> "$GITHUB_ENV"
 
-      - name: Test, including the ignored export tests
-        run: cargo test -p lattice-ontology --locked -- --include-ignored
-
-      - name: Clippy, with warnings denied
-        run: cargo clippy -p lattice-ontology --all-targets --locked -- -D warnings
-
-      - name: Format check
-        run: cargo fmt -p lattice-ontology -- --check
-
-      - name: Install the command with cargo, and run it
-        shell: bash
-        run: |
-          cargo install --path crates/lattice-ontology --locked --root "$RUNNER_TEMP/cargo-root"
-          "$RUNNER_TEMP/cargo-root/bin/lattice" --version
+      - name: Run the full core checks
+        run: python scripts/test_local.py --ci-core
 
   python:
     name: Python binding (${{ matrix.os }}, Python ${{ matrix.python }})

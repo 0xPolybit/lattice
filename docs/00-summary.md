@@ -1,6 +1,6 @@
 # 00 · Summary
 
-> **Status:** blueprint v1.1 · owner decisions applied · Phase 0 implementation in progress (see [status](13-roadmap-and-decisions.md#current-phase-0-status))
+> **Status:** blueprint v1.1 · owner decisions applied · Phase 0 feature implementation complete; exit checks pending (see [status](13-roadmap-and-decisions.md#current-phase-0-status))
 
 ## What it is
 
@@ -70,7 +70,7 @@ On 2026-11-28 the project owner agreed with each recommendation. The full record
 
 ## Status
 
-The blueprint is written, and most of the Phase 0 code is present. The [roadmap status](13-roadmap-and-decisions.md#current-phase-0-status) separates code and CI coverage from manual and release work.
+The Phase 0 feature implementation is complete. Run `python scripts/test_local.py` for the local Rust suite and shop CLI/golden-export smoke check; it needs Python's standard library and a stable Rust toolchain, without the Python or Node binding setup. The [roadmap status](13-roadmap-and-decisions.md#current-phase-0-status) separates implementation from CI, release, and user-validation work.
 
 - **Implemented:** the parser was selected by a spike (ADR-011 in [14](14-decisions.md)); the schema reader, checker, all Phase 0 commands, six exporters, and Rust, Python, and Node APIs are present. The error corpus currently exercises all 20 error codes and requires every error diagnostic to have a non-empty hint. The CI workflow builds from source on Linux, macOS, and Windows.
 - **Still open:** the CI workflow must be confirmed green on GitHub; two new users still need to try the tutorial; and the packages remain unpublished. The OWL export has been opened in Protégé 5.6.9 on Windows. Details and status are in [13](13-roadmap-and-decisions.md#current-phase-0-status).
