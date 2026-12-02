@@ -150,3 +150,23 @@ jobs:
           npx --no-install lattice --version
           export LATTICE_SHOP_EXAMPLE="$GITHUB_WORKSPACE/examples/shop"
           node -e "const { Project } = require('lattice-ontology'); const p = Project.open(process.env.LATTICE_SHOP_EXAMPLE); if (!p.isValid() || !p.classes().includes('Order')) process.exit(1)"
+
+  website:
+    name: Website
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install website dependencies
+        working-directory: web
+        run: npm ci
+
+      - name: Build website
+        working-directory: web
+        run: npm run build
