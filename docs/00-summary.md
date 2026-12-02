@@ -1,12 +1,12 @@
 # 00 · Summary
 
-> **Status:** draft v1.1 (2026-11-28) · owner decisions applied · blueprint only, with Phase 0 in progress (see Status below)
+> **Status:** blueprint v1.1 · owner decisions applied · Phase 0 implementation in progress (see [status](13-roadmap-and-decisions.md#current-phase-0-status))
 
 ## What it is
 
 Lattice is a small, fast tool for designing ontologies. An ontology is a formal description of the things in a domain: what kinds of things exist, what facts each one has, and how they connect.
 
-You describe your domain in a simple YAML file. Lattice checks it and explains mistakes in plain words. It exports the design to the formats other tools understand, such as OWL for Protégé, SHACL for validators, JSON Schema for LLM outputs, and typed code for Python and TypeScript. It also stores and queries records that follow your design.
+You describe your domain in a simple YAML file. Lattice checks it and explains mistakes in plain words. It exports the design to the formats other tools understand, such as OWL for Protégé, SHACL for validators, JSON Schema for LLM outputs, and typed code for Python and TypeScript. Record storage and queries are planned for Phase 1.
 
 Nothing runs in the background. There is no server and no account.
 
@@ -14,35 +14,35 @@ It is for people who need a domain model now. The first users are app developers
 
 ## Install
 
-The packages are not published yet. Proving that these installs work is part of Phase 0.
+The registry packages are not published yet. From a repository clone, install the command with Cargo. The Python and Node source-build steps are in [10 · Install and distribution](10-install-and-distribution.md).
 
-```bash
-pip install lattice-ontology        # or: npm install lattice-ontology · cargo install lattice-ontology
+```sh
+cargo install --path crates/lattice-ontology --locked
 ```
 
 The command is `lattice`. The Python library is `lattice_ontology`.
 
-## A two-minute tour
+## Phase 0 tour
 
-This shows the planned version 1 workflow. So far `lattice init`, `lattice check`, and `lattice show` work.
+This uses commands implemented in Phase 0:
 
 ```bash
-lattice init shop --template shop     # creates ontology.yaml, lattice.toml and data/
+lattice init shop --template shop     # creates a starter ontology.yaml
 cd shop
 lattice check                         # validates the design, with plain-language hints
 lattice export owl > shop.ttl         # opens in Protégé and other ontology tools
 lattice export python > models.py     # typed classes for your application
-lattice import customers.csv --as Customer
-lattice query Order --where status=pending --follow customer
 ```
+
+See the roadmap for the planned record commands, which are Phase 1.
 
 ## What version 1 includes
 
 - **A schema language** with classes, attributes, relations, enums, inheritance, and simple constraints (`required`, `unique`, `pattern`, `min`, `max`, `many`).
 - **Friendly checks**, with "did you mean" hints.
 - **Exports** to OWL (Turtle), SHACL shapes, JSON Schema, Python dataclasses, TypeScript interfaces, and Markdown documentation.
-- **Records** stored as plain JSON Lines files in your project, so git can track them. Import from CSV and JSON, validate on write, and query.
-- **Packages.** An ontology is an ordinary PyPI, npm, or crates package. Other packages depend on it by name. Lattice resolves it from what is installed, or from a folder or a git repository.
+- **Records** stored as plain JSON Lines files in your project, so git can track them. Import from CSV and JSON, validate on write, and query. Planned for Phase 1.
+- **Packages (planned for Phase 3).** An ontology will be an ordinary PyPI, npm, or crates package. Other packages will depend on it by name. Lattice will resolve it from what is installed, or from a folder or a git repository.
 - **Diff.** Classifies changes as breaking, additive, or cosmetic, and can fail a build on a breaking change.
 - **Optional AI drafting.** Off by default. A local model, through Ollama, is the recommended choice. A hosted model needs consent on every run. Every proposal must quote its source, and you accept or reject each one.
 - **Python, Node, and Rust libraries**, plus one command-line tool. All three behave the same.
@@ -70,7 +70,7 @@ On 2026-11-28 the project owner agreed with each recommendation. The full record
 
 ## Status
 
-The blueprint is written, and Phase 0 ([13](13-roadmap-and-decisions.md)) has started.
+The blueprint is written, and most of the Phase 0 code is present. The [roadmap status](13-roadmap-and-decisions.md#current-phase-0-status) separates code and CI coverage from manual and release work.
 
-- **Done:** the YAML parser was chosen by a spike (ADR-011 in [14](14-decisions.md)). The schema reader and checker are built, with the `lattice check` command. `lattice init` creates a project from a starter template. `lattice show` prints the design, or one class. `lattice fmt` writes the canonical layout, and refuses a file with errors or with comments. `lattice add` adds a class, an attribute, or a relation, and keeps the comments in the file. `lattice diff` compares two designs and classifies each change as breaking, additive, or cosmetic. `lattice export jsonschema` writes JSON Schema, and refuses a pattern or name that JSON Schema would read differently. `lattice export owl` writes OWL as Turtle, and refuses a design without a namespace. `lattice export shacl` writes SHACL shapes, and refuses a pattern that XPath reads differently. `lattice export python` writes dataclasses, and refuses a name that Python cannot use. `lattice export typescript` writes TypeScript types, and refuses a class or enum name that TypeScript cannot use. `lattice export markdown` writes the design as a Markdown document, and refuses no design that checks. The Rust library has a `Project` facade, which runs the same operations as the commands, with a schema query.
-- **Still to do:** the Python and Node libraries, and the installs from PyPI, npm, and cargo. The exit tests in [13](13-roadmap-and-decisions.md) come last.
+- **Implemented:** the parser was selected by a spike (ADR-011 in [14](14-decisions.md)); the schema reader, checker, all Phase 0 commands, six exporters, and Rust, Python, and Node APIs are present. The error corpus currently exercises all 20 error codes and requires every error diagnostic to have a non-empty hint. The CI workflow builds from source on Linux, macOS, and Windows.
+- **Still open:** the CI workflow must be confirmed green on GitHub; two new users still need to try the tutorial; and the packages remain unpublished. The OWL export has been opened in Protégé 5.6.9 on Windows. Details and status are in [13](13-roadmap-and-decisions.md#current-phase-0-status).

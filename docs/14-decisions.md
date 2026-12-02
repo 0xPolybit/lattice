@@ -1,8 +1,8 @@
 # 14 · Decisions
 
-> **Status:** draft v1.1 (2026-11-28) · fifteen decisions · each shows the reason, the alternatives rejected, and when to revisit it
+> **Status:** blueprint v1.1 · owner decisions applied · 16 decisions, including one Phase 0 implementation decision
 
-**Status key.** *Owner decision* means the project owner agreed to this on 2026-11-28. *Blueprint default* means this is the blueprint's own choice, which follows from the decisions above it. Blueprint defaults remain open to change through the usual review. *Spike decision* means a Phase 0 test settled it, and the evidence is linked from the ADR.
+**Status key.** *Owner decision* means the project owner agreed to this on 2026-11-28. *Blueprint default* means this is the blueprint's own choice, which follows from the decisions above it. Blueprint defaults remain open to change through the usual review. *Spike decision* means a Phase 0 test settled it, and the evidence is linked from the ADR. *Implementation decision* records behavior confirmed while bringing the code and blueprint into agreement.
 
 | ID | Decision | Status |
 |---|---|---|
@@ -180,3 +180,11 @@
 **Alternatives rejected.** *Calendar versions for ontologies.* They say nothing about compatibility.
 
 **Revisit when.** Users find the diff rules unclear. The rules are then refined, not replaced.
+
+## ADR-016 · The Phase 0 Node API is synchronous
+
+**Decision (implementation, 2026-12-02).** The Phase 0 Node binding exposes synchronous calls, matching the Rust and Python bindings. The earlier API sketch showed promises for Node methods; that does not match the implemented interface and is updated in [07](07-commands-and-api.md).
+
+**Why.** Phase 0 reads one schema capped at 1 MiB and performs schema checks, queries, edits, and exports. It has no record store or large data operations. A promise wrapper around these bounded synchronous calls would add an API and runtime layer without moving useful I/O off the event loop. Keep the interface direct and consistent across languages for this phase.
+
+**Revisit when.** Phase 1 adds record operations or another Node operation that benefits from non-blocking I/O. A new asynchronous API should be added deliberately, with compatibility for existing synchronous calls considered.

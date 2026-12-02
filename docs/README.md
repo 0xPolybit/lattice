@@ -1,10 +1,12 @@
 # Lattice · blueprint (plug-and-play)
 
-> **Status:** draft v1.1 (2026-11-28) · owner decisions applied · blueprint only · Phase 0 in progress · replaces the enterprise-first draft, which is archived in [later/](later/README.md)
+> **Status:** blueprint v1.1 · owner decisions applied · Phase 0 implementation in progress · replaces the enterprise-first draft, which is archived in [later/](later/README.md)
 
-Lattice is a small tool for designing ontologies. You describe your domain in a simple YAML file, Lattice checks it, exports it to the formats other tools use, and stores and queries records that follow it. It installs from PyPI, npm, crates.io, or source. It needs no server and no account.
+Lattice is a small tool for designing ontologies. You describe your domain in a simple YAML file, Lattice checks it, and exports it to the formats other tools use. Later phases add record storage and queries. The packages are not published yet; Phase 0 builds from source. Lattice needs no server and no account.
 
 Start with the summary.
+
+For implementation progress and the remaining Phase 0 exit checks, see the [current roadmap status](13-roadmap-and-decisions.md#current-phase-0-status).
 
 ## Reading order
 
@@ -22,7 +24,7 @@ Start with the summary.
 12. [11 · Security and privacy](11-security-and-privacy.md)
 13. [12 · Examples](12-examples.md)
 14. [13 · Roadmap and decisions](13-roadmap-and-decisions.md)
-15. [14 · Decisions (ADR-001 to ADR-015)](14-decisions.md)
+15. [14 · Decisions (ADR-001 to ADR-016)](14-decisions.md)
 16. [15 · References and verification](15-references.md)
 17. [16 · Shop tutorial](16-shop-tutorial.md)
 
@@ -30,7 +32,7 @@ Start with the summary.
 
 - **Source tags** `[S1]` to `[S10]` refer to the research sources in [15](15-references.md).
 - **Verified** means the claim was checked in the source. **Reported** means the source makes the claim about itself, and it was not reproduced. **Unverified** means the claim is not relied on.
-- **Decisions** are numbered ADR-001 to ADR-015 in [14](14-decisions.md). Each is marked either *owner decision* (agreed with the project owner on 2026-11-28) or *blueprint default*. The owner's decisions are summarized in [13](13-roadmap-and-decisions.md).
+- **Decisions** in [14](14-decisions.md) are marked as *owner decisions*, *blueprint defaults*, or *implementation decisions*. Blueprint defaults remain open to change through the usual review. The owner's decisions are summarized in [13](13-roadmap-and-decisions.md).
 - **Names are decided.** The packages are `lattice-ontology`, the command is `lattice`, and the Python import is `lattice_ontology`. Availability was checked on 2026-11-28 ([15](15-references.md)).
 - **Examples are fictional.** Domains and companies are placeholders.
 

@@ -5,6 +5,9 @@ edition = "2021"
 license = "MIT"
 description = "Plug-and-play ontology design: the Lattice schema reader, checker, and command line."
 readme = "README.md"
+homepage = "https://github.com/0xPolybit/lattice"
+repository = "https://github.com/0xPolybit/lattice"
+documentation = "https://docs.rs/lattice-ontology"
 # Not published yet. The first release reserves the name (docs/14, ADR-014).
 publish = false
 
