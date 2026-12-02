@@ -1,0 +1,197 @@
+#!/usr/bin/env python3
+"""Run Lattice checks locally without setting up the Python and Node bindings.
+
+The default mode needs only Python's standard library and a stable Rust toolchain:
+it runs the ordinary Rust tests and compares the shop CLI's six exports with the
+checked-in golden files.
+
+--ci-core runs the larger core CI job. It expects LATTICE_PYTHON, LATTICE_NODE,
+and LATTICE_TSC to point to the tools used by the ignored interoperability tests.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+
+ROOT = Path(__file__).resolve().parents[1]
+SHOP = ROOT / "examples" / "shop"
+GOLDEN_EXPORTS = {
+    "owl": "shop.owl.ttl",
+    "shacl": "shop.shacl.ttl",
+    "jsonschema": "shop.schema.json",
+    "python": "shop.python.py",
+    "typescript": "shop.typescript.ts",
+    "markdown": "shop.md",
+}
+
+
+def show_command(command: list[str], cwd: Path) -> None:
+    try:
+        display = subprocess.list2cmdline(command) if os.name == "nt" else " ".join(command)
+    except (TypeError, ValueError):
+        display = " ".join(command)
+    print(f"\n> {display}  (cwd: {cwd.relative_to(ROOT) if cwd.is_relative_to(ROOT) else cwd})", flush=True)
+
+
+def run(command: list[str], *, cwd: Path = ROOT) -> subprocess.CompletedProcess[str]:
+    show_command(command, cwd)
+    try:
+        return subprocess.run(command, cwd=cwd, check=True, text=True, encoding="utf-8")
+    except FileNotFoundError as error:
+        raise SystemExit(f"Required command is unavailable: {command[0]}. {error}") from error
+    except subprocess.CalledProcessError as error:
+        raise SystemExit(f"Command failed with exit code {error.returncode}: {command[0]}") from error
+
+
+def capture(command: list[str], *, cwd: Path = ROOT) -> str:
+    show_command(command, cwd)
+    try:
+        result = subprocess.run(
+            command,
+            cwd=cwd,
+            check=False,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            capture_output=True,
+        )
+    except FileNotFoundError as error:
+        raise SystemExit(f"Required command is unavailable: {command[0]}. {error}") from error
+    if result.returncode:
+        if result.stdout:
+            print(result.stdout, end="")
+        if result.stderr:
+            print(result.stderr, end="", file=sys.stderr)
+        raise SystemExit(f"Command failed with exit code {result.returncode}: {command[0]}")
+    return result.stdout
+
+
+def cargo_metadata() -> dict:
+    output = capture(["cargo", "metadata", "--locked", "--no-deps", "--format-version", "1"])
+    try:
+        return json.loads(output)
+    except json.JSONDecodeError as error:
+        raise SystemExit(f"cargo metadata returned invalid JSON: {error}") from error
+
+
+def local_mode() -> None:
+    if shutil.which("cargo") is None:
+        raise SystemExit("Cargo is required. Install stable Rust with rustup, then run: python scripts/test_local.py")
+    if not SHOP.joinpath("ontology.yaml").is_file():
+        raise SystemExit(f"Shop example is missing: {SHOP / 'ontology.yaml'}")
+
+    metadata = cargo_metadata()
+    package = next(
+        (item for item in metadata["packages"] if item["name"] == "lattice-ontology"),
+        None,
+    )
+    if package is None:
+        raise SystemExit("cargo metadata did not find the lattice-ontology package")
+    target_dir = Path(metadata["target_directory"])
+    binary = target_dir / "debug" / ("lattice.exe" if os.name == "nt" else "lattice")
+
+    print("\n== Rust core tests ==")
+    run(["cargo", "test", "--quiet", "--locked", "-p", "lattice-ontology"])
+
+    print("\n== Build command line ==")
+    run(["cargo", "build", "--locked", "-p", "lattice-ontology", "--bin", "lattice"])
+    if not binary.is_file():
+        raise SystemExit(f"Cargo completed, but the lattice executable was not found: {binary}")
+
+    print("\n== Shop command smoke checks ==")
+    version = capture([str(binary), "--version"])
+    if package["version"] not in version:
+        raise SystemExit(f"Unexpected CLI version output: {version.strip()!r}")
+    capture([str(binary), "check"], cwd=SHOP)
+
+    show = capture([str(binary), "show", "Order"], cwd=SHOP)
+    if "Order" not in show:
+        raise SystemExit("lattice show Order did not include the Order class")
+
+    golden_dir = ROOT / "crates" / "lattice-ontology" / "tests" / "golden" / "export"
+    for export_format, golden_name in GOLDEN_EXPORTS.items():
+        actual = capture([str(binary), "export", export_format], cwd=SHOP)
+        expected = (golden_dir / golden_name).read_text(encoding="utf-8")
+        if actual != expected:
+            raise SystemExit(
+                f"The {export_format} export differs from its golden file: "
+                f"{golden_dir / golden_name}"
+            )
+        print(f"OK: {export_format} matches {golden_name}")
+
+    print("\nQuick local check passed. For the full core CI checks, use --ci-core after preparing Python, Node, and TypeScript.")
+
+
+def require_interop_tools() -> None:
+    if sys.version_info < (3, 11):
+        raise SystemExit("--ci-core requires Python 3.11 or newer for the version checker.")
+    for variable in ("LATTICE_PYTHON", "LATTICE_NODE", "LATTICE_TSC"):
+        value = os.environ.get(variable)
+        if not value:
+            raise SystemExit(
+                f"--ci-core requires {variable}. See the environment setup in .github/workflows/ci.yml."
+            )
+        if not Path(value).is_file() and shutil.which(value) is None:
+            raise SystemExit(f"{variable} does not point to an executable file: {value}")
+
+
+def ci_core_mode() -> None:
+    require_interop_tools()
+
+    print("\n== Package version guard ==")
+    run([sys.executable, str(ROOT / "scripts" / "check_versions.py")])
+
+    print("\n== Full Rust and cross-language golden tests ==")
+    run(["cargo", "test", "--locked", "-p", "lattice-ontology", "--", "--include-ignored"])
+
+    print("\n== Clippy ==")
+    run(["cargo", "clippy", "--locked", "-p", "lattice-ontology", "--all-targets", "--", "-D", "warnings"])
+
+    print("\n== Rust formatting ==")
+    run(["cargo", "fmt", "-p", "lattice-ontology", "--", "--check"])
+
+    print("\n== Install and run the command from a clean Cargo root ==")
+    metadata = cargo_metadata()
+    package = next(item for item in metadata["packages"] if item["name"] == "lattice-ontology")
+    with tempfile.TemporaryDirectory(prefix="lattice-cargo-install-") as install_root:
+        run([
+            "cargo",
+            "install",
+            "--locked",
+            "--path",
+            str(ROOT / "crates" / "lattice-ontology"),
+            "--root",
+            install_root,
+        ])
+        binary = Path(install_root) / "bin" / ("lattice.exe" if os.name == "nt" else "lattice")
+        version = capture([str(binary), "--version"])
+        if package["version"] not in version:
+            raise SystemExit(f"Unexpected installed CLI version output: {version.strip()!r}")
+
+    print("\nFull core CI checks passed.")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--ci-core",
+        action="store_true",
+        help="run the full core CI suite; requires Python, Node, and TypeScript interop tools",
+    )
+    args = parser.parse_args()
+    if args.ci_core:
+        ci_core_mode()
+    else:
+        local_mode()
+
+
+if __name__ == "__main__":
+    main()

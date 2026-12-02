@@ -1,6 +1,6 @@
 # Lattice · blueprint (plug-and-play)
 
-> **Status:** blueprint v1.1 · owner decisions applied · Phase 0 implementation in progress · replaces the enterprise-first draft, which is archived in [later/](later/README.md)
+> **Status:** blueprint v1.1 · owner decisions applied · Phase 0 feature implementation complete; exit checks pending · replaces the enterprise-first draft, which is archived in [later/](later/README.md)
 
 Lattice is a small tool for designing ontologies. You describe your domain in a simple YAML file, Lattice checks it, and exports it to the formats other tools use. Later phases add record storage and queries. The packages are not published yet; Phase 0 builds from source. Lattice needs no server and no account.
 

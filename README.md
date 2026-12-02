@@ -77,16 +77,15 @@ Node.js 20.19 or newer is required. Use `npm run build` to make a production bui
 
 ## Development checks
 
-The CI workflow runs the Rust checks, Python and Node binding builds and tests, clean local Node installation, version guard, and website build. Useful local checks include:
+For a quick local check, use the standard-library runner. It runs the Rust test suite and checks the shop CLI against all six checked-in export goldens; it does not build the Python or Node bindings:
 
 ```sh
-cargo fmt -p lattice-ontology -- --check
-cargo clippy -p lattice-ontology --all-targets --locked -- -D warnings
-cargo test -p lattice-ontology --locked
-python scripts/check_versions.py
+python scripts/test_local.py
 ```
 
-The full platform matrix and binding commands are defined in [CI](.github/workflows/ci.yml).
+This needs Python 3.10 or newer and a stable Rust toolchain. The first run downloads and builds Rust dependencies.
+
+The full core CI mode is `python scripts/test_local.py --ci-core`; it also runs the ignored Python/TypeScript interoperability tests, package version guard, Clippy, formatting check, and clean Cargo install. It needs the Python, Node, and TypeScript tools set up as in the [CI workflow](.github/workflows/ci.yml). CI then separately builds and tests the Python and Node bindings and builds the website.
 
 ## Project status
 
