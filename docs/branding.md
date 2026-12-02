@@ -1,0 +1,57 @@
+# Lattice brand
+
+## Position
+
+Lattice is a Rust-first toolkit for designing and checking ontology schemas in YAML, then exporting them to formats and language types that other tools can use. The brand should feel precise and open: a developer tool with a clear model, not an AI service.
+
+**Short description:** Ontology design in plain YAML.
+
+**Product line:** Define a domain schema once. Check it with the Rust core, then export OWL, SHACL, JSON Schema, Python, TypeScript, or Markdown.
+
+The current product is schema design, validation, editing, and export. Document ingestion, AI-assisted drafting, record storage, and package resolution are roadmap work; copy and visuals should not imply they ship today.
+
+## Mark
+
+The mark is a small lattice: a square grid of connected points with its center node in rose. The grid suggests a shared structure; the highlighted center is the domain model.
+
+Use the dark mark on light surfaces and the light mark on dark surfaces. Keep the mark at least one grid-cell wide from nearby type or edges. Do not skew, rotate, add a shadow, or recolor the center node.
+
+- Dark mark: [lattice-mark.svg](../assets/brand/lattice-mark.svg)
+- Light mark: [lattice-mark-light.svg](../assets/brand/lattice-mark-light.svg)
+
+In running text, write the product name as **Lattice**. In the repository slug and package names, preserve their existing lowercase spelling.
+
+## Colour
+
+| Role | Colour | Use |
+|---|---|---|
+| Midnight | #101826 | Main dark surface |
+| Slate | #182437 | Raised code and navigation surfaces |
+| Paper | #F4F6F8 | Main text on dark surfaces |
+| Ink | #172235 | Text and mark on light surfaces |
+| Muted | #AAB5C3 | Supporting text, while keeping readable contrast |
+| Rose | #F09ABD | Primary action and the mark's center node |
+| White | #FFFFFF | Light surface and high-contrast text |
+
+Rose is the single accent. Keep it to the primary action and a small number of meaningful states. Do not use it for long passages of text.
+
+## Type
+
+Use Geist Sans for headings and body copy. Use Geist Mono only for code, commands, and file formats. Load the Geist font files locally through the npm package so the site does not depend on a third-party font request at runtime.
+
+Use sentence case. Prefer short, concrete labels such as “Read the schema”, “Check the design”, and “Export the model”. Avoid claims about speed, scale, enterprise readiness, or AI capabilities unless the implementation proves them.
+
+## Voice
+
+- Say what Lattice does in the first sentence.
+- Use the language of the current product: schema, class, attribute, relation, constraint, check, and export.
+- Explain a limitation directly when it changes what a developer can do.
+- Prefer examples from the checked-in shop schema over invented customer stories or usage numbers.
+- Do not describe planned features as available.
+
+## Website direction
+
+The website uses one recurring visual idea: a domain model as a lattice of connected nodes. The mark, a large graph motif, and the example schema preview all use that same geometry. The site uses a midnight ground, Geist, and rose only for the central node and primary action.
+
+The main interaction is an export preview that switches among real checked-in output formats. Its snippets come from the shop example and golden exports; it demonstrates the existing tool and does not run a browser-side ontology compiler.
+
