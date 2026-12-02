@@ -1,36 +1,35 @@
 # 07 · Commands and library API
 
-> **Status:** draft v1 (2026-11-28) · blueprint only · the names here are proposals
+> **Status:** full-version blueprint · commands marked Phase 1 or later are planned, not implemented. Phase 0 status is tracked in [13](13-roadmap-and-decisions.md#current-phase-0-status).
 
-Every feature is available from the command line. The Python, Node, and Rust libraries offer the same operations as functions. The examples below show the intended shape of each one.
+The long-term goal is to make each feature available from the command line and the Rust, Python, and Node libraries. The Phase 0 examples below reflect the current API; later-phase operations remain proposals.
 
 ## Command line
 
 Usage: `lattice <command> [options]`
 
-| Command | What it does | Example |
-|---|---|---|
-| `init` | Creates a project, optionally from a template | `lattice init shop --template shop` |
-| `check` | Validates the schema and resolves imports | `lattice check` |
-| `check-data` | Validates the records against the schema | `lattice check-data` |
-| `show` | Prints the classes, attributes, and relations | `lattice show Order` |
-| `graph` | Prints packages and mappings | `lattice graph --format dot` |
-| `fmt` | Rewrites the schema in canonical form | `lattice fmt` |
-| `add` | Adds a class, attribute, or relation without editing the file. Attribute flags are `required`, `unique`, and `many`. A relation takes `one` or `many`, with an optional `required` flag. | `lattice add class Invoice` · `lattice add attr Invoice total:decimal:required` · `lattice add rel Invoice customer:Customer:one` |
-| `diff` | Classifies changes between two schemas | `lattice diff old.yaml ontology.yaml --fail-on breaking` |
-| `export` | Writes an export format to standard output | `lattice export owl > shop.ttl` |
-| `import` | Loads records from a CSV or JSON file | `lattice import customers.csv --as Customer --id-column email` |
-| `query` | Filters records and follows relations | `lattice query Order --where status=pending --follow customer` |
-| `forget` | Removes every line about one record, after confirmation | `lattice forget Customer cust-001` |
-| `ingest` | Reads documents from files, exports, git, or a plugin | `lattice ingest ./policies --as documents` |
-| `draft` | Proposes a draft ontology from documents. Hosted providers need `--consent-hosted` on every run. | `lattice draft ./policies --provider ollama --model qwen2.5:7b` |
-| `review` | Accepts or rejects each drafted item | `lattice review draft/` |
-| `pkg add`, `pkg check`, `pkg update` | Manages ontology packages and the lock file | `lattice pkg add acme-hr-ontology` |
-| `doctor` | Checks the installation, the providers, and the project | `lattice doctor` |
+| Command | What it does | Example | Phase |
+|---|---|---|---|
+| `init` | Creates a project, optionally from a template | `lattice init shop --template shop` | 0 |
+| `check` | Validates the schema | `lattice check` | 0 |
+| `check-data` | Validates the records against the schema | `lattice check-data` | 1 |
+| `show` | Prints the classes, attributes, and relations | `lattice show Order` | 0 |
+| `graph` | Prints packages and mappings | `lattice graph --format dot` | 3 |
+| `fmt` | Rewrites the schema in canonical form | `lattice fmt` | 0 |
+| `add` | Adds a class, attribute, or relation while keeping surrounding text. | `lattice add class Invoice` · `lattice add attr Invoice total:decimal:required` · `lattice add rel Invoice customer:Customer:one` | 0 |
+| `diff` | Classifies changes between two schemas | `lattice diff old.yaml ontology.yaml --fail-on breaking` | 0 |
+| `export` | Writes an export format to standard output | `lattice export owl > shop.ttl` | 0 |
+| `import` | Loads records from a CSV or JSON file | `lattice import customers.csv --as Customer --id-column email` | 1 |
+| `query` | Filters records and follows relations | `lattice query Order --where status=pending --follow customer` | 1 |
+| `forget` | Removes every line about one record, after confirmation | `lattice forget Customer cust-001` | 1 |
+| `ingest` | Reads documents from files, exports, git, or a plugin | `lattice ingest ./policies --as documents` | 2 |
+| `draft` | Proposes a draft ontology from documents. Hosted providers need `--consent-hosted` on every run. | `lattice draft ./policies --provider ollama --model qwen2.5:7b` | 2 |
+| `review` | Accepts or rejects each drafted item | `lattice review draft/` | 2 |
+| `pkg add`, `pkg check`, `pkg update` | Manages ontology packages and the lock file | `lattice pkg add acme-hr-ontology` | 3 |
 
 Exports are: `owl` (Turtle), `shacl`, `jsonschema`, `python`, `typescript`, and `markdown`.
 
-### Shared options
+### Planned shared options
 
 | Option | Meaning |
 |---|---|
@@ -48,7 +47,7 @@ Exports are: `owl` (Turtle), `shacl`, `jsonschema`, `python`, `typescript`, and 
 | 2 | The command was used incorrectly, a file could not be read, or the output could not be written |
 | 3 | An external step failed, such as an unreachable model provider |
 
-### Settings and their order
+### Planned settings and their order
 
 Settings come from four places, in this order of priority:
 
@@ -59,61 +58,62 @@ Settings come from four places, in this order of priority:
 
 Secrets, such as model API keys, come only from environment variables. Lattice never writes them to a project file or to a log.
 
-## Python
+## Phase 0 library APIs
+
+The current bindings synchronously load and check a schema. The Node API follows the same shape as Rust and Python; it does not return promises.
+
+### Python
 
 ```python
 import lattice_ontology as lattice
 
-project = lattice.Project.open(".")        # reads lattice.toml and ontology.yaml
-project.check()                            # raises an error with the same messages as the command line
-
-project.add("Customer", id="cust-001", name="Ada Lovelace", email="ada@example.org")
-project.link("Order", "ord-100", "customer", "cust-001")
-
-rows = project.query("Order", where={"status": "pending"}, follow=["customer"])
-print(rows[0]["customer"]["name"])
-
-project.export("python", out="models.py")  # typed dataclasses for your application
+project = lattice.Project.open("examples/shop")
+assert project.is_valid()
+print(project.classes())
+print(project.class_info("Order"))
+models = project.export("python")
+updated_text = project.add_attribute("Order", "total:decimal:required")
 ```
 
-A package is loaded by name:
+### Planned Phase 3 package loading
+
+The current bindings do not resolve packages. A later-phase API may load one by name:
 
 ```python
 ontology = lattice.load_package("acme-hr-ontology")
 print(ontology.classes["Employee"].attributes.keys())
 ```
 
-## Node
+### Node
 
 ```js
 import { Project } from "lattice-ontology";
 
-const project = await Project.open(".");
-await project.check();
-
-await project.add("Customer", { id: "cust-001", name: "Ada Lovelace", email: "ada@example.org" });
-const rows = await project.query("Order", { where: { status: "pending" }, follow: ["customer"] });
-console.log(rows[0].customer.name);
-
-await project.export("typescript", { out: "models.ts" });
+const project = Project.open("examples/shop");
+if (!project.isValid()) throw new Error('The design has errors');
+console.log(project.classes());
+console.log(project.classInfo("Order"));
+const types = project.export("typescript");
+const updatedText = project.addAttribute("Order", "total:decimal:required");
 ```
 
-## Rust
+### Rust
 
 ```rust
-use lattice_ontology::Project;
+use lattice_ontology::{export::Format, Project};
+use std::path::Path;
 
-let project = Project::open(".")?;
-project.check()?;
-project.add("Customer", [("id", "cust-001"), ("name", "Ada Lovelace")])?;
-let rows = project.query("Order").where_eq("status", "pending").follow("customer").run()?;
+let project = Project::open(Path::new("examples/shop"))?;
+let classes = project.classes()?;
+let order = project.class("Order")?;
+let types = project.export(Format::TypeScript)?;
 ```
 
 ## Library rules
 
-- Every function that changes records returns the same error codes as the command line.
-- Functions that read large data return results in pages, so memory use stays bounded.
-- Each library call is synchronous in Python and Rust. In Node, each call returns a promise.
+- Planned record-changing functions return the same error codes as the command line.
+- Planned functions that read large data return results in pages, so memory use stays bounded.
+- Phase 0 calls are synchronous in Rust, Python, and Node. Each reads one schema capped at 1 MiB and performs schema operations. Revisit the Node API if Phase 1 record I/O needs asynchronous operations.
 - No function prints to the terminal, except the command line itself.
 
 ## Stability

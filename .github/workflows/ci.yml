@@ -39,6 +39,9 @@ jobs:
         with:
           python-version: "3.13"
 
+      - name: Check package versions stay aligned
+        run: python scripts/check_versions.py
+
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
@@ -110,7 +113,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
-        node: ["22", "24"]
+        node: ["20.17", "24"]
     steps:
       - uses: actions/checkout@v4
 
@@ -135,3 +138,15 @@ jobs:
       - name: Run the Node tests
         working-directory: bindings/node
         run: npm test
+
+      - name: Install the built package in a clean local consumer
+        shell: bash
+        run: |
+          consumer="$RUNNER_TEMP/lattice-consumer"
+          mkdir -p "$consumer"
+          printf '{"private":true}\n' > "$consumer/package.json"
+          npm install --prefix "$consumer" "$GITHUB_WORKSPACE/bindings/node"
+          cd "$consumer"
+          npx --no-install lattice --version
+          export LATTICE_SHOP_EXAMPLE="$GITHUB_WORKSPACE/examples/shop"
+          node -e "const { Project } = require('lattice-ontology'); const p = Project.open(process.env.LATTICE_SHOP_EXAMPLE); if (!p.isValid() || !p.classes().includes('Order')) process.exit(1)"

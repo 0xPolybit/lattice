@@ -1,18 +1,22 @@
 # 10 · Install and distribution
 
-> **Status:** draft v1 (2026-11-28) · blueprint only · decisions: ADR-005, ADR-013, ADR-015
+> **Status:** Phase 0 source-build paths are implemented; registry packages and prebuilt releases are not published. Distribution and release details below are plans. Decisions: ADR-005, ADR-013, ADR-015.
 
-The goal is one command for each way people already install software. Everything here is a plan, to be built and tested in Phase 0.
+The goal is one command for each way people already install software. The checkout builds the Rust command and the Python and Node bindings from source. Registry installation and prebuilt artifacts remain release work.
+
+## Current Phase 0 build coverage
+
+The CI workflow builds from source on Linux, macOS, and Windows. It covers Python 3.10 and 3.14, and Node 20.17 and 24. It does not install packages from registries or publish release artifacts. See the [roadmap status](13-roadmap-and-decisions.md#current-phase-0-status) for the outstanding CI and manual checks.
 
 ## Install routes
 
-| Route | Command | What it needs | Phase |
+| Route | Registry install (after release) | What it needs | Phase 0 status |
 |---|---|---|---|
-| Python | `pip install lattice-ontology` · `uv tool install lattice-ontology` · `pipx install lattice-ontology` | Python 3.10 or later | 0 |
-| npm | `npm install -g lattice-ontology` · `npx lattice-ontology --help` | Node 20 or later | 0 |
-| Cargo | `cargo install lattice-ontology` | A current stable Rust toolchain | 0 |
-| Source | The commands in the next section | Rust, and Python or Node for the bindings | 0 |
-| Container | Planned for later | Docker | not in version 1 |
+| Python | `pip install lattice-ontology` · `uv tool install lattice-ontology` · `pipx install lattice-ontology` | Python 3.10 or later | Not published; source build is available |
+| npm | `npm install -g lattice-ontology` · `npx lattice-ontology --help` | Node 20.17 or later | Not published; source build is available |
+| Cargo | `cargo install lattice-ontology` | A current stable Rust toolchain | Crate is marked `publish = false`; install from source for now |
+| Source | The commands in the next section | Rust, and Python or Node for the bindings | Available from a clone |
+| Container | Planned for later | Docker | Not planned for version 1 |
 
 Each route installs the same command, `lattice`. The Python and Node packages also install a library for code.
 
@@ -29,28 +33,24 @@ git clone https://github.com/<owner>/lattice.git
 cd lattice
 
 # the command line
-cargo install --path crates/lattice-ontology
+cargo install --path crates/lattice-ontology --locked
 
 # the Python library and command
-pip install ./bindings/python
+python -m pip install ./bindings/python
 
-# the Node library and command
-npm install ./bindings/node
+# build the Node library and command
+cd bindings/node
+npm ci
+npm run build
 ```
 
-The Python and Node builds compile the Rust core, so they need a Rust toolchain. Building from source takes several minutes the first time.
+The Python and Node builds compile the Rust core, so they need a Rust toolchain. To use the Node binding in another project, install the local package from that project's directory with `npm install /path/to/lattice/bindings/node`. Building from source takes several minutes the first time.
 
-## Platforms
+## Planned release artifacts and platforms
 
-| Platform | Python wheels | Node binaries | Source build |
-|---|---|---|---|
-| Linux x86_64 (glibc) | yes | yes | yes |
-| Linux x86_64 (musl, e.g. Alpine) | yes | yes | yes |
-| Linux aarch64 | yes | yes | yes |
-| macOS, Apple Silicon and Intel | yes (universal) | yes | yes |
-| Windows x64 | yes | yes | yes, with the MSVC build tools |
+No registry artifacts are published yet. The Node release plan lists five prebuilt targets in [its release guide](../bindings/node/RELEASING.md): Windows x64 (MSVC), macOS x64 and arm64, and Linux x64 and arm64 (glibc). It does not include musl Linux such as Alpine. The release guide records the remaining build and publishing steps.
 
-Python gets one compiled package per platform that works with every Python version from 3.10 upward. Node gets a small loader package, plus one prebuilt binary package per platform. The loader installs the right one automatically. A source build is needed only where no prebuilt binary exists.
+The Python CI job validates source builds on the listed OS families with Python 3.10 and 3.14. A published Python wheel matrix and release artifacts have not been produced yet. Node's loader and platform package manifests are in the repository, but real native artifacts for all five targets have not been built and published.
 
 ## Versions
 
@@ -58,7 +58,7 @@ The same version number is used on PyPI, npm, and crates.io. A release is one ev
 
 ## Release pipeline
 
-1. Continuous integration builds every platform and runs the tests on each.
+1. Release automation builds every supported target and runs the tests on each. The current workflow checks source builds on Linux, macOS, and Windows but does not produce all release artifacts.
 2. The cross-language example tests run in Rust, Python, and Node, and their outputs must match.
 3. Packages are published with trusted publishing on PyPI, provenance on npm, and a scoped token on crates.io.
 4. Each release attaches checksums and signatures, which users can verify.
@@ -84,11 +84,11 @@ The project is Lattice. The packages are `lattice-ontology` and the Python impor
 | npm | `npm update -g lattice-ontology` |
 | Cargo | `cargo install lattice-ontology --force` |
 
-After an upgrade, `lattice doctor` checks that the command and the libraries agree on their version.
+ADR-015 calls for the command and all three packages to use one version. CI runs [the version check](../scripts/check_versions.py) against the Cargo, Python, Node, lockfile, and Node platform-package manifests. Registry upgrades will be available after publication.
 
 ## Known constraints
 
 - The first source build takes several minutes, because the Rust compiler is slow.
 - Windows source builds need the Microsoft C++ build tools.
-- Node's prebuilt binaries are the most likely point of failure on unusual platforms. The fallback is a source build.
+- The planned Node binaries cover five targets; musl Linux and other unlisted platforms need a source build, if supported by the toolchain.
 - The Python package bundles the command line, so `pip uninstall` removes both.

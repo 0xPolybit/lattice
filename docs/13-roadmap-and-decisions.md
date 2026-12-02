@@ -1,6 +1,6 @@
 # 13 · Roadmap and decisions
 
-> **Status:** draft v1.1 (2026-11-28) · owner decisions applied · blueprint only
+> **Status:** blueprint v1.1 · owner decisions applied · Phase 0 implementation in progress
 
 ## 1 · Decisions made
 
@@ -44,6 +44,34 @@ Each phase ends when its exit criteria pass, not when a date arrives. Numbers ar
 - Tests with known YAML bomb files pass.
 - At least 90% of the error cases in the test set carry a hint.
 - Two developers who have not read the documentation each complete the shop tutorial in under ten minutes. This is a target to test.
+
+### Current Phase 0 status
+
+Reviewed against the repository on 2026-12-02. This records what is present in the checkout; it does not claim that the latest remote CI run is green.
+
+| Requirement | Repository status | Remaining work |
+|---|---|---|
+| YAML reader, checker, diagnostics, and Phase 0 commands | Implemented: `init`, `check`, `show`, `fmt`, `add`, `diff`, and `export` | None identified in this review |
+| Rust library and Python and Node bindings | Implemented, with matching schema checks, edits, exports, and basic schema queries | None identified in this review |
+| Six exports and cross-language golden coverage | Rust (including ignored interoperability tests), Python (67 tests), and Node (44 tests) passed locally on Windows on 2026-12-02; golden outputs agree | Confirm the latest GitHub CI results |
+| One version across package manifests | `scripts/check_versions.py` checks Cargo, Python, Node, the Node lockfile, and all five Node platform packages; it passes locally | Confirm the workflow passes remotely |
+| Install/build on Linux, macOS, and Windows | Cargo, Python, and Node source builds/install checks pass locally on Windows. The CI matrix covers all three OS families and installs Node into a clean local consumer. | Confirm the workflow passes remotely. The Phase 0 exit criterion names registry installs; no packages are published yet, so publish and verify those installs before calling this criterion complete. |
+| SHACL and OWL interoperability | Python's pySHACL checks pass; automated OWL parsing passes; Protégé 5.6.9 opened the shop export on Windows on 2026-12-02 | Confirm the workflow passes remotely |
+| YAML bomb resistance | Known bomb and malformed-input fixtures pass in the local Rust suite | Confirm the latest CI results |
+| Error hints | The local corpus check passes for LAT-E001 through LAT-E020 and requires non-empty help on every error diagnostic; this exceeds the 90% target | Review wording when changing diagnostics; no lexical scoring rule is used |
+| Shop tutorial | The examples were checked locally on Windows and are written up in [16](16-shop-tutorial.md) | Have two first-time users complete it and record their time |
+
+No missing Phase 0 product feature was identified in this review. Local Windows verification is complete. The open exit criteria are confirmation of the remote OS matrix, registry install verification, and the two-person tutorial exercise. Registry publishing is an external release action listed in section 4; it has not been done.
+
+### Scope review of the current implementation
+
+- The command set, schema features, exporters, edit behavior, and `diff` rules match the Phase 0 plan. Record storage and queries, document ingestion, AI drafting, package resolution, plugins, SQLite, SPARQL, LinkML, enterprise services, and the landing page remain later-phase work.
+- The reader's file-size and nesting limits, bomb fixtures, complete error corpus, and full hint coverage improve reliability for the specified reader and diagnostics. Keep them.
+- `add` preserving comments and the exporters refusing designs they cannot represent improve the documented editing and interoperability behavior. Keep them.
+- The Node release guard and platform packages add release checks beyond the command-line feature list. They protect Phase 0 distribution by checking the actual npm tarball contents, platform module headers, and included licences. Keep this release support.
+- The package-version guard adds no user-facing feature, but it enforces ADR-015 before releases and prevents the Rust, Python, Node, lockfile, or platform packages from drifting apart. Keep it.
+- The previous hint gate used word-count and filler heuristics to guess whether prose was useful. Those rules did not measure whether a fix was helpful and imposed arbitrary constraints, so they have been removed. The gate now checks the roadmap requirement directly: a non-empty hint on each error diagnostic.
+- The Node API is synchronous in Phase 0, matching the Rust and Python APIs. Phase 0 accepts one schema of at most 1 MiB and has no record I/O; scheduling every small schema operation as a promise adds complexity without useful parallel work. The API blueprint is updated in ADR-016. Revisit this when Phase 1 adds record operations.
 
 ### Phase 1 · Records
 

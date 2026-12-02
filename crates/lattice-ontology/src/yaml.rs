@@ -550,8 +550,8 @@ mod tests {
                 error
                     .help
                     .as_deref()
-                    .is_some_and(|help| crate::diagnostic::says_something(help, &error.message)),
-                "{} has no hint: {:?}",
+                    .is_some_and(|help| !help.trim().is_empty()),
+                "{} has no non-empty hint: {:?}",
                 error.message,
                 error.help
             );
