@@ -1,0 +1,8 @@
+name: shop
+version: 0.1.0
+namespace: https://example.org/shop#
+classes:
+  Customer:
+    description: A person or company that buys from the shop.
+    attributes:
+      code: {type: string, required: true, pattern: '\b[a-z]+'}

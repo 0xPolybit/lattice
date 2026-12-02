@@ -1,0 +1,9 @@
+name: shop
+version: 0.1.0
+namespace: https://example.org/shop#
+enums:
+  Status:
+    values: [open, closed]
+classes:
+  Status:
+    description: The state of a ticket.

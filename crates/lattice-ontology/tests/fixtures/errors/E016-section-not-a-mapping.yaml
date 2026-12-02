@@ -1,0 +1,4 @@
+name: shop
+version: 0.1.0
+namespace: https://example.org/shop#
+classes: [Customer, Order]

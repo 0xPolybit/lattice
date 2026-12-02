@@ -1,0 +1,11 @@
+name: shop
+version: 0.1.0
+namespace: https://example.org/shop#
+enums:
+  OrderStatus:
+    values: [pending, [paid]]
+classes:
+  Order:
+    description: A purchase made by one customer.
+    attributes:
+      status: {type: OrderStatus, required: true}

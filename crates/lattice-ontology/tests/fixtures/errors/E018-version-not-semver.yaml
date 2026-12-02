@@ -1,0 +1,6 @@
+name: shop
+version: one
+namespace: https://example.org/shop#
+classes:
+  Customer:
+    description: A person or company that buys from the shop.

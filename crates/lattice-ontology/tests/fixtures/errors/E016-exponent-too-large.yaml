@@ -1,0 +1,8 @@
+name: shop
+version: 0.1.0
+namespace: https://example.org/shop#
+classes:
+  Product:
+    description: Something the shop sells.
+    attributes:
+      price: {type: decimal, required: true, max: 1e99999999999999999999}
