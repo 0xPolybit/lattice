@@ -1,0 +1,23 @@
+{
+  "name": "lattice-ontology-darwin-x64",
+  "version": "0.1.0",
+  "cpu": [
+    "x64"
+  ],
+  "main": "lattice-ontology.darwin-x64.node",
+  "scripts": {
+    "prepack": "node ../../scripts/release-guard.js platform",
+    "prepublishOnly": "node ../../scripts/release-guard.js platform"
+  },
+  "files": [
+    "lattice-ontology.darwin-x64.node"
+  ],
+  "description": "Read, check, query, change, and export ontology designs written in plain YAML, with the same results as the lattice command.",
+  "license": "MIT",
+  "engines": {
+    "node": ">=20.17.0"
+  },
+  "os": [
+    "darwin"
+  ]
+}

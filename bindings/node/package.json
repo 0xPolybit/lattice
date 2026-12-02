@@ -9,7 +9,6 @@
     "lattice": "bin/lattice.js"
   },
   "files": [
-    "*.node",
     "bin/",
     "index.d.ts",
     "index.js",
@@ -19,10 +18,19 @@
     "node": ">=20.17.0"
   },
   "napi": {
-    "binaryName": "lattice-ontology"
+    "binaryName": "lattice-ontology",
+    "targets": [
+      "x86_64-pc-windows-msvc",
+      "x86_64-apple-darwin",
+      "aarch64-apple-darwin",
+      "x86_64-unknown-linux-gnu",
+      "aarch64-unknown-linux-gnu"
+    ]
   },
   "scripts": {
     "build": "napi build --platform --release",
+    "prepack": "node scripts/release-guard.js root",
+    "prepublishOnly": "node scripts/release-guard.js root-publish",
     "test": "node --test"
   },
   "devDependencies": {
