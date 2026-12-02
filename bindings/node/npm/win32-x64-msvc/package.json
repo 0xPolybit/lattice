@@ -1,0 +1,23 @@
+{
+  "name": "lattice-ontology-win32-x64-msvc",
+  "version": "0.1.0",
+  "cpu": [
+    "x64"
+  ],
+  "main": "lattice-ontology.win32-x64-msvc.node",
+  "scripts": {
+    "prepack": "node ../../scripts/release-guard.js platform",
+    "prepublishOnly": "node ../../scripts/release-guard.js platform"
+  },
+  "files": [
+    "lattice-ontology.win32-x64-msvc.node"
+  ],
+  "description": "Read, check, query, change, and export ontology designs written in plain YAML, with the same results as the lattice command.",
+  "license": "MIT",
+  "engines": {
+    "node": ">=20.17.0"
+  },
+  "os": [
+    "win32"
+  ]
+}

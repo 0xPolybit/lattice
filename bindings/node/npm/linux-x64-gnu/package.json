@@ -1,0 +1,26 @@
+{
+  "name": "lattice-ontology-linux-x64-gnu",
+  "version": "0.1.0",
+  "cpu": [
+    "x64"
+  ],
+  "main": "lattice-ontology.linux-x64-gnu.node",
+  "scripts": {
+    "prepack": "node ../../scripts/release-guard.js platform",
+    "prepublishOnly": "node ../../scripts/release-guard.js platform"
+  },
+  "files": [
+    "lattice-ontology.linux-x64-gnu.node"
+  ],
+  "description": "Read, check, query, change, and export ontology designs written in plain YAML, with the same results as the lattice command.",
+  "license": "MIT",
+  "engines": {
+    "node": ">=20.17.0"
+  },
+  "os": [
+    "linux"
+  ],
+  "libc": [
+    "glibc"
+  ]
+}
