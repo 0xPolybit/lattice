@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="assets/brand/lattice-mark.svg" width="64" alt="Lattice lattice mark" />
+  <img src="assets/brand/lattice-mark-github-dark.svg" width="64" alt="White Lattice mark on GitHub dark background" />
   <h1>Lattice</h1>
   <p><strong>Ontology design in plain YAML.</strong></p>
   <p>

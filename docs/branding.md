@@ -12,12 +12,15 @@ The current product is schema design, validation, editing, and export. Document 
 
 ## Mark
 
-The mark is a small lattice: a square grid of connected points with its center node in rose. The grid suggests a shared structure; the highlighted center is the domain model.
+The GitHub-dark mark is a compact 3-by-3 grid of connected points. Every line and node is white, with a larger center point for the shared model. Its square canvas uses GitHub Dark's default page color, `#0d1117`, so it sits flush in the repository README and website header. The transparent brand marks retain the rose center.
 
-Use the dark mark on light surfaces and the light mark on dark surfaces. Keep the mark at least one grid-cell wide from nearby type or edges. Do not skew, rotate, add a shadow, or recolor the center node.
+Use the GitHub-dark mark on a `#0d1117` surface. Use the dark mark on light surfaces. Keep the mark at least one grid-cell wide from nearby type or edges. Do not skew, rotate, or add a shadow.
 
-- Dark mark: [lattice-mark.svg](../assets/brand/lattice-mark.svg)
-- Light mark: [lattice-mark-light.svg](../assets/brand/lattice-mark-light.svg)
+- GitHub-dark logo: [lattice-mark-github-dark.svg](../assets/brand/lattice-mark-github-dark.svg)
+- Dark mark for light surfaces: [lattice-mark.svg](../assets/brand/lattice-mark.svg)
+- Light mark for other dark surfaces: [lattice-mark-light.svg](../assets/brand/lattice-mark-light.svg)
+
+The mark uses GitHub Primer's dark default canvas color ([Primer dark palette](https://app.unpkg.com/@primer/primitives@7.15.5/files/dist/json/colors/dark.json)). The geometric references reviewed for this version were [Mola's structural node mark](https://molamodel.com/products/mola-1-higher-education-pack), [FlowMarket](https://flowmarket.social/), and [AI Hypercube](https://aihypercube.tech/). Their regular spacing, connected geometry, and high-contrast treatment informed the direction; Lattice's mark is drawn for this project.
 
 In running text, write the product name as **Lattice**. In the repository slug and package names, preserve their existing lowercase spelling.
 
@@ -25,7 +28,7 @@ In running text, write the product name as **Lattice**. In the repository slug a
 
 | Role | Colour | Use |
 |---|---|---|
-| Midnight | #101826 | Main dark surface |
+| Midnight | #0D1117 | Main dark surface; GitHub Dark canvas |
 | Slate | #182437 | Raised code and navigation surfaces |
 | Paper | #F4F6F8 | Main text on dark surfaces |
 | Ink | #172235 | Text and mark on light surfaces |

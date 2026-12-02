@@ -3,7 +3,7 @@ import { Button } from "../vendor/affectui/button-clean";
 import { CodeBlock } from "../vendor/affectui/code-block-clean";
 import { examples } from "./data/examples";
 import SchemaGraph from "./SchemaGraph";
-import latticeMark from "../../assets/brand/lattice-mark-light.svg";
+import latticeMark from "../../assets/brand/lattice-mark-github-dark.svg";
 
 const github = "https://github.com/0xPolybit/lattice";
 const selectedExample = (id: string) => examples.find((example) => example.id === id) ?? examples[0];
