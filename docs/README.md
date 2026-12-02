@@ -40,4 +40,4 @@ For implementation progress and the remaining Phase 0 exit checks, see the [curr
 
 - `docs/`: this blueprint.
 - `docs/later/`: archived enterprise drafts, not part of the current plan.
-- `web/`: reserved for the landing page. It holds only a placeholder README for now.
+- `web/`: the Vite informational landing page, maintained separately from the ontology core.

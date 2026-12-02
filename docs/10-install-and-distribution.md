@@ -29,7 +29,7 @@ The library packages are named:
 ## Building from source
 
 ```bash
-git clone https://github.com/<owner>/lattice.git
+git clone https://github.com/0xPolybit/lattice.git
 cd lattice
 
 # the command line
