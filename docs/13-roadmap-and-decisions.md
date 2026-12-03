@@ -80,13 +80,13 @@ Phase 0 feature implementation is complete: no missing product feature was ident
 
 **Build.** The JSON Lines store, with add, link, unlink, and delete. `check-data`. `import` from CSV and JSON. `query`, with filters, `--follow`, and `--as-of`. `forget`. The query functions in the libraries.
 
-**Current implementation status (2026-12-03).** JSONL replay and writes, `check-data`, CSV/JSON import, query, forget, and Rust/Python/Node query functions are implemented. Phase 1 exit-check work remains.
+**Current implementation status (2026-12-03).** JSONL replay and writes, `check-data`, CSV/JSON import, query, forget, and Rust/Python/Node query functions are implemented. Import/query output round-trip tests pass, and the one-million-operation benchmark is recorded in [the Phase 1 benchmark](phase1-benchmark.md). The remaining exit criterion is five new-user sessions; [the session guide](phase1-user-sessions.md) has the task prompt and measurement sheet.
 
 **Exit criteria.**
 
-- Round-trip tests pass for import, query, and export.
-- A benchmark of one million operations is recorded, with its hardware and data size.
-- Five short sessions with new users are run, and the time to a first valid ontology is measured.
+- Round-trip tests pass for import, query, and export; see the CLI integration suite and the binding tests.
+- A benchmark of one million operations is recorded, with its hardware and data size; see [the Phase 1 benchmark](phase1-benchmark.md).
+- Five short sessions with new users are run, and the time to a first valid ontology is measured; use the [Phase 1 session guide](phase1-user-sessions.md).
 
 ### Phase 2 · Drafting and review
 

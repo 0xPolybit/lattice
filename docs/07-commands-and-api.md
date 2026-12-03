@@ -164,7 +164,7 @@ Results contain the record's class, id, attributes, relation ids, source, valid-
 
 ## Library rules
 
-- Record-changing SDK methods and paged query results remain planned. The current query API replays the JSONL snapshot and returns the complete result synchronously; Phase 1's benchmark will show where pagination or asynchronous Node calls become necessary.
+- Record-changing SDK methods and paged query results remain planned. The current query API replays the JSONL snapshot and returns the complete result synchronously; the [Phase 1 benchmark](phase1-benchmark.md) provides a one-million-operation baseline for deciding when pagination or asynchronous Node calls become necessary.
 - Phase 0 schema calls remain synchronous in Rust, Python, and Node. Each reads one schema capped at 1 MiB and performs schema operations.
 - No function prints to the terminal, except the command line itself.
 

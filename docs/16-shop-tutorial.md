@@ -2,7 +2,7 @@
 
 > **Status:** verified 2026-11-29 on Windows 11, with the command and the bindings built from this repository. Every output below was copied from those runs. Messages show paths with `\` on Windows and with `/` on macOS and Linux.
 
-This tutorial takes you from nothing to a checked, changed, compared, and exported design of a small shop. Then it reads the same design from Python and from Node. It covers the design commands of Phase 0: `init`, `check`, `show`, `add`, `diff`, `export`, and the two bindings. It does not cover the Phase 1 record commands; JSONL writes, `check-data`, and CSV/JSON import are implemented, while query and forget are still in progress.
+This tutorial takes you from nothing to a checked, changed, compared, and exported design of a small shop. Then it reads the same design from Python and from Node. It covers the design commands of Phase 0: `init`, `check`, `show`, `add`, `diff`, `export`, and the two bindings. It does not cover Phase 1 record commands; JSONL writes, `check-data`, CSV/JSON import, query, and forget are implemented and documented in [05 · Data and storage](05-data-and-storage.md).
 
 The roadmap target is that two people who have not read the documentation finish this tutorial in under ten minutes. That has not been tested yet.
 
@@ -279,4 +279,4 @@ Both snippets run from the folder that holds `shop`. Each prints a blank line af
 - The packages are not published. Install them from the repository, as in step 1. The Node package needs its build step first.
 - `lattice fmt` refuses a file that has comments, because it cannot keep them yet. The shop template has comments, so `fmt` refuses it. Use the other commands on it.
 - `lattice.toml` is not read yet. The commands read only `ontology.yaml`.
-- Record commands are part of Phase 1, not this Phase 0 tutorial. JSONL writes, `check-data`, and CSV/JSON import are implemented; query and forget remain in progress. [05 · Data and storage](05-data-and-storage.md) documents the current behavior. Query examples in [12 · Examples](12-examples.md) are illustrative.
+- Record commands are part of Phase 1, not this Phase 0 tutorial. JSONL writes, `check-data`, CSV/JSON import, query, and forget are implemented. [05 · Data and storage](05-data-and-storage.md) documents their behavior. Query examples in [12 · Examples](12-examples.md) are illustrative.
