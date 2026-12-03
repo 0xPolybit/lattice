@@ -572,7 +572,7 @@ fn stable_hash(bytes: &[u8]) -> u64 {
 }
 
 fn is_windows_device_name(stem: &str) -> bool {
-    let stem = stem.split('.').next().unwrap_or_default();
+    let stem = stem.split_once('.').map_or(stem, |(stem, _)| stem);
     let stem = stem.trim_end_matches([' ', '.']).to_ascii_uppercase();
     matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL")
         || ["COM", "LPT"].iter().any(|prefix| {

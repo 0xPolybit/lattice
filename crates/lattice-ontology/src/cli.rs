@@ -477,7 +477,9 @@ fn add_from_args(sub: &ArgMatches, console: &mut Console<'_>) -> u8 {
 }
 
 fn text_arg(args: &ArgMatches, key: &str) -> String {
-    args.get_one::<String>(key).cloned().unwrap_or_default()
+    args.get_one::<String>(key)
+        .expect("required argument is declared by clap")
+        .clone()
 }
 
 /// Adds the item to ontology.yaml in the current folder. A refusal changes nothing.

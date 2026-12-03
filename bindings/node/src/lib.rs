@@ -449,7 +449,7 @@ fn writes(options: Option<WriteOptions>) -> bool {
 }
 
 fn count(value: usize) -> u32 {
-    u32::try_from(value).unwrap_or(u32::MAX)
+    value as u32
 }
 
 fn diagnostic(finding: &CoreDiagnostic) -> Diagnostic {

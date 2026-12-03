@@ -29,6 +29,7 @@ For implementation progress and the remaining Phase 0 exit checks, see the [curr
 17. [16 · Shop tutorial](16-shop-tutorial.md)
 18. [Phase 1 records benchmark](phase1-benchmark.md)
 19. [Phase 1 new-user session guide](phase1-user-sessions.md)
+20. [Export format reference](export-formats.md)
 
 ## Conventions
 

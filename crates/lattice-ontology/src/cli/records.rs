@@ -338,7 +338,7 @@ pub(super) fn query_from_args(args: &ArgMatches, console: &mut Console<'_>) -> u
     let rendered = match format.as_str() {
         "json" => serde_json::to_string_pretty(&records).map_err(|error| error.to_string()),
         "csv" => render_records_csv(&records),
-        _ => Ok(render_records_table(&records)),
+        _ => render_records_table(&records),
     };
     match rendered {
         Ok(text) => {
@@ -428,13 +428,14 @@ pub(super) fn forget_from_args(args: &ArgMatches, console: &mut Console<'_>) -> 
     }
 }
 
-fn render_records_table(records: &[crate::records::QueryRecord]) -> String {
+fn render_records_table(records: &[crate::records::QueryRecord]) -> Result<String, String> {
     let mut output = String::from("CLASS\tID\tATTRS\tRELATIONS\tFOLLOWED\n");
     for record in records {
-        let attrs = serde_json::to_string(&record.attrs).unwrap_or_else(|_| "{}".to_string());
+        let attrs = serde_json::to_string(&record.attrs).map_err(|error| error.to_string())?;
         let relations =
-            serde_json::to_string(&record.relations).unwrap_or_else(|_| "{}".to_string());
-        let followed = serde_json::to_string(&record.followed).unwrap_or_else(|_| "{}".to_string());
+            serde_json::to_string(&record.relations).map_err(|error| error.to_string())?;
+        let followed =
+            serde_json::to_string(&record.followed).map_err(|error| error.to_string())?;
         output.push_str(&format!(
             "{}\t{}\t{}\t{}\t{}\n",
             escape_table_cell(&record.class),
@@ -444,7 +445,7 @@ fn render_records_table(records: &[crate::records::QueryRecord]) -> String {
             followed
         ));
     }
-    output
+    Ok(output)
 }
 
 fn escape_table_cell(value: &str) -> String {
@@ -588,10 +589,7 @@ pub(super) fn check_data(console: &mut Console<'_>) -> u8 {
         console.warn_line(format!("error: {error}"));
     }
     if report.errors.is_empty() {
-        console.say_line(format!(
-            "Record data is valid ({} record classes checked).",
-            records.len()
-        ));
+        console.say_line("Record data is valid.");
         0
     } else {
         console.warn_line(format!("Record data has {} error(s).", report.errors.len()));
@@ -600,5 +598,7 @@ pub(super) fn check_data(console: &mut Console<'_>) -> u8 {
 }
 
 fn string_arg(args: &ArgMatches, key: &str) -> String {
-    args.get_one::<String>(key).cloned().unwrap_or_default()
+    args.get_one::<String>(key)
+        .expect("argument is required or has a clap default")
+        .clone()
 }

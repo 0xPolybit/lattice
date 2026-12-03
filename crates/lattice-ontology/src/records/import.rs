@@ -367,7 +367,12 @@ fn parse_csv(
             .map(|(column, name)| {
                 (
                     name.clone(),
-                    Cell::Csv(record.get(column).unwrap_or_default().to_string()),
+                    Cell::Csv(
+                        record
+                            .get(column)
+                            .expect("CSV row matches its header width")
+                            .to_string(),
+                    ),
                 )
             })
             .collect();

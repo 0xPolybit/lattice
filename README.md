@@ -8,7 +8,12 @@
   </p>
 </div>
 
-Lattice is a Rust-first toolkit for designing, checking, editing, and exporting ontology schemas written in readable YAML. The Rust core powers the `lattice` command line and matching Rust, Python, and Node APIs.
+Lattice helps you describe the important things in a subject and how they
+connect, using a readable YAML file. That structured description is an
+ontology. For example, a shop might have Customers, Products, and Orders; an
+Order has a status and points to the Customer who placed it. Lattice checks the
+design and exports it for other tools. The Rust core powers the `lattice`
+command line and Rust, Python, and Node APIs.
 
 ## What it does
 
@@ -42,6 +47,27 @@ lattice export jsonschema > shop.schema.json
 ```
 
 See the [shop tutorial](docs/16-shop-tutorial.md) for the full workflow, including edits, diffs, and use from Python and Node.
+
+## Try a small example
+
+Classes are kinds of things, such as `Customer`. Attributes are facts about
+them, such as a customer's `email`. Relations connect one thing to another,
+such as an `Order` belonging to a `Customer`.
+
+In the `shop` folder created above, add a customer and an order, connect them,
+then check and find the order:
+
+```sh
+lattice add record Customer cust-001 --attrs '{"name":"Ada Lovelace","email":"ada@example.org"}'
+lattice add record Order ord-100 --attrs '{"placed_at":"2026-01-15T10:00:00Z","status":"pending"}'
+lattice link Order ord-100 customer cust-001
+lattice check-data
+lattice query Order --where status=pending --follow customer
+```
+
+The words `class`, `attribute`, and `relation` are explained with examples in
+the [schema guide](docs/04-schema-language.md). The [data guide](docs/05-data-and-storage.md)
+explains importing and querying larger files.
 
 ## Python and Node
 
