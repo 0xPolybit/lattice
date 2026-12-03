@@ -1,6 +1,6 @@
 # 11 · Security and privacy
 
-> **Status:** draft v1 (2026-11-28) · blueprint only · decisions: ADR-008, ADR-013
+> **Status:** policy blueprint (2026-11-28) · some controls are planned, not yet implemented · decisions: ADR-008, ADR-013
 
 Lattice is a local tool. Most of its security comes from what it refuses to do: it runs nothing from the files it reads, it writes only inside the project, and it talks to the network only when the user configures it to.
 
@@ -24,7 +24,7 @@ Lattice is a local tool. Most of its security comes from what it refuses to do: 
 | Path tricks | Record data or lock files escape through a symlinked directory | The record store refuses symlinked `.lattice/` and `data/` directories, and refuses symlinked or hard-linked log files. Explicit output paths are checked against the project folder before any write. |
 | Secret leakage | An API key ends up in a committed file | Keys are read only from the environment. Lattice refuses to write a value that looks like a key into a project file. |
 | Data exposure to a provider | Personal documents sent to a hosted model | Consent on every run that uses a hosted provider. The local option. Logs record names and hashes only. |
-| Compromised dependency | A library with a known vulnerability | `cargo audit` and `cargo deny` run in continuous integration. The lock file pins versions. |
+| Compromised dependency | A library with a known vulnerability | Lock files pin versions. Adding `cargo audit` and `cargo deny` to CI is planned before the first public release. |
 | Compromised release | A tampered package on a registry | Trusted publishing, provenance, and signed checksums. Users can verify them. |
 | Log leakage | Document text appears in a log | Logs record identifiers, counts, and times. Content is never logged. |
 
@@ -39,7 +39,7 @@ Records about people are personal data. Lattice does not encrypt them. The prote
 | Item | Position |
 |---|---|
 | Lattice itself | MIT, as in the repository's existing `LICENSE` file. The owner has decided to keep it ([13](13-roadmap-and-decisions.md)). |
-| Dependencies | Permissive licences only: MIT, Apache-2.0, BSD, or ISC. Enforced by `cargo deny`. |
+| Dependencies | Permissive licences only: MIT, Apache-2.0, BSD, or ISC. Automated enforcement with `cargo deny` is planned. |
 | Other tools in the research | Read for ideas only. No code is copied from them. This includes Ontexus (PolyForm Noncommercial) and the memory-paper code, which has no licence. |
 | owlready2 | Not used. It is LGPL-3.0, which conflicts with the permissive policy. |
 | Ontology packages | Each package keeps its own licence. Lattice shows the licence of each imported package in `lattice graph`. |
@@ -47,7 +47,7 @@ Records about people are personal data. Lattice does not encrypt them. The prote
 ## Supply chain
 
 - Dependencies are pinned in the lock files.
-- Continuous integration runs `cargo audit`, `cargo deny`, and the install tests.
+- The current workflow runs build and test checks. `cargo audit` and `cargo deny` are planned before the first public release.
 - Release artifacts are signed, and each release includes checksums and provenance.
 - Publishing uses trusted publishing (PyPI) and provenance (npm), so no long-lived upload token is needed for PyPI.
 
