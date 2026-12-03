@@ -4,6 +4,14 @@
 //! applies those events in file order to compute the current state. The library keeps the original
 //! timestamp on each event and compares parsed instants for historical reads.
 
+mod check;
+mod store;
+mod validation;
+
+pub(crate) use check::check_data;
+pub(crate) use store::{append_event, load_snapshot, StoreError};
+pub(crate) use validation::parse_attributes_json;
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::fs::{self, File};
@@ -17,6 +25,7 @@ use time::format_description::parse_borrowed as parse_format;
 use time::format_description::well_known::Rfc3339;
 use time::{Date, OffsetDateTime};
 
+use crate::files::link_problem;
 use crate::names;
 use crate::query;
 use crate::schema::Schema;
@@ -25,30 +34,56 @@ use crate::schema::Schema;
 pub const MAX_RECORD_LINE_BYTES: usize = 1024 * 1024;
 
 /// One live or deleted record after replaying its class log.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone)]
 pub struct Record {
     pub class: String,
     pub id: String,
     pub attrs: BTreeMap<String, Value>,
+    /// Physical log line that last set each current attribute value.
+    pub(crate) attribute_lines: BTreeMap<String, usize>,
     pub relations: BTreeMap<String, BTreeSet<String>>,
+    /// Physical log line that last changed each current relation.
+    pub(crate) relation_lines: BTreeMap<String, usize>,
+    /// Physical log line that added each currently linked target.
+    pub(crate) relation_target_lines: BTreeMap<(String, String), usize>,
     pub source: Option<String>,
     pub valid_from: Option<String>,
     pub valid_to: Option<String>,
     pub updated_at: OffsetDateTime,
+    /// Physical log line that last changed this record.
+    pub(crate) updated_line: usize,
     pub deleted: bool,
 }
 
+impl PartialEq for Record {
+    fn eq(&self, other: &Self) -> bool {
+        self.class == other.class
+            && self.id == other.id
+            && self.attrs == other.attrs
+            && self.relations == other.relations
+            && self.source == other.source
+            && self.valid_from == other.valid_from
+            && self.valid_to == other.valid_to
+            && self.updated_at == other.updated_at
+            && self.deleted == other.deleted
+    }
+}
+
 impl Record {
-    fn empty(class: &str, id: &str, at: OffsetDateTime) -> Record {
+    fn empty(class: &str, id: &str, at: OffsetDateTime, line: usize) -> Record {
         Record {
             class: class.to_string(),
             id: id.to_string(),
             attrs: BTreeMap::new(),
+            attribute_lines: BTreeMap::new(),
             relations: BTreeMap::new(),
+            relation_lines: BTreeMap::new(),
+            relation_target_lines: BTreeMap::new(),
             source: None,
             valid_from: None,
             valid_to: None,
             updated_at: at,
+            updated_line: line,
             deleted: false,
         }
     }
@@ -421,6 +456,14 @@ fn contains_object(value: &Value) -> bool {
 pub struct RecordError {
     pub line: usize,
     pub message: String,
+    pub kind: RecordErrorKind,
+}
+
+/// Whether a record error is invalid data/usage or a filesystem/input failure.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RecordErrorKind {
+    Invalid,
+    Io,
 }
 
 impl RecordError {
@@ -428,7 +471,21 @@ impl RecordError {
         RecordError {
             line,
             message: message.into(),
+            kind: RecordErrorKind::Invalid,
         }
+    }
+
+    fn io(line: usize, message: impl Into<String>) -> RecordError {
+        RecordError {
+            line,
+            message: message.into(),
+            kind: RecordErrorKind::Io,
+        }
+    }
+
+    fn with_context(mut self, context: impl AsRef<str>) -> RecordError {
+        self.message = format!("{}: {}", context.as_ref(), self.message);
+        self
     }
 }
 
@@ -552,9 +609,12 @@ pub fn load_project_records(
     match fs::metadata(project_dir) {
         Ok(metadata) if metadata.is_dir() => {}
         Ok(_) => {
-            return Err(RecordError::at(
+            return Err(RecordError::io(
                 0,
-                format!("{} is not a directory", project_dir.display()),
+                format!(
+                    "cannot read records from {}: path is not a directory",
+                    project_dir.display()
+                ),
             ));
         }
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
@@ -568,7 +628,7 @@ pub fn load_project_records(
             return Ok(loaded);
         }
         Err(error) => {
-            return Err(RecordError::at(
+            return Err(RecordError::io(
                 0,
                 format!("cannot access {}: {error}", project_dir.display()),
             ));
@@ -579,9 +639,12 @@ pub fn load_project_records(
     match fs::metadata(&data_dir) {
         Ok(metadata) if metadata.is_dir() => {}
         Ok(_) => {
-            return Err(RecordError::at(
+            return Err(RecordError::io(
                 0,
-                format!("{} is not a directory", data_dir.display()),
+                format!(
+                    "cannot read records from {}: path is not a directory",
+                    data_dir.display()
+                ),
             ));
         }
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
@@ -595,34 +658,100 @@ pub fn load_project_records(
             return Ok(loaded);
         }
         Err(error) => {
-            return Err(RecordError::at(
+            return Err(RecordError::io(
                 0,
                 format!("cannot access {}: {error}", data_dir.display()),
             ));
         }
     }
 
+    let expected_files: BTreeSet<&str> = names_by_class.values().map(String::as_str).collect();
+    let expected_by_folded: BTreeMap<String, &str> = names_by_class
+        .values()
+        .map(|name| (name.to_ascii_lowercase(), name.as_str()))
+        .collect();
+    let mut seen_folded = BTreeMap::<String, String>::new();
+    for entry in fs::read_dir(&data_dir).map_err(|error| {
+        RecordError::io(0, format!("cannot list {}: {error}", data_dir.display()))
+    })? {
+        let entry = entry.map_err(|error| {
+            RecordError::io(
+                0,
+                format!("cannot read an entry in {}: {error}", data_dir.display()),
+            )
+        })?;
+        let file_name = entry.file_name();
+        let file_name = file_name.to_string_lossy();
+        if !file_name.to_ascii_lowercase().ends_with(".jsonl") {
+            continue;
+        }
+        let folded = file_name.to_ascii_lowercase();
+        if let Some(previous) = seen_folded.insert(folded.clone(), file_name.to_string()) {
+            if previous != file_name {
+                return Err(RecordError::at(
+                    0,
+                    format!(
+                        "{} conflicts with '{previous}' because record log names differ only by case",
+                        entry.path().display()
+                    ),
+                ));
+            }
+        }
+        if expected_files.contains(file_name.as_ref()) {
+            continue;
+        }
+        if let Some(expected) = expected_by_folded.get(&folded) {
+            let expected_path = data_dir.join(expected);
+            match fs::metadata(&expected_path) {
+                // On a case-insensitive filesystem, this is the expected class log under a
+                // different spelling; opening the canonical path below still reaches the file.
+                Ok(_) => continue,
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                    return Err(RecordError::at(
+                        0,
+                        format!(
+                            "{} differs only by case from the expected record log '{}'; rename it to the expected name",
+                            entry.path().display(), expected
+                        ),
+                    ));
+                }
+                Err(error) => {
+                    return Err(RecordError::io(
+                        0,
+                        format!("cannot access {}: {error}", expected_path.display()),
+                    ));
+                }
+            }
+        }
+        return Err(RecordError::at(
+            0,
+            format!(
+                "{} is an orphan record log for a class not present in ontology.yaml",
+                entry.path().display()
+            ),
+        ));
+    }
+
     for class in &schema.classes {
         let class_name = &class.name.value;
         let log_path = data_dir.join(&names_by_class[class_name]);
+        if let Some(problem) = link_problem(&log_path) {
+            return Err(RecordError::io(
+                0,
+                format!("{}: {problem}", log_path.display()),
+            ));
+        }
         let replayed = match File::open(&log_path) {
             Ok(file) => {
                 replay(BufReader::new(file), class_name, schema, as_of).map_err(|error| {
-                    RecordError::at(
-                        error.line,
-                        format!(
-                            "{} (class '{class_name}'): {}",
-                            log_path.display(),
-                            error.message
-                        ),
-                    )
+                    error.with_context(format!("{} (class '{class_name}')", log_path.display()))
                 })?
             }
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
                 replay(Cursor::new([]), class_name, schema, as_of)?
             }
             Err(error) => {
-                return Err(RecordError::at(
+                return Err(RecordError::io(
                     0,
                     format!("cannot read {}: {error}", log_path.display()),
                 ));
@@ -693,7 +822,7 @@ pub fn replay<R: BufRead>(
         if as_of.is_some_and(|cutoff| event.at > cutoff) {
             continue;
         }
-        apply_event(&mut state.records, event, &relation_many);
+        apply_event(&mut state.records, event, &relation_many, line_number);
     }
     Ok(state)
 }
@@ -706,7 +835,7 @@ fn read_bounded_line<R: BufRead>(
     loop {
         let (length, has_newline) = {
             let available = reader.fill_buf().map_err(|error| {
-                RecordError::at(line_number, format!("cannot read log: {error}"))
+                RecordError::io(line_number, format!("cannot read log: {error}"))
             })?;
             if available.is_empty() {
                 if line.len() > MAX_RECORD_LINE_BYTES {
@@ -755,17 +884,22 @@ fn apply_event(
     records: &mut BTreeMap<String, Record>,
     event: RecordEvent,
     relation_many: &BTreeMap<String, bool>,
+    line_number: usize,
 ) {
-    if matches!(&event.op, RecordOperation::Unlink { .. }) && !records.contains_key(&event.id) {
+    if matches!(
+        &event.op,
+        RecordOperation::Unlink { .. } | RecordOperation::Delete
+    ) && !records.contains_key(&event.id)
+    {
         return;
     }
     let record = records
         .entry(event.id.clone())
-        .or_insert_with(|| Record::empty(&event.class, &event.id, event.at));
+        .or_insert_with(|| Record::empty(&event.class, &event.id, event.at, line_number));
 
     if let RecordOperation::Put { .. } = &event.op {
         if record.deleted {
-            *record = Record::empty(&event.class, &event.id, event.at);
+            *record = Record::empty(&event.class, &event.id, event.at, line_number);
         }
         record.deleted = false;
     } else if record.deleted {
@@ -774,6 +908,7 @@ fn apply_event(
     }
 
     record.updated_at = event.at;
+    record.updated_line = line_number;
     if let Some(source) = event.source {
         record.source = Some(source);
     }
@@ -785,17 +920,33 @@ fn apply_event(
     }
 
     match event.op {
-        RecordOperation::Put { attrs } => record.attrs.extend(attrs),
+        RecordOperation::Put { attrs } => {
+            for name in attrs.keys() {
+                record.attribute_lines.insert(name.clone(), line_number);
+            }
+            record.attrs.extend(attrs);
+        }
         RecordOperation::Link { relation, to } => {
+            record.relation_lines.insert(relation.clone(), line_number);
             let targets = record.relations.entry(relation.clone()).or_default();
             if relation_many.get(&relation) == Some(&false) {
                 targets.clear();
+                record
+                    .relation_target_lines
+                    .retain(|(name, _), _| name != &relation);
             }
-            targets.insert(to);
+            targets.insert(to.clone());
+            record
+                .relation_target_lines
+                .insert((relation, to), line_number);
         }
         RecordOperation::Unlink { relation, to } => {
+            record.relation_lines.insert(relation.clone(), line_number);
             if let Some(targets) = record.relations.get_mut(&relation) {
                 targets.remove(&to);
+                record
+                    .relation_target_lines
+                    .remove(&(relation.clone(), to.clone()));
                 if targets.is_empty() {
                     record.relations.remove(&relation);
                 }
@@ -803,7 +954,10 @@ fn apply_event(
         }
         RecordOperation::Delete => {
             record.attrs.clear();
+            record.attribute_lines.clear();
             record.relations.clear();
+            record.relation_lines.clear();
+            record.relation_target_lines.clear();
             record.source = None;
             record.valid_from = None;
             record.valid_to = None;
@@ -888,6 +1042,7 @@ mod tests {
 
         let error = load_project_records(&root, &schema, None).unwrap_err();
         assert_eq!(error.line, 1);
+        assert_eq!(error.kind, RecordErrorKind::Invalid);
         assert!(error.message.contains("class 'Order'"));
         assert!(error.message.contains("order.jsonl"));
         assert!(error.message.contains("invalid JSON record"));
@@ -906,6 +1061,7 @@ mod tests {
         std::fs::write(root.join("data"), "not a directory").unwrap();
 
         let error = load_project_records(&root, &shop_schema(), None).unwrap_err();
+        assert_eq!(error.kind, RecordErrorKind::Io);
         assert!(error.message.contains("data"));
         assert!(error.message.contains("not a directory"));
 
@@ -918,8 +1074,28 @@ mod tests {
         ));
         std::fs::write(&project_file, "not a project directory").unwrap();
         let error = load_project_records(&project_file, &shop_schema(), None).unwrap_err();
+        assert_eq!(error.kind, RecordErrorKind::Io);
         assert!(error.message.contains("not a directory"));
         std::fs::remove_file(project_file).unwrap();
+    }
+
+    #[test]
+    fn project_loader_rejects_orphan_jsonl_logs() {
+        let root = std::env::temp_dir().join(format!(
+            "lattice-record-orphan-{}-{}",
+            std::process::id(),
+            OffsetDateTime::now_utc().unix_timestamp_nanos()
+        ));
+        let data_dir = root.join("data");
+        std::fs::create_dir_all(&data_dir).unwrap();
+        let orphan = data_dir.join("renamed_class.jsonl");
+        std::fs::write(&orphan, "").unwrap();
+
+        let error = load_project_records(&root, &shop_schema(), None).unwrap_err();
+        assert_eq!(error.kind, RecordErrorKind::Invalid);
+        assert!(error.message.contains("renamed_class.jsonl"));
+        assert!(error.message.contains("orphan record log"));
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
@@ -991,6 +1167,30 @@ mod tests {
     }
 
     #[test]
+    fn record_equality_ignores_diagnostic_source_lines() {
+        let schema = shop_schema();
+        let event = r#"{"op":"put","class":"Order","id":"o-1","attrs":{"status":"pending"},"at":"2026-11-28T09:00:00Z"}"#;
+        let first = replay(Cursor::new(event), "Order", &schema, None).unwrap();
+        let shifted = replay(
+            Cursor::new(concat!(
+                r#"{"op":"put","class":"Order","id":"o-other","attrs":{},"at":"2026-11-28T08:00:00Z"}"#,
+                "\n",
+                r#"{"op":"put","class":"Order","id":"o-1","attrs":{"status":"pending"},"at":"2026-11-28T09:00:00Z"}"#,
+            )),
+            "Order",
+            &schema,
+            None,
+        )
+        .unwrap();
+
+        assert_ne!(
+            first.records["o-1"].updated_line,
+            shifted.records["o-1"].updated_line
+        );
+        assert_eq!(first.records["o-1"], shifted.records["o-1"]);
+    }
+
+    #[test]
     fn delete_hides_a_record_and_a_later_put_recreates_it_cleanly() {
         let log = concat!(
             r#"{"op":"put","class":"Order","id":"o-1","attrs":{"status":"pending"},"at":"2026-11-28T09:00:00Z","source":"seed","valid_from":"2026-11-01"}"#,
@@ -1035,6 +1235,14 @@ mod tests {
     #[test]
     fn unlink_for_an_unknown_id_does_not_create_a_record() {
         let log = r#"{"op":"unlink","class":"Order","id":"missing","relation":"items","to":"p-1","at":"2026-11-28T09:00:00Z"}"#;
+        let replayed = replay_order(log, None);
+        assert!(replayed.records.is_empty());
+        assert_eq!(replayed.live_records().count(), 0);
+    }
+
+    #[test]
+    fn delete_for_an_unknown_id_does_not_create_a_tombstone() {
+        let log = r#"{"op":"delete","class":"Order","id":"missing","at":"2026-11-28T09:00:00Z"}"#;
         let replayed = replay_order(log, None);
         assert!(replayed.records.is_empty());
         assert_eq!(replayed.live_records().count(), 0);
@@ -1244,9 +1452,12 @@ mod tests {
 
     #[test]
     fn replay_accepts_a_bom_and_rejects_blank_or_oversized_lines() {
-        let event = r#"{"op":"delete","class":"Order","id":"o-1","at":"2026-11-28T09:00:00Z"}"#;
+        let event = r#"{"op":"put","class":"Order","id":"o-1","attrs":{"status":"pending"},"at":"2026-11-28T09:00:00Z"}"#;
         let with_bom = format!("\u{feff}{event}\n");
-        assert!(replay_order(&with_bom, None).records["o-1"].deleted);
+        assert_eq!(
+            replay_order(&with_bom, None).records["o-1"].attrs["status"],
+            Value::String("pending".to_string())
+        );
         // Whitespace-only lines are invalid JSON rather than ignored; assert through the raw API.
         let blank_error = replay(
             Cursor::new(format!("{event}\n\n")),

@@ -1,8 +1,8 @@
 # 07 · Commands and library API
 
-> **Status:** full-version blueprint · commands marked Phase 1 or later are planned, not implemented. Phase 0 status is tracked in [13](13-roadmap-and-decisions.md#current-phase-0-status).
+> **Status:** full-version blueprint · Phase 1 is in progress. Record writes and `check-data` are implemented; import, query, and forget remain in progress. Phase 0 status is tracked in [13](13-roadmap-and-decisions.md#current-phase-0-status).
 
-The long-term goal is to make each feature available from the command line and the Rust, Python, and Node libraries. The Phase 0 examples below reflect the current API; later-phase operations remain proposals.
+The long-term goal is to make each feature available from the command line and the Rust, Python, and Node libraries. The Phase 0 section describes the current schema API. Phase 1 record writes and checks are available from the CLI; import, query, and SDK record APIs remain in progress.
 
 ## Command line
 
@@ -12,11 +12,12 @@ Usage: `lattice <command> [options]`
 |---|---|---|---|
 | `init` | Creates a project, optionally from a template | `lattice init shop --template shop` | 0 |
 | `check` | Validates the schema | `lattice check` | 0 |
-| `check-data` | Validates the records against the schema | `lattice check-data` | 1 |
+| `check-data` | Validates live records against the schema and their links | `lattice check-data` | 1 · implemented |
 | `show` | Prints the classes, attributes, and relations | `lattice show Order` | 0 |
 | `graph` | Prints packages and mappings | `lattice graph --format dot` | 3 |
 | `fmt` | Rewrites the schema in canonical form | `lattice fmt` | 0 |
-| `add` | Adds a class, attribute, or relation while keeping surrounding text. | `lattice add class Invoice` · `lattice add attr Invoice total:decimal:required` · `lattice add rel Invoice customer:Customer:one` | 0 |
+| `add` | Adds a class, attribute, or relation to the schema, or creates or updates a record. | `lattice add class Invoice` · `lattice add attr Invoice total:decimal:required` · `lattice add rel Invoice customer:Customer:one` · `lattice add record Customer cust-001 --attrs '{"name":"Ada"}'` | 0 / 1 · record writes implemented |
+| `link`, `unlink`, `delete` | Adds or removes a relation target, or hides and clears a record. | `lattice link Order ord-100 customer cust-001` · `lattice delete Customer cust-001` | 1 · implemented |
 | `diff` | Classifies changes between two schemas | `lattice diff old.yaml ontology.yaml --fail-on breaking` | 0 |
 | `export` | Writes an export format to standard output | `lattice export owl > shop.ttl` | 0 |
 | `import` | Loads records from a CSV or JSON file | `lattice import customers.csv --as Customer --id-column email` | 1 |

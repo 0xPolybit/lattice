@@ -1,10 +1,10 @@
 # lattice-ontology
 
-The Lattice core. It reads `ontology.yaml`, checks it against [docs/04](../../docs/04-schema-language.md), and prints the findings. It is part of Phase 0, after the parser spike ([ADR-011](../../docs/14-decisions.md)).
+The Rust core for the Lattice command line and libraries. It reads `ontology.yaml`, checks it against [docs/04](../../docs/04-schema-language.md), and prints the findings. Phase 1 record storage and `check-data` are under active development.
 
-**Built so far:** the schema reader (with the reader policy from ADR-011), the schema shape checks, the semantic checks, the `lattice check` command, the `lattice init` command with two starter templates, `blank` and `shop`, the `lattice show` command, the `lattice fmt` command, the `lattice add` command, the `lattice diff` command, the `lattice export jsonschema`, `lattice export owl`, `lattice export shacl`, `lattice export python`, `lattice export typescript`, and `lattice export markdown` commands, and the Rust library `Project`, with its schema query.
+**Built so far:** the schema reader (with the reader policy from ADR-011), schema checks, the Phase 0 commands and exporters, the Rust `Project` schema API, JSONL record replay and storage, the `lattice add record`, `link`, `unlink`, and `delete` commands, and `lattice check-data`.
 
-**Not built yet:** `check-data`, the Python and Node bindings, and package imports. Imports and references to packages are reported as LAT-E009 until package support exists.
+**Still planned or in progress:** CSV/JSON import, record queries and forget, record APIs in Python and Node, and package imports. Imports and references to packages are reported as LAT-E009 until package support exists.
 
 ## Run it
 

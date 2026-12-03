@@ -66,13 +66,13 @@ Phase 0 feature implementation is complete: no missing product feature was ident
 
 ### Scope review of the current implementation
 
-- The command set, schema features, exporters, edit behavior, and `diff` rules match the Phase 0 plan. Record storage and queries, document ingestion, AI drafting, package resolution, plugins, SQLite, SPARQL, LinkML, and enterprise services remain later-phase work. The informational landing page has since been added as a separate Vite site; it does not add ontology-core features.
+- The command set, schema features, exporters, edit behavior, and `diff` rules match the Phase 0 plan. Phase 1 JSONL record writes and `check-data` are implemented; import, query, forget, and record APIs for the language bindings remain in progress. Document ingestion, AI drafting, package resolution, plugins, SQLite, SPARQL, LinkML, and enterprise services remain later-phase work. The informational landing page has since been added as a separate Vite site; it does not add ontology-core features.
 - The reader's file-size and nesting limits, bomb fixtures, complete error corpus, and full hint coverage improve reliability for the specified reader and diagnostics. Keep them.
 - `add` preserving comments and the exporters refusing designs they cannot represent improve the documented editing and interoperability behavior. Keep them.
 - The Node release guard and platform packages add release checks beyond the command-line feature list. They protect Phase 0 distribution by checking the actual npm tarball contents, platform module headers, and included licences. Keep this release support.
 - The package-version guard adds no user-facing feature, but it enforces ADR-015 before releases and prevents the Rust, Python, Node, lockfile, or platform packages from drifting apart. Keep it.
 - The previous hint gate used word-count and filler heuristics to guess whether prose was useful. Those rules did not measure whether a fix was helpful and imposed arbitrary constraints, so they have been removed. The gate now checks the roadmap requirement directly: a non-empty hint on each error diagnostic.
-- The Node API is synchronous in Phase 0, matching the Rust and Python APIs. Phase 0 accepts one schema of at most 1 MiB and has no record I/O; scheduling every small schema operation as a promise adds complexity without useful parallel work. The API blueprint is updated in ADR-016. Revisit this when Phase 1 adds record operations.
+- The Node API is synchronous for Phase 0 schema operations, matching the Rust and Python APIs. Phase 0 accepts one schema of at most 1 MiB. Phase 1 record I/O will determine whether binding calls need asynchronous APIs; the schema API remains synchronous.
 
 ### Phase 1 · Records
 
@@ -159,5 +159,5 @@ These are engineering choices the team settles with tests. They are not question
 
 - The YAML parser: **decided on 2026-11-28** as saphyr's event parser, `saphyr-parser`. See [ADR-011](14-decisions.md) and the [spike results](../spikes/yaml-parser/RESULTS.md).
 - The wording of error messages and hints.
-- The record file details, such as how `at` is filled in when it is left out.
+- Remaining record behavior for import, queries, and forget. The implemented JSONL event format and writer timestamp behavior are documented in [05](05-data-and-storage.md).
 - The SHACL export details for each constraint.
