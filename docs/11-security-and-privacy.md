@@ -21,7 +21,7 @@ Lattice is a local tool. Most of its security comes from what it refuses to do: 
 | Fabricated evidence | The model invents a quote | Quotes must appear verbatim in the source. Unverified proposals are rejected. |
 | Malicious schema | A YAML file that expands enormously (a "YAML bomb") | Limits on file size, nesting depth, and alias expansion. Tested with known bomb files. |
 | Malicious plugin | A plugin reads files it should not | Plugins are shown and confirmed before first use. They are not sandboxed in version 1, and this is stated. |
-| Path tricks | An import or export writes outside the project | Paths are resolved and checked against the project folder before any write. |
+| Path tricks | Record data or lock files escape through a symlinked directory | The record store refuses symlinked `.lattice/` and `data/` directories, and refuses symlinked or hard-linked log files. Explicit output paths are checked against the project folder before any write. |
 | Secret leakage | An API key ends up in a committed file | Keys are read only from the environment. Lattice refuses to write a value that looks like a key into a project file. |
 | Data exposure to a provider | Personal documents sent to a hosted model | Consent on every run that uses a hosted provider. The local option. Logs record names and hashes only. |
 | Compromised dependency | A library with a known vulnerability | `cargo audit` and `cargo deny` run in continuous integration. The lock file pins versions. |

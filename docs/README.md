@@ -2,7 +2,7 @@
 
 > **Status:** blueprint v1.1 · owner decisions applied · Phase 0 feature implementation complete; exit checks pending · replaces the enterprise-first draft, which is archived in [later/](later/README.md)
 
-Lattice is a small tool for designing ontologies. You describe your domain in a simple YAML file, Lattice checks it, and exports it to the formats other tools use. The current Phase 1 work adds JSONL record writes and data validation; import and queries are still in progress. The packages are not published yet; Lattice builds from source and needs no server or account.
+Lattice is a small tool for designing ontologies. You describe your domain in a simple YAML file, Lattice checks it, and exports it to the formats other tools use. Phase 1 JSONL record writes, data validation, and CSV/JSON import are implemented; query and forget are in progress. The packages are not published yet; Lattice builds from source and needs no server or account.
 
 Start with the summary.
 

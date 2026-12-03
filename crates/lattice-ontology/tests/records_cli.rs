@@ -29,6 +29,16 @@ fn shop_copy(label: &str) -> PathBuf {
     dir
 }
 
+#[cfg(unix)]
+fn symlink_directory(target: &Path, link: &Path) -> std::io::Result<()> {
+    std::os::unix::fs::symlink(target, link)
+}
+
+#[cfg(windows)]
+fn symlink_directory(target: &Path, link: &Path) -> std::io::Result<()> {
+    std::os::windows::fs::symlink_dir(target, link)
+}
+
 #[test]
 fn record_commands_validate_append_and_check_data() {
     let dir = shop_copy("commands");
@@ -375,5 +385,999 @@ fn check_data_without_records_succeeds_and_timestamp_warnings_do_not_fail_it() {
     assert!(err.contains("line 2"), "{err}");
     assert!(err.contains("line 3"), "{err}");
     assert!(out.contains("Record data is valid"), "{out}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn import_csv_maps_columns_keeps_the_id_attribute_and_records_source() {
+    let dir = shop_copy("import-csv-map");
+    std::fs::write(
+        dir.join("customers.csv"),
+        "email,display_name,unused\nada@example.org,Ada,ignored\n",
+    )
+    .unwrap();
+
+    let (code, out, err) = run_in(
+        &dir,
+        &[
+            "import",
+            "customers.csv",
+            "--as",
+            "Customer",
+            "--id-column",
+            "email",
+            "--map",
+            "display_name=name",
+        ],
+    );
+    assert_eq!(code, 0, "{out}{err}");
+    assert!(out.contains("Imported 1 row(s) into Customer"), "{out}");
+    assert!(
+        err.contains("ignored unknown input column 'unused'"),
+        "{err}"
+    );
+
+    let log = std::fs::read_to_string(dir.join("data/customer.jsonl")).unwrap();
+    assert!(log.contains(r#""id":"ada@example.org""#), "{log}");
+    assert!(log.contains(r#""name":"Ada""#), "{log}");
+    assert!(log.contains("import:customers.csv#row=1"), "{log}");
+    let (code, out, err) = run_in(&dir, &["check-data"]);
+    assert_eq!(code, 0, "{out}{err}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn import_fail_keeps_the_valid_prefix_and_skip_continues_after_rejected_rows() {
+    let csv = "sku,price\nSKU-1,12.50\nSKU-2,not-a-number\nSKU-3,2.00\n";
+
+    let fail_dir = shop_copy("import-fail-prefix");
+    std::fs::write(fail_dir.join("products.csv"), csv).unwrap();
+    let (code, out, err) = run_in(
+        &fail_dir,
+        &[
+            "import",
+            "products.csv",
+            "--as",
+            "Product",
+            "--id-column",
+            "sku",
+        ],
+    );
+    assert_eq!(code, 1, "{out}{err}");
+    assert!(out.contains("Imported 1 row(s) into Product"), "{out}");
+    assert!(err.contains("row 2"), "{err}");
+    let log = std::fs::read_to_string(fail_dir.join("data/product.jsonl")).unwrap();
+    assert_eq!(log.lines().count(), 1, "{log}");
+    let (code, out, err) = run_in(&fail_dir, &["check-data"]);
+    assert_eq!(code, 0, "{out}{err}");
+    let _ = std::fs::remove_dir_all(&fail_dir);
+
+    let skip_dir = shop_copy("import-skip-rows");
+    std::fs::write(skip_dir.join("products.csv"), csv).unwrap();
+    let (code, out, err) = run_in(
+        &skip_dir,
+        &[
+            "import",
+            "products.csv",
+            "--as",
+            "Product",
+            "--id-column",
+            "sku",
+            "--on-error",
+            "skip",
+        ],
+    );
+    assert_eq!(code, 1, "{out}{err}");
+    assert!(out.contains("Imported 2 row(s) into Product"), "{out}");
+    assert!(out.contains("rejected 1 row(s)"), "{out}");
+    assert!(err.contains("row 2"), "{err}");
+    let log = std::fs::read_to_string(skip_dir.join("data/product.jsonl")).unwrap();
+    assert_eq!(log.lines().count(), 2, "{log}");
+    assert!(log.contains("SKU-1") && log.contains("SKU-3"), "{log}");
+    let (code, out, err) = run_in(&skip_dir, &["check-data"]);
+    assert_eq!(code, 0, "{out}{err}");
+    let _ = std::fs::remove_dir_all(&skip_dir);
+}
+
+#[test]
+fn import_json_keeps_complete_rows_before_a_structural_parse_error() {
+    let dir = shop_copy("import-json-prefix");
+    std::fs::write(
+        dir.join("products.json"),
+        r#"[{"id":"SKU-1","sku":"SKU-1","price":12.50},{"id":,"sku":"SKU-2"}]"#,
+    )
+    .unwrap();
+
+    let (code, out, err) = run_in(
+        &dir,
+        &[
+            "import",
+            "products.json",
+            "--as",
+            "Product",
+            "--id-column",
+            "id",
+        ],
+    );
+    assert_eq!(code, 1, "{out}{err}");
+    assert!(out.contains("Imported 1 row(s) into Product"), "{out}");
+    assert!(err.contains("invalid JSON array"), "{err}");
+    let log = std::fs::read_to_string(dir.join("data/product.jsonl")).unwrap();
+    assert_eq!(log.lines().count(), 1, "{log}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn import_json_parse_error_keeps_prefix_when_a_mapped_source_is_also_missing() {
+    let dir = shop_copy("import-json-prefix-missing-map");
+    std::fs::write(
+        dir.join("products.json"),
+        r#"[{"id":"SKU-1","sku":"SKU-1","price":12.50},{"id":,"sku":"SKU-2"}]"#,
+    )
+    .unwrap();
+
+    let (code, out, err) = run_in(
+        &dir,
+        &[
+            "import",
+            "products.json",
+            "--as",
+            "Product",
+            "--id-column",
+            "id",
+            "--map",
+            "external_sku=sku",
+        ],
+    );
+    assert_eq!(code, 1, "{out}{err}");
+    assert!(out.contains("Imported 1 row(s) into Product"), "{out}");
+    assert!(err.contains("invalid JSON array"), "{err}");
+    assert!(!err.contains("no input field for mapped column"), "{err}");
+    let log = std::fs::read_to_string(dir.join("data/product.jsonl")).unwrap();
+    assert_eq!(log.lines().count(), 1, "{log}");
+    assert!(log.contains("SKU-1"), "{log}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn import_rejects_an_arbitrary_precision_json_number_as_a_row() {
+    let dir = shop_copy("import-json-large-number-row");
+    std::fs::write(
+        dir.join("products.json"),
+        "[123456789012345678901234567890123456789012345678901234567890]",
+    )
+    .unwrap();
+
+    let (code, out, err) = run_in(
+        &dir,
+        &[
+            "import",
+            "products.json",
+            "--as",
+            "Product",
+            "--id-column",
+            "id",
+        ],
+    );
+    assert_eq!(code, 1, "{out}{err}");
+    assert!(
+        err.contains("each JSON array item must be an object"),
+        "{err}"
+    );
+    assert!(!dir.join("data/product.jsonl").exists());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn import_distinguishes_reserved_looking_json_objects_from_numbers() {
+    let object_dir = shop_copy("import-json-private-number-object");
+    std::fs::write(
+        object_dir.join("rows.json"),
+        r#"[{"$serde_json::private::Number":"p-1"}]"#,
+    )
+    .unwrap();
+    let (code, out, err) = run_in(
+        &object_dir,
+        &[
+            "import",
+            "rows.json",
+            "--as",
+            "Product",
+            "--id-column",
+            "$serde_json::private::Number",
+        ],
+    );
+    assert_eq!(code, 0, "{out}{err}");
+    let log = std::fs::read_to_string(object_dir.join("data/product.jsonl")).unwrap();
+    assert!(log.contains(r#""id":"p-1""#), "{log}");
+    let _ = std::fs::remove_dir_all(&object_dir);
+
+    let nested_dir = shop_copy("import-json-nested-private-number-object");
+    std::fs::write(
+        nested_dir.join("rows.json"),
+        r#"[{"id":"p-1","sku":"SKU-1","price":{"$serde_json::private::Number":"12.50"}}]"#,
+    )
+    .unwrap();
+    let (code, out, err) = run_in(
+        &nested_dir,
+        &[
+            "import",
+            "rows.json",
+            "--as",
+            "Product",
+            "--id-column",
+            "id",
+        ],
+    );
+    assert_eq!(code, 1, "{out}{err}");
+    assert!(
+        err.contains("attribute 'price' must be a JSON number"),
+        "{err}"
+    );
+    assert!(!nested_dir.join("data/product.jsonl").exists());
+    let _ = std::fs::remove_dir_all(&nested_dir);
+}
+
+#[test]
+fn import_unterminated_csv_quote_preserves_only_complete_rows() {
+    let dir = shop_copy("import-unclosed-csv-quote");
+    std::fs::write(
+        dir.join("customers.csv"),
+        "email,name\nc1@example.org,Ada\nc2@example.org,\"Unclosed\nc3@example.org,Carroll\n",
+    )
+    .unwrap();
+
+    let (code, out, err) = run_in(
+        &dir,
+        &[
+            "import",
+            "customers.csv",
+            "--as",
+            "Customer",
+            "--id-column",
+            "email",
+        ],
+    );
+    assert_eq!(code, 1, "{out}{err}");
+    assert!(out.contains("Imported 1 row(s)"), "{out}");
+    assert!(err.contains("unterminated quoted field"), "{err}");
+    let log = std::fs::read_to_string(dir.join("data/customer.jsonl")).unwrap();
+    assert_eq!(log.lines().count(), 1, "{log}");
+    assert!(log.contains("c1@example.org"), "{log}");
+    assert!(!log.contains("c2@example.org"), "{log}");
+    assert!(!log.contains("c3@example.org"), "{log}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn import_unterminated_csv_quote_with_lone_cr_preserves_complete_rows() {
+    let dir = shop_copy("import-unclosed-csv-lone-cr");
+    std::fs::write(
+        dir.join("customers.csv"),
+        "email,name\rc1@example.org,Ada\rc2@example.org,\"Unclosed\rc3@example.org,Carroll\r",
+    )
+    .unwrap();
+
+    let (code, out, err) = run_in(
+        &dir,
+        &[
+            "import",
+            "customers.csv",
+            "--as",
+            "Customer",
+            "--id-column",
+            "email",
+        ],
+    );
+    assert_eq!(code, 1, "{out}{err}");
+    assert!(out.contains("Imported 1 row(s)"), "{out}");
+    assert!(
+        err.contains("unterminated quoted field in CSV record"),
+        "{err}"
+    );
+    assert!(err.contains("row 2"), "{err}");
+    let log = std::fs::read_to_string(dir.join("data/customer.jsonl")).unwrap();
+    assert_eq!(log.lines().count(), 1, "{log}");
+    assert!(log.contains("c1@example.org"), "{log}");
+    assert!(!log.contains("c2@example.org"), "{log}");
+    assert!(!log.contains("c3@example.org"), "{log}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn import_csv_quote_scan_handles_bom_and_quoted_multiline_headers() {
+    let bom_dir = shop_copy("import-csv-bom-quoted-header");
+    std::fs::write(
+        bom_dir.join("customers.csv"),
+        "\u{feff}\"unused,\",email,name\r\n\"ignored, value\",ada@example.org,Ada\r\n",
+    )
+    .unwrap();
+    let (code, out, err) = run_in(
+        &bom_dir,
+        &[
+            "import",
+            "customers.csv",
+            "--as",
+            "Customer",
+            "--id-column",
+            "email",
+        ],
+    );
+    assert_eq!(code, 0, "{out}{err}");
+    assert!(out.contains("Imported 1 row(s)"), "{out}");
+    let _ = std::fs::remove_dir_all(&bom_dir);
+
+    let multiline_dir = shop_copy("import-csv-multiline-header-lone-cr");
+    std::fs::write(
+        multiline_dir.join("customers.csv"),
+        "\"unused\rheader\",email,name\runused,c1@example.org,Ada\runused,c2@example.org,\"Unclosed\runused,c3@example.org,Carroll\r",
+    )
+    .unwrap();
+    let (code, out, err) = run_in(
+        &multiline_dir,
+        &[
+            "import",
+            "customers.csv",
+            "--as",
+            "Customer",
+            "--id-column",
+            "email",
+        ],
+    );
+    assert_eq!(code, 1, "{out}{err}");
+    assert!(out.contains("Imported 1 row(s)"), "{out}");
+    assert!(err.contains("row 2"), "{err}");
+    assert!(err.contains("unterminated quoted field"), "{err}");
+    let _ = std::fs::remove_dir_all(&multiline_dir);
+}
+
+#[test]
+fn import_csv_rejects_text_after_a_closing_quote_and_keeps_the_prefix() {
+    let dir = shop_copy("import-csv-text-after-quote");
+    std::fs::write(
+        dir.join("customers.csv"),
+        "email,name\nc1@example.org,Ada\nc2@example.org,\"Grace\"unexpected\nc3@example.org,Carroll\n",
+    )
+    .unwrap();
+    let (code, out, err) = run_in(
+        &dir,
+        &[
+            "import",
+            "customers.csv",
+            "--as",
+            "Customer",
+            "--id-column",
+            "email",
+        ],
+    );
+    assert_eq!(code, 1, "{out}{err}");
+    assert!(out.contains("Imported 1 row(s)"), "{out}");
+    assert!(
+        err.contains("unexpected text after a closing quote"),
+        "{err}"
+    );
+    assert!(err.contains("row 2"), "{err}");
+    let log = std::fs::read_to_string(dir.join("data/customer.jsonl")).unwrap();
+    assert_eq!(log.lines().count(), 1, "{log}");
+    assert!(log.contains("c1@example.org"), "{log}");
+    assert!(!log.contains("c2@example.org"), "{log}");
+    assert!(!log.contains("c3@example.org"), "{log}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn import_rejects_duplicate_json_keys_but_keeps_complete_prefix() {
+    let dir = shop_copy("import-duplicate-json-key");
+    std::fs::write(
+        dir.join("products.json"),
+        r#"[{"id":"p-1","sku":"SKU-1","price":12.50},{"id":"p-2","sku":"FIRST","sku":"SECOND","price":8.00}]"#,
+    )
+    .unwrap();
+
+    let (code, out, err) = run_in(
+        &dir,
+        &[
+            "import",
+            "products.json",
+            "--as",
+            "Product",
+            "--id-column",
+            "id",
+        ],
+    );
+    assert_eq!(code, 1, "{out}{err}");
+    assert!(out.contains("Imported 1 row(s)"), "{out}");
+    assert!(err.contains("duplicate JSON key 'sku'"), "{err}");
+    let log = std::fs::read_to_string(dir.join("data/product.jsonl")).unwrap();
+    assert_eq!(log.lines().count(), 1, "{log}");
+    assert!(log.contains("p-1"), "{log}");
+    assert!(!log.contains("p-2"), "{log}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn import_csv_structural_error_keeps_complete_rows_before_it() {
+    let dir = shop_copy("import-ragged-csv-prefix");
+    std::fs::write(
+        dir.join("customers.csv"),
+        "email,name\nc1@example.org,Ada\nc2@example.org,Grace,unexpected\n",
+    )
+    .unwrap();
+
+    let (code, out, err) = run_in(
+        &dir,
+        &[
+            "import",
+            "customers.csv",
+            "--as",
+            "Customer",
+            "--id-column",
+            "email",
+        ],
+    );
+    assert_eq!(code, 1, "{out}{err}");
+    assert!(out.contains("Imported 1 row(s)"), "{out}");
+    assert!(err.contains("invalid CSV input"), "{err}");
+    let log = std::fs::read_to_string(dir.join("data/customer.jsonl")).unwrap();
+    assert_eq!(log.lines().count(), 1, "{log}");
+    assert!(log.contains("c1@example.org"), "{log}");
+    assert!(!log.contains("c2@example.org"), "{log}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn import_rejects_mapping_collisions_and_requires_json_mapping_sources() {
+    let csv_dir = shop_copy("import-map-collision-csv");
+    std::fs::write(
+        csv_dir.join("customers.csv"),
+        "email,name,display_name\nada@example.org,DIRECT,MAPPED\n",
+    )
+    .unwrap();
+    let (code, _, err) = run_in(
+        &csv_dir,
+        &[
+            "import",
+            "customers.csv",
+            "--as",
+            "Customer",
+            "--id-column",
+            "email",
+            "--map",
+            "display_name=name",
+        ],
+    );
+    assert_eq!(code, 1, "{err}");
+    assert!(err.contains("both provide attribute 'name'"), "{err}");
+    assert!(!csv_dir.join("data/customer.jsonl").exists());
+    let _ = std::fs::remove_dir_all(&csv_dir);
+
+    let json_collision_dir = shop_copy("import-map-collision-json");
+    std::fs::write(
+        json_collision_dir.join("customers.json"),
+        r#"[{"email":"ada@example.org","name":"DIRECT","display_name":"MAPPED"}]"#,
+    )
+    .unwrap();
+    let (code, _, err) = run_in(
+        &json_collision_dir,
+        &[
+            "import",
+            "customers.json",
+            "--as",
+            "Customer",
+            "--id-column",
+            "email",
+            "--map",
+            "display_name=name",
+        ],
+    );
+    assert_eq!(code, 1, "{err}");
+    assert!(err.contains("both provide attribute 'name'"), "{err}");
+    assert!(!json_collision_dir.join("data/customer.jsonl").exists());
+    let _ = std::fs::remove_dir_all(&json_collision_dir);
+
+    let json_dir = shop_copy("import-map-source-json");
+    std::fs::write(
+        json_dir.join("customers.json"),
+        r#"[{"email":"ada@example.org","name":"Ada"}]"#,
+    )
+    .unwrap();
+    let (code, out, err) = run_in(
+        &json_dir,
+        &[
+            "import",
+            "customers.json",
+            "--as",
+            "Customer",
+            "--id-column",
+            "email",
+            "--map",
+            "display_name=name",
+        ],
+    );
+    assert_eq!(code, 1, "{out}{err}");
+    assert!(
+        err.contains("no input field for mapped column 'display_name'"),
+        "{err}"
+    );
+    assert!(!json_dir.join("data/customer.jsonl").exists());
+    let _ = std::fs::remove_dir_all(&json_dir);
+}
+
+#[test]
+fn import_retains_an_id_attribute_when_mapping_that_column_elsewhere() {
+    let dir = shop_copy("import-map-id-retention");
+    std::fs::write(
+        dir.join("customers.json"),
+        r#"[{"email":"ada@example.org"}]"#,
+    )
+    .unwrap();
+
+    let (code, out, err) = run_in(
+        &dir,
+        &[
+            "import",
+            "customers.json",
+            "--as",
+            "Customer",
+            "--id-column",
+            "email",
+            "--map",
+            "email=name",
+        ],
+    );
+    assert_eq!(code, 0, "{out}{err}");
+    let log = std::fs::read_to_string(dir.join("data/customer.jsonl")).unwrap();
+    assert!(log.contains(r#""email":"ada@example.org""#), "{log}");
+    assert!(log.contains(r#""name":"ada@example.org""#), "{log}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn import_can_revive_a_record_and_link_its_self_relation_atomically() {
+    let dir = shop_copy("import-revive-self-link");
+    std::fs::write(
+        dir.join("ontology.yaml"),
+        "name: nodes\nversion: 0.1.0\nclasses:\n  Node:\n    attributes:\n      name: {type: string, required: true}\n    relations:\n      parent: {to: Node}\n",
+    )
+    .unwrap();
+    let (code, out, err) = run_in(
+        &dir,
+        &[
+            "add",
+            "record",
+            "Node",
+            "n-1",
+            "--attrs",
+            r#"{"name":"Root"}"#,
+        ],
+    );
+    assert_eq!(code, 0, "{out}{err}");
+    let (code, out, err) = run_in(&dir, &["delete", "Node", "n-1"]);
+    assert_eq!(code, 0, "{out}{err}");
+    std::fs::write(dir.join("nodes.csv"), "id,name,parent\nn-1,Root,n-1\n").unwrap();
+
+    let (code, out, err) = run_in(
+        &dir,
+        &["import", "nodes.csv", "--as", "Node", "--id-column", "id"],
+    );
+    assert_eq!(code, 0, "{out}{err}");
+    let (code, out, err) = run_in(&dir, &["check-data"]);
+    assert_eq!(code, 0, "{out}{err}");
+    let _ = std::fs::remove_dir_all(&dir);
+
+    let ambiguous_dir = shop_copy("import-revive-ambiguous-self-link");
+    std::fs::write(
+        ambiguous_dir.join("ontology.yaml"),
+        "name: nodes\nversion: 0.1.0\nclasses:\n  Node:\n    attributes:\n      name: {type: string, required: true}\n    relations:\n      parent: {to: Node}\n  Child:\n    is_a: Node\n",
+    )
+    .unwrap();
+    let (code, out, err) = run_in(
+        &ambiguous_dir,
+        &[
+            "add",
+            "record",
+            "Child",
+            "x",
+            "--attrs",
+            r#"{"name":"Existing child"}"#,
+        ],
+    );
+    assert_eq!(code, 0, "{out}{err}");
+    std::fs::write(
+        ambiguous_dir.join("nodes.csv"),
+        "id,name,parent\nx,Node,x\n",
+    )
+    .unwrap();
+    let (code, _, err) = run_in(
+        &ambiguous_dir,
+        &["import", "nodes.csv", "--as", "Node", "--id-column", "id"],
+    );
+    assert_eq!(code, 1, "{err}");
+    assert!(
+        err.contains("ambiguous across classes Child, Node"),
+        "{err}"
+    );
+    assert!(!ambiguous_dir.join("data/node.jsonl").exists());
+    let (code, out, err) = run_in(&ambiguous_dir, &["check-data"]);
+    assert_eq!(code, 0, "{out}{err}");
+    let _ = std::fs::remove_dir_all(&ambiguous_dir);
+}
+
+#[test]
+fn import_self_link_reports_the_pending_source_as_the_wrong_target_class() {
+    let dir = shop_copy("import-self-link-wrong-class");
+    std::fs::write(
+        dir.join("ontology.yaml"),
+        "name: nodes\nversion: 0.1.0\nclasses:\n  Person:\n    attributes:\n      name: {type: string}\n  Node:\n    attributes:\n      name: {type: string}\n    relations:\n      parent: {to: Person}\n",
+    )
+    .unwrap();
+    std::fs::write(dir.join("nodes.csv"), "id,name,parent\nx,Node,x\n").unwrap();
+
+    let (code, out, err) = run_in(
+        &dir,
+        &["import", "nodes.csv", "--as", "Node", "--id-column", "id"],
+    );
+    assert_eq!(code, 1, "{out}{err}");
+    assert!(err.contains("expects 'Person:x'"), "{err}");
+    assert!(err.contains("exists as 'Node'"), "{err}");
+    assert!(!dir.join("data/node.jsonl").exists());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn import_read_error_does_not_create_a_record_log() {
+    let dir = shop_copy("import-input-read-error");
+    let (code, _, err) = run_in(
+        &dir,
+        &[
+            "import",
+            "missing.csv",
+            "--as",
+            "Product",
+            "--id-column",
+            "sku",
+        ],
+    );
+    assert_eq!(code, 2, "{err}");
+    assert!(err.contains("cannot read missing.csv"), "{err}");
+    assert!(!dir.join("data/product.jsonl").exists());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn import_refuses_read_only_logs_on_all_platforms() {
+    let dir = shop_copy("import-read-only-log");
+    let (code, out, err) = run_in(
+        &dir,
+        &[
+            "add",
+            "record",
+            "Product",
+            "p-1",
+            "--attrs",
+            r#"{"sku":"SKU-1","price":12.50}"#,
+        ],
+    );
+    assert_eq!(code, 0, "{out}{err}");
+    let log_path = dir.join("data/product.jsonl");
+    let original = std::fs::read(&log_path).unwrap();
+    let original_permissions = std::fs::metadata(&log_path).unwrap().permissions();
+    let mut readonly_permissions = original_permissions.clone();
+    readonly_permissions.set_readonly(true);
+    std::fs::set_permissions(&log_path, readonly_permissions).unwrap();
+    std::fs::write(dir.join("products.csv"), "sku,price\nSKU-2,8.00\n").unwrap();
+
+    let (code, _, err) = run_in(
+        &dir,
+        &[
+            "import",
+            "products.csv",
+            "--as",
+            "Product",
+            "--id-column",
+            "sku",
+        ],
+    );
+    assert_eq!(code, 2, "{err}");
+    assert!(err.contains("read-only"), "{err}");
+    assert_eq!(std::fs::read(&log_path).unwrap(), original);
+    std::fs::set_permissions(&log_path, original_permissions).unwrap();
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[cfg(any(unix, windows))]
+#[test]
+fn import_refuses_a_symlinked_data_directory() {
+    let dir = shop_copy("import-symlinked-data");
+    let outside = std::env::temp_dir().join(format!(
+        "lattice-record-cli-{}-import-outside",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&outside);
+    std::fs::create_dir_all(&outside).unwrap();
+    if let Err(error) = symlink_directory(&outside, &dir.join("data")) {
+        eprintln!("skipping directory symlink check; symlink unavailable: {error}");
+        let _ = std::fs::remove_dir_all(&dir);
+        let _ = std::fs::remove_dir_all(&outside);
+        return;
+    }
+    std::fs::write(dir.join("products.csv"), "sku,price\nSKU-1,12.50\n").unwrap();
+
+    let (code, _, err) = run_in(
+        &dir,
+        &[
+            "import",
+            "products.csv",
+            "--as",
+            "Product",
+            "--id-column",
+            "sku",
+        ],
+    );
+    assert_eq!(code, 2, "{err}");
+    assert!(err.contains("symbolic link"), "{err}");
+    assert!(!outside.join("product.jsonl").exists());
+    let _ = std::fs::remove_dir_all(&dir);
+    let _ = std::fs::remove_dir_all(&outside);
+}
+
+#[cfg(any(unix, windows))]
+#[test]
+fn import_refuses_a_symlinked_lattice_directory() {
+    let dir = shop_copy("import-symlinked-control");
+    let outside = std::env::temp_dir().join(format!(
+        "lattice-record-cli-{}-import-control-outside",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&outside);
+    std::fs::create_dir_all(&outside).unwrap();
+    if let Err(error) = symlink_directory(&outside, &dir.join(".lattice")) {
+        eprintln!("skipping directory symlink check; symlink unavailable: {error}");
+        let _ = std::fs::remove_dir_all(&dir);
+        let _ = std::fs::remove_dir_all(&outside);
+        return;
+    }
+    std::fs::write(dir.join("products.csv"), "sku,price\nSKU-1,12.50\n").unwrap();
+
+    let (code, _, err) = run_in(
+        &dir,
+        &[
+            "import",
+            "products.csv",
+            "--as",
+            "Product",
+            "--id-column",
+            "sku",
+        ],
+    );
+    assert_eq!(code, 2, "{err}");
+    assert!(err.contains("real directory inside the project"), "{err}");
+    assert!(!outside.join("records.lock").exists());
+    let _ = std::fs::remove_dir_all(&dir);
+    let _ = std::fs::remove_dir_all(&outside);
+}
+
+#[test]
+fn import_accepts_a_json_utf8_bom() {
+    let dir = shop_copy("import-json-bom");
+    let mut input = vec![0xef, 0xbb, 0xbf];
+    input.extend_from_slice(br#"[{"id":"SKU-1","sku":"SKU-1","price":12.50}]"#);
+    std::fs::write(dir.join("products.json"), input).unwrap();
+
+    let (code, out, err) = run_in(
+        &dir,
+        &[
+            "import",
+            "products.json",
+            "--as",
+            "Product",
+            "--id-column",
+            "id",
+        ],
+    );
+    assert_eq!(code, 0, "{out}{err}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn import_builds_single_and_many_relation_links_and_appends_to_existing_log() {
+    let dir = shop_copy("import-relations");
+    for (class, id, attrs) in [
+        (
+            "Customer",
+            "c-1",
+            r#"{"name":"Ada","email":"ada@example.org"}"#,
+        ),
+        ("Product", "SKU-1", r#"{"sku":"SKU-1","price":12.50}"#),
+        ("Product", "SKU-2", r#"{"sku":"SKU-2","price":8.00}"#),
+    ] {
+        let (code, out, err) = run_in(&dir, &["add", "record", class, id, "--attrs", attrs]);
+        assert_eq!(code, 0, "{out}{err}");
+    }
+
+    let csv = dir.join("orders.csv");
+    std::fs::write(
+        &csv,
+        "id,placed_at,status,customer,items\nO-1,2026-12-03T10:00:00Z,pending,c-1,\"[\"\"SKU-1\"\",\"\"SKU-2\"\"]\"\n",
+    )
+    .unwrap();
+    let args = ["import", "orders.csv", "--as", "Order", "--id-column", "id"];
+    let (code, out, err) = run_in(&dir, &args);
+    assert_eq!(code, 0, "{out}{err}");
+    let log = std::fs::read_to_string(dir.join("data/order.jsonl")).unwrap();
+    assert_eq!(log.lines().count(), 4, "{log}");
+    let original_prefix = std::fs::read(dir.join("data/order.jsonl")).unwrap();
+    assert!(log.contains(r#""relation":"customer""#), "{log}");
+    assert!(log.contains(r#""relation":"items""#), "{log}");
+    assert!(log.contains(r#""to":"c-1""#), "{log}");
+    assert!(log.contains(r#""to":"SKU-1""#), "{log}");
+    assert!(log.contains(r#""to":"SKU-2""#), "{log}");
+
+    std::fs::write(
+        &csv,
+        "id,placed_at,status,customer,items\nO-2,2026-12-03T11:00:00Z,pending,c-1,\"[\"\"SKU-1\"\"]\"\n",
+    )
+    .unwrap();
+    let (code, out, err) = run_in(&dir, &args);
+    assert_eq!(code, 0, "{out}{err}");
+    let final_bytes = std::fs::read(dir.join("data/order.jsonl")).unwrap();
+    assert!(final_bytes.starts_with(&original_prefix));
+    let log = String::from_utf8(final_bytes).unwrap();
+    assert_eq!(log.lines().count(), 7, "{log}");
+    let (code, out, err) = run_in(&dir, &["check-data"]);
+    assert_eq!(code, 0, "{out}{err}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn first_use_import_and_record_append_serialize_without_losing_either_write() {
+    let dir = shop_copy("import-and-append-first-use-race");
+    assert!(!dir.join(".lattice").exists());
+    assert!(!dir.join("data").exists());
+    std::fs::write(
+        dir.join("customers.csv"),
+        "email,name\nimport@example.org,Imported\n",
+    )
+    .unwrap();
+
+    let barrier = std::sync::Arc::new(std::sync::Barrier::new(3));
+    let import_dir = dir.clone();
+    let import_barrier = barrier.clone();
+    let import = std::thread::spawn(move || {
+        import_barrier.wait();
+        run_in(
+            &import_dir,
+            &[
+                "import",
+                "customers.csv",
+                "--as",
+                "Customer",
+                "--id-column",
+                "email",
+            ],
+        )
+    });
+    let append_dir = dir.clone();
+    let append_barrier = barrier.clone();
+    let append = std::thread::spawn(move || {
+        append_barrier.wait();
+        run_in(
+            &append_dir,
+            &[
+                "add",
+                "record",
+                "Customer",
+                "c-cli",
+                "--attrs",
+                r#"{"name":"CLI","email":"cli@example.org"}"#,
+            ],
+        )
+    });
+    barrier.wait();
+    let (import_code, import_out, import_err) = import.join().unwrap();
+    let (append_code, append_out, append_err) = append.join().unwrap();
+    assert_eq!(import_code, 0, "{import_out}{import_err}");
+    assert_eq!(append_code, 0, "{append_out}{append_err}");
+
+    let log = std::fs::read_to_string(dir.join("data/customer.jsonl")).unwrap();
+    assert_eq!(log.lines().count(), 2, "{log}");
+    assert!(log.contains("import@example.org"), "{log}");
+    assert!(log.contains("cli@example.org"), "{log}");
+    let (code, out, err) = run_in(&dir, &["check-data"]);
+    assert_eq!(code, 0, "{out}{err}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn import_uses_a_bounded_temporary_name_for_a_long_class_log() {
+    let dir = shop_copy("import-long-class-log-name");
+    let class_name = format!("A{}", "a".repeat(235));
+    let schema = format!(
+        "name: long\nversion: 0.1.0\nclasses:\n  {class_name}:\n    attributes:\n      name: {{type: string}}\n"
+    );
+    std::fs::write(dir.join("ontology.yaml"), schema).unwrap();
+    std::fs::write(dir.join("records.csv"), "id,name\nr-1,Long\n").unwrap();
+
+    let (code, out, err) = run_in(
+        &dir,
+        &[
+            "import",
+            "records.csv",
+            "--as",
+            &class_name,
+            "--id-column",
+            "id",
+        ],
+    );
+    assert_eq!(code, 0, "{out}{err}");
+    assert!(out.contains("Imported 1 row(s)"), "{out}");
+    let logs = std::fs::read_dir(dir.join("data"))
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .collect::<Vec<_>>();
+    assert_eq!(logs.len(), 1, "{logs:?}");
+    assert!(std::fs::read_to_string(&logs[0]).unwrap().contains("r-1"));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn rejected_import_row_does_not_publish_its_put_before_a_bad_relation() {
+    let dir = shop_copy("import-row-atomicity");
+    let (code, out, err) = run_in(
+        &dir,
+        &[
+            "add",
+            "record",
+            "Customer",
+            "c-deleted",
+            "--attrs",
+            r#"{"name":"Ada","email":"ada@example.org"}"#,
+        ],
+    );
+    assert_eq!(code, 0, "{out}{err}");
+    let (code, out, err) = run_in(&dir, &["delete", "Customer", "c-deleted"]);
+    assert_eq!(code, 0, "{out}{err}");
+
+    std::fs::write(
+        dir.join("orders.csv"),
+        "id,placed_at,status,customer\nO-1,2026-12-03T10:00:00Z,pending,c-deleted\n",
+    )
+    .unwrap();
+    let (code, out, err) = run_in(
+        &dir,
+        &["import", "orders.csv", "--as", "Order", "--id-column", "id"],
+    );
+    assert_eq!(code, 1, "{out}{err}");
+    assert!(err.contains("deleted target"), "{err}");
+    assert!(!dir.join("data/order.jsonl").exists());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn import_unique_validation_includes_prior_rows_in_the_same_batch() {
+    let dir = shop_copy("import-in-batch-unique");
+    std::fs::write(
+        dir.join("products.csv"),
+        "id,sku,price\np-1,SKU-1,12.50\np-2,SKU-1,8.00\n",
+    )
+    .unwrap();
+
+    let (code, out, err) = run_in(
+        &dir,
+        &[
+            "import",
+            "products.csv",
+            "--as",
+            "Product",
+            "--id-column",
+            "id",
+        ],
+    );
+    assert_eq!(code, 1, "{out}{err}");
+    assert!(err.contains("unique attribute 'sku'"), "{err}");
+    let log = std::fs::read_to_string(dir.join("data/product.jsonl")).unwrap();
+    assert_eq!(log.lines().count(), 1, "{log}");
+    assert!(log.contains("p-1"), "{log}");
+    assert!(!log.contains("p-2"), "{log}");
     let _ = std::fs::remove_dir_all(&dir);
 }

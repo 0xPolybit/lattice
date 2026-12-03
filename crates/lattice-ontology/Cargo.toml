@@ -23,18 +23,19 @@ path = "src/main.rs"
 saphyr-parser = "=0.4.1"
 regex = "1"
 clap = "4"
+csv = "1"
 # Parses a namespace as an IRI (RFC 3987), so that a name can be joined to it. Licence: MIT OR Apache-2.0.
 oxiri = "0.2.11"
 serde = { version = "1", features = ["derive"] }
 # Preserve JSON decimals exactly in the append-only record log; serde_json's default float path rounds them.
-serde_json = { version = "1.0.154", features = ["arbitrary_precision"] }
+serde_json = { version = "1.0.154", features = ["arbitrary_precision", "raw_value"] }
 # RFC 3339 timestamps are used for event time and historical replay.
 time = { version = "0.3", features = ["formatting", "parsing"] }
 
 [target.'cfg(windows)'.dependencies]
 # Reads how many names a file has on Windows, which the standard library does not offer yet.
 # Licence: MIT OR Apache-2.0, on the ADR-013 list.
-windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Storage_FileSystem"] }
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Security", "Win32_Security_Authorization", "Win32_Storage_FileSystem"] }
 
 [dev-dependencies]
 oxrdf = "=0.3.5"
