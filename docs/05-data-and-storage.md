@@ -1,6 +1,6 @@
 # 05 · Data and storage
 
-> **Status:** draft v1 (2026-12-03) · JSONL replay, project loading, validated writes, `check-data`, and CSV/JSON import implemented; query and forget remain in progress · decisions: ADR-003
+> **Status:** draft v1 (2026-12-03) · JSONL replay, project loading, validated writes, `check-data`, CSV/JSON import, query, and forget implemented · decisions: ADR-003
 
 Records are the things your design describes: this customer, that order. They are plain text files in your project, so git can track them, diff them, and restore them.
 
@@ -96,13 +96,17 @@ lattice query Customer --where 'name~Ada' --format json
 lattice query Order --where placed_at>=2026-11-01 --as-of 2026-11-15T00:00:00Z
 ```
 
-Filters are equality (`=`), substring (`~`), and comparison (`>=`, `<=`, `>`, `<`). `--follow` adds one level of related records. Output formats are table, JSON, and CSV.
+Filters are equality (`=`), substring (`~`), and comparison (`>=`, `<=`, `>`, `<`) against attributes. Repeat `--where` to combine filters; every filter must match. A filter may name an attribute on the requested class or any of its subclasses; records without that attribute do not match. Integer and decimal comparisons retain exact digits. For many-valued attributes, a comparison matches when any item matches. `--follow` may be repeated and includes one level of live records for each named relation. Querying a class includes its subclasses.
 
-The same queries exist in code, as shown in [07](07-commands-and-api.md).
+`--as-of` is inclusive and applies to every class log in the same snapshot. Followed targets are resolved only within the relation's declared target class and its descendants; missing and deleted targets are omitted. The result order follows class order in `ontology.yaml`, then record id order.
+
+Output formats are table, JSON, and CSV. JSON returns an array of records with `class`, `id`, `attrs`, `relations`, source and valid-time metadata, `updated_at`, and a `followed` map keyed by relation. CSV has the same record values, with `attrs`, `relations`, and `followed` encoded as JSON cells. Table output is tab-separated with attributes and relations shown as compact JSON; control characters in class names and ids are escaped so each record stays on one row.
+
+The same query function is available in the Rust, Python, and Node libraries for projects opened from disk. A project created from schema text has no record directory and cannot query records. See [07](07-commands-and-api.md).
 
 ## Removing data
 
-`lattice forget Customer cust-001` removes every line about one record from its file. It is destructive, so it asks for confirmation, and it lists the files it will change.
+`lattice forget Customer cust-001` removes every operation for one record from its class log. It lists the file it will change and asks for confirmation; `--yes` skips the prompt for scripts. The log is replaced atomically while holding the project lock, so other record operations cannot be lost. Forget does not rewrite Git history or remove relation lines from other class logs. After forgetting a target that other records link to, `lattice check-data` reports those links as missing.
 
 Git keeps old copies of any file that was committed. To remove those as well, the history must be rewritten, and the tool says so. A person whose data must be removed completely should be handled through the repository's own history tools. Version 1 does not do this automatically.
 
@@ -117,12 +121,12 @@ The default is the files. SQLite stores the same operations in a table, with the
 
 ## Performance
 
-These are hypotheses to test in Phase 1, not promises.
+These are hypotheses, not promises.
 
-- Loading one million operations and answering an indexed query within a few seconds on a typical laptop.
-- Writing one thousand records per second through the Python library.
+- Loading one million operations and answering a selective query within a few seconds on a typical laptop. Version 1 has no query index; the benchmark records the full replay and filter time.
+- Writing one thousand records per second through the Python library is deferred until the bindings expose record writes. Phase 1 exposes record queries in the language bindings and writes through the CLI.
 
-Each measurement will record the hardware, the size of the data, and the version of the tool.
+Each measurement records the hardware, the size of the data, and the version of the tool.
 
 ## Privacy
 

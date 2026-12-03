@@ -135,6 +135,8 @@ where
         Some(("delete", sub)) => records::write_from_args("delete", sub, console),
         Some(("check-data", _)) => records::check_data(console),
         Some(("import", sub)) => records::import_from_args(sub, console),
+        Some(("query", sub)) => records::query_from_args(sub, console),
+        Some(("forget", sub)) => records::forget_from_args(sub, console),
         Some(("diff", sub)) => {
             let old = PathBuf::from(sub.get_one::<String>("old").map_or("", String::as_str));
             let new = PathBuf::from(sub.get_one::<String>("new").map_or("", String::as_str));
@@ -300,6 +302,8 @@ fn command() -> Command {
         .subcommand(records::delete_command())
         .subcommand(records::check_data_command())
         .subcommand(records::import_command())
+        .subcommand(records::query_command())
+        .subcommand(records::forget_command())
 }
 
 /// Creates the project folder in the current folder. Refusals are usage errors (exit 2).

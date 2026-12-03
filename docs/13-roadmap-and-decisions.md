@@ -66,7 +66,7 @@ Phase 0 feature implementation is complete: no missing product feature was ident
 
 ### Scope review of the current implementation
 
-- The command set, schema features, exporters, edit behavior, and `diff` rules match the Phase 0 plan. Phase 1 JSONL record writes, `check-data`, and CSV/JSON import are implemented; query, forget, and record APIs for the language bindings remain in progress. Document ingestion, AI drafting, package resolution, plugins, SQLite, SPARQL, LinkML, and enterprise services remain later-phase work. The informational landing page has since been added as a separate Vite site; it does not add ontology-core features.
+- The command set, schema features, exporters, edit behavior, and `diff` rules match the Phase 0 plan. Phase 1 JSONL record writes, `check-data`, CSV/JSON import, query, and forget are implemented. Rust, Python, and Node expose record queries. Document ingestion, AI drafting, package resolution, plugins, SQLite, SPARQL, LinkML, and enterprise services remain later-phase work. The informational landing page has since been added as a separate Vite site; it does not add ontology-core features.
 - The reader's file-size and nesting limits, bomb fixtures, complete error corpus, and full hint coverage improve reliability for the specified reader and diagnostics. Keep them.
 - `add` preserving comments and the exporters refusing designs they cannot represent improve the documented editing and interoperability behavior. Keep them.
 - The Node release guard and platform packages add release checks beyond the command-line feature list. They protect Phase 0 distribution by checking the actual npm tarball contents, platform module headers, and included licences. Keep this release support.
@@ -79,6 +79,8 @@ Phase 0 feature implementation is complete: no missing product feature was ident
 **Audience:** app developers.
 
 **Build.** The JSON Lines store, with add, link, unlink, and delete. `check-data`. `import` from CSV and JSON. `query`, with filters, `--follow`, and `--as-of`. `forget`. The query functions in the libraries.
+
+**Current implementation status (2026-12-03).** JSONL replay and writes, `check-data`, CSV/JSON import, query, forget, and Rust/Python/Node query functions are implemented. Phase 1 exit-check work remains.
 
 **Exit criteria.**
 
@@ -159,5 +161,5 @@ These are engineering choices the team settles with tests. They are not question
 
 - The YAML parser: **decided on 2026-11-28** as saphyr's event parser, `saphyr-parser`. See [ADR-011](14-decisions.md) and the [spike results](../spikes/yaml-parser/RESULTS.md).
 - The wording of error messages and hints.
-- Remaining record behavior for queries and forget. JSONL storage, validated writes, `check-data`, and CSV/JSON import are implemented; see [05](05-data-and-storage.md).
+- Phase 1 exit-check work. JSONL storage, validated writes, `check-data`, CSV/JSON import, queries, and forget are implemented; see [05](05-data-and-storage.md).
 - The SHACL export details for each constraint.

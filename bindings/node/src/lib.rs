@@ -3,6 +3,7 @@
 //! command gives. A refusal is an error with a `code`, and the findings behind it are in a `diagnostics` array.
 
 use std::ffi::OsString;
+use std::collections::HashMap;
 use std::io::{self, Write};
 use std::path::PathBuf;
 
@@ -16,6 +17,10 @@ use lattice_ontology::export::Format;
 use lattice_ontology::query::{
     AttributeInfo as CoreAttribute, ClassInfo as CoreClass, EnumInfo as CoreEnum,
     RelationInfo as CoreRelation,
+};
+use lattice_ontology::records::{
+    FollowedRecord as CoreFollowedRecord, QueryOptions as CoreQueryOptions,
+    QueryRecord as CoreQueryRecord,
 };
 use lattice_ontology::{OpenError, Project as CoreProject, ProjectError, Severity};
 
@@ -110,6 +115,42 @@ pub struct DesignChange {
 #[napi(object)]
 pub struct WriteOptions {
     pub write: Option<bool>,
+}
+
+/// Filters and relation targets to include in a record query.
+#[napi(object)]
+pub struct RecordQueryOptions {
+    pub filters: Option<Vec<String>>,
+    pub follow: Option<Vec<String>>,
+    /// Inclusive RFC 3339 event-time cutoff.
+    pub as_of: Option<String>,
+}
+
+/// A record returned by a query. Attribute values keep their JSON types.
+#[napi(object, use_nullable = true)]
+pub struct RecordQueryResult {
+    pub class: String,
+    pub id: String,
+    pub attrs: HashMap<String, serde_json::Value>,
+    pub relations: HashMap<String, Vec<String>>,
+    pub source: Option<String>,
+    pub valid_from: Option<String>,
+    pub valid_to: Option<String>,
+    pub updated_at: String,
+    pub followed: HashMap<String, Vec<FollowedQueryResult>>,
+}
+
+/// A one-level relation target included in a query result.
+#[napi(object, use_nullable = true)]
+pub struct FollowedQueryResult {
+    pub class: String,
+    pub id: String,
+    pub attrs: HashMap<String, serde_json::Value>,
+    pub relations: HashMap<String, Vec<String>>,
+    pub source: Option<String>,
+    pub valid_from: Option<String>,
+    pub valid_to: Option<String>,
+    pub updated_at: String,
 }
 
 /// One design: its file, its text, and what the checks found. Each method runs an operation of the `lattice` command
@@ -242,6 +283,31 @@ impl Project {
             .class(&name)
             .map_err(|error| project_error(&env, error))?;
         Ok(class_js(info))
+    }
+
+    /// Query records stored beside this project's schema.
+    #[napi]
+    pub fn query_records(
+        &self,
+        env: Env,
+        class_name: String,
+        options: Option<RecordQueryOptions>,
+    ) -> Result<Vec<RecordQueryResult>> {
+        let options = options.unwrap_or(RecordQueryOptions {
+            filters: None,
+            follow: None,
+            as_of: None,
+        });
+        let core_options = CoreQueryOptions {
+            filters: options.filters.unwrap_or_default(),
+            follow: options.follow.unwrap_or_default(),
+            as_of: options.as_of,
+        };
+        let records = self
+            .inner
+            .query_records(&class_name, &core_options)
+            .map_err(|error| project_error(&env, error))?;
+        Ok(records.into_iter().map(query_record_js).collect())
     }
 
     /// The differences from this design to `other`. Both designs must have no errors.
@@ -437,6 +503,42 @@ fn relation_js(info: CoreRelation) -> RelationInfo {
         many: info.many,
         inverse: info.inverse,
         description: info.description,
+    }
+}
+
+fn query_record_js(record: CoreQueryRecord) -> RecordQueryResult {
+    RecordQueryResult {
+        class: record.class,
+        id: record.id,
+        attrs: record.attrs.into_iter().collect(),
+        relations: record.relations.into_iter().collect(),
+        source: record.source,
+        valid_from: record.valid_from,
+        valid_to: record.valid_to,
+        updated_at: record.updated_at,
+        followed: record
+            .followed
+            .into_iter()
+            .map(|(name, records)| {
+                (
+                    name,
+                    records.into_iter().map(followed_record_js).collect(),
+                )
+            })
+            .collect(),
+    }
+}
+
+fn followed_record_js(record: CoreFollowedRecord) -> FollowedQueryResult {
+    FollowedQueryResult {
+        class: record.class,
+        id: record.id,
+        attrs: record.attrs.into_iter().collect(),
+        relations: record.relations.into_iter().collect(),
+        source: record.source,
+        valid_from: record.valid_from,
+        valid_to: record.valid_to,
+        updated_at: record.updated_at,
     }
 }
 

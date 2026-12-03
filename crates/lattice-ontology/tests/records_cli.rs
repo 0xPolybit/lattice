@@ -1,7 +1,9 @@
 //! Tests for JSONL record writes and whole-project validation on the command line.
 
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::process::Stdio;
 
 fn run_in(dir: &Path, args: &[&str]) -> (i32, String, String) {
     let output = Command::new(env!("CARGO_BIN_EXE_lattice"))
@@ -9,6 +11,29 @@ fn run_in(dir: &Path, args: &[&str]) -> (i32, String, String) {
         .current_dir(dir)
         .output()
         .expect("the lattice binary runs");
+    (
+        output.status.code().unwrap_or(-1),
+        String::from_utf8_lossy(&output.stdout).into_owned(),
+        String::from_utf8_lossy(&output.stderr).into_owned(),
+    )
+}
+
+fn run_in_with_input(dir: &Path, args: &[&str], input: &str) -> (i32, String, String) {
+    let mut child = Command::new(env!("CARGO_BIN_EXE_lattice"))
+        .args(args)
+        .current_dir(dir)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("the lattice binary runs");
+    child
+        .stdin
+        .take()
+        .expect("stdin is piped")
+        .write_all(input.as_bytes())
+        .expect("confirmation is written");
+    let output = child.wait_with_output().expect("the command exits");
     (
         output.status.code().unwrap_or(-1),
         String::from_utf8_lossy(&output.stdout).into_owned(),
@@ -1379,5 +1404,224 @@ fn import_unique_validation_includes_prior_rows_in_the_same_batch() {
     assert_eq!(log.lines().count(), 1, "{log}");
     assert!(log.contains("p-1"), "{log}");
     assert!(!log.contains("p-2"), "{log}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn query_filters_follows_targets_and_renders_json_and_csv() {
+    let dir = shop_copy("query-formats");
+    let (code, out, err) = run_in(
+        &dir,
+        &[
+            "add",
+            "record",
+            "Customer",
+            "c-1",
+            "--attrs",
+            r#"{"name":"Ada Lovelace","email":"ada@example.org"}"#,
+        ],
+    );
+    assert_eq!(code, 0, "{out}{err}");
+    let (code, out, err) = run_in(
+        &dir,
+        &[
+            "add",
+            "record",
+            "Order",
+            "o-1",
+            "--attrs",
+            r#"{"placed_at":"2026-11-28T09:00:00Z","status":"pending"}"#,
+        ],
+    );
+    assert_eq!(code, 0, "{out}{err}");
+    let (code, out, err) = run_in(&dir, &["link", "Order", "o-1", "customer", "c-1"]);
+    assert_eq!(code, 0, "{out}{err}");
+
+    let (code, out, err) = run_in(
+        &dir,
+        &[
+            "query",
+            "Order",
+            "--where",
+            "status=pending",
+            "--follow",
+            "customer",
+            "--format",
+            "json",
+        ],
+    );
+    assert_eq!(code, 0, "{out}{err}");
+    let rows: serde_json::Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(rows.as_array().unwrap().len(), 1);
+    assert_eq!(rows[0]["id"], "o-1");
+    assert_eq!(rows[0]["followed"]["customer"][0]["id"], "c-1");
+    assert_eq!(
+        rows[0]["followed"]["customer"][0]["attrs"]["name"],
+        "Ada Lovelace"
+    );
+
+    let (code, out, err) = run_in(
+        &dir,
+        &[
+            "query",
+            "Order",
+            "--where",
+            "placed_at>=2026-11-01T00:00:00Z",
+            "--as-of",
+            "2000-01-01T00:00:00Z",
+            "--format",
+            "csv",
+        ],
+    );
+    assert_eq!(code, 0, "{out}{err}");
+    let mut csv = csv::Reader::from_reader(out.as_bytes());
+    assert!(csv
+        .headers()
+        .unwrap()
+        .iter()
+        .any(|header| header == "followed"));
+    assert_eq!(csv.records().count(), 0);
+
+    let (code, _, err) = run_in(&dir, &["query", "Order", "--where", "missing=x"]);
+    assert_eq!(code, 1, "{err}");
+    assert!(err.contains("unknown attribute 'missing'"), "{err}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn imported_records_round_trip_through_query_json_and_csv_exports() {
+    let dir = shop_copy("import-query-export-round-trip");
+    std::fs::write(
+        dir.join("customers.json"),
+        r#"[{"email":"ada@example.org","name":"Ada Lovelace"}]"#,
+    )
+    .unwrap();
+
+    let (code, out, err) = run_in(
+        &dir,
+        &[
+            "import",
+            "customers.json",
+            "--as",
+            "Customer",
+            "--id-column",
+            "email",
+        ],
+    );
+    assert_eq!(code, 0, "{out}{err}");
+    let (code, out, err) = run_in(&dir, &["check-data"]);
+    assert_eq!(code, 0, "{out}{err}");
+
+    let (code, json, err) = run_in(
+        &dir,
+        &[
+            "query", "Customer", "--where", "name~Ada", "--format", "json",
+        ],
+    );
+    assert_eq!(code, 0, "{json}{err}");
+    let records: serde_json::Value = serde_json::from_str(&json).unwrap();
+    assert_eq!(records[0]["id"], "ada@example.org");
+    assert_eq!(records[0]["attrs"]["name"], "Ada Lovelace");
+    assert_eq!(records[0]["attrs"]["email"], "ada@example.org");
+    assert_eq!(records[0]["source"], "import:customers.json#row=1");
+
+    let (code, csv_text, err) = run_in(&dir, &["query", "Customer", "--format", "csv"]);
+    assert_eq!(code, 0, "{csv_text}{err}");
+    let mut csv = csv::Reader::from_reader(csv_text.as_bytes());
+    let headers = csv.headers().unwrap().clone();
+    let row = csv.records().next().unwrap().unwrap();
+    let attrs_index = headers.iter().position(|header| header == "attrs").unwrap();
+    let source_index = headers
+        .iter()
+        .position(|header| header == "source")
+        .unwrap();
+    let attrs: serde_json::Value = serde_json::from_str(&row[attrs_index]).unwrap();
+    assert_eq!(attrs["name"], "Ada Lovelace");
+    assert_eq!(&row[source_index], "import:customers.json#row=1");
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn query_table_escapes_control_characters_in_record_ids() {
+    let dir = shop_copy("query-table-control-id");
+    std::fs::create_dir_all(dir.join("data")).unwrap();
+    std::fs::write(
+        dir.join("data/customer.jsonl"),
+        r#"{"op":"put","class":"Customer","id":"line\tbreak\nnext","attrs":{"name":"Ada","email":"ada@example.org"},"at":"2026-11-28T09:00:00Z"}"#,
+    )
+    .unwrap();
+
+    let (code, out, err) = run_in(&dir, &["query", "Customer"]);
+    assert_eq!(code, 0, "{out}{err}");
+    assert!(out.contains(r"line\tbreak\nnext"), "{out:?}");
+    assert_eq!(out.lines().count(), 2, "{out:?}");
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn forget_confirms_lists_the_file_and_removes_only_the_selected_record_history() {
+    let dir = shop_copy("forget");
+    for (id, name, email) in [
+        ("c-1", "Ada", "ada@example.org"),
+        ("c-2", "Grace", "grace@example.org"),
+    ] {
+        let (code, out, err) = run_in(
+            &dir,
+            &[
+                "add",
+                "record",
+                "Customer",
+                id,
+                "--attrs",
+                &format!(r#"{{"name":"{name}","email":"{email}"}}"#),
+            ],
+        );
+        assert_eq!(code, 0, "{out}{err}");
+    }
+    let (code, out, err) = run_in(
+        &dir,
+        &[
+            "add",
+            "record",
+            "Customer",
+            "c-1",
+            "--attrs",
+            r#"{"name":"Ada Byron"}"#,
+        ],
+    );
+    assert_eq!(code, 0, "{out}{err}");
+    let log = dir.join("data/customer.jsonl");
+    let original = std::fs::read(&log).unwrap();
+
+    let (code, out, err) = run_in_with_input(&dir, &["forget", "Customer", "c-1"], "n\n");
+    assert_eq!(code, 0, "{out}{err}");
+    assert!(
+        out.contains("Files to change: data/customer.jsonl"),
+        "{out}"
+    );
+    assert!(out.contains("Canceled."), "{out}");
+    assert_eq!(std::fs::read(&log).unwrap(), original);
+
+    let (code, out, err) = run_in(&dir, &["forget", "Customer", "c-1", "--yes"]);
+    assert_eq!(code, 0, "{out}{err}");
+    assert!(out.contains("removed 2 operation(s)"), "{out}");
+    let remaining = std::fs::read_to_string(&log).unwrap();
+    assert!(!remaining.contains("c-1"), "{remaining}");
+    assert!(remaining.contains("c-2"), "{remaining}");
+    let (code, out, err) = run_in(&dir, &["check-data"]);
+    assert_eq!(code, 0, "{out}{err}");
+    let (code, out, err) = run_in(&dir, &["query", "Customer", "--format", "json"]);
+    assert_eq!(code, 0, "{out}{err}");
+    let rows: serde_json::Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(rows.as_array().unwrap().len(), 1);
+    assert_eq!(rows[0]["id"], "c-2");
+
+    let before_missing = std::fs::read(&log).unwrap();
+    let (code, _, err) = run_in(&dir, &["forget", "Customer", "missing", "--yes"]);
+    assert_eq!(code, 1, "{err}");
+    assert!(err.contains("does not exist"), "{err}");
+    assert_eq!(std::fs::read(&log).unwrap(), before_missing);
     let _ = std::fs::remove_dir_all(&dir);
 }
