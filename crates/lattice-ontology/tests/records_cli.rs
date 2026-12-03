@@ -1485,6 +1485,25 @@ fn query_filters_follows_targets_and_renders_json_and_csv() {
     let (code, _, err) = run_in(&dir, &["query", "Order", "--where", "missing=x"]);
     assert_eq!(code, 1, "{err}");
     assert!(err.contains("unknown attribute 'missing'"), "{err}");
+
+    let (code, _, err) = run_in(&dir, &["query", "Order", "--as-of", "2026-01-15"]);
+    assert_eq!(code, 1, "{err}");
+    assert!(err.contains("expected RFC 3339"), "{err}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn query_and_forget_help_explain_their_positional_arguments() {
+    let dir = shop_copy("record-command-help");
+    let (code, out, err) = run_in(&dir, &["query", "--help"]);
+    assert_eq!(code, 0, "{out}{err}");
+    assert!(out.contains("Class to search, such as Order"), "{out}");
+    assert!(out.contains("RFC 3339 time"), "{out}");
+
+    let (code, out, err) = run_in(&dir, &["forget", "--help"]);
+    assert_eq!(code, 0, "{out}{err}");
+    assert!(out.contains("Class that contains the record"), "{out}");
+    assert!(out.contains("Record ID within that class"), "{out}");
     let _ = std::fs::remove_dir_all(&dir);
 }
 

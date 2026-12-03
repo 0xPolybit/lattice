@@ -136,8 +136,13 @@ pub(crate) fn query_records(
         .as_of
         .as_deref()
         .map(|value| {
-            parse_timestamp(value).map_err(|error| {
-                RecordError::at(0, format!("invalid --as-of timestamp '{value}': {error}"))
+            parse_timestamp(value).map_err(|_| {
+                RecordError::at(
+                    0,
+                    format!(
+                        "invalid --as-of timestamp '{value}'; expected RFC 3339, e.g. 2026-11-15T00:00:00Z"
+                    ),
+                )
             })
         })
         .transpose()?;

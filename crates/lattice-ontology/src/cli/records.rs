@@ -132,6 +132,7 @@ pub(super) fn query_command() -> Command {
             Arg::new("class")
                 .value_name("CLASS")
                 .value_parser(clap::builder::NonEmptyStringValueParser::new())
+                .help("Class to search, such as Order")
                 .required(true),
         )
         .arg(
@@ -152,7 +153,7 @@ pub(super) fn query_command() -> Command {
             Arg::new("as-of")
                 .long("as-of")
                 .value_name("TIMESTAMP")
-                .help("Read the state at or before this RFC 3339 timestamp"),
+                .help("Read records as known at this RFC 3339 time, e.g. 2026-11-15T00:00:00Z"),
         )
         .arg(
             Arg::new("format")
@@ -171,12 +172,14 @@ pub(super) fn forget_command() -> Command {
             Arg::new("class")
                 .value_name("CLASS")
                 .value_parser(clap::builder::NonEmptyStringValueParser::new())
+                .help("Class that contains the record")
                 .required(true),
         )
         .arg(
             Arg::new("id")
                 .value_name("ID")
                 .value_parser(clap::builder::NonEmptyStringValueParser::new())
+                .help("Record ID within that class")
                 .required(true),
         )
         .arg(
