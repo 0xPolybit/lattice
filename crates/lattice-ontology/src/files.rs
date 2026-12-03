@@ -110,7 +110,16 @@ pub(crate) fn write_file_atomic_bytes(path: &Path, bytes: &[u8]) -> std::io::Res
                 "refusing to replace a non-file",
             ));
         }
-        Ok(metadata) => Some((metadata.permissions(), capture_file_security(path)?)),
+        Ok(metadata) => {
+            let permissions = metadata.permissions();
+            if permissions.readonly() {
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::PermissionDenied,
+                    "refusing to replace a read-only file",
+                ));
+            }
+            Some((permissions, capture_file_security(path)?))
+        }
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
         Err(error) => return Err(error),
     };
@@ -393,6 +402,28 @@ mod tests {
 mod unix_tests {
     use super::write_file_atomic_bytes;
     use std::os::unix::fs::{MetadataExt, PermissionsExt};
+
+    #[test]
+    fn atomic_replacement_refuses_a_read_only_file() {
+        let root = std::env::temp_dir().join(format!(
+            "lattice-file-readonly-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&root).unwrap();
+        let path = root.join("ontology.yaml");
+        std::fs::write(&path, b"old data\n").unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o444)).unwrap();
+
+        let error = write_file_atomic_bytes(&path, b"new data\n").unwrap_err();
+
+        assert_eq!(error.kind(), std::io::ErrorKind::PermissionDenied);
+        assert_eq!(std::fs::read(&path).unwrap(), b"old data\n");
+        std::fs::remove_dir_all(root).unwrap();
+    }
 
     #[test]
     fn atomic_replacement_preserves_unix_owner_group_and_mode() {
