@@ -30,6 +30,7 @@ For implementation progress and the remaining Phase 0 exit checks, see the [curr
 18. [Phase 1 records benchmark](phase1-benchmark.md)
 19. [Phase 1 new-user session guide](phase1-user-sessions.md)
 20. [Export format reference](export-formats.md)
+21. [Brand guide](branding.md)
 
 ## Conventions
 
