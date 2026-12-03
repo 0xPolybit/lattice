@@ -1,6 +1,6 @@
-# Phase 1 · New-user sessions
+# Phase 1 · Human-session protocol
 
-Phase 1's remaining exit check is five short sessions with people who have not used Lattice before. The measure is time from receiving the task to the first successful `lattice check`.
+This protocol describes the original five-session usability check. On 2026-12-04, the owner accepted four independent AI judgments in its place for the Phase 1 exit; see the [AI usability report](phase1-ai-usability.md). No human sessions were run, and the agents' estimates are not measured human times. Keep this protocol for any future real-user validation.
 
 ## Prepare
 

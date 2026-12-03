@@ -1,6 +1,6 @@
 # 00 · Summary
 
-> **Status:** blueprint v1.1 · owner decisions applied · Phase 0 feature implementation complete; exit checks pending (see [status](13-roadmap-and-decisions.md#current-phase-0-status))
+> **Status:** blueprint v1.1 · Phase 0 feature implementation complete; exit checks pending · Phase 1 exit accepted by owner-approved AI usability review (see [roadmap](13-roadmap-and-decisions.md))
 
 ## What it is
 
