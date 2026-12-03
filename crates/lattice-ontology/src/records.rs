@@ -6,12 +6,17 @@
 
 mod check;
 mod import;
+mod query;
 mod store;
 mod validation;
 
 pub(crate) use check::check_data;
 pub(crate) use import::{import_file, ImportMode};
-pub(crate) use store::{append_event, append_import_rows, load_snapshot, StoreError};
+pub(crate) use query::query_records;
+pub use query::{FollowedRecord, QueryOptions, QueryRecord};
+pub(crate) use store::{
+    append_event, append_import_rows, forget_record, load_snapshot, StoreError,
+};
 pub(crate) use validation::parse_attributes_json;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -29,7 +34,7 @@ use time::{Date, OffsetDateTime};
 
 use crate::files::link_problem;
 use crate::names;
-use crate::query;
+use crate::query as schema_query;
 use crate::schema::Schema;
 
 /// Maximum UTF-8 JSON operation size, excluding an optional LF or CRLF line ending.
@@ -888,8 +893,8 @@ pub(crate) fn relation_cardinality(
     schema: &Schema,
     class: &str,
 ) -> Result<BTreeMap<String, bool>, RecordError> {
-    let class_info =
-        query::class(schema, class).map_err(|error| RecordError::at(0, error.to_string()))?;
+    let class_info = schema_query::class(schema, class)
+        .map_err(|error| RecordError::at(0, error.to_string()))?;
     let mut relation_many = BTreeMap::new();
     for relation in class_info.relations {
         // A child class's declaration comes first and shadows an inherited relation of the same

@@ -23,6 +23,13 @@ pub enum StoreError {
     Io(RecordError),
 }
 
+/// Summary of a permanent removal from one class log.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct ForgetReport {
+    pub log_name: String,
+    pub removed_operations: usize,
+}
+
 impl fmt::Display for StoreError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -73,6 +80,85 @@ pub(crate) fn append_event(
     let mut bytes = line.into_bytes();
     bytes.push(b'\n');
     append_log_bytes(project_dir, log_name, &bytes)
+}
+
+/// Remove every operation for one record from its class log while holding the exclusive project lock.
+pub(crate) fn forget_record(
+    project_dir: &Path,
+    schema: &Schema,
+    class_name: &str,
+    id: &str,
+) -> Result<ForgetReport, StoreError> {
+    let _lock = project_lock(project_dir, true).map_err(StoreError::Io)?;
+    let class_logs = class_log_names(schema).map_err(StoreError::Invalid)?;
+    let log_name = class_logs.get(class_name).ok_or_else(|| {
+        StoreError::Invalid(RecordError::at(0, format!("unknown class '{class_name}'")))
+    })?;
+    let current = load_project_records(project_dir, schema, None).map_err(classify_log_error)?;
+    if !current
+        .get(class_name)
+        .is_some_and(|state| state.records.contains_key(id))
+    {
+        return Err(StoreError::Invalid(RecordError::at(
+            0,
+            format!("record '{class_name}:{id}' does not exist"),
+        )));
+    }
+
+    let log_path = project_dir.join("data").join(log_name);
+    check_log_writable(&log_path)?;
+    let original = std::fs::read(&log_path).map_err(|error| {
+        StoreError::Io(RecordError::io(
+            0,
+            format!("cannot read {}: {error}", log_path.display()),
+        ))
+    })?;
+    let text = std::str::from_utf8(&original).map_err(|error| {
+        StoreError::Invalid(RecordError::at(
+            0,
+            format!("{} is not valid UTF-8: {error}", log_path.display()),
+        ))
+    })?;
+    let mut remaining = Vec::with_capacity(original.len());
+    let mut removed_operations = 0usize;
+    for (index, bytes) in original.split_inclusive(|byte| *byte == b'\n').enumerate() {
+        let mut operation = std::str::from_utf8(bytes).map_err(|error| {
+            StoreError::Invalid(RecordError::at(
+                index + 1,
+                format!("{} is not valid UTF-8: {error}", log_path.display()),
+            ))
+        })?;
+        operation = operation.strip_suffix('\n').unwrap_or(operation);
+        operation = operation.strip_suffix('\r').unwrap_or(operation);
+        if index == 0 {
+            operation = operation.strip_prefix('\u{feff}').unwrap_or(operation);
+        }
+        let event =
+            super::RecordEvent::parse(operation, class_name, index + 1).map_err(|error| {
+                StoreError::Invalid(error.with_context(log_path.display().to_string()))
+            })?;
+        if event.id == id {
+            removed_operations += 1;
+        } else {
+            remaining.extend_from_slice(bytes);
+        }
+    }
+    if removed_operations == 0 || text.is_empty() {
+        return Err(StoreError::Invalid(RecordError::at(
+            0,
+            format!("record '{class_name}:{id}' has no operations to forget"),
+        )));
+    }
+    crate::files::write_file_atomic_bytes(&log_path, &remaining).map_err(|error| {
+        StoreError::Io(RecordError::io(
+            0,
+            format!("cannot atomically update {}: {error}", log_path.display()),
+        ))
+    })?;
+    Ok(ForgetReport {
+        log_name: log_name.clone(),
+        removed_operations,
+    })
 }
 
 /// Validate complete imported rows against one locked snapshot and publish accepted operations

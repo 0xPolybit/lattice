@@ -1,8 +1,8 @@
 # 07 · Commands and library API
 
-> **Status:** full-version blueprint · Phase 1 is in progress. Record writes, `check-data`, and CSV/JSON import are implemented; query and forget remain in progress. Phase 0 status is tracked in [13](13-roadmap-and-decisions.md#current-phase-0-status).
+> **Status:** full-version blueprint · Phase 1 features are implemented. Record writes, `check-data`, CSV/JSON import, query, and forget are available from the CLI; query functions are available from the Rust, Python, and Node APIs. Phase 0 exit status is tracked in [13](13-roadmap-and-decisions.md#current-phase-0-status).
 
-The long-term goal is to make each feature available from the command line and the Rust, Python, and Node libraries. The Phase 0 section describes the current schema API. Phase 1 record writes, checks, and CSV/JSON import are available from the CLI; query, forget, and SDK record APIs remain in progress.
+The long-term goal is to make each feature available from the command line and the Rust, Python, and Node libraries. The Phase 0 section describes the schema API. Phase 1 record writes, checks, CSV/JSON import, queries, and forget are available from the CLI; query functions are also available in the Rust, Python, and Node APIs.
 
 ## Command line
 
@@ -21,8 +21,8 @@ Usage: `lattice <command> [options]`
 | `diff` | Classifies changes between two schemas | `lattice diff old.yaml ontology.yaml --fail-on breaking` | 0 |
 | `export` | Writes an export format to standard output | `lattice export owl > shop.ttl` | 0 |
 | `import` | Loads records from a headered CSV or JSON array | `lattice import customers.csv --as Customer --id-column email --map display_name=name` | 1 · implemented |
-| `query` | Filters records and follows relations | `lattice query Order --where status=pending --follow customer` | 1 |
-| `forget` | Removes every line about one record, after confirmation | `lattice forget Customer cust-001` | 1 |
+| `query` | Filters records and follows relations | `lattice query Order --where status=pending --follow customer` | 1 · implemented |
+| `forget` | Removes every operation for one record, after confirmation | `lattice forget Customer cust-001 --yes` | 1 · implemented |
 | `ingest` | Reads documents from files, exports, git, or a plugin | `lattice ingest ./policies --as documents` | 2 |
 | `draft` | Proposes a draft ontology from documents. Hosted providers need `--consent-hosted` on every run. | `lattice draft ./policies --provider ollama --model qwen2.5:7b` | 2 |
 | `review` | Accepts or rejects each drafted item | `lattice review draft/` | 2 |
@@ -31,6 +31,8 @@ Usage: `lattice <command> [options]`
 Exports are: `owl` (Turtle), `shacl`, `jsonschema`, `python`, `typescript`, and `markdown`.
 
 `import` accepts `--as CLASS`, `--id-column COLUMN`, repeatable `--map COLUMN=ATTRIBUTE`, and `--on-error fail|skip`. It validates each row and its relation links together, then publishes accepted rows as one class-log update. See [05 · Data and storage](05-data-and-storage.md#importing) for type conversion, relation fields, source metadata, and failure behavior.
+
+`forget` lists the class log it will replace and asks for confirmation. Use `--yes` (or `-y`) to skip the prompt in scripts. It removes the selected record's operations from that class log only; it does not edit Git history or remove references in other class logs.
 
 ### Planned shared options
 
@@ -112,11 +114,58 @@ let order = project.class("Order")?;
 let types = project.export(Format::TypeScript)?;
 ```
 
+## Phase 1 record query APIs
+
+The Rust, Python, and Node `Project` APIs read the JSONL files beside the `ontology.yaml` loaded by `Project.open`. `Project.from_text` has no project directory, so record queries are unavailable on it. A query includes records of the named class and its subclasses. `filters` use the same syntax as repeated CLI `--where` options, and `follow` names relations to include one level deep.
+
+### Python
+
+```python
+project = lattice.Project.open("examples/shop")
+orders = project.query_records(
+    "Order",
+    filters=["status=pending", "placed_at>=2026-11-01T00:00:00Z"],
+    follow=["customer"],
+    as_of="2026-11-15T00:00:00Z",
+)
+print(orders[0]["followed"]["customer"][0]["attrs"])
+```
+
+### Node
+
+```js
+const project = Project.open("examples/shop");
+const orders = project.queryRecords("Order", {
+  filters: ["status=pending"],
+  follow: ["customer"],
+  asOf: "2026-11-15T00:00:00Z",
+});
+console.log(orders[0].followed.customer[0].attrs);
+```
+
+### Rust
+
+```rust
+use lattice_ontology::records::QueryOptions;
+use std::path::Path;
+
+let project = Project::open(Path::new("examples/shop"))?;
+let orders = project.query_records(
+    "Order",
+    &QueryOptions {
+        filters: vec!["status=pending".into()],
+        follow: vec!["customer".into()],
+        as_of: Some("2026-11-15T00:00:00Z".into()),
+    },
+)?;
+```
+
+Results contain the record's class, id, attributes, relation ids, source, valid-time metadata, and last event timestamp. They also contain a `followed` map keyed by relation, with the matching target records. Rust and Python use `valid_from`, `valid_to`, and `updated_at`; Node uses `validFrom`, `validTo`, and `updatedAt`. Python returns dictionaries and converts decimal JSON numbers to `decimal.Decimal`; Node returns ordinary JavaScript values.
+
 ## Library rules
 
-- Planned record-changing functions return the same error codes as the command line.
-- Planned functions that read large data return results in pages, so memory use stays bounded.
-- Phase 0 calls are synchronous in Rust, Python, and Node. Each reads one schema capped at 1 MiB and performs schema operations. Revisit the Node API if Phase 1 record I/O needs asynchronous operations.
+- Record-changing SDK methods and paged query results remain planned. The current query API replays the JSONL snapshot and returns the complete result synchronously; Phase 1's benchmark will show where pagination or asynchronous Node calls become necessary.
+- Phase 0 schema calls remain synchronous in Rust, Python, and Node. Each reads one schema capped at 1 MiB and performs schema operations.
 - No function prints to the terminal, except the command line itself.
 
 ## Stability

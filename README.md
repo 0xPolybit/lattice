@@ -17,7 +17,7 @@ Lattice is a Rust-first toolkit for designing, checking, editing, and exporting 
 - Initialize, inspect, format, edit, and compare schema projects.
 - Export OWL/Turtle, SHACL, JSON Schema, Python dataclasses, TypeScript interfaces, and Markdown.
 
-The current product scope is schema design and export, JSONL record writes, `check-data` validation, and CSV/JSON record import. Record queries, forget, and record APIs for Python and Node are in progress. Document or chat ingestion, AI-assisted drafting, and ontology package resolution are later-phase work. The repository also includes a separate informational landing page in `web/`.
+The current product scope is schema design and export, JSONL record writes, `check-data` validation, CSV/JSON record import, query, and forget from the CLI. Record queries are also available from Rust, Python, and Node. Document or chat ingestion, AI-assisted drafting, and ontology package resolution are later-phase work. The repository also includes a separate informational landing page in `web/`.
 
 ## Quick start
 

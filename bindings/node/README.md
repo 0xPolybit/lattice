@@ -9,6 +9,7 @@ const project = Project.open('examples/shop'); // a folder, through its ontology
 project.isValid();                             // true when the design has no errors
 project.classes();                             // ['Customer', 'Product', 'Order']
 project.classInfo('Order');                    // the class, with the members it inherits
+project.queryRecords('Order', { filters: ['status=pending'], follow: ['customer'] });
 console.log(project.export('owl'));            // owl, shacl, jsonschema, python, typescript, markdown
 project.addAttribute('Order', 'total:decimal:required', { write: true }); // changes ontology.yaml
 ```
@@ -22,6 +23,9 @@ The methods throw an `Error` whose `code` says what refused the call:
 - A file that cannot be found, read, or created throws `ENOENT`, `EACCES`, or `EEXIST`, the codes that Node uses for those failures. A name that is not a valid path throws `ERR_INVALID_ARG_VALUE`. Any other file failure, such as a full disk, throws `LATTICE_ERROR`.
 
 `Project.fromText` checks text that is already in memory. The `add*` methods return the new text unless `{ write: true }` is given, which changes the file as the command does. A number is returned as the text it was written as, such as `'1.0'` or `'1e3'`, because a JavaScript number cannot keep every digit. The properties of a class use JavaScript names, such as `isAbstract`.
+
+Record queries are available on a `Project.open` instance. Filters use `field=value`, `field~text`, or comparisons such as `age>=18`; `follow` includes one level of related records, and `asOf` takes an RFC 3339 timestamp.
+Query results use JavaScript property names such as `validFrom`, `validTo`, and `updatedAt`. The generated TypeScript declarations describe the query options and result shape.
 
 The package also installs the `lattice` command, with the same commands and exit codes as the Rust binary. `runCli(args, { stdout, stderr })` runs the command in the current process and returns its exit code. The two callbacks receive the output in the order the command wrote it, and when they are not given the output goes to the process's own streams.
 

@@ -16,6 +16,7 @@ use lattice_ontology::add::{AddError, AttributeSpec, Change, RelationSpec};
 use lattice_ontology::diagnostic::Diagnostic;
 use lattice_ontology::export::Format;
 use lattice_ontology::query::{AttributeInfo, ClassInfo, EnumInfo, RelationInfo};
+use lattice_ontology::records::QueryOptions;
 use lattice_ontology::schema::Number;
 use lattice_ontology::{OpenError, Project, ProjectError, Severity};
 
@@ -164,6 +165,35 @@ impl PyProject {
             .class(name)
             .map_err(|error| project_error(py, error))?;
         class_dict(py, &info)
+    }
+
+    /// Query records in the project. Filters use `field=value`, `field~text`, or comparisons such as `age>=18`.
+    /// The result is a list of dictionaries; JSON decimal values become `decimal.Decimal` to retain their digits.
+    #[pyo3(signature = (class_name, *, filters=None, follow=None, as_of=None))]
+    fn query_records<'py>(
+        &self,
+        py: Python<'py>,
+        class_name: &str,
+        filters: Option<Vec<String>>,
+        follow: Option<Vec<String>>,
+        as_of: Option<String>,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        let options = QueryOptions {
+            filters: filters.unwrap_or_default(),
+            follow: follow.unwrap_or_default(),
+            as_of,
+        };
+        let records = self
+            .inner
+            .query_records(class_name, &options)
+            .map_err(|error| project_error(py, error))?;
+        let json = serde_json::to_string(&records).map_err(|error| {
+            PyValueError::new_err(format!("cannot encode query results: {error}"))
+        })?;
+        let kwargs = PyDict::new(py);
+        kwargs.set_item("parse_float", PyModule::import(py, "decimal")?.getattr("Decimal")?)?;
+        Ok(PyModule::import(py, "json")?
+            .call_method("loads", (json,), Some(&kwargs))?)
     }
 
     /// The differences from this design to `other`, as dicts with `category`, `location`, and `message`.
