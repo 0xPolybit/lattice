@@ -39,7 +39,7 @@ Records about people are personal data. Lattice does not encrypt them. The prote
 | Item | Position |
 |---|---|
 | Lattice itself | MIT, as in the repository's existing `LICENSE` file. The owner has decided to keep it ([13](13-roadmap-and-decisions.md)). |
-| Dependencies | Permissive licences only: MIT, Apache-2.0, BSD, or ISC. Automated enforcement with `cargo deny` is planned. |
+| Dependencies | Permissive licences only: MIT, Apache-2.0, BSD, ISC, or Unicode-3.0. Automated enforcement with `cargo deny` is planned. |
 | Other tools in the research | Read for ideas only. No code is copied from them. This includes Ontexus (PolyForm Noncommercial) and the memory-paper code, which has no licence. |
 | owlready2 | Not used. It is LGPL-3.0, which conflicts with the permissive policy. |
 | Ontology packages | Each package keeps its own licence. Lattice shows the licence of each imported package in `lattice graph`. |

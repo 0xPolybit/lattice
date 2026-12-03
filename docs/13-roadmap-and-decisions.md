@@ -130,6 +130,7 @@ Before the first public release:
 - [ ] Run a trademark search for "Lattice" in software classes. This is a legal check for the owner or a lawyer, and it has not been done yet.
 - [ ] Check that the MIT `LICENSE` file is present in every published package.
 - [ ] Add a `SECURITY.md` file with a private reporting address.
+- [ ] Add `cargo audit` and `cargo deny` checks to CI.
 - [ ] Set up trusted publishing on PyPI, provenance on npm, and a scoped token on crates.io.
 - [ ] Pass the install tests on every platform listed in [10](10-install-and-distribution.md).
 - [ ] Write a changelog and a short getting-started guide.
