@@ -6,7 +6,7 @@
 
 Lattice is a small, fast tool for designing ontologies. An ontology is a formal description of the things in a domain: what kinds of things exist, what facts each one has, and how they connect.
 
-You describe your domain in a simple YAML file. Lattice checks it and explains mistakes in plain words. It exports the design to the formats other tools understand, such as OWL for Protégé, SHACL for validators, JSON Schema for LLM outputs, and typed code for Python and TypeScript. Record storage and queries are planned for Phase 1.
+You describe your domain in a simple YAML file. Lattice checks it and explains mistakes in plain words. It exports the design to the formats other tools understand, such as OWL for Protégé, SHACL for validators, JSON Schema for LLM outputs, and typed code for Python and TypeScript. Initial JSONL record writes and `check-data` validation are implemented; import, query, and forget are planned for Phase 1.
 
 Nothing runs in the background. There is no server and no account.
 
@@ -34,14 +34,14 @@ lattice export owl > shop.ttl         # opens in Protégé and other ontology to
 lattice export python > models.py     # typed classes for your application
 ```
 
-See the roadmap for the planned record commands, which are Phase 1.
+The initial Phase 1 record commands are `add record`, `link`, `unlink`, `delete`, and `check-data`. Import, query, and forget remain in progress; see the roadmap for status.
 
 ## What version 1 includes
 
 - **A schema language** with classes, attributes, relations, enums, inheritance, and simple constraints (`required`, `unique`, `pattern`, `min`, `max`, `many`).
 - **Friendly checks**, with "did you mean" hints.
 - **Exports** to OWL (Turtle), SHACL shapes, JSON Schema, Python dataclasses, TypeScript interfaces, and Markdown documentation.
-- **Records** stored as plain JSON Lines files in your project, so git can track them. Import from CSV and JSON, validate on write, and query. Planned for Phase 1.
+- **Records** stored as plain JSON Lines files in your project, so git can track them. Validated writes and `check-data` are implemented. CSV/JSON import, query, and forget remain in progress.
 - **Packages (planned for Phase 3).** An ontology will be an ordinary PyPI, npm, or crates package. Other packages will depend on it by name. Lattice will resolve it from what is installed, or from a folder or a git repository.
 - **Diff.** Classifies changes as breaking, additive, or cosmetic, and can fail a build on a breaking change.
 - **Optional AI drafting.** Off by default. A local model, through Ollama, is the recommended choice. A hosted model needs consent on every run. Every proposal must quote its source, and you accept or reject each one.
