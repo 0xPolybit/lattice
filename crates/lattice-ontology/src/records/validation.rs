@@ -39,10 +39,23 @@ pub(crate) fn resolve_target(
     expected_class: &str,
     id: &str,
 ) -> TargetResolution {
+    resolve_target_with_pending_source(schema, records, expected_class, id, None)
+}
+
+fn resolve_target_with_pending_source(
+    schema: &Schema,
+    records: &std::collections::BTreeMap<String, Replay>,
+    expected_class: &str,
+    id: &str,
+    pending_source_class: Option<&str>,
+) -> TargetResolution {
     let mut live_accepted = Vec::new();
     let mut deleted_accepted = Vec::new();
     let mut wrong_live_class = Vec::new();
     for (class, state) in records {
+        if pending_source_class.is_some_and(|pending| pending == class) {
+            continue;
+        }
         let Some(record) = state.records.get(id) else {
             continue;
         };
@@ -54,6 +67,13 @@ pub(crate) fn resolve_target(
             }
         } else if !record.deleted {
             wrong_live_class.push(class.clone());
+        }
+    }
+    if let Some(source_class) = pending_source_class {
+        if class_is_or_subclass(schema, source_class, expected_class) {
+            live_accepted.push(source_class.to_string());
+        } else {
+            wrong_live_class.push(source_class.to_string());
         }
     }
     live_accepted.sort();
@@ -93,6 +113,24 @@ pub(crate) fn validate_event(
     schema: &Schema,
     event: &RecordEvent,
     current: &std::collections::BTreeMap<String, Replay>,
+) -> Result<(), RecordError> {
+    validate_event_inner(schema, event, current, false)
+}
+
+pub(crate) fn validate_import_event(
+    schema: &Schema,
+    event: &RecordEvent,
+    current: &std::collections::BTreeMap<String, Replay>,
+    source_will_be_live: bool,
+) -> Result<(), RecordError> {
+    validate_event_inner(schema, event, current, source_will_be_live)
+}
+
+fn validate_event_inner(
+    schema: &Schema,
+    event: &RecordEvent,
+    current: &std::collections::BTreeMap<String, Replay>,
+    source_will_be_live: bool,
 ) -> Result<(), RecordError> {
     let class = query::class(schema, &event.class).map_err(|error| {
         let hint = error
@@ -167,10 +205,11 @@ pub(crate) fn validate_event(
                     ),
                 ));
             }
-            if current
-                .get(&event.class)
-                .and_then(|state| state.records.get(&event.id))
-                .is_some_and(|record| record.deleted)
+            if !source_will_be_live
+                && current
+                    .get(&event.class)
+                    .and_then(|state| state.records.get(&event.id))
+                    .is_some_and(|record| record.deleted)
             {
                 return Err(RecordError::at(
                     0,
@@ -188,7 +227,18 @@ pub(crate) fn validate_event(
                     .expect("the relation was checked above")
                     .target
                     .clone();
-                match resolve_target(schema, current, &target_class, to) {
+                let target = if source_will_be_live && to == &event.id {
+                    resolve_target_with_imported_source(
+                        schema,
+                        current,
+                        &target_class,
+                        to,
+                        &event.class,
+                    )
+                } else {
+                    resolve_target(schema, current, &target_class, to)
+                };
+                match target {
                     TargetResolution::Deleted { classes } => {
                         return Err(RecordError::at(
                             0,
@@ -234,6 +284,16 @@ pub(crate) fn validate_event(
     }
 
     Ok(())
+}
+
+fn resolve_target_with_imported_source(
+    schema: &Schema,
+    records: &std::collections::BTreeMap<String, Replay>,
+    expected_class: &str,
+    id: &str,
+    source_class: &str,
+) -> TargetResolution {
+    resolve_target_with_pending_source(schema, records, expected_class, id, Some(source_class))
 }
 
 fn unique_value_exists(

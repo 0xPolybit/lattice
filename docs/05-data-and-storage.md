@@ -1,6 +1,6 @@
 # 05 · Data and storage
 
-> **Status:** draft v1 (2026-12-03) · JSONL replay, project loading, validated writes, and `check-data` implemented; import, query, and forget remain in progress · decisions: ADR-003
+> **Status:** draft v1 (2026-12-03) · JSONL replay, project loading, validated writes, `check-data`, and CSV/JSON import implemented; query and forget remain in progress · decisions: ADR-003
 
 Records are the things your design describes: this customer, that order. They are plain text files in your project, so git can track them, diff them, and restore them.
 
@@ -31,7 +31,7 @@ Each line is one operation, written as JSON:
 
 Logs are UTF-8. A UTF-8 BOM is accepted only at the start of the first line. Blank lines, duplicate JSON keys, and JSON object values for attributes are errors. Each operation line is limited to 1 MiB, excluding an LF or CRLF line ending. Many-valued attributes use JSON arrays.
 
-Writers take an exclusive OS lock at `.lattice/records.lock`, validate against the current state, append one complete line, and flush it. If a write fails partway through, the writer restores the original file length. A valid final line without a newline is accepted; the next writer inserts the separator before its own line. `check-data` takes a shared lock and creates `.lattice/records.lock`, so the project directory must allow this small local metadata write.
+Writers take an exclusive OS lock at `.lattice/records.lock`, validate against the current state, append one complete line, and flush it. If a write fails partway through, the writer restores the original file length. A valid final line without a newline is accepted; the next writer inserts the separator before its own line. `check-data` takes a shared lock and creates `.lattice/records.lock`, so the project directory must allow this small local metadata write. Record writers refuse symlinked `.lattice/` or `data/` directories, symlinked or hard-linked logs, and read-only log files. `check-data` can read a read-only log.
 
 `lattice add record`, `lattice link`, `lattice unlink`, and `lattice delete` append these operations. Each command uses the current UTC time for `at`. A write refuses malformed logs and reports the file and line to repair before trying again. Both writes and `lattice check-data` reject orphan `.jsonl` files whose class is no longer in the schema. `check-data` validates all live records together after replay and reports the log path and line for record errors.
 
@@ -73,7 +73,7 @@ Phase 1 implements the event-time filter. Valid-time metadata is preserved and d
 
 The current writer and whole-project checks are used by the Rust CLI. Required attributes and relations may be built over several operations; `check-data` reports them when they are still missing from a live record. An inherited `unique` constraint applies across the declaring class and descendants that inherit that declaration. A child declaration with the same member name and kind shadows the parent's constraint and type for that child. A relation to an abstract base class can point to any matching descendant. Linking to an existing deleted target is refused; a missing target is deferred to `check-data`. If multiple live records in the target class or its descendants share an id, the target is ambiguous; one live match takes precedence over deleted matches with that id. If only deleted matching records remain, `check-data` reports them as deleted. A deleted record in an unrelated class does not block a forward reference.
 
-`lattice import` runs the write-time checks on every row. With `--on-error skip` it reports rejected rows and keeps the rest. With the default, `--on-error fail`, it stops at the first error.
+`lattice import` runs the write-time checks on every row. It validates a row's `put` and relation links together, so an invalid relation does not leave a partially imported record. Accepted rows are written to the class log with one atomic replacement. With `--on-error skip` it reports rejected rows and continues. With the default, `--on-error fail`, it stops at the first invalid row while keeping the accepted prefix. A structural CSV or JSON parse error stops either mode after preserving all complete rows read before that error.
 
 ## Importing
 
@@ -82,10 +82,11 @@ lattice import customers.csv --as Customer --id-column email
 lattice import orders.json --as Order --id-column id
 ```
 
-- Columns named like attributes are imported directly. Other columns are ignored, with a warning.
-- A column named like a relation holds the target's `id`, and it becomes a `link`.
-- `--map column=attribute` renames a column.
-- Each imported row gets `source: import:<file>#row=<n>`, so every value can be traced back.
+CSV input has a header row; JSON input is an array of flat objects. Both formats may start with a UTF-8 BOM. Duplicate JSON object keys are errors. `--id-column` names the input field used as the record id. JSON ids must be non-empty strings. A field named like an attribute is imported directly; `--map COLUMN=ATTRIBUTE` maps another field name to an attribute. The id field is also retained as an attribute when it matches a declared attribute, even when a mapping also copies it to another attribute. If multiple fields would provide the same attribute, the row is rejected. Unknown fields are ignored with a warning.
+
+CSV cells are converted using the schema type: strings, dates, datetimes, and enum values stay strings; integer, decimal, and boolean cells are parsed as JSON scalar values. A many-valued attribute or relation uses JSON array syntax in a CSV cell. JSON values keep their JSON types. Empty CSV cells and absent JSON fields are omitted; JSON `null` is passed to attribute validation and rejected as a relation value. A relation field contains one target id, or an array of string ids for a many-valued relation, and becomes one or more `link` operations. A map source must appear in the CSV header. A JSON map source must appear in at least one object row when the array parses successfully; if the JSON structure is malformed, that structural error takes precedence and complete preceding rows may still be imported.
+
+Each imported row gets `source: import:<file>#row=<n>`, where `n` is its one-based data-row number, so every value can be traced back. All operations in an accepted import batch share one UTC timestamp assigned after the project lock is acquired. `--on-error` accepts `fail` (the default) or `skip`. The command reports rejected rows and exits with code 1 when any row or structural parse error occurs; file and storage errors use code 2. A structural parse error preserves the preceding complete rows; an input read error aborts without writing any rows. Successful accepted rows are published as one atomic class-log replacement. Existing file mode and ownership are retained on Unix; Windows replacements retain the existing owner, group, and DACL. Imports currently have no hard size limit: the parser buffers decoded source rows and staged encoded events, and atomic replacement also reads the existing class log and complete replacement into memory. The Phase 1 benchmark will establish practical file sizes before streaming or bounded import is designed.
 
 ## Querying
 

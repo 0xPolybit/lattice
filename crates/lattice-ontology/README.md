@@ -1,10 +1,10 @@
 # lattice-ontology
 
-The Rust core for the Lattice command line and libraries. It reads `ontology.yaml`, checks it against [docs/04](../../docs/04-schema-language.md), and prints the findings. Phase 1 record storage and `check-data` are under active development.
+The Rust core for the Lattice command line and libraries. It reads `ontology.yaml`, checks it against [docs/04](../../docs/04-schema-language.md), and prints the findings. Phase 1 JSONL record writes, `check-data`, and CSV/JSON import are implemented.
 
-**Built so far:** the schema reader (with the reader policy from ADR-011), schema checks, the Phase 0 commands and exporters, the Rust `Project` schema API, JSONL record replay and storage, the `lattice add record`, `link`, `unlink`, and `delete` commands, and `lattice check-data`.
+**Built so far:** the schema reader (with the reader policy from ADR-011), schema checks, the Phase 0 commands and exporters, the Rust `Project` schema API, JSONL record replay and storage, the `lattice add record`, `link`, `unlink`, and `delete` commands, `lattice check-data`, and `lattice import` for CSV and JSON rows.
 
-**Still planned or in progress:** CSV/JSON import, record queries and forget, record APIs in Python and Node, and package imports. Imports and references to packages are reported as LAT-E009 until package support exists.
+**Still planned or in progress:** record queries and forget, record APIs in Python and Node, and package imports. Imports and references to ontology packages are reported as LAT-E009 until package support exists.
 
 ## Run it
 

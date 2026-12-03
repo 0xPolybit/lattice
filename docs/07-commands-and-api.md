@@ -1,8 +1,8 @@
 # 07 · Commands and library API
 
-> **Status:** full-version blueprint · Phase 1 is in progress. Record writes and `check-data` are implemented; import, query, and forget remain in progress. Phase 0 status is tracked in [13](13-roadmap-and-decisions.md#current-phase-0-status).
+> **Status:** full-version blueprint · Phase 1 is in progress. Record writes, `check-data`, and CSV/JSON import are implemented; query and forget remain in progress. Phase 0 status is tracked in [13](13-roadmap-and-decisions.md#current-phase-0-status).
 
-The long-term goal is to make each feature available from the command line and the Rust, Python, and Node libraries. The Phase 0 section describes the current schema API. Phase 1 record writes and checks are available from the CLI; import, query, and SDK record APIs remain in progress.
+The long-term goal is to make each feature available from the command line and the Rust, Python, and Node libraries. The Phase 0 section describes the current schema API. Phase 1 record writes, checks, and CSV/JSON import are available from the CLI; query, forget, and SDK record APIs remain in progress.
 
 ## Command line
 
@@ -20,7 +20,7 @@ Usage: `lattice <command> [options]`
 | `link`, `unlink`, `delete` | Adds or removes a relation target, or hides and clears a record. | `lattice link Order ord-100 customer cust-001` · `lattice delete Customer cust-001` | 1 · implemented |
 | `diff` | Classifies changes between two schemas | `lattice diff old.yaml ontology.yaml --fail-on breaking` | 0 |
 | `export` | Writes an export format to standard output | `lattice export owl > shop.ttl` | 0 |
-| `import` | Loads records from a CSV or JSON file | `lattice import customers.csv --as Customer --id-column email` | 1 |
+| `import` | Loads records from a headered CSV or JSON array | `lattice import customers.csv --as Customer --id-column email --map display_name=name` | 1 · implemented |
 | `query` | Filters records and follows relations | `lattice query Order --where status=pending --follow customer` | 1 |
 | `forget` | Removes every line about one record, after confirmation | `lattice forget Customer cust-001` | 1 |
 | `ingest` | Reads documents from files, exports, git, or a plugin | `lattice ingest ./policies --as documents` | 2 |
@@ -29,6 +29,8 @@ Usage: `lattice <command> [options]`
 | `pkg add`, `pkg check`, `pkg update` | Manages ontology packages and the lock file | `lattice pkg add acme-hr-ontology` | 3 |
 
 Exports are: `owl` (Turtle), `shacl`, `jsonschema`, `python`, `typescript`, and `markdown`.
+
+`import` accepts `--as CLASS`, `--id-column COLUMN`, repeatable `--map COLUMN=ATTRIBUTE`, and `--on-error fail|skip`. It validates each row and its relation links together, then publishes accepted rows as one class-log update. See [05 · Data and storage](05-data-and-storage.md#importing) for type conversion, relation fields, source metadata, and failure behavior.
 
 ### Planned shared options
 

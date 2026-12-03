@@ -5,11 +5,13 @@
 //! timestamp on each event and compares parsed instants for historical reads.
 
 mod check;
+mod import;
 mod store;
 mod validation;
 
 pub(crate) use check::check_data;
-pub(crate) use store::{append_event, load_snapshot, StoreError};
+pub(crate) use import::{import_file, ImportMode};
+pub(crate) use store::{append_event, append_import_rows, load_snapshot, StoreError};
 pub(crate) use validation::parse_attributes_json;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -636,7 +638,16 @@ pub fn load_project_records(
     }
     let data_dir = project_dir.join("data");
 
-    match fs::metadata(&data_dir) {
+    match fs::symlink_metadata(&data_dir) {
+        Ok(metadata) if metadata.file_type().is_symlink() => {
+            return Err(RecordError::io(
+                0,
+                format!(
+                    "cannot read records from {}: directory is a symbolic link",
+                    data_dir.display()
+                ),
+            ));
+        }
         Ok(metadata) if metadata.is_dir() => {}
         Ok(_) => {
             return Err(RecordError::io(
@@ -771,14 +782,7 @@ pub fn replay<R: BufRead>(
     schema: &Schema,
     as_of: Option<OffsetDateTime>,
 ) -> Result<Replay, RecordError> {
-    let class_info = query::class(schema, expected_class)
-        .map_err(|error| RecordError::at(0, error.to_string()))?;
-    let mut relation_many = BTreeMap::new();
-    for relation in class_info.relations {
-        // A child class's declaration comes first and shadows an inherited relation of the same
-        // name. Keep the first entry in the flattened member list.
-        relation_many.entry(relation.name).or_insert(relation.many);
-    }
+    let relation_many = relation_cardinality(schema, expected_class)?;
 
     let mut state = Replay {
         records: BTreeMap::new(),
@@ -880,7 +884,22 @@ fn read_bounded_line<R: BufRead>(
     }
 }
 
-fn apply_event(
+pub(crate) fn relation_cardinality(
+    schema: &Schema,
+    class: &str,
+) -> Result<BTreeMap<String, bool>, RecordError> {
+    let class_info =
+        query::class(schema, class).map_err(|error| RecordError::at(0, error.to_string()))?;
+    let mut relation_many = BTreeMap::new();
+    for relation in class_info.relations {
+        // A child class's declaration comes first and shadows an inherited relation of the same
+        // name. Keep the first entry in the flattened member list.
+        relation_many.entry(relation.name).or_insert(relation.many);
+    }
+    Ok(relation_many)
+}
+
+pub(crate) fn apply_event(
     records: &mut BTreeMap<String, Record>,
     event: RecordEvent,
     relation_many: &BTreeMap<String, bool>,
