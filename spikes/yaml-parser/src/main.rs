@@ -321,7 +321,7 @@ fn reject_complex_key(stack: &[Frame], line: usize, col: usize) -> Result<(), Fa
     Ok(())
 }
 
-fn attach(node: Node, stack: &mut Vec<Frame>, root: &mut Option<Node>) -> Result<(), Fail> {
+fn attach(node: Node, stack: &mut [Frame], root: &mut Option<Node>) -> Result<(), Fail> {
     match stack.last_mut() {
         None => {
             if root.is_some() {
