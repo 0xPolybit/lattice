@@ -1,8 +1,8 @@
 # Phase 1 · JSONL query benchmark
 
 - **Run date:** 2026-12-03 UTC
-- **Lattice:** `0.1.0`, commit `140d1e31af9e9322d9a2fc92dfb3395eddc16a41`
-- **Result:** one million JSONL operations; median selective-query time `4.094 s`.
+- **Lattice:** `0.1.0`, commit `20dd98c23f64fcc4d95e71405f500378b6c271c6`
+- **Result:** one million JSONL operations; median selective-query time `3.945 s`.
 
 ## Hardware
 
@@ -20,12 +20,12 @@ Each run starts a new release CLI process and measures the complete `query --for
 
 | Run | Time |
 |---|---:|
-| 1 | 4.072 s |
-| 2 | 4.094 s |
-| 3 | 5.005 s |
-| **Median** | **4.094 s** |
+| 1 | 4.317 s |
+| 2 | 3.945 s |
+| 3 | 3.919 s |
+| **Median** | **3.945 s** |
 
-The median corresponds to about 244,000 replayed operations per second for this query path. This is an observed result on the listed machine, not a general performance guarantee. The roadmap requires a recorded million-operation benchmark but does not set a pass/fail latency threshold; the data provides a baseline for later indexing or storage decisions.
+The median corresponds to about 253,000 replayed operations per second for this query path. This is an observed result on the listed machine, not a general performance guarantee. The roadmap requires a recorded million-operation benchmark but does not set a pass/fail latency threshold; the data provides a baseline for later indexing or storage decisions.
 
 ## Reproduce
 
