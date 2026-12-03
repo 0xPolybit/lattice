@@ -534,13 +534,6 @@ pub fn parse_timestamp(value: &str) -> Result<OffsetDateTime, String> {
     OffsetDateTime::parse(value, &Rfc3339).map_err(|error| error.to_string())
 }
 
-/// Format the current instant as an RFC 3339 timestamp in UTC.
-pub fn timestamp_now() -> Result<String, RecordError> {
-    OffsetDateTime::now_utc()
-        .format(&Rfc3339)
-        .map_err(|error| RecordError::at(0, format!("cannot format current time: {error}")))
-}
-
 const MAX_CLASS_LOG_NAME_BYTES: usize = 240;
 
 /// The safe file name for one schema class, such as `customer_order.jsonl`.
