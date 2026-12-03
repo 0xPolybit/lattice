@@ -66,10 +66,11 @@ fn link_count(_file: &Path) -> Option<u64> {
     None
 }
 
-/// Writes a file through a new temporary file in the same folder, then renames it over the old
-/// one, so that an interrupted write leaves the old file in place. The temporary file must not
-/// exist yet, so a link planted at its name is never followed. Existing mode and ownership are
-/// kept; Windows also keeps the owner, group, and DACL. Data is flushed before the rename.
+/// Replaces an existing regular file through a new temporary file in the same folder, then
+/// renames it over the old one, so that an interrupted write leaves the old file in place. The
+/// temporary file must not exist yet, so a link planted at its name is never followed. Existing
+/// mode and ownership are kept; Windows also keeps the owner, group, and DACL. A read-only file
+/// is refused with `PermissionDenied`. Data is flushed before the rename.
 pub fn write_file_atomic(path: &Path, text: &str) -> std::io::Result<()> {
     let metadata = std::fs::symlink_metadata(path)?;
     if metadata.file_type().is_symlink() {
@@ -88,8 +89,9 @@ pub fn write_file_atomic(path: &Path, text: &str) -> std::io::Result<()> {
 }
 
 /// Replaces a regular file atomically, or creates it if it does not exist. Existing mode and
-/// ownership are preserved; Windows also preserves owner, group, and DACL. Callers that replace
-/// user data must reject links before calling this function.
+/// ownership are preserved; Windows also preserves owner, group, and DACL. A read-only file is
+/// refused with `PermissionDenied`. Callers that replace user data must reject links before
+/// calling this function.
 pub(crate) fn write_file_atomic_bytes(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     if let Some(problem) = link_problem(path) {
         return Err(std::io::Error::new(
