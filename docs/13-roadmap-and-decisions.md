@@ -118,7 +118,7 @@ Phase 0 feature implementation is complete: no missing product feature was ident
 
 **Audience:** everyone.
 
-**Build.** The plugin protocol, with one issue-tracker plugin and one wiki plugin, each as a separate package. The SQLite store. Optional SPARQL, behind a feature flag. The LinkML export. The landing page in `web/`.
+**Build.** The plugin protocol, with one issue-tracker plugin and one wiki plugin, each as a separate package. The SQLite store. Optional SPARQL, behind a feature flag. The LinkML export. The informational site in `web/` is already present and remains separate from the core.
 
 **Exit criteria.** A plugin written by someone outside the project works without any change to Lattice. The LinkML export of the shop example loads in LinkML's own tools.
 

@@ -1,76 +1,119 @@
 # lattice-ontology
 
-The Rust core for the Lattice command line and libraries. It reads `ontology.yaml`, checks it against [docs/04](../../docs/04-schema-language.md), and prints the findings. Phase 1 JSONL record writes, `check-data`, CSV/JSON import, and record queries are implemented.
+The Rust library and command line for Lattice. Lattice describes the important
+things in a subject, the facts about them, and how they connect in a checked
+YAML file called `ontology.yaml`.
 
-**Built so far:** the schema reader (with the reader policy from ADR-011), schema checks, the Phase 0 commands and exporters, the Rust `Project` schema and record-query APIs, JSONL record replay and storage, the `lattice add record`, `link`, `unlink`, `delete`, and `query` commands, `lattice check-data`, and `lattice import` for CSV and JSON rows.
+For example, a shop can have `Customer`, `Product`, and `Order` classes. A
+customer has a name and email. An order points to the customer who placed it.
+These classes, facts, and connections are the ontology.
 
-**Still planned or in progress:** record write APIs in Python and Node, and package imports. Imports and references to ontology packages are reported as LAT-E009 until package support exists.
+## Try the example
 
-## Run it
+From the repository root:
 
-```bash
+```sh
 cargo run -p lattice-ontology -- check examples/shop
 ```
 
-The command reads `ontology.yaml` in the folder, or the file you name. It prints each finding with its code, its position, the line, and a hint, then a count line. Exit codes: `0` means no errors, `1` means the check found errors, and `2` means the command was used wrongly or a file cannot be read.
+To show a class or export a format, run the commands from the project folder:
 
-`lattice init NAME` creates a folder named `NAME` in the current folder. The folder holds `ontology.yaml`, `lattice.toml`, a `.gitignore` that ignores `.lattice/`, and an empty `data/` folder. `--template` picks the starter: `blank` (the default) or `shop`. The name must use lowercase letters, digits, and hyphens. The command never writes into a folder that already has files in it.
+```sh
+cd examples/shop
+cargo run -p lattice-ontology -- show Order
+cargo run -p lattice-ontology -- export jsonschema
+cd ../..
+```
 
-`lattice show` prints the design in `ontology.yaml`: the name and version, the enums, and every class with its attributes and relations. `lattice show NAME` prints one class, with the members it inherits from its parents. Both need a file that checks with no errors. If the file has errors, `show` prints them as `check` does and exits with `1`. A class name that does not exist exits with `2`, with the closest name as a hint.
+To create a project you can edit, first install the command:
 
-`lattice fmt` rewrites `ontology.yaml` in the canonical layout: keys in the order of docs/04, two-space indentation, and quotes only where a value needs them. `lattice fmt --check` writes nothing, and exits with `1` if the file would change. `fmt` refuses a file with errors, and it refuses a file with a comment, because comments are not kept yet. It also refuses a link, or a file with more than one name, because replacing either would leave the other name with the old text.
+```sh
+cargo install --path crates/lattice-ontology --locked
+lattice init my-shop --template shop
+cd my-shop
+lattice check
+```
 
-`lattice add` changes the design without rewriting the file: `lattice add class NAME`, `lattice add attr CLASS NAME:TYPE[:required][:unique][:many]`, and `lattice add rel CLASS NAME:TARGET:one|many[:required]`. The new lines go where they belong, so comments and the rest of the file stay as they were. A class or section written on one line is refused, with a hint. Before it writes, the command reads the new text back and checks that the design is the old design plus the new item. It refuses a name that breaks the naming rules, a name the record format reserves, a duplicate, an unknown class or type, and a link.
+`lattice check` tells you whether the design is valid. If it finds a problem,
+it shows where the problem is and suggests a fix. `lattice show Order` prints
+one class. `lattice --help` and `lattice <command> --help` explain the other
+commands.
 
-`lattice diff OLD NEW` compares two designs, and prints each change as breaking, additive, or cosmetic, with a summary line. `--fail-on breaking` exits with `1` when a breaking change is found, so a build can stop. Each argument is a file, or a folder that holds `ontology.yaml`. Both designs must pass the checks with no errors. Renames are not detected: a renamed class or attribute shows as a removal and an addition, so it counts as breaking. It checks that the new layout reads back as the same design before it writes anything, and it writes through a temporary file.
+## Add and find records
 
-`lattice export jsonschema` writes the design as JSON Schema (draft 2020-12) to standard output, so `lattice export jsonschema > schema.json` saves it. Each enum and each class becomes an entry in `$defs`. A child class refers to its parent with `allOf`, and a relation holds the identifier of its target, or a list of identifiers when it allows many. `unique` is not written, because JSON Schema cannot express it, and `lattice check` still enforces it. Before it writes, the command checks what JSON Schema cannot express, and refuses with `LAT-E020`, writing nothing to standard output. A pattern is written only when every part reads the same way in JSON Schema: literal characters, escapes of syntax characters, `\n`, `\t`, `\xHH`, and `\uHHHH`, anchors, `(?:...)` groups, quantifiers that follow a character, an escape, a class, or a group (a `?` after a quantifier makes it lazy), and classes of plain characters and ranges. Anything else is refused and named, such as `\d`, `\b`, `\u{...}`, the dot, a class inside a class, a set operation (`&&`, `--`, `~~`), or a quantifier after `^`, `$`, or another quantifier. The export also refuses a character beyond U+FFFF in a pattern, a class or enum name with a character other than a letter, a digit, `_`, or `-`, and an enum and a class that share a name. Errors and refusals go to standard error, so a redirected file is empty after a refusal. `lattice export owl` writes the design as Turtle, to standard output. A class is an `owl:Class`, and an enum is a class whose values are listed with `owl:oneOf`. Each value is an individual named `Enum.value`, and any character other than a letter, a digit, `-`, `.`, `_`, or `~` is percent-encoded. Each attribute and relation is a property named `Class.name`, so two classes can each have a `name` without sharing one. A scalar attribute is an `owl:DatatypeProperty` with an XSD range. A relation, or an attribute whose type is an enum, is an `owl:ObjectProperty` whose range is the target. A property that holds one value is an `owl:FunctionalProperty`. An abstract class and a unique attribute carry a note in their comments, because OWL cannot state either rule. OWL cannot state `required`, `pattern`, `min`, `max`, `unit`, `inverse`, or `examples`, so they are not written, and SHACL and the checks carry them. The export needs a namespace: an IRI with a scheme that ends in `#` or `/` and has no other `#`, such as `https://example.org/shop#`. The ontology is named by the namespace exactly as written, so that two namespaces never name one ontology. It refuses a missing or malformed namespace, a class, enum, attribute, or relation name with a character other than a letter, a digit, `_`, or `-`, and an enum and a class that share a name. Errors and refusals go to standard error, as they do for JSON Schema. `lattice export shacl` writes SHACL shapes as Turtle. Each class is a node shape named `ClassShape`, which targets the class with `sh:targetClass`, so a class named `CustomerShape` next to `Customer` is refused. The shape has one property shape for each attribute and relation of its class and of each class it inherits from, so a child's shape is flattened. Each property shape names the same property as the OWL export. A scalar attribute has `sh:datatype`, an enum attribute has `sh:in` with the enum's individuals, and a relation has `sh:class`. `required` gives `sh:minCount 1`, and a property that holds one value gives `sh:maxCount 1`. `min` and `max` give `sh:minInclusive` and `sh:maxInclusive`. A `pattern` is `sh:pattern`, which SHACL reads as XPath 2.0 does, so a pattern that uses `\x41`, `\f`, `\s`, `\w`, or `(?:` is refused, and so is an unescaped `^` inside a class or a `-` that is neither first, last, nor a range. The descriptions, and the notes for abstract classes and unique attributes, are `sh:description`. `unique` is not in SHACL Core, so Lattice checks it and the shapes do not state it. `synonyms`, `unit`, `inverse`, and `examples` are not written. The namespace and the naming rules are the same as for OWL. `lattice export python` writes the design as dataclasses, to standard output. Each enum is a `str` and `Enum` subclass whose members are its values, so each value must be a Python name, such as `in_progress`. Each class is a `@dataclass(kw_only=True)`, and a child class subclasses its parent, which is written first. A scalar attribute is typed `str`, `int`, `Decimal`, `bool`, `date`, or `datetime`, and an attribute whose type is an enum is typed with the enum. A relation is a `str` identifier of its target. A field that is not required is `| None = None`, and a field that holds many values is a list. The description, and the notes on abstract classes and unique attributes, are a docstring and comments. A name must be a Python identifier that is not a keyword, not a name that the module uses, and not two leading underscores, so a hyphen is refused, and so is a dunder name such as `__init__`, which a dataclass generates. The output needs Python 3.10 or later. Dataclasses cannot state `pattern`, `min`, `max`, `unit`, `unique`, `inverse`, `synonyms`, or `examples`, so they are not written. `lattice export typescript` writes the design as TypeScript types, to standard output. Each enum is a union of its values as string literals. Each class is an interface, and a child class extends its parent. A scalar attribute is typed `string`, `number`, or `boolean`; a date or a datetime is a `string`, as it is in JSON; a decimal is a `number`. An attribute whose type is an enum is typed with the enum, and a relation is a `string` identifier of its target. A field that is not required is optional (`?`), and a field that holds many values is an array. A property name that is not an identifier is quoted, so `"first-name"` is valid. A class and an enum must be identifiers that are not reserved words, not predeclared types such as `string`, and not the words that TypeScript reads as operators in a type (`keyof`, `readonly`, `unique`, `infer`, and `as`), and they may not share a name. The description, and the notes on abstract classes and unique attributes, are JSDoc comments, and a `*/` in a description is escaped. Types cannot state `pattern`, `min`, `max`, `unit`, `unique`, `inverse`, `synonyms`, or `examples`, so they are not written. `lattice export markdown` writes the design as a Markdown document, to standard output, for people to read. Each enum and each class is a heading, with its description as the paragraph under it. A class lists what it extends, its abstract note, its synonyms, and its examples. Its attributes are a table, with the type, whether the attribute is required, whether it holds many values, the constraints (`pattern`, `min`, `max`, `unit`, `unique`, the synonyms, and the examples), and the description. Its relations are a second table, with the target, whether the relation is required, whether it holds many values, the inverse, and the description. A name or a pattern is written as a code span, and every other text is escaped, so that a `*` or a `|` in a description reads as text. Markdown refuses no design that checks, so the command writes every one, and it is the only export that states every key of a design that checks.
+Records are examples of the things in your design. In `my-shop`, add one
+customer and one order, connect them, then check and query the data:
+
+```sh
+lattice add record Customer cust-001 --attrs '{"name":"Ada Lovelace","email":"ada@example.org"}'
+lattice add record Order ord-100 --attrs '{"placed_at":"2026-01-15T10:00:00Z","status":"pending"}'
+lattice link Order ord-100 customer cust-001
+lattice check-data
+lattice query Order --where status=pending --follow customer
+```
+
+The `data/` folder stores records as readable JSON Lines files. See
+[the data guide](../../docs/05-data-and-storage.md) for import, query, history,
+and deletion behavior.
 
 ## Use it from Rust
-
-`Project` holds one design. `Project::open` reads a folder, through its `ontology.yaml`, or a file, and checks it. `Project::from_text` checks text that is already in memory. The operations that match a command, `show`, `show_class`, `canonical_text`, `export`, `diff`, `add_text`, and `add_to_file`, call the same functions as that command. Each one refuses a design with errors and returns the report.
 
 ```rust
 use std::path::Path;
 
 use lattice_ontology::{export::Format, Project};
 
-let project = Project::open(Path::new("examples/shop"))?;
-println!("{}", project.show()?);                // what `lattice show` prints
-let customer = project.class("Customer")?;      // the class, with the members it inherits
-let owl = project.export(Format::Owl)?;         // what `lattice export owl` writes
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let project = Project::open(Path::new("examples/shop"))?;
+    println!("{}", project.show()?);
+
+    let order = project.class("Order")?;
+    let typescript = project.export(Format::TypeScript)?;
+    println!("{} attributes", order.attributes.len());
+    println!("{typescript}");
+    Ok(())
+}
 ```
 
-`add_text` returns the design with an item added, without writing it. `add_to_file` writes the item to the file, with the same link check and atomic write as `lattice add`, and then describes the text it wrote. The schema query (`classes`, `enums`, and `class`) returns owned values. Each inherited attribute or relation names the class that declares it.
+`Project::open` reads and checks a project. Its schema methods return owned
+values, including inherited attributes and relations. Record queries are
+available from an opened project; record writes through the Rust, Python, and
+Node libraries are not implemented yet.
 
-## Test it
+## Export formats
 
-```bash
-cargo test -p lattice-ontology
+`lattice export FORMAT` writes to standard output. The available formats are
+`jsonschema`, `owl`, `shacl`, `python`, `typescript`, and `markdown`. Some
+formats cannot express every Lattice rule; those exports explain what they
+cannot represent and refuse to produce incomplete output.
+
+See the [export format reference](../../docs/export-formats.md) for what each
+format includes, what it leaves out, and the limits it checks.
+
+## Build and test
+
+From the repository root:
+
+```sh
+cargo test --workspace --locked
+cargo clippy --workspace --all-targets --locked -- -D warnings
+cargo fmt --all -- --check
 ```
 
-The tests cover every rule in docs/04, the reader policy (nesting of 64 levels in each form, anchors and alias bombs, duplicate keys, NUL bytes, invalid UTF-8, the 1 MiB limit, and positions counted in characters), the exit codes, golden files for a known report (`tests/golden/shop-typo.txt`) and for the shop design (`tests/golden/shop-show.txt`), the starters that `lattice init` writes, the `show` command, and the JSON Schema export, with a golden file for the shop design (`tests/golden/export/shop.schema.json`). The OWL export has a golden file for the shop design (`tests/golden/export/shop.owl.ttl`), and its output is read back by oxttl, a second Turtle parser, which checks the statements that the mapping in docs/04 promises. The SHACL export has a golden file (`tests/golden/export/shop.shacl.ttl`), and its shapes are checked property by property. The Python export has a golden file (`tests/golden/export/shop.python.py`) and exact text for a small design, and its names are checked against Python's rules. The TypeScript export has a golden file (`tests/golden/export/shop.typescript.ts`), and its type-checking test (`tests/export_typescript.rs`) runs the TypeScript compiler under `--strict`. That test is ignored by default: set `LATTICE_TSC` to the compiler's JavaScript entry point and `LATTICE_NODE` to Node, and run it with `cargo test -p lattice-ontology -- --ignored`. The Python export's runtime tests (`tests/export_python_run.rs`) import the generated module under Python, which needs Python 3.10 or later. They are ignored by default: set `LATTICE_PYTHON` to the interpreter, or put `python` on the PATH, and run `cargo test -p lattice-ontology -- --ignored`. The Markdown export has a golden file for the shop design (`tests/golden/export/shop.md`), and its tests (`tests/export_markdown.rs`) check the text for a design that uses every key, the escaping, and the table cells, including a pattern that holds a pipe. The library facade's tests (`tests/project.rs`) check that each operation gives what its command gives, that a design with errors is refused, and that the schema query lists inherited members under their owner.
+Python and Node packages build the same Rust core from this checkout. Read the
+[Python guide](../../bindings/python/README.md) and
+[Node guide](../../bindings/node/README.md) for installation and API examples.
+The packages are not published yet.
 
-## Where things are
+## More help
 
-- `src/yaml.rs`: the reader. It builds the tree from saphyr's event parser and enforces the policy.
-- `src/schema.rs`: builds the schema model and checks the shape of each value.
-- `src/check.rs`: the rules that need the whole schema, such as class references and inheritance cycles.
-- `src/report.rs`: the findings and their layout.
-- `src/cli.rs`: the command line. It writes to the two streams it is given, so the binary and the Python package show the same output. `src/main.rs` is the binary that runs it.
-- `src/show.rs`: the views that `lattice show` prints, the whole design and one class.
-- `src/canon.rs`: the canonical layout that `lattice fmt` writes, and the check that the layout reads back as the same design.
-- `src/add.rs`: the `lattice add` command, which inserts the new lines as text.
-- `src/files.rs`: the link check and the atomic write that the commands share.
-- `src/diff.rs`: the comparison of two designs and the category of each change.
-- `src/names.rs`: naming rules and the suggestions for close matches.
-- `src/init.rs` and `templates/`: the starters that `lattice init` writes.
-- `src/project.rs` and `src/query.rs`: the library facade, `Project`, and the schema query that it returns.
-- `src/export/`: the exports. `mod.rs` holds the formats and the checks that refuse a design a format cannot express. `jsonschema.rs` writes JSON Schema, `owl.rs` writes OWL as Turtle, `shacl.rs` writes SHACL shapes, and `turtle.rs` holds the Turtle that the OWL and SHACL exports share, and `python.rs` writes the Python dataclasses, and `typescript.rs` writes the TypeScript types, and `markdown.rs` writes the Markdown document.
+- [Shop tutorial](../../docs/16-shop-tutorial.md): create and change a schema.
+- [Schema language](../../docs/04-schema-language.md): classes, attributes,
+  relations, and constraints.
+- [Command and API reference](../../docs/07-commands-and-api.md): CLI options
+  and library examples.
+- [Roadmap](../../docs/13-roadmap-and-decisions.md): what is implemented and
+  what is planned.
 
-## Limits in this version
-
-- A file is at most 1 MiB.
-- Nesting is at most 64 levels, and anchors, aliases, and a second document are rejected.
-- Patterns use Rust's regular-expression syntax. A pattern that JSON Schema reads differently is refused at export with `LAT-E020`, and so is one that SHACL, which reads patterns as XPath does, reads differently.
-- The crate is not published yet (`publish = false`). The first release reserves the name ([ADR-014](../../docs/14-decisions.md)).
+Document ingestion, AI-assisted drafting, and ontology package imports are
+planned work; the current command does not provide them.

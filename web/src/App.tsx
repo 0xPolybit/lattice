@@ -6,23 +6,22 @@ import SchemaGraph from "./SchemaGraph";
 import latticeMark from "../../assets/brand/lattice-mark-github-dark.svg";
 
 const github = "https://github.com/0xPolybit/lattice";
-const selectedExample = (id: string) => examples.find((example) => example.id === id) ?? examples[0];
 
 function ExportPreview() {
-  const [activeId, setActiveId] = useState<string>("yaml");
-  const active = selectedExample(activeId);
+  const [activeIndex, setActiveIndex] = useState(0);
+  const active = examples[activeIndex];
 
   return (
     <div className="export-preview" data-ui="export-preview">
       <div aria-label="Choose a source or generated example" className="export-options" role="group">
-        {examples.map((example) => (
+        {examples.map((example, index) => (
           <Button
-            aria-pressed={activeId === example.id}
+            aria-pressed={activeIndex === index}
             className="export-option"
             key={example.id}
-            onClick={() => setActiveId(example.id)}
+            onClick={() => setActiveIndex(index)}
             size="sm"
-            variant={activeId === example.id ? "primary" : "ghost"}
+            variant={activeIndex === index ? "primary" : "ghost"}
           >
             {example.name}
           </Button>
