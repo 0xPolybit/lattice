@@ -115,7 +115,9 @@ The full core CI mode is `python scripts/test_local.py --ci-core`; it also runs 
 
 ## Project status
 
-The Phase 0 schema, command, and binding feature set is implemented. The remaining Phase 0 exit checks include confirmation of the remote CI matrix, registry publication and install verification, and a tutorial exercise with two first-time users. The CLI and language bindings can be built from source today. See the [roadmap status](docs/13-roadmap-and-decisions.md#current-phase-0-status) and [distribution guide](docs/10-install-and-distribution.md).
+Phase 0's schema, commands, bindings, and exporters are implemented. Phase 1's record writes, validation, CSV/JSON import, query, and forget commands are also implemented; query APIs are available in Rust, Python, and Node. The one-million-operation benchmark is recorded. Phase 1 still needs five short sessions with people who have not used Lattice before; see the [session guide](docs/phase1-user-sessions.md).
+
+The Phase 0 exit checklist still tracks remote CI confirmation, package publication and install verification, and a tutorial exercise with two first-time users. The CLI and language bindings can be built from source today. See the [roadmap status](docs/13-roadmap-and-decisions.md#current-phase-0-status) and [distribution guide](docs/10-install-and-distribution.md).
 
 ## Repository map
 
