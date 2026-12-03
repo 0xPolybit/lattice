@@ -191,9 +191,11 @@ impl PyProject {
             PyValueError::new_err(format!("cannot encode query results: {error}"))
         })?;
         let kwargs = PyDict::new(py);
-        kwargs.set_item("parse_float", PyModule::import(py, "decimal")?.getattr("Decimal")?)?;
-        Ok(PyModule::import(py, "json")?
-            .call_method("loads", (json,), Some(&kwargs))?)
+        kwargs.set_item(
+            "parse_float",
+            PyModule::import(py, "decimal")?.getattr("Decimal")?,
+        )?;
+        PyModule::import(py, "json")?.call_method("loads", (json,), Some(&kwargs))
     }
 
     /// The differences from this design to `other`, as dicts with `category`, `location`, and `message`.
