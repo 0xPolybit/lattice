@@ -1,12 +1,14 @@
 # 05 · Data and storage
 
-> **Status:** draft v1 (2026-11-28) · blueprint only · decisions: ADR-003
+> **Status:** draft v1 (2026-12-03) · JSONL replay and project loading implemented; remaining Phase 1 features are in progress · decisions: ADR-003
 
 Records are the things your design describes: this customer, that order. They are plain text files in your project, so git can track them, diff them, and restore them.
 
 ## The record format
 
-Each class has one file, named after the class in snake case. `Customer` is stored in `data/customer.jsonl`. Each line is one operation, written as JSON:
+Each class has one file, named after the class in snake case. `Customer` is stored in `data/customer.jsonl`. Non-CamelCase names that the schema checker allows with a warning, Windows reserved device names, and names too long for a portable filename use a stable `class-<digest>.jsonl` name instead. The project loader checks for filename collisions before reading logs.
+
+Each line is one operation, written as JSON:
 
 ```json
 {"op":"put","class":"Customer","id":"cust-001","attrs":{"name":"Ada Lovelace","email":"ada@example.org"},"at":"2026-11-28T09:00:00Z","source":"import:customers.csv#row=1"}
@@ -21,31 +23,35 @@ Each class has one file, named after the class in snake case. `Customer` is stor
 | `id` | all | The record's identifier, unique within its class |
 | `attrs` | `put` | The attribute values to set |
 | `relation`, `to` | `link`, `unlink` | The relation and the target record's `id` |
-| `at` | all | When the change was made, in ISO 8601 with a time zone. Defaults to the write time. |
+| `at` | all | When the change was made, in RFC 3339 with a time zone. Writers default to the write time. |
 | `source` | optional | Where the value came from, such as a file and row, or a drafting run and evidence item |
-| `valid_from`, `valid_to` | optional | The dates the fact holds in the world, when they are known |
+| `valid_from`, `valid_to` | optional | Calendar dates in `YYYY-MM-DD` form for when the fact holds in the world |
+
+Logs are UTF-8. A UTF-8 BOM is accepted only at the start of the first line. Blank lines, duplicate JSON keys, and JSON object values for attributes are errors. Each operation line is limited to 1 MiB, excluding an LF or CRLF line ending. Many-valued attributes use JSON arrays.
+
+Writers take an exclusive OS lock at `.lattice/records.lock`, validate against the current state, append one complete line, and flush it. If a write fails partway through, the writer restores the original file length. A valid final line without a newline is accepted; the next writer inserts the separator before its own line.
 
 ## How the current state is computed
 
 Lattice applies the lines of each file in order. The result is the current state.
 
 - `put` creates a record if it does not exist. Otherwise it updates only the attributes it names. Other attributes keep their values.
+- `link` adds a relation to a record and creates a relation-only record shell when its id has not appeared yet. `unlink` on an unknown id is a no-op and does not create a record.
 - A **single-valued relation** (`many: false`) keeps one target. A new `link` replaces the previous target.
 - A **many-valued relation** keeps a set of targets. `link` adds one, and `unlink` removes one.
-- `delete` hides a record from queries. Its lines stay in the file.
+- `delete` hides a record and clears its current attributes, relations, and valid-time/source metadata. Its lines stay in the file. A later `put` starts a clean record; links and unlinks between the delete and that put are ignored. Historical reads before the delete still show the earlier state.
 
 Nothing is ever edited in place. Changing a value means adding a line. Every earlier value stays in the file, so the history of a record can always be read.
 
-If the `at` values inside a file go backwards, Lattice warns, because the order of the lines and the order of time disagree.
+If a line's `at` value is earlier than any earlier line's timestamp, Lattice warns, because the order of the lines and the order of time disagree.
 
 ## Asking "what was true then?"
 
-Two filters are available on every query.
+Phase 1 implements the event-time filter. Valid-time metadata is preserved and date-checked; the `--valid-at` query filter is planned for a later phase.
 
 - `--as-of <timestamp>` applies only the lines whose `at` is at or before the timestamp. It answers "what did the system know then?"
-- `--valid-at <date>` keeps records whose `valid_from` and `valid_to` cover the date. It answers "what was true in the world then?"
 
-Both are optional, and both work on plain files.
+`--as-of` is optional and uses an RFC 3339 timestamp with a time zone.
 
 ## What is checked, and when
 
