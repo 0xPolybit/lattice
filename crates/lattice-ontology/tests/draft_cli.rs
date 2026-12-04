@@ -1,6 +1,11 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::{
+    io::{Read, Write},
+    net::TcpListener,
+    thread,
+};
 
 static NEXT: AtomicUsize = AtomicUsize::new(0);
 
@@ -42,6 +47,68 @@ fn run(dir: &Path, args: &[&str]) -> (i32, String, String) {
     )
 }
 
+fn serve_requests(count: usize, response: String) -> (String, thread::JoinHandle<Vec<String>>) {
+    serve_responses(vec![response; count])
+}
+
+fn serve_responses(responses: Vec<String>) -> (String, thread::JoinHandle<Vec<String>>) {
+    serve_http_responses(responses.into_iter().map(|body| (200, body)).collect())
+}
+
+fn serve_http_responses(
+    responses: Vec<(u16, String)>,
+) -> (String, thread::JoinHandle<Vec<String>>) {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let endpoint = format!("http://{}/v1", listener.local_addr().unwrap());
+    let server = thread::spawn(move || {
+        responses
+            .into_iter()
+            .map(|(status, response)| {
+                let (mut stream, _) = listener.accept().unwrap();
+                let mut request = Vec::new();
+                let mut buffer = [0; 4096];
+                loop {
+                    let read = stream.read(&mut buffer).unwrap();
+                    if read == 0 {
+                        break;
+                    }
+                    request.extend_from_slice(&buffer[..read]);
+                    let text = String::from_utf8_lossy(&request);
+                    let Some((headers, body)) = text.split_once("\r\n\r\n") else {
+                        continue;
+                    };
+                    let content_length = headers
+                        .lines()
+                        .find_map(|line| {
+                            line.to_ascii_lowercase()
+                                .strip_prefix("content-length: ")
+                                .and_then(|value| value.parse::<usize>().ok())
+                        })
+                        .unwrap_or_default();
+                    if body.len() >= content_length {
+                        break;
+                    }
+                }
+                let request = String::from_utf8(request).unwrap();
+                let status_text = match status {
+                    200 => "OK",
+                    400 => "Bad Request",
+                    _ => "Error",
+                };
+                write!(
+                    stream,
+                    "HTTP/1.1 {status} {status_text}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                    response.len(),
+                    response
+                )
+                .unwrap();
+                request
+            })
+            .collect()
+    });
+    (endpoint, server)
+}
+
 #[test]
 fn heuristic_draft_emits_valid_schema_and_verbatim_evidence() {
     let scratch = Scratch::new();
@@ -54,7 +121,15 @@ fn heuristic_draft_emits_valid_schema_and_verbatim_evidence() {
     assert_eq!(code, 0, "{stderr}");
     let (code, stdout, stderr) = run(
         scratch.path(),
-        &["draft", "--provider", "none", "--min-support", "1"],
+        &[
+            "draft",
+            "--provider",
+            "none",
+            "--model",
+            "unused-model",
+            "--min-support",
+            "1",
+        ],
     );
     assert_eq!(code, 0, "{stdout}{stderr}");
     assert!(
@@ -83,9 +158,9 @@ fn heuristic_draft_emits_valid_schema_and_verbatim_evidence() {
     assert!(proposal_ids.contains(&"attribute:Customer:email".to_string()));
     assert!(proposal_ids.contains(&"relation:Customer:places:Order".to_string()));
     assert!(draft.join("rejected.jsonl").is_file());
-    assert!(std::fs::read_to_string(draft.join("report.md"))
-        .unwrap()
-        .contains("Provider: heuristic"));
+    let report = std::fs::read_to_string(draft.join("report.md")).unwrap();
+    assert!(report.contains("Provider: heuristic"));
+    assert!(report.contains("- Model: none"), "{report}");
 }
 
 #[test]
@@ -348,6 +423,231 @@ fn no_class_candidates_report_error_without_writing_a_bundle() {
         "{stderr}"
     );
     assert!(!scratch.path().join("draft").exists());
+}
+
+#[test]
+fn model_draft_counts_only_grounded_support_and_caches_responses() {
+    let scratch = Scratch::new();
+    let source = scratch.path().join("policies");
+    std::fs::create_dir_all(&source).unwrap();
+    std::fs::write(source.join("one.md"), "Customer has email.").unwrap();
+    std::fs::write(source.join("two.md"), "Customer exists.").unwrap();
+    let (code, _, stderr) = run(scratch.path(), &["ingest", "policies"]);
+    assert_eq!(code, 0, "{stderr}");
+
+    let model_text = serde_json::json!({
+        "classes": [{"name": "Customer", "quote": "Customer has email."}],
+        "attributes": [{"class": "Customer", "name": "email", "type": "string", "quote": "Customer has email."}],
+        "relations": []
+    })
+    .to_string();
+    let response = serde_json::json!({
+        "choices": [{"message": {"content": model_text}}]
+    })
+    .to_string();
+    let (endpoint, server) = serve_requests(2, response);
+    let args = [
+        "draft",
+        "--provider",
+        "openai-compatible",
+        "--base-url",
+        endpoint.as_str(),
+        "--model",
+        "test-model",
+        "--min-support",
+        "2",
+    ];
+
+    let (code, stdout, stderr) = run(scratch.path(), &args);
+    assert_eq!(code, 0, "{stdout}{stderr}");
+    let requests = server.join().unwrap();
+    assert_eq!(requests.len(), 2);
+    assert!(requests
+        .iter()
+        .all(|request| request.starts_with("POST /v1/chat/completions HTTP/1.1")));
+
+    let draft = scratch.path().join("draft");
+    assert!(!draft.join("ontology.yaml").exists());
+    let rejected = std::fs::read_to_string(draft.join("rejected.jsonl")).unwrap();
+    assert!(rejected.lines().any(|line| {
+        let proposal: serde_json::Value = serde_json::from_str(line).unwrap();
+        proposal["id"] == "class:Customer"
+            && proposal["support"] == 1
+            && proposal["reason"]
+                .as_str()
+                .unwrap()
+                .contains("below --min-support 2")
+    }));
+
+    let (code, _, stderr) = run(scratch.path(), &args);
+    assert_eq!(code, 2, "{stderr}");
+    assert!(
+        stderr.contains("draft folder already contains files"),
+        "{stderr}"
+    );
+}
+
+#[test]
+fn model_draft_retries_one_invalid_response() {
+    let scratch = Scratch::new();
+    let source = scratch.path().join("policies");
+    std::fs::create_dir_all(&source).unwrap();
+    std::fs::write(source.join("policy.md"), "Customer has email.").unwrap();
+    let (code, _, stderr) = run(scratch.path(), &["ingest", "policies"]);
+    assert_eq!(code, 0, "{stderr}");
+
+    let model_text = serde_json::json!({
+        "classes": [{"name": "Customer", "quote": "Customer has email."}],
+        "attributes": [{"class": "Customer", "name": "email", "type": "string", "quote": "Customer has email."}],
+        "relations": []
+    })
+    .to_string();
+    let invalid_text = serde_json::json!({
+        "classes": [{"name": "Customer", "quote": "Customer has\nemail."}],
+        "attributes": [],
+        "relations": []
+    })
+    .to_string();
+    let invalid = serde_json::json!({
+        "choices": [{"message": {"content": invalid_text}}]
+    })
+    .to_string();
+    let valid = serde_json::json!({
+        "choices": [{"message": {"content": model_text}}]
+    })
+    .to_string();
+    let (endpoint, server) = serve_responses(vec![invalid, valid]);
+    let args = [
+        "draft",
+        "--provider",
+        "openai-compatible",
+        "--base-url",
+        endpoint.as_str(),
+        "--model",
+        "test-model",
+        "--min-support",
+        "1",
+    ];
+
+    let (code, stdout, stderr) = run(scratch.path(), &args);
+
+    assert_eq!(code, 0, "{stdout}{stderr}");
+    let requests = server.join().unwrap();
+    assert_eq!(requests.len(), 2);
+    assert!(requests[1].contains("one physical source line"));
+    let report = std::fs::read_to_string(scratch.path().join("draft/report.md")).unwrap();
+    assert!(
+        report.contains("Chunks skipped after invalid model output: 0"),
+        "{report}"
+    );
+    let ontology = std::fs::read_to_string(scratch.path().join("draft/ontology.yaml")).unwrap();
+    assert!(ontology.contains("email: {type: string}"), "{ontology}");
+}
+
+#[test]
+fn declined_hosted_draft_sends_no_request_and_shows_the_endpoint() {
+    let scratch = Scratch::new();
+    let source = scratch.path().join("policies");
+    std::fs::create_dir_all(&source).unwrap();
+    std::fs::write(source.join("policy.md"), "Customer exists.").unwrap();
+    let (code, _, stderr) = run(scratch.path(), &["ingest", "policies"]);
+    assert_eq!(code, 0, "{stderr}");
+
+    let endpoint = "https://models.example.invalid/v1";
+    let (code, stdout, stderr) = run(
+        scratch.path(),
+        &[
+            "draft",
+            "--provider",
+            "openai-compatible",
+            "--base-url",
+            endpoint,
+            "--model",
+            "test-model",
+            "--min-support",
+            "1",
+        ],
+    );
+    assert_eq!(code, 2, "{stdout}{stderr}");
+    assert!(
+        stdout.contains("https://models.example.invalid/v1/chat/completions"),
+        "{stdout}"
+    );
+    assert!(stderr.contains("no document text was sent"), "{stderr}");
+    assert!(!scratch.path().join("draft").exists());
+}
+
+#[test]
+fn model_provider_http_errors_return_exit_code_three_with_response_detail() {
+    let scratch = Scratch::new();
+    let source = scratch.path().join("policies");
+    std::fs::create_dir_all(&source).unwrap();
+    std::fs::write(source.join("policy.md"), "Customer exists.").unwrap();
+    let (code, _, stderr) = run(scratch.path(), &["ingest", "policies"]);
+    assert_eq!(code, 0, "{stderr}");
+
+    let (endpoint, server) = serve_http_responses(vec![(
+        400,
+        r#"{"error":{"message":"response_format is unsupported"}}"#.to_string(),
+    )]);
+    let (code, _, stderr) = run(
+        scratch.path(),
+        &[
+            "draft",
+            "--provider",
+            "openai-compatible",
+            "--base-url",
+            &endpoint,
+            "--model",
+            "test-model",
+            "--min-support",
+            "1",
+        ],
+    );
+    assert_eq!(code, 3, "{stderr}");
+    assert!(stderr.contains("HTTP 400"), "{stderr}");
+    assert!(
+        stderr.contains("response_format is unsupported"),
+        "{stderr}"
+    );
+    assert_eq!(server.join().unwrap().len(), 1);
+}
+
+#[test]
+fn invalid_model_chunks_are_named_when_no_class_candidate_survives() {
+    let scratch = Scratch::new();
+    let source = scratch.path().join("policies");
+    std::fs::create_dir_all(&source).unwrap();
+    std::fs::write(source.join("policy.md"), "Customer exists.").unwrap();
+    let (code, _, stderr) = run(scratch.path(), &["ingest", "policies"]);
+    assert_eq!(code, 0, "{stderr}");
+
+    let invalid = serde_json::json!({
+        "choices": [{"message": {"content": "not JSON"}}]
+    })
+    .to_string();
+    let (endpoint, server) = serve_responses(vec![invalid.clone(), invalid]);
+    let (code, _, stderr) = run(
+        scratch.path(),
+        &[
+            "draft",
+            "--provider",
+            "openai-compatible",
+            "--base-url",
+            &endpoint,
+            "--model",
+            "test-model",
+            "--min-support",
+            "1",
+        ],
+    );
+    assert_eq!(code, 2, "{stderr}");
+    assert!(
+        stderr.contains("no class candidates were found"),
+        "{stderr}"
+    );
+    assert!(stderr.contains("policy.md:1"), "{stderr}");
+    assert_eq!(server.join().unwrap().len(), 2);
 }
 
 #[test]

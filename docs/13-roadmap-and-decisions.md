@@ -11,7 +11,7 @@ On 2026-11-28 the project owner agreed with the recommendation on each of the fi
 | Name and packages | The project is **Lattice**. The packages are `lattice-ontology` on PyPI, npm, and crates.io. The Python import is `lattice_ontology`, and the command is `lattice`. | Package names throughout ([10](10-install-and-distribution.md)). Names are reserved by publishing the first release. A trademark search is a launch step (section 4). |
 | Schema language | Lattice has its own simple YAML language ([04](04-schema-language.md)). A LinkML export is planned for Phase 4. | No LinkML dependency in version 1. The export is a later feature. |
 | First audience | **1. App developers**, including people who publish packages for them. **2. Domain experts.** **3. Small teams.** Enterprise is deferred. | The order of work in section 3, and the examples in [12](12-examples.md). |
-| Licence | Keep **MIT**, as in the repository's `LICENSE` file. Dependencies stay permissive: MIT, Apache-2.0, BSD, ISC, or Unicode-3.0. | [11](11-security-and-privacy.md) and ADR-013 |
+| Licence | Keep **MIT**, as in the repository's `LICENSE` file. Dependencies stay permissive: MIT, Apache-2.0, BSD, ISC, Unicode-3.0, or CDLA-Permissive-2.0 for HTTPS root certificates. | [11](11-security-and-privacy.md) and ADR-013 |
 | AI drafting | **Off by default.** Local models come first, and Ollama is the recommended option. A hosted model needs consent on every run. | [08](08-ai-drafting.md) and ADR-006 |
 
 ## 2 · Who it is for, phase by phase
@@ -66,7 +66,7 @@ Phase 0 feature implementation is complete: no missing product feature was ident
 
 ### Scope review of the current implementation
 
-- The command set, schema features, exporters, edit behavior, and `diff` rules match the Phase 0 plan. Phase 1 JSONL record writes, `check-data`, CSV/JSON import, query, and forget are implemented. Rust, Python, and Node expose record queries. Local document ingestion, offline heuristic drafting, and evidence-backed review are implemented as the first Phase 2 slice; model providers, other sources, package resolution, plugins, SQLite, SPARQL, LinkML, and enterprise services remain later work. The informational landing page is a separate Vite site.
+- The command set, schema features, exporters, edit behavior, and `diff` rules match the Phase 0 plan. Phase 1 JSONL record operations, `check-data`, CSV/JSON import, query, and forget are implemented. Rust, Python, and Node expose record queries. Phase 2 local/export ingestion, Git and PDF sources, heuristic and model-assisted drafting, and evidence-backed review are implemented; package resolution, plugins, SQLite, SPARQL, LinkML, and enterprise services remain later work. The informational landing page is a separate Vite site.
 - The reader's file-size and nesting limits, bomb fixtures, complete error corpus, and full hint coverage improve reliability for the specified reader and diagnostics. Keep them.
 - `add` preserving comments and the exporters refusing designs they cannot represent improve the documented editing and interoperability behavior. Keep them.
 - The Node release guard and platform packages add release checks beyond the command-line feature list. They protect Phase 0 distribution by checking the actual npm tarball contents, platform module headers, and included licences. Keep this release support.
@@ -94,7 +94,7 @@ Phase 0 feature implementation is complete: no missing product feature was ident
 
 **Build.** `ingest` for folders, ChatGPT and Slack exports, git repositories, and PDF text through `pdftotext`. `draft` with the `ollama` and `openai-compatible` providers, and the heuristic baseline. `review`. Grounding and caching. Consent on every hosted run.
 
-**Current implementation status (2026-12-04).** `lattice ingest` reads local Markdown, text, CSV, JSON, and JSONL files recursively into `.lattice/ingest/documents.jsonl`, skipping generated draft bundles. `lattice draft --provider none` creates a checked draft bundle with heuristic class, attribute, and relation proposals and verbatim evidence. Reserved attributes, member name collisions, ambiguous relation verbs, and proposals without supported parent or target classes are rejected with reasons. If class candidates are found but none meets the support threshold, the rejected proposals and report are saved without an invalid ontology; if no class candidates are found, no bundle is written. `lattice review` displays support and source quotes, checks the final ontology, and writes accepted proposals only after confirmation. Model providers and other source formats remain to be implemented.
+**Current implementation status (2026-12-05).** `lattice ingest` reads local Markdown, text, CSV, JSON, and JSONL files, ChatGPT and Slack JSON ZIP exports, tracked Git revisions, and PDF text via `pdftotext`. It replaces `.lattice/ingest/documents.jsonl` only after the source is fully read. `lattice draft` supports the offline heuristic baseline, local Ollama, and OpenAI-compatible chat completions. Model output must include exact source quotes; only grounded quotes count toward support, invalid model responses are retried once and then skipped, and valid responses are cached under `.lattice/cache/`. Remote endpoints require consent on each invocation. `lattice review` displays support and source quotes, checks the final ontology, and writes accepted proposals only after confirmation.
 
 **Exit criteria.**
 
@@ -156,7 +156,7 @@ Before the first public release:
 | Plugins are misused | Confirmation before first use. Documentation that says plugins are not sandboxed. |
 | Users expect a graphical editor | The OWL export works with Protégé in version 1. A playground later, if asked for. |
 | The name conflicts with an existing trademark | The trademark search in section 4, before launch. |
-| Hosted-model use without consent | Consent on every run. Logs record names and hashes only. |
+| Hosted-model use without consent | The final endpoint is parsed before classifying it as local or hosted. Consent is required on every hosted run; Lattice writes no model-request log. |
 
 ## 7 · Team decisions in Phase 0
 

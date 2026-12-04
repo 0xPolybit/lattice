@@ -18,6 +18,7 @@ pub mod export;
 pub mod files;
 mod ingest;
 pub mod init;
+mod model;
 pub mod names;
 pub mod project;
 pub mod query;

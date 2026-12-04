@@ -26,6 +26,36 @@ pub fn link_problem(file: &Path) -> Option<String> {
     None
 }
 
+/// Creates one directory, or accepts an existing real directory without following a link.
+pub(crate) fn ensure_real_directory(path: &Path) -> std::io::Result<()> {
+    match std::fs::symlink_metadata(path) {
+        Ok(metadata) if metadata.is_dir() && !metadata.file_type().is_symlink() => Ok(()),
+        Ok(_) => Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "expected a real directory",
+        )),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            match std::fs::create_dir(path) {
+                Ok(()) => Ok(()),
+                Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
+                    match std::fs::symlink_metadata(path) {
+                        Ok(metadata) if metadata.is_dir() && !metadata.file_type().is_symlink() => {
+                            Ok(())
+                        }
+                        Ok(_) => Err(std::io::Error::new(
+                            std::io::ErrorKind::InvalidInput,
+                            "expected a real directory",
+                        )),
+                        Err(error) => Err(error),
+                    }
+                }
+                Err(error) => Err(error),
+            }
+        }
+        Err(error) => Err(error),
+    }
+}
+
 /// The file's own name, such as `ontology.yaml`, for a message. A path without a name is shown whole.
 fn file_name(file: &Path) -> String {
     file.file_name().map_or_else(

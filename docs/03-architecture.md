@@ -70,7 +70,7 @@ web/                     informational Vite site (separate from the core)
 
 ## Technology choices
 
-Each library below was checked on 2026-11-28 for licence and maintenance ([15](15-references.md)).
+The selected libraries and licences are listed in [15](15-references.md); implementation dependency versions reflect the lockfiles dated there.
 
 | Need | Choice | Licence | Note |
 |---|---|---|---|
@@ -78,7 +78,8 @@ Each library below was checked on 2026-11-28 for licence and maintenance ([15](1
 | Command line | `clap` 4.x | MIT or Apache-2.0 | Standard |
 | YAML | `saphyr-parser` 0.4.1, the event parser of saphyr, chosen by a spike | MIT or Apache-2.0 | The reader builds its own tree from events. `serde_yaml` is deprecated and not used. See ADR-011. |
 | JSON | `serde`, `serde_json` | MIT or Apache-2.0 | Standard |
-| AI model calls (optional) | `reqwest` 0.13.x | MIT or Apache-2.0 | Used only when a provider is configured |
+| AI model calls (optional) | `ureq` 2.12.x | MIT or Apache-2.0 | Blocking HTTP requests, used only when a provider is configured |
+| Provider endpoint parsing | `url` 2.x | MIT or Apache-2.0 | Parses hosts before consent and API-key rules are applied |
 | Local record store (optional) | `rusqlite` 0.43.x | MIT | Bundles SQLite |
 | Turtle reader in the tests | `oxttl` 0.2.x, with `oxrdf` 0.3.x | MIT or Apache-2.0 | Reads the OWL export back, so the golden file is checked by a second parser. The writer is hand-written, because oxttl's serializer cannot write RDF lists (`owl:oneOf`). |
 | SPARQL (optional) | Oxigraph | Apache-2.0 or MIT | Behind a feature flag |

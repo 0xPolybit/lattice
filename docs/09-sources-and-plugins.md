@@ -1,6 +1,6 @@
 # 09 · Sources and plugins
 
-> **Status:** draft v1 (2026-11-28) · recursive local text-file ingestion is implemented; export, Git, PDF, and plugin sources remain planned · decisions: ADR-009
+> **Status:** draft v1 (2026-12-05) · local files, ChatGPT and Slack export ZIPs, Git revisions, and PDF text ingestion are implemented; plugins remain planned · decisions: ADR-009
 
 A source is anywhere documents or records come from. Version 1 reads common files and exports directly. Everything else is a plugin: a separate program, written in any language, installed through any package manager.
 
@@ -8,13 +8,13 @@ A source is anywhere documents or records come from. Version 1 reads common file
 
 | Source | How to use it | Notes |
 |---|---|---|
-| A folder of text files | `lattice ingest ./folder` | Markdown, plain text, CSV, JSON, and JSON Lines |
-| ChatGPT data export | `lattice ingest export.zip --as chatgpt` | Reads the conversation file from the export. The exact layout is confirmed against real exports in Phase 2. |
-| Slack export | `lattice ingest slack-export.zip --as slack` | Channel and thread structure are kept. Layout confirmed in Phase 2. |
-| Git repository | `lattice ingest ./repo --git --rev HEAD` | Reads the files at a revision, using the `git` command |
-| PDF text | `lattice ingest ./papers --as pdf` | Uses `pdftotext` if it is installed. Lattice does not bundle a PDF engine in version 1. |
+| Local files | `lattice ingest ./folder` | Markdown, plain text, CSV, JSON, and JSON Lines; folders are recursive |
+| ChatGPT data export | `lattice ingest export.zip --as chatgpt` | Reads text from `conversations.json` and numbered conversation JSON files; non-text parts are skipped. See [OpenAI's export guide](https://help.openai.com/en/articles/7260999-exporting-your-chatgpt-history-and-data). |
+| Slack export | `lattice ingest slack-export.zip --as slack` | Reads date-named channel and conversation message files; includes timestamps, users, and thread timestamps. File attachments are not included. See [Slack's export guide](https://slack.com/help/articles/220556107-How-to-read-Slack-data-exports). |
+| Git repository | `lattice ingest ./repo --git --rev HEAD` | Reads supported text files tracked at the selected commit, using Git |
+| PDF text | `lattice ingest ./papers --as pdf` | Uses `pdftotext` from Poppler; Lattice does not bundle a PDF engine |
 
-The local source is implemented. It reads a supported file or recursively reads Markdown, plain text, CSV, JSON, and JSON Lines from a folder. Folder ingestion skips `.git`, `.lattice`, `draft`, `node_modules`, `target`, and `.lattice-draft-tmp-*`, and does not follow symbolic links. It writes `.lattice/ingest/documents.jsonl`, replacing the previous ingest file. An input with no supported files is an error and leaves the previous file intact. Folder IDs use normalized paths relative to the selected folder; a single file uses its file name. Other listed source types remain planned. Every source produces the same thing: a list of documents.
+Each source writes `.lattice/ingest/documents.jsonl`, replacing the previous ingest only after the entire source has been read. An input with no supported documents or a source read error leaves the previous ingest file intact. Folder paths become normalized, stable source IDs. Git reads a commit snapshot and ignores uncommitted files. ChatGPT conversations and Slack message files become separate documents. PDF folders are processed recursively; scanned pages without embedded text produce no OCR because Lattice only calls `pdftotext`. Every source uses the same document format.
 
 ## The document format
 
@@ -26,11 +26,11 @@ Sources write documents as JSON Lines, one document per line. The file is kept i
 
 | Field | Meaning |
 |---|---|
-| `id` | Stable for the path within the selected folder; every document ID must be unique within the ingest file. A single-file input uses its file name. |
-| `source` | Where the text came from, such as a file path or an export reference |
-| `time` | When the text was written, when that is known. Local file ingestion omits it. |
+| `id` | Stable for the source item; every document ID must be unique within the ingest file. |
+| `source` | Where the text came from, such as a file path, ChatGPT conversation ID, Slack export path, or Git path |
+| `time` | Optional source timestamp. Built-in readers currently omit this field; Slack message timestamps remain in the transcript text. |
 | `text` | The text itself |
-| `metadata` | Anything else the source knows, such as a section or author |
+| `metadata` | Other source details; ChatGPT includes a conversation title and Slack includes the export path |
 
 Drafting and imports read this format, so any source that writes it works with them.
 
@@ -74,3 +74,4 @@ These are not part of version 1. Each would be a separate package.
 - No live connections. Sources are read on request, from files or exports.
 - No scheduling. Re-running an ingest is the user's job, or a job the user sets up in their own system.
 - No automatic removal of personal data from documents. See [11](11-security-and-privacy.md).
+- ChatGPT and Slack exports must be JSON ZIP exports. Git ingestion requires the `git` command; PDF ingestion requires `pdftotext` from Poppler.

@@ -1,6 +1,6 @@
 # 08 · AI drafting
 
-> **Status:** draft v1 (2026-11-28) · local ingestion, the offline heuristic baseline, and local proposal review are implemented; model providers remain planned · decisions: ADR-006, ADR-007
+> **Status:** draft v1 (2026-12-05) · local and export ingestion, Git/PDF sources, heuristic drafting, Ollama, OpenAI-compatible models, and evidence-backed proposal review are implemented · decisions: ADR-006, ADR-007
 
 Drafting helps someone who has a folder of documents but no ontology yet. It reads the documents and proposes a first design. **The tool proposes; a person decides.** Nothing is accepted automatically unless the user asks for it.
 
@@ -14,6 +14,8 @@ lattice draft --provider none                  # creates draft/ from ingested do
 lattice review draft/                          # accept or reject proposals, then confirm the update
 lattice check                                  # check the design after review
 ```
+
+To use a local Ollama server, run `lattice draft --provider ollama --model <model>`. For a remote OpenAI-compatible service, set `LATTICE_API_KEY` if it requires a key, then run `lattice draft --provider openai-compatible --model <model>` and approve the per-run prompt. The prompt shows the endpoint that will receive the text. In scripts, pass `--consent-hosted` for that run.
 
 Drafting writes into a new or empty `draft/` folder. It never writes to the project's `ontology.yaml`. `review` shows each eligible proposal with its support and source quotes, then applies accepted proposals only after the complete ontology passes `lattice check` and you confirm the update.
 
@@ -33,21 +35,20 @@ When class proposals are found but none meets the support threshold, Lattice sav
 | Provider | How it connects | Does data leave the machine? | Status |
 |---|---|---|---|
 | `none` (default) | Heuristic only | No | Implemented baseline |
-| `ollama` | A local Ollama server | No | Version 1. Recommended for private documents. |
-| `openai-compatible` | Any server with the OpenAI-style API, such as OpenAI, LM Studio, vLLM, or the llama.cpp server | Yes, unless the server is local | Version 1 |
-| `anthropic` | The Anthropic Messages API | Yes | Phase 2 |
+| `ollama` | Ollama's local chat API | No for a local endpoint; a remote endpoint needs consent | Implemented. Recommended for private documents. |
+| `openai-compatible` | A server with the OpenAI-style chat completions API, such as OpenAI, LM Studio, vLLM, or llama.cpp | Yes for a remote endpoint; local endpoints do not need consent | Implemented |
 
-Keys come only from environment variables, such as `LATTICE_API_KEY`. They never go into a project file.
+The OpenAI API key comes from the `LATTICE_API_KEY` environment variable. It never goes into a project file and is sent to remote endpoints only over HTTPS. Other compatible servers may not need a key. Custom endpoints must use `http://` or `https://` URLs without user information, queries, or fragments. The OpenAI-compatible provider uses chat completions with JSON response mode, `max_tokens`, and temperature 0; servers must support those request fields. Lattice does not follow provider redirects, so configure the final request endpoint directly.
 
 ## What happens inside
 
-1. **Split** each document into chunks at headings or paragraph breaks, at most about 1,200 tokens each. Model providers are planned; the current heuristic scans full document text.
-2. **Ask** the model, for each chunk, with a fixed and versioned prompt. The model returns JSON. It lists candidate classes, attributes, and relations. Each one comes with evidence quotes.
-3. **Validate** the response against the proposal format. If it is invalid, retry once. If it is still invalid, skip the chunk and note that in the report.
-4. **Ground** every proposal. Each quote must appear in the source chunk, with whitespace and capitalization normalized. A proposal with no verified quote is rejected and written to `rejected.jsonl`.
-5. **Merge** proposals across chunks and documents, by normalized name and synonyms.
+1. **Split** each document into chunks of at most 4,800 UTF-8 bytes, ending at whitespace where possible. This is roughly 1,200 tokens, but the estimate varies by language and model.
+2. **Ask** the model, for each chunk, with a fixed and versioned prompt. The model returns JSON. It lists candidate classes, attributes, and relations. Each one comes with an exact quote from one physical source line that includes the proposed name.
+3. **Validate** the response against the proposal format. If it is invalid, retry once. If it is still invalid, skip the chunk and note its source and line in the report, or in the error when no class candidate is found.
+4. **Ground** every proposal. Each quote must appear exactly in the original source document. A proposal with no verified quote is rejected and written to `rejected.jsonl`.
+5. **Merge** proposals across chunks and documents by normalized class and member names.
 6. **Score by support.** Support is the number of distinct documents that back a proposal. Items below `--min-support` are dropped. The default is 2 when there are five or more documents, and 1 otherwise.
-7. **Write** the draft folder.
+7. **Write** the draft folder. Only verified evidence contributes to the support count.
 
 ### Heuristic mode
 
@@ -78,14 +79,15 @@ Rejected proposals are not saved as decisions; run `review` again to reconsider 
 
 ## Cost and limits
 
-- Before any hosted call, Lattice prints an estimate of the tokens it will send.
-- `--max-tokens` sets a cap. When the cap is reached, the run stops and keeps the finished work.
-- Each chunk's response is cached under `.lattice/cache/`, keyed by provider, model, prompt version, and chunk. Re-running a draft costs nothing for unchanged chunks.
+- Before any hosted call, Lattice lists the source files and sizes and prints a rough input-token estimate.
+- `--max-tokens` caps generated tokens for each chunk. If the model returns invalid output, Lattice retries once, then skips that chunk and reports it.
+- Each valid response is cached under `.lattice/cache/model-responses/`, keyed by provider, endpoint, model, prompt version, output limit, and chunk. Re-running unchanged chunks with the same settings reuses the cached response. The cache can contain quoted source text; remove that folder to clear it.
 
 ## Privacy
 
-- Hosted providers need consent on every run. Before a hosted run, Lattice lists the files and their sizes and asks for consent. In a script, the run must include `--consent-hosted`. Consent is never saved in a file, so each run asks again.
-- `.lattice/logs/` records file names, sizes, hashes, and times. It never records document text.
+- Remote model endpoints need consent on every run, including when responses are already cached. Before the run, Lattice lists the endpoint, files, and file sizes and asks for consent. In a script, pass `--consent-hosted` for that invocation. Consent is never saved.
+- OpenAI-compatible endpoint failures return exit code 3 and include a short response detail when the server provides one. Lattice does not retry with a different request format; use a server that supports the documented chat-completions request.
+- Model response cache files are local and may contain source quotes. They are stored under `.lattice/`, which is ignored by Git.
 - For private documents, use a local provider.
 - Automatic redaction of personal data is not part of version 1.
 
@@ -106,5 +108,5 @@ Numbers are published only after they have been measured.
 | Over-generation | Too many classes, many of them duplicates | Support threshold; review |
 | Wrong structure | A concept modelled as a class when it is an attribute | Review; guidance in the report |
 | Bias in the documents | The draft mirrors one team's view | The report says the draft reflects the documents |
-| Data leaving the machine | Private documents sent to a hosted model | Consent; the local option; logs of what was sent |
+| Data leaving the machine | Private documents sent to a remote model | The per-run consent prompt lists source files; use a local provider for private documents |
 | Drift over time | Results change when the model changes | Versions recorded in the report; the cache keeps results |

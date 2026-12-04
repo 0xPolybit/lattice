@@ -18,7 +18,7 @@
 | ADR-010 | Enterprise features are deferred and archived | Blueprint default |
 | ADR-011 | The YAML parser is saphyr's event parser (`saphyr-parser`); `serde_yaml` is not used | Spike decision (2026-11-28); licence settled (ADR-013) |
 | ADR-012 | Checks outside the standard are documented, not hidden | Blueprint default |
-| ADR-013 | The project keeps MIT; dependencies must be permissive: MIT, Apache-2.0, BSD, ISC, or Unicode-3.0 | Owner decision (amended 2026-11-28) |
+| ADR-013 | The project keeps MIT; dependencies must be permissive: MIT, Apache-2.0, BSD, ISC, Unicode-3.0, or CDLA-Permissive-2.0 for HTTPS root certificates | Owner decision (amended 2026-11-28; implementation update 2026-12-05) |
 | ADR-014 | The project is Lattice; the packages are `lattice-ontology`, with the Python import `lattice_ontology` | Owner decision |
 | ADR-015 | Ontology packages use semantic versions with fixed diff rules; one version number for Lattice across all registries | Blueprint default |
 
@@ -151,9 +151,11 @@
 
 ## ADR-013 · Licence and dependencies
 
-**Decision (owner, 2026-11-28).** The project keeps the MIT licence in its `LICENSE` file. Dependencies must be permissive: MIT, Apache-2.0, BSD, ISC, or Unicode-3.0. The research sources are read for ideas only, and no code is copied from them. The owlready2 library is not used, because its licence is LGPL-3.0 ([11](11-security-and-privacy.md)).
+**Decision (owner, 2026-11-28; implementation update 2026-12-05).** The project keeps the MIT licence in its `LICENSE` file. Dependencies must be permissive: MIT, Apache-2.0, BSD, ISC, Unicode-3.0, or CDLA-Permissive-2.0 for HTTPS root certificates. The research sources are read for ideas only, and no code is copied from them. The owlready2 library is not used, because its licence is LGPL-3.0 ([11](11-security-and-privacy.md)).
 
 **Amended 2026-11-28.** Unicode-3.0 was added to the list, for `unicode-ident`. That crate is a compile-time dependency of `saphyr-parser`, through `thiserror` (see ADR-011). The owner agreed with the recommendation.
+
+**Implementation update (2026-12-05).** `webpki-roots`, used by the optional HTTPS model client, is licensed under [CDLA-Permissive-2.0](https://cdla.dev/permissive-2-0/). This permissive licence was added to the accepted dependency list. `blake3`'s declared licence also offers an Apache-2.0 option.
 
 **Why.** Permissive licences are simple for users and for companies that adopt the tool. Unicode-3.0 is also a permissive licence: its only conditions are to keep the copyright and licence notices.
 

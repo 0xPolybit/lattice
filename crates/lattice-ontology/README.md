@@ -56,7 +56,15 @@ The `data/` folder stores records as readable JSON Lines files. See
 [the data guide](../../docs/05-data-and-storage.md) for import, query, history,
 and deletion behavior.
 
-To ingest text documents and create an offline heuristic ontology draft, run `lattice ingest ./policies`, then `lattice draft --provider none`.
+To ingest text documents and create a grounded ontology draft, run `lattice ingest ./policies`, then choose a provider:
+
+```sh
+lattice draft --provider none
+lattice draft --provider ollama --model llama3.1
+lattice draft --provider openai-compatible --model your-model --consent-hosted
+```
+
+Remote model endpoints require consent for each run. Set `LATTICE_API_KEY` in the environment when the OpenAI API requires it.
 Markdown, text, CSV, JSON, and JSONL files are read recursively into
 `.lattice/ingest/documents.jsonl`. Run `lattice review` to inspect its source
 quotes and confirm which proposals to add to `ontology.yaml`.
@@ -120,7 +128,7 @@ The packages are not published yet.
 - [Roadmap](../../docs/13-roadmap-and-decisions.md): what is implemented and
   what is planned.
 
-Model-assisted drafting and ontology package imports are planned work. Local
-document ingestion, offline heuristic drafting, and evidence-backed proposal
-review are available through `lattice ingest`, `lattice draft --provider none`,
-and `lattice review`.
+Local files, ChatGPT and Slack exports, Git revisions, and PDF text can be
+ingested with `lattice ingest`. Heuristic and model-assisted drafting and
+evidence-backed proposal review are available through `lattice draft` and
+`lattice review`. Ontology package imports remain planned.
