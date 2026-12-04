@@ -137,6 +137,7 @@ where
         Some(("import", sub)) => records::import_from_args(sub, console),
         Some(("query", sub)) => records::query_from_args(sub, console),
         Some(("forget", sub)) => records::forget_from_args(sub, console),
+        Some(("ingest", sub)) => ingest_from_args(sub, console),
         Some(("diff", sub)) => {
             let old = PathBuf::from(sub.get_one::<String>("old").map_or("", String::as_str));
             let new = PathBuf::from(sub.get_one::<String>("new").map_or("", String::as_str));
@@ -304,6 +305,41 @@ fn command() -> Command {
         .subcommand(records::import_command())
         .subcommand(records::query_command())
         .subcommand(records::forget_command())
+        .subcommand(
+            Command::new("ingest")
+                .about("Read local text files into .lattice/ingest/documents.jsonl")
+                .arg(
+                    Arg::new("input")
+                        .value_name("FILE_OR_FOLDER")
+                        .required(true)
+                        .help("A text file or folder containing Markdown, text, CSV, JSON, or JSONL files"),
+                )
+                .arg(
+                    Arg::new("as")
+                        .long("as")
+                        .value_name("SOURCE")
+                        .value_parser(["documents"])
+                        .default_value("documents")
+                        .help("The source format to ingest (currently documents)"),
+                ),
+        )
+}
+
+fn ingest_from_args(args: &ArgMatches, console: &mut Console<'_>) -> u8 {
+    let input = args.get_one::<String>("input").map_or("", String::as_str);
+    match crate::ingest::ingest(Path::new("."), Path::new(input)) {
+        Ok(summary) => {
+            console.say_line(format!(
+                "Ingested {} document(s) into .lattice/ingest/documents.jsonl.",
+                summary.documents
+            ));
+            0
+        }
+        Err(error) => {
+            console.warn_line(format!("lattice: {error}"));
+            2
+        }
+    }
 }
 
 /// Creates the project folder in the current folder. Refusals are usage errors (exit 2).

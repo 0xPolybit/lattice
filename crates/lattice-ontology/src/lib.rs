@@ -15,6 +15,7 @@ pub mod diagnostic;
 pub mod diff;
 pub mod export;
 pub mod files;
+mod ingest;
 pub mod init;
 pub mod names;
 pub mod project;

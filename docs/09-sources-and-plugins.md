@@ -1,6 +1,6 @@
 # 09 · Sources and plugins
 
-> **Status:** draft v1 (2026-11-28) · blueprint only · decisions: ADR-009
+> **Status:** draft v1 (2026-11-28) · recursive local text-file ingestion is implemented; export, Git, PDF, and plugin sources remain planned · decisions: ADR-009
 
 A source is anywhere documents or records come from. Version 1 reads common files and exports directly. Everything else is a plugin: a separate program, written in any language, installed through any package manager.
 
@@ -14,21 +14,21 @@ A source is anywhere documents or records come from. Version 1 reads common file
 | Git repository | `lattice ingest ./repo --git --rev HEAD` | Reads the files at a revision, using the `git` command |
 | PDF text | `lattice ingest ./papers --as pdf` | Uses `pdftotext` if it is installed. Lattice does not bundle a PDF engine in version 1. |
 
-Every source produces the same thing: a list of documents.
+The local source is implemented. It reads a supported file or recursively reads Markdown, plain text, CSV, JSON, and JSON Lines from a folder. Folder ingestion skips `.git`, `.lattice`, `node_modules`, and `target`, and does not follow symbolic links. It writes `.lattice/ingest/documents.jsonl`, replacing the previous ingest file. An input with no supported files is an error and leaves the previous file intact. Folder IDs use normalized paths relative to the selected folder; a single file uses its file name. Other listed source types remain planned. Every source produces the same thing: a list of documents.
 
 ## The document format
 
 Sources write documents as JSON Lines, one document per line. The file is kept in `.lattice/ingest/`.
 
 ```json
-{"id":"doc-0007","source":"policies/leave.md","time":"2026-03-01","text":"Employees accrue 1.5 days of leave per month…","metadata":{"section":"2"}}
+{"id":"doc:handbook/leave.md","source":"handbook/leave.md","text":"Employees accrue 1.5 days of leave per month…","metadata":{}}
 ```
 
 | Field | Meaning |
 |---|---|
-| `id` | Unique within the ingest run |
+| `id` | Stable for the path within the selected folder; a single-file input uses its file name |
 | `source` | Where the text came from, such as a file path or an export reference |
-| `time` | When the text was written, when that is known |
+| `time` | When the text was written, when that is known. Local file ingestion omits it. |
 | `text` | The text itself |
 | `metadata` | Anything else the source knows, such as a section or author |
 
