@@ -65,7 +65,7 @@ bindings/node/           napi-rs → npm `lattice-ontology`
 examples/                runnable examples, tested in all three languages
 spikes/                  throwaway experiments that settled a decision (each has a RESULTS.md)
 docs/                    this blueprint
-web/                     landing page (reserved; not built yet)
+web/                     informational Vite site (separate from the core)
 ```
 
 ## Technology choices

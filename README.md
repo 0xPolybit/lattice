@@ -8,7 +8,12 @@
   </p>
 </div>
 
-Lattice is a Rust-first toolkit for designing, checking, editing, and exporting ontology schemas written in readable YAML. The Rust core powers the `lattice` command line and matching Rust, Python, and Node APIs.
+Lattice helps you describe the important things in a subject and how they
+connect, using a readable YAML file. That structured description is an
+ontology. For example, a shop might have Customers, Products, and Orders; an
+Order has a status and points to the Customer who placed it. Lattice checks the
+design and exports it for other tools. The Rust core powers the `lattice`
+command line and Rust, Python, and Node APIs.
 
 ## What it does
 
@@ -17,7 +22,7 @@ Lattice is a Rust-first toolkit for designing, checking, editing, and exporting 
 - Initialize, inspect, format, edit, and compare schema projects.
 - Export OWL/Turtle, SHACL, JSON Schema, Python dataclasses, TypeScript interfaces, and Markdown.
 
-The current product scope is schema design and export. Record storage and queries, document or chat ingestion, AI-assisted drafting, and ontology package resolution are planned work. The repository also includes a separate informational landing page in `web/`.
+The current product scope is schema design and export, JSONL record writes, `check-data` validation, CSV/JSON record import, query, and forget from the CLI. Record queries are also available from Rust, Python, and Node. Document or chat ingestion, AI-assisted drafting, and ontology package resolution are later-phase work. The repository also includes a separate informational landing page in `web/`.
 
 ## Quick start
 
@@ -42,6 +47,27 @@ lattice export jsonschema > shop.schema.json
 ```
 
 See the [shop tutorial](docs/16-shop-tutorial.md) for the full workflow, including edits, diffs, and use from Python and Node.
+
+## Try a small example
+
+Classes are kinds of things, such as `Customer`. Attributes are facts about
+them, such as a customer's `email`. Relations connect one thing to another,
+such as an `Order` belonging to a `Customer`.
+
+In the `shop` folder created above, add a customer and an order, connect them,
+then check and find the order:
+
+```sh
+lattice add record Customer cust-001 --attrs '{"name":"Ada Lovelace","email":"ada@example.org"}'
+lattice add record Order ord-100 --attrs '{"placed_at":"2026-01-15T10:00:00Z","status":"pending"}'
+lattice link Order ord-100 customer cust-001
+lattice check-data
+lattice query Order --where status=pending --follow customer
+```
+
+The words `class`, `attribute`, and `relation` are explained with examples in
+the [schema guide](docs/04-schema-language.md). The [data guide](docs/05-data-and-storage.md)
+explains importing and querying larger files.
 
 ## Python and Node
 
@@ -89,7 +115,9 @@ The full core CI mode is `python scripts/test_local.py --ci-core`; it also runs 
 
 ## Project status
 
-The Phase 0 schema, command, and binding feature set is implemented. The remaining Phase 0 exit checks include confirmation of the remote CI matrix, registry publication and install verification, and a tutorial exercise with two first-time users. The CLI and language bindings can be built from source today. See the [roadmap status](docs/13-roadmap-and-decisions.md#current-phase-0-status) and [distribution guide](docs/10-install-and-distribution.md).
+Phase 0's schema, commands, bindings, and exporters are implemented. Phase 1's record writes, validation, CSV/JSON import, query, and forget commands are also implemented; query APIs are available in Rust, Python, and Node. The one-million-operation benchmark is recorded. Phase 1's exit is complete by the owner's decision to accept four AI usability judgments in place of five new-user sessions; these are not human test results. See the [AI usability report](docs/phase1-ai-usability.md).
+
+The Phase 0 exit checklist still tracks remote CI confirmation, package publication and install verification, and a tutorial exercise with two first-time users. The CLI and language bindings can be built from source today. See the [roadmap status](docs/13-roadmap-and-decisions.md#current-phase-0-status) and [distribution guide](docs/10-install-and-distribution.md).
 
 ## Repository map
 

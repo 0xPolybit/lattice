@@ -13,6 +13,7 @@ use crate::canon::{self, FormatError};
 use crate::diff;
 use crate::export::{self, ExportError, Format};
 use crate::query::{self, ClassInfo, EnumInfo};
+use crate::records::{QueryOptions, QueryRecord, RecordError};
 use crate::report::{load_file, load_text, summary, Report};
 use crate::schema::Schema;
 use crate::show::{self, ShowError};
@@ -153,6 +154,19 @@ impl Project {
         query::class(self.checked()?, name).map_err(ProjectError::Class)
     }
 
+    /// Queries records stored beside the schema. A project created with `from_text` has no record directory.
+    pub fn query_records(
+        &self,
+        class_name: &str,
+        options: &QueryOptions,
+    ) -> Result<Vec<QueryRecord>, ProjectError> {
+        let schema = self.checked()?;
+        let file = self.path.as_ref().ok_or(ProjectError::NoProjectDirectory)?;
+        let project_dir = file.parent().unwrap_or_else(|| Path::new("."));
+        crate::records::query_records(project_dir, schema, class_name, options)
+            .map_err(ProjectError::Records)
+    }
+
     /// The schema of a design with no errors. Any other design is refused with its report.
     fn checked(&self) -> Result<&Schema, ProjectError> {
         self.schema()
@@ -180,6 +194,8 @@ pub enum ProjectError {
     Invalid(Report),
     /// The design was not read from a file, so the file cannot be changed.
     NoFile,
+    /// The design was created from text, so it has no directory containing record logs.
+    NoProjectDirectory,
     /// No class has the name that was asked for.
     Class(ShowError),
     /// The layout cannot be written, for example because the file has a comment.
@@ -188,6 +204,8 @@ pub enum ProjectError {
     Export(ExportError),
     /// The item cannot be added. The message names the file, or the problem with the item.
     Add(AddError),
+    /// A record log is malformed, or a record query cannot be performed.
+    Records(RecordError),
     /// The file cannot be read or written.
     File {
         file: PathBuf,
@@ -204,6 +222,10 @@ impl fmt::Display for ProjectError {
             ProjectError::NoFile => write!(
                 f,
                 "the design was not read from a file, so it cannot be changed on disk"
+            ),
+            ProjectError::NoProjectDirectory => write!(
+                f,
+                "the design was created from text, so no project directory is available for this operation"
             ),
             ProjectError::Class(error) => write!(f, "{error}"),
             ProjectError::Format(FormatError::Invalid(report)) => {
@@ -224,6 +246,7 @@ impl fmt::Display for ProjectError {
                 problems.len()
             ),
             ProjectError::Add(error) => write!(f, "{error}"),
+            ProjectError::Records(error) => write!(f, "{error}"),
             ProjectError::File { file, error } => {
                 write!(f, "cannot read or write {}: {error}", file.display())
             }

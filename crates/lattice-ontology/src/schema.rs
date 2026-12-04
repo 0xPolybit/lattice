@@ -38,6 +38,11 @@ pub struct Number {
 }
 
 impl Number {
+    /// Whether the exact decimal value has no fractional part.
+    pub(crate) fn is_integer_value(&self) -> bool {
+        self.digits.is_empty() || self.point >= self.digits.len() as i64
+    }
+
     /// Compares two numbers exactly.
     pub fn compare(&self, other: &Number) -> std::cmp::Ordering {
         use std::cmp::Ordering;
@@ -572,14 +577,14 @@ fn number(entry: &Entry, diags: &mut Vec<Diagnostic>) -> Option<Spanned<Number>>
 
 /// Why a written number cannot be read.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum NumberError {
+pub(crate) enum NumberError {
     NotANumber,
     ExponentTooLarge,
 }
 
 /// Reads a number exactly: an optional sign, digits, an optional fraction, and an optional
 /// exponent. Words such as `inf` and `NaN` are not numbers. Only ASCII digits are accepted.
-fn parse_number(text: &str) -> Result<Number, NumberError> {
+pub(crate) fn parse_number(text: &str) -> Result<Number, NumberError> {
     static PATTERN: OnceLock<Regex> = OnceLock::new();
     let pattern = PATTERN.get_or_init(|| {
         Regex::new(r"^[+-]?([0-9]+(\.[0-9]*)?|\.[0-9]+)([eE][+-]?[0-9]+)?$")
@@ -731,6 +736,9 @@ mod tests {
         assert!(number("0").integer);
         assert!(!number("2.5").integer);
         assert!(!number("1e3").integer);
+        assert!(number("1.0").is_integer_value());
+        assert!(number("1e3").is_integer_value());
+        assert!(!number("1.5").is_integer_value());
         assert_eq!(parse_number("abc"), Err(NumberError::NotANumber));
         assert_eq!(parse_number("inf"), Err(NumberError::NotANumber));
         assert_eq!(parse_number(""), Err(NumberError::NotANumber));

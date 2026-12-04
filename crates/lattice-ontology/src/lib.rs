@@ -19,6 +19,7 @@ pub mod init;
 pub mod names;
 pub mod project;
 pub mod query;
+pub mod records;
 pub mod report;
 pub mod schema;
 pub mod show;

@@ -52,6 +52,8 @@ export declare class Project {
    * it.
    */
   classInfo(name: string): ClassInfo
+  /** Query records stored beside this project's schema. */
+  queryRecords(className: string, options?: RecordQueryOptions | undefined | null): Array<RecordQueryResult>
   /** The differences from this design to `other`. Both designs must have no errors. */
   diff(other: Project): Array<DesignChange>
   /**
@@ -139,6 +141,39 @@ export interface EnumInfo {
   name: string
   description: string | null
   values: Array<string>
+}
+
+/** A one-level relation target included in a query result. */
+export interface FollowedQueryResult {
+  class: string
+  id: string
+  attrs: Record<string, any>
+  relations: Record<string, Array<string>>
+  source: string | null
+  validFrom: string | null
+  validTo: string | null
+  updatedAt: string
+}
+
+/** Filters and relation targets to include in a record query. */
+export interface RecordQueryOptions {
+  filters?: Array<string>
+  follow?: Array<string>
+  /** Inclusive RFC 3339 event-time cutoff. */
+  asOf?: string
+}
+
+/** A record returned by a query. Attribute values keep their JSON types. */
+export interface RecordQueryResult {
+  class: string
+  id: string
+  attrs: Record<string, any>
+  relations: Record<string, Array<string>>
+  source: string | null
+  validFrom: string | null
+  validTo: string | null
+  updatedAt: string
+  followed: Record<string, Array<FollowedQueryResult>>
 }
 
 /** A relation. `owner` is the class that declares it, and `target` is the class it points to. */

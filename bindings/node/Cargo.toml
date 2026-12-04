@@ -11,8 +11,9 @@ crate-type = ["cdylib"]
 
 [dependencies]
 lattice-ontology = { path = "../../crates/lattice-ontology" }
-napi = "3.16.3"
+napi = { version = "3.16.3", features = ["serde-json"] }
 napi-derive = "3.7.2"
+serde_json = { version = "1", features = ["arbitrary_precision"] }
 
 [build-dependencies]
 napi-build = "2.7.0"

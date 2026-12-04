@@ -351,6 +351,54 @@ class ChangeTests(unittest.TestCase):
         self.assertEqual(changes[0]["category"], "breaking")
         self.assertEqual(changes[0]["location"], "Customer.email")
 
+    def test_query_records_filters_follows_and_keeps_decimal_digits(self):
+        schema = """name: records
+version: 0.1.0
+classes:
+  Party:
+    description: A party.
+    abstract: true
+    attributes:
+      name: {type: string}
+    relations:
+      owns: {to: Asset, many: true}
+  Customer:
+    is_a: Party
+    description: A buyer.
+  Asset:
+    description: An asset.
+    attributes:
+      amount: {type: decimal}
+"""
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "ontology.yaml"
+            path.write_text(schema, encoding="utf-8")
+            data = Path(folder) / "data"
+            data.mkdir()
+            (data / "customer.jsonl").write_text(
+                '{"op":"put","class":"Customer","id":"c-1","attrs":{"name":"Ada Lovelace"},"at":"2026-11-28T09:00:00Z"}\n'
+                '{"op":"link","class":"Customer","id":"c-1","relation":"owns","to":"a-1","at":"2026-11-28T09:02:00Z"}\n',
+                encoding="utf-8",
+            )
+            (data / "asset.jsonl").write_text(
+                '{"op":"put","class":"Asset","id":"a-1","attrs":{"amount":0.10000000000000000002},"at":"2026-11-28T09:01:00Z"}\n',
+                encoding="utf-8",
+            )
+            result = lattice.Project.open(path).query_records(
+                "Party", filters=["name~Ada"], follow=["owns"]
+            )
+            self.assertEqual(result[0]["id"], "c-1")
+            self.assertEqual(result[0]["followed"]["owns"][0]["id"], "a-1")
+            self.assertEqual(
+                result[0]["followed"]["owns"][0]["attrs"]["amount"],
+                Decimal("0.10000000000000000002"),
+            )
+
+    def test_query_records_requires_a_project_directory(self):
+        with self.assertRaises(lattice.LatticeError) as caught:
+            lattice.Project.from_text(SMALL).query_records("Customer")
+        self.assertIn("from text", str(caught.exception))
+
 
 class FileErrorTests(unittest.TestCase):
     def test_a_file_deleted_before_a_write_raises_file_not_found_error(self):
