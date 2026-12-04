@@ -1,0 +1,622 @@
+//! Record queries over a locked project snapshot.
+
+use std::cmp::Ordering;
+use std::collections::BTreeMap;
+use std::str::FromStr;
+
+use serde::Serialize;
+use serde_json::{Number as JsonNumber, Value};
+use time::format_description::well_known::Rfc3339;
+use time::OffsetDateTime;
+
+use super::{load_snapshot, parse_timestamp, Record, RecordError, Replay};
+use crate::query::{self, AttributeInfo};
+use crate::schema::{self, Schema};
+
+/// Query controls shared by Rust, Python, Node, and the command line.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct QueryOptions {
+    /// Filters written as `attribute=value`, `attribute~text`, or `age>=18`.
+    pub filters: Vec<String>,
+    /// Relation names whose targets should be included one level deep.
+    pub follow: Vec<String>,
+    /// Inclusive RFC 3339 event-time cutoff.
+    pub as_of: Option<String>,
+}
+
+/// A current or historical record returned by a query.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct QueryRecord {
+    pub class: String,
+    pub id: String,
+    pub attrs: BTreeMap<String, Value>,
+    pub relations: BTreeMap<String, Vec<String>>,
+    pub source: Option<String>,
+    pub valid_from: Option<String>,
+    pub valid_to: Option<String>,
+    pub updated_at: String,
+    /// Related records keyed by relation name. Related records are not followed again.
+    pub followed: BTreeMap<String, Vec<FollowedRecord>>,
+}
+
+/// A one-level relation target returned by a query.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct FollowedRecord {
+    pub class: String,
+    pub id: String,
+    pub attrs: BTreeMap<String, Value>,
+    pub relations: BTreeMap<String, Vec<String>>,
+    pub source: Option<String>,
+    pub valid_from: Option<String>,
+    pub valid_to: Option<String>,
+    pub updated_at: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Operator {
+    Equal,
+    Contains,
+    Greater,
+    GreaterEqual,
+    Less,
+    LessEqual,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Filter {
+    field: String,
+    value: String,
+    operator: Operator,
+}
+
+/// Run a deterministic query against one consistent project snapshot.
+pub(crate) fn query_records(
+    project_dir: &std::path::Path,
+    schema: &Schema,
+    class_name: &str,
+    options: &QueryOptions,
+) -> Result<Vec<QueryRecord>, RecordError> {
+    query::class(schema, class_name).map_err(|error| RecordError::at(0, error.to_string()))?;
+    let candidate_classes = schema
+        .classes
+        .iter()
+        .filter(|class| is_same_or_subclass(schema, &class.name.value, class_name))
+        .map(|class| {
+            query::class(schema, &class.name.value)
+                .map(|info| (class.name.value.clone(), info))
+                .map_err(|error| RecordError::at(0, error.to_string()))
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    let filters = options
+        .filters
+        .iter()
+        .map(|filter| parse_filter(filter))
+        .collect::<Result<Vec<_>, _>>()?;
+    for filter in &filters {
+        let matching_attributes = candidate_classes
+            .iter()
+            .flat_map(|(_, info)| &info.attributes)
+            .filter(|attribute| attribute.name == filter.field)
+            .collect::<Vec<_>>();
+        if matching_attributes.is_empty() {
+            return Err(RecordError::at(
+                0,
+                format!(
+                    "unknown attribute '{}' on class '{class_name}'",
+                    filter.field
+                ),
+            ));
+        }
+        if !matching_attributes.iter().any(|attribute| {
+            valid_operator(attribute, filter.operator)
+                && parse_filter_value(schema, attribute, &filter.value).is_ok()
+        }) {
+            return Err(RecordError::at(
+                0,
+                format!(
+                    "filter '{}' has an invalid operator or value for the matching attributes",
+                    filter.field
+                ),
+            ));
+        }
+    }
+    for relation in &options.follow {
+        if !candidate_classes.iter().any(|(_, info)| {
+            info.relations
+                .iter()
+                .any(|candidate| candidate.name == *relation)
+        }) {
+            return Err(RecordError::at(
+                0,
+                format!("unknown relation '{relation}' on class '{class_name}'"),
+            ));
+        }
+    }
+    let as_of = options
+        .as_of
+        .as_deref()
+        .map(|value| {
+            parse_timestamp(value).map_err(|_| {
+                RecordError::at(
+                    0,
+                    format!(
+                        "invalid --as-of timestamp '{value}'; expected RFC 3339, e.g. 2026-11-15T00:00:00Z"
+                    ),
+                )
+            })
+        })
+        .transpose()?;
+    let snapshot = load_snapshot(project_dir, schema, as_of)?;
+    let mut results = Vec::new();
+
+    for (candidate_class, class_info) in &candidate_classes {
+        let Some(state) = snapshot.get(candidate_class) else {
+            continue;
+        };
+        for record in state.live_records() {
+            if !filters
+                .iter()
+                .all(|filter| record_matches(filter, record, &class_info.attributes, schema))
+            {
+                continue;
+            }
+            let mut followed = BTreeMap::new();
+            for relation_name in &options.follow {
+                let relation = class_info
+                    .relations
+                    .iter()
+                    .find(|relation| relation.name == *relation_name);
+                let targets = relation
+                    .into_iter()
+                    .flat_map(|relation| {
+                        record
+                            .relations
+                            .get(relation_name)
+                            .into_iter()
+                            .flatten()
+                            .flat_map(|id| {
+                                matching_targets(&snapshot, schema, &relation.target, id)
+                            })
+                    })
+                    .map(followed_record)
+                    .collect();
+                followed.insert(relation_name.clone(), targets);
+            }
+            results.push(query_record(record, followed));
+        }
+    }
+    Ok(results)
+}
+
+fn parse_filter(text: &str) -> Result<Filter, RecordError> {
+    let operators = [
+        (">=", Operator::GreaterEqual),
+        ("<=", Operator::LessEqual),
+        ("~", Operator::Contains),
+        ("=", Operator::Equal),
+        (">", Operator::Greater),
+        ("<", Operator::Less),
+    ];
+    let Some((at, symbol, operator)) = operators
+        .iter()
+        .filter_map(|(symbol, operator)| text.find(symbol).map(|at| (at, *symbol, *operator)))
+        .min_by_key(|(at, symbol, _)| (*at, usize::MAX - symbol.len()))
+    else {
+        return Err(RecordError::at(
+            0,
+            format!("invalid filter '{text}'; use FIELD=VALUE or FIELD~TEXT"),
+        ));
+    };
+    let field = text[..at].trim();
+    let value = text[at + symbol.len()..].trim();
+    if field.is_empty() || value.is_empty() {
+        return Err(RecordError::at(
+            0,
+            format!("invalid filter '{text}'; field and value must not be empty"),
+        ));
+    }
+    Ok(Filter {
+        field: field.to_string(),
+        value: value.to_string(),
+        operator,
+    })
+}
+
+fn record_matches(
+    filter: &Filter,
+    record: &Record,
+    attributes: &[AttributeInfo],
+    schema: &Schema,
+) -> bool {
+    let Some(attribute) = attributes.iter().find(|item| item.name == filter.field) else {
+        return false;
+    };
+    let Some(value) = record.attrs.get(&filter.field) else {
+        return false;
+    };
+    let Ok(expected) = parse_filter_value(schema, attribute, &filter.value) else {
+        return false;
+    };
+    if filter.operator == Operator::Contains {
+        return values(value, attribute.many).any(|value| {
+            value
+                .as_str()
+                .zip(expected.as_str())
+                .is_some_and(|(value, query)| value.contains(query))
+        });
+    }
+    values(value, attribute.many).any(|value| {
+        let ordering = super::validation::typed_compare(value, &expected, &attribute.ty);
+        match filter.operator {
+            Operator::Equal => ordering == Ordering::Equal,
+            Operator::Greater => ordering == Ordering::Greater,
+            Operator::GreaterEqual => ordering != Ordering::Less,
+            Operator::Less => ordering == Ordering::Less,
+            Operator::LessEqual => ordering != Ordering::Greater,
+            Operator::Contains => false,
+        }
+    })
+}
+
+fn valid_operator(attribute: &AttributeInfo, operator: Operator) -> bool {
+    match operator {
+        Operator::Equal => true,
+        Operator::Contains => attribute.ty == "string",
+        Operator::Greater | Operator::GreaterEqual | Operator::Less | Operator::LessEqual => {
+            matches!(
+                attribute.ty.as_str(),
+                "string" | "date" | "datetime" | "integer" | "decimal"
+            )
+        }
+    }
+}
+
+fn values(value: &Value, many: bool) -> Box<dyn Iterator<Item = &Value> + '_> {
+    match (many, value.as_array()) {
+        (true, Some(values)) => Box::new(values.iter()),
+        (true, None) => Box::new(std::iter::once(value)),
+        (false, _) => Box::new(std::iter::once(value)),
+    }
+}
+
+fn parse_filter_value(
+    schema: &Schema,
+    attribute: &AttributeInfo,
+    raw: &str,
+) -> Result<Value, RecordError> {
+    let invalid = || {
+        RecordError::at(
+            0,
+            format!(
+                "invalid filter value '{raw}' for attribute '{}' of type '{}'",
+                attribute.name, attribute.ty
+            ),
+        )
+    };
+    match attribute.ty.as_str() {
+        "integer" | "decimal" => {
+            let number = schema::parse_number(raw).map_err(|_| invalid())?;
+            if attribute.ty == "integer" && !number.is_integer_value() {
+                return Err(invalid());
+            }
+            let json_number = JsonNumber::from_str(raw.strip_prefix('+').unwrap_or(raw))
+                .map_err(|_| invalid())?;
+            Ok(Value::Number(json_number))
+        }
+        "boolean" => match raw {
+            "true" => Ok(Value::Bool(true)),
+            "false" => Ok(Value::Bool(false)),
+            _ => Err(invalid()),
+        },
+        "date" => {
+            super::validate_date(raw, &attribute.name, 0)?;
+            Ok(Value::String(raw.to_string()))
+        }
+        "datetime" => {
+            parse_timestamp(raw).map_err(|_| invalid())?;
+            Ok(Value::String(raw.to_string()))
+        }
+        "string" => Ok(Value::String(raw.to_string())),
+        enum_name => {
+            let valid = schema
+                .enums
+                .iter()
+                .find(|item| item.name.value == enum_name)
+                .is_some_and(|item| item.values.iter().any(|value| value.value == raw));
+            if valid {
+                Ok(Value::String(raw.to_string()))
+            } else {
+                Err(invalid())
+            }
+        }
+    }
+}
+
+fn is_same_or_subclass(schema: &Schema, candidate: &str, target: &str) -> bool {
+    let mut current = Some(candidate);
+    while let Some(name) = current {
+        if name == target {
+            return true;
+        }
+        current = schema
+            .classes
+            .iter()
+            .find(|class| class.name.value == name)
+            .and_then(|class| class.is_a.as_ref())
+            .map(|parent| parent.value.as_str());
+    }
+    false
+}
+
+fn matching_targets<'a>(
+    snapshot: &'a BTreeMap<String, Replay>,
+    schema: &Schema,
+    target_class: &str,
+    id: &str,
+) -> Vec<&'a Record> {
+    snapshot
+        .iter()
+        .filter(|(class, _)| is_same_or_subclass(schema, class, target_class))
+        .filter_map(|(_, replay)| replay.records.get(id))
+        .filter(|record| !record.deleted)
+        .collect()
+}
+
+fn query_record(record: &Record, followed: BTreeMap<String, Vec<FollowedRecord>>) -> QueryRecord {
+    QueryRecord {
+        class: record.class.clone(),
+        id: record.id.clone(),
+        attrs: record.attrs.clone(),
+        relations: relation_values(record),
+        source: record.source.clone(),
+        valid_from: record.valid_from.clone(),
+        valid_to: record.valid_to.clone(),
+        updated_at: format_timestamp(record.updated_at),
+        followed,
+    }
+}
+
+fn followed_record(record: &Record) -> FollowedRecord {
+    FollowedRecord {
+        class: record.class.clone(),
+        id: record.id.clone(),
+        attrs: record.attrs.clone(),
+        relations: relation_values(record),
+        source: record.source.clone(),
+        valid_from: record.valid_from.clone(),
+        valid_to: record.valid_to.clone(),
+        updated_at: format_timestamp(record.updated_at),
+    }
+}
+
+fn relation_values(record: &Record) -> BTreeMap<String, Vec<String>> {
+    record
+        .relations
+        .iter()
+        .map(|(name, targets)| (name.clone(), targets.iter().cloned().collect()))
+        .collect()
+}
+
+fn format_timestamp(value: OffsetDateTime) -> String {
+    value
+        .format(&Rfc3339)
+        .expect("RFC 3339 can format a valid event timestamp")
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeMap;
+    use std::fs;
+
+    use super::*;
+    use crate::records::{RecordEvent, RecordOperation};
+
+    fn schema() -> Schema {
+        let text = "name: query-test\nversion: 0.1.0\nclasses:\n  Party:\n    description: A party.\n    abstract: true\n    attributes:\n      name: {type: string}\n      rank: {type: integer}\n    relations:\n      owns: {to: Asset, many: true}\n  Customer:\n    is_a: Party\n    description: A customer.\n  Asset:\n    description: An asset.\n    attributes:\n      sku: {type: string}\n";
+        let (schema, report) = crate::report::load_text(text);
+        assert!(!report.has_errors(), "{}", crate::report::summary(&report));
+        schema.unwrap()
+    }
+
+    fn event(class: &str, id: &str, at: &str, op: RecordOperation) -> RecordEvent {
+        RecordEvent {
+            op,
+            class: class.to_string(),
+            id: id.to_string(),
+            at: parse_timestamp(at).unwrap(),
+            source: None,
+            valid_from: None,
+            valid_to: None,
+        }
+    }
+
+    fn write_event(root: &std::path::Path, schema: &Schema, event: &RecordEvent) {
+        super::super::append_event(root, schema, event).unwrap();
+    }
+
+    #[test]
+    fn query_filters_exact_values_follows_relations_and_reads_as_of() {
+        let root = std::env::temp_dir().join(format!("lattice-query-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(&root).unwrap();
+        let schema = schema();
+        write_event(
+            &root,
+            &schema,
+            &event(
+                "Customer",
+                "c-1",
+                "2026-11-28T09:00:00Z",
+                RecordOperation::Put {
+                    attrs: BTreeMap::from([
+                        (
+                            "name".to_string(),
+                            Value::String("Ada Lovelace".to_string()),
+                        ),
+                        ("rank".to_string(), Value::Number(7.into())),
+                    ]),
+                },
+            ),
+        );
+        write_event(
+            &root,
+            &schema,
+            &event(
+                "Asset",
+                "a-1",
+                "2026-11-28T09:01:00Z",
+                RecordOperation::Put {
+                    attrs: BTreeMap::from([(
+                        "sku".to_string(),
+                        Value::String("widget-1".to_string()),
+                    )]),
+                },
+            ),
+        );
+        write_event(
+            &root,
+            &schema,
+            &event(
+                "Customer",
+                "c-1",
+                "2026-11-28T09:02:00Z",
+                RecordOperation::Link {
+                    relation: "owns".to_string(),
+                    to: "a-1".to_string(),
+                },
+            ),
+        );
+
+        let results = query_records(
+            &root,
+            &schema,
+            "Party",
+            &QueryOptions {
+                filters: vec!["rank>=7".to_string(), "name~Ada".to_string()],
+                follow: vec!["owns".to_string()],
+                as_of: Some("2026-11-28T09:02:00Z".to_string()),
+            },
+        )
+        .unwrap();
+        assert_eq!(results.len(), 1);
+        assert_eq!(results[0].class, "Customer");
+        assert_eq!(results[0].followed["owns"][0].id, "a-1");
+        assert_eq!(results[0].followed["owns"][0].attrs["sku"], "widget-1");
+        assert!(results[0].relations["owns"].contains(&"a-1".to_string()));
+
+        let before_link = query_records(
+            &root,
+            &schema,
+            "Party",
+            &QueryOptions {
+                as_of: Some("2026-11-28T09:01:30Z".to_string()),
+                follow: vec!["owns".to_string()],
+                ..QueryOptions::default()
+            },
+        )
+        .unwrap();
+        assert!(before_link[0].followed["owns"].is_empty());
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn query_uses_exact_decimal_ordering_and_rejects_invalid_filters_without_records() {
+        let root =
+            std::env::temp_dir().join(format!("lattice-query-decimal-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(&root).unwrap();
+        let (schema, report) = crate::report::load_text(
+            "name: exact\nversion: 0.1.0\nclasses:\n  Item:\n    description: Item.\n    attributes:\n      amount: {type: decimal}\n",
+        );
+        assert!(!report.has_errors());
+        let project_schema = schema.unwrap();
+        write_event(
+            &root,
+            &project_schema,
+            &event(
+                "Item",
+                "i-1",
+                "2026-11-28T09:00:00Z",
+                RecordOperation::Put {
+                    attrs: BTreeMap::from([(
+                        "amount".to_string(),
+                        Value::Number(JsonNumber::from_str("0.10000000000000000002").unwrap()),
+                    )]),
+                },
+            ),
+        );
+        assert_eq!(
+            query_records(
+                &root,
+                &project_schema,
+                "Item",
+                &QueryOptions {
+                    filters: vec!["amount>0.1".to_string()],
+                    ..QueryOptions::default()
+                }
+            )
+            .unwrap()
+            .len(),
+            1
+        );
+        assert!(query_records(
+            &root,
+            &project_schema,
+            "Item",
+            &QueryOptions {
+                filters: vec!["amount>=not-a-number".to_string()],
+                ..QueryOptions::default()
+            }
+        )
+        .is_err());
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn parent_query_can_filter_on_an_attribute_declared_by_a_subclass() {
+        let root =
+            std::env::temp_dir().join(format!("lattice-query-subclass-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(&root).unwrap();
+        let (loaded_schema, report) = crate::report::load_text(
+            "name: query-test\nversion: 0.1.0\nclasses:\n  Person:\n    description: A person.\n    abstract: true\n  Customer:\n    is_a: Person\n    description: A customer.\n    attributes:\n      tier: {type: integer}\n",
+        );
+        assert!(!report.has_errors(), "{}", crate::report::summary(&report));
+        let project_schema = loaded_schema.unwrap();
+        write_event(
+            &root,
+            &project_schema,
+            &event(
+                "Customer",
+                "c-1",
+                "2026-11-28T09:00:00Z",
+                RecordOperation::Put {
+                    attrs: BTreeMap::from([("tier".to_string(), Value::Number(2.into()))]),
+                },
+            ),
+        );
+        let records = query_records(
+            &root,
+            &project_schema,
+            "Person",
+            &QueryOptions {
+                filters: vec!["tier>=2".to_string()],
+                ..QueryOptions::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(records.len(), 1);
+        assert_eq!(records[0].id, "c-1");
+        assert!(query_records(
+            &root,
+            &schema(),
+            "Party",
+            &QueryOptions {
+                filters: vec!["rank~7".to_string()],
+                ..QueryOptions::default()
+            },
+        )
+        .is_err());
+        let _ = fs::remove_dir_all(&root);
+    }
+}

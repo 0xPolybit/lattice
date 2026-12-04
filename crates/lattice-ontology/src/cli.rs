@@ -19,6 +19,8 @@ use crate::report::{load_file, read_contents, too_large_report, Contents};
 use crate::schema::Schema;
 use crate::{init, render, show, summary};
 
+mod records;
+
 /// Runs the `lattice` command with the arguments, which start with the program name as they do on the command
 /// line. The command writes to the two streams it is given, which the binary takes from the process and a host
 /// takes from its own, and it returns its exit code. A write that fails makes the code 2, and nothing panics.
@@ -128,6 +130,13 @@ where
         }
         Some(("fmt", sub)) => format_file(sub.get_flag("check"), console),
         Some(("add", sub)) => add_from_args(sub, console),
+        Some(("link", sub)) => records::write_from_args("link", sub, console),
+        Some(("unlink", sub)) => records::write_from_args("unlink", sub, console),
+        Some(("delete", sub)) => records::write_from_args("delete", sub, console),
+        Some(("check-data", _)) => records::check_data(console),
+        Some(("import", sub)) => records::import_from_args(sub, console),
+        Some(("query", sub)) => records::query_from_args(sub, console),
+        Some(("forget", sub)) => records::forget_from_args(sub, console),
         Some(("diff", sub)) => {
             let old = PathBuf::from(sub.get_one::<String>("old").map_or("", String::as_str));
             let new = PathBuf::from(sub.get_one::<String>("new").map_or("", String::as_str));
@@ -199,7 +208,7 @@ fn command() -> Command {
         )
         .subcommand(
             Command::new("add")
-                .about("Add a class, an attribute, or a relation to ontology.yaml")
+                .about("Add a class, attribute, relation, or record")
                 .subcommand_required(true)
                 .arg_required_else_help(true)
                 .subcommand(
@@ -245,7 +254,8 @@ fn command() -> Command {
                                 .required(true)
                                 .help("Such as customer:Customer:one:required"),
                         ),
-                ),
+                )
+                .subcommand(records::record_command()),
         )
         .subcommand(
             Command::new("diff")
@@ -281,6 +291,19 @@ fn command() -> Command {
                         .help("The format: owl, shacl, jsonschema, python, typescript, or markdown"),
                 ),
         )
+        .subcommand(records::relation_command(
+            "link",
+            "Add a relation target to a record",
+        ))
+        .subcommand(records::relation_command(
+            "unlink",
+            "Remove a relation target from a record",
+        ))
+        .subcommand(records::delete_command())
+        .subcommand(records::check_data_command())
+        .subcommand(records::import_command())
+        .subcommand(records::query_command())
+        .subcommand(records::forget_command())
 }
 
 /// Creates the project folder in the current folder. Refusals are usage errors (exit 2).
@@ -426,6 +449,9 @@ fn format_file(check_only: bool, console: &mut Console<'_>) -> u8 {
 /// Runs `add` from the arguments of its subcommand. A spec that cannot be read is refused before the file is
 /// opened.
 fn add_from_args(sub: &ArgMatches, console: &mut Console<'_>) -> u8 {
+    if let Some(("record", args)) = sub.subcommand() {
+        return records::write_from_args("put", args, console);
+    }
     let change = match sub.subcommand() {
         Some(("class", args)) => Ok(Change::Class {
             name: text_arg(args, "name"),
@@ -451,7 +477,9 @@ fn add_from_args(sub: &ArgMatches, console: &mut Console<'_>) -> u8 {
 }
 
 fn text_arg(args: &ArgMatches, key: &str) -> String {
-    args.get_one::<String>(key).cloned().unwrap_or_default()
+    args.get_one::<String>(key)
+        .expect("required argument is declared by clap")
+        .clone()
 }
 
 /// Adds the item to ontology.yaml in the current folder. A refusal changes nothing.

@@ -146,6 +146,18 @@ def require_interop_tools() -> None:
 def ci_core_mode() -> None:
     require_interop_tools()
 
+    print("\n== Binding Cargo lockfiles ==")
+    for manifest in (ROOT / "bindings" / "python" / "Cargo.toml", ROOT / "bindings" / "node" / "Cargo.toml"):
+        capture([
+            "cargo",
+            "metadata",
+            "--locked",
+            "--format-version",
+            "1",
+            "--manifest-path",
+            str(manifest),
+        ])
+
     print("\n== Package version guard ==")
     run([sys.executable, str(ROOT / "scripts" / "check_versions.py")])
 

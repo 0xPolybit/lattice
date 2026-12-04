@@ -463,3 +463,40 @@ classes:
 `;
   assert.throws(() => Project.fromText(cycle).classInfo('Alpha'), withCode('LATTICE_VALIDATION'));
 });
+
+test('queryRecords filters records and supports an event-time cutoff', () => {
+  withFolder('query-records', (folder) => {
+    const file = path.join(folder, 'ontology.yaml');
+    const schema = SMALL.replace(
+      '      email: {type: string}\n',
+      '      email: {type: string}\n    relations:\n      owns: {to: Asset}\n  Asset:\n    description: An asset.\n    attributes:\n      sku: {type: string}\n',
+    );
+    fs.writeFileSync(file, schema);
+    fs.mkdirSync(path.join(folder, 'data'));
+    fs.writeFileSync(
+      path.join(folder, 'data', 'customer.jsonl'),
+      '{"op":"put","class":"Customer","id":"c-1","attrs":{"name":"Ada Lovelace","email":"ada@example.org"},"at":"2026-11-28T09:00:00Z"}\n{"op":"link","class":"Customer","id":"c-1","relation":"owns","to":"a-1","at":"2026-11-28T09:02:00Z"}\n',
+    );
+    fs.writeFileSync(
+      path.join(folder, 'data', 'asset.jsonl'),
+      '{"op":"put","class":"Asset","id":"a-1","attrs":{"sku":"SKU-1"},"at":"2026-11-28T09:01:00Z"}\n',
+    );
+    const project = Project.open(file);
+    const rows = project.queryRecords('Customer', {
+      filters: ['name~Ada'],
+      follow: ['owns'],
+    });
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0].id, 'c-1');
+    assert.equal(rows[0].attrs.email, 'ada@example.org');
+    assert.equal(typeof rows[0].updatedAt, 'string');
+    assert.equal(rows[0].updated_at, undefined);
+    assert.equal(rows[0].followed.owns[0].id, 'a-1');
+    assert.equal(rows[0].followed.owns[0].attrs.sku, 'SKU-1');
+    assert.equal(typeof rows[0].followed.owns[0].updatedAt, 'string');
+    assert.deepStrictEqual(project.queryRecords('Customer', {
+      filters: ['name~Ada'],
+      asOf: '2000-01-01T00:00:00Z',
+    }), []);
+  });
+});

@@ -1,12 +1,16 @@
 # 05 · Data and storage
 
-> **Status:** draft v1 (2026-11-28) · blueprint only · decisions: ADR-003
+> **Status:** draft v1 (2026-12-03) · JSONL replay, project loading, validated writes, `check-data`, CSV/JSON import, query, and forget implemented · decisions: ADR-003
 
 Records are the things your design describes: this customer, that order. They are plain text files in your project, so git can track them, diff them, and restore them.
 
 ## The record format
 
-Each class has one file, named after the class in snake case. `Customer` is stored in `data/customer.jsonl`. Each line is one operation, written as JSON:
+Each class has one file, named after the class in snake case. `Customer` is stored in `data/customer.jsonl`. Non-CamelCase names that the schema checker allows with a warning, Windows reserved device names, and names too long for a portable filename use a stable `class-<digest>.jsonl` name instead. The project loader checks for filename collisions before reading logs.
+
+On case-insensitive filesystems, a class log whose name differs only by case resolves to the canonical filename. On case-sensitive filesystems, a name such as `data/Customer.jsonl` is diagnosed with the expected spelling. Lattice refuses record logs or the project lock that are symlinks or have multiple hard links.
+
+Each line is one operation, written as JSON:
 
 ```json
 {"op":"put","class":"Customer","id":"cust-001","attrs":{"name":"Ada Lovelace","email":"ada@example.org"},"at":"2026-11-28T09:00:00Z","source":"import:customers.csv#row=1"}
@@ -21,31 +25,38 @@ Each class has one file, named after the class in snake case. `Customer` is stor
 | `id` | all | The record's identifier, unique within its class |
 | `attrs` | `put` | The attribute values to set |
 | `relation`, `to` | `link`, `unlink` | The relation and the target record's `id` |
-| `at` | all | When the change was made, in ISO 8601 with a time zone. Defaults to the write time. |
+| `at` | all | When the change was made, in RFC 3339 with a time zone. Writers default to the write time. |
 | `source` | optional | Where the value came from, such as a file and row, or a drafting run and evidence item |
-| `valid_from`, `valid_to` | optional | The dates the fact holds in the world, when they are known |
+| `valid_from`, `valid_to` | optional | Calendar dates in `YYYY-MM-DD` form for when the fact holds in the world |
+
+Logs are UTF-8. A UTF-8 BOM is accepted only at the start of the first line. Blank lines, duplicate JSON keys, and JSON object values for attributes are errors. Each operation line is limited to 1 MiB, excluding an LF or CRLF line ending. Many-valued attributes use JSON arrays.
+
+Writers take an exclusive OS lock at `.lattice/records.lock`, validate against the current state, append one complete line, and flush it. If a write fails partway through, the writer restores the original file length. A valid final line without a newline is accepted; the next writer inserts the separator before its own line. `check-data` takes a shared lock and creates `.lattice/records.lock`, so the project directory must allow this small local metadata write. Record writers refuse symlinked `.lattice/` or `data/` directories, symlinked or hard-linked logs, and read-only log files. `check-data` can read a read-only log.
+
+`lattice add record`, `lattice link`, `lattice unlink`, and `lattice delete` append these operations. Each command uses the current UTC time for `at`. A write refuses malformed logs and reports the file and line to repair before trying again. Both writes and `lattice check-data` reject orphan `.jsonl` files whose class is no longer in the schema. `check-data` validates all live records together after replay and reports the log path and line for record errors.
 
 ## How the current state is computed
 
 Lattice applies the lines of each file in order. The result is the current state.
 
 - `put` creates a record if it does not exist. Otherwise it updates only the attributes it names. Other attributes keep their values.
+- `link` adds a relation to a record and creates a relation-only record shell when its id has not appeared yet. `unlink` on an unknown id is a no-op and does not create a record.
 - A **single-valued relation** (`many: false`) keeps one target. A new `link` replaces the previous target.
 - A **many-valued relation** keeps a set of targets. `link` adds one, and `unlink` removes one.
-- `delete` hides a record from queries. Its lines stay in the file.
+- `delete` hides a record and clears its current attributes, relations, and valid-time/source metadata. Its lines stay in the file. A later `put` starts a clean record; links and unlinks between the delete and that put are ignored. Historical reads before the delete still show the earlier state.
+- The CLI refuses to delete an unknown or already-deleted record, and refuses to link or unlink a deleted source record. Replay still ignores those operations if they appear in a hand-edited log.
 
 Nothing is ever edited in place. Changing a value means adding a line. Every earlier value stays in the file, so the history of a record can always be read.
 
-If the `at` values inside a file go backwards, Lattice warns, because the order of the lines and the order of time disagree.
+If a line's `at` value is earlier than any earlier line's timestamp, Lattice warns, because the order of the lines and the order of time disagree.
 
 ## Asking "what was true then?"
 
-Two filters are available on every query.
+Phase 1 implements the event-time filter. Valid-time metadata is preserved and date-checked; the `--valid-at` query filter is planned for a later phase.
 
 - `--as-of <timestamp>` applies only the lines whose `at` is at or before the timestamp. It answers "what did the system know then?"
-- `--valid-at <date>` keeps records whose `valid_from` and `valid_to` cover the date. It answers "what was true in the world then?"
 
-Both are optional, and both work on plain files.
+`--as-of` is optional and uses an RFC 3339 timestamp with a time zone.
 
 ## What is checked, and when
 
@@ -54,13 +65,15 @@ Both are optional, and both work on plain files.
 | Class exists and is not abstract | on every write | A typo should fail at once |
 | Attribute exists, and its value has the right type | on every write | Errors are caught where they are made |
 | Enum value, `pattern`, `min`, `max` | on every write | Same |
-| `unique` among current records | on every write | Uniqueness needs the current state, which is available at write time |
-| Relation target class is correct | on every write | A link to the wrong kind of thing fails at once |
-| Relation target exists | by `lattice check-data` | Records are often created in any order, so a dangling target is only a problem at the end |
+| `unique` among current records of the declaring class and its subclasses | on every write | Uniqueness needs the current state, which is available at write time |
+| Relation exists on the source class | on every link or unlink | A typo should fail at once |
+| Relation target class is correct | on link when an existing target id is found; missing targets by `lattice check-data` | A target may be a record of the declared class or any subclass; records can be created in any order |
 | Required attributes and relations are present | by `lattice check-data` | Records are often built up in several steps |
 | Deleted records still referenced | by `lattice check-data` | Shows where a deletion leaves a loose end |
 
-`lattice import` runs the write-time checks on every row. With `--on-error skip` it reports rejected rows and keeps the rest. With the default, `--on-error fail`, it stops at the first error.
+The current writer and whole-project checks are used by the Rust CLI. Required attributes and relations may be built over several operations; `check-data` reports them when they are still missing from a live record. An inherited `unique` constraint applies across the declaring class and descendants that inherit that declaration. A child declaration with the same member name and kind shadows the parent's constraint and type for that child. A relation to an abstract base class can point to any matching descendant. Linking to an existing deleted target is refused; a missing target is deferred to `check-data`. If multiple live records in the target class or its descendants share an id, the target is ambiguous; one live match takes precedence over deleted matches with that id. If only deleted matching records remain, `check-data` reports them as deleted. A deleted record in an unrelated class does not block a forward reference.
+
+`lattice import` runs the write-time checks on every row. It validates a row's `put` and relation links together, so an invalid relation does not leave a partially imported record. Accepted rows are written to the class log with one atomic replacement. With `--on-error skip` it reports rejected rows and continues. With the default, `--on-error fail`, it stops at the first invalid row while keeping the accepted prefix. A structural CSV or JSON parse error stops either mode after preserving all complete rows read before that error.
 
 ## Importing
 
@@ -69,10 +82,11 @@ lattice import customers.csv --as Customer --id-column email
 lattice import orders.json --as Order --id-column id
 ```
 
-- Columns named like attributes are imported directly. Other columns are ignored, with a warning.
-- A column named like a relation holds the target's `id`, and it becomes a `link`.
-- `--map column=attribute` renames a column.
-- Each imported row gets `source: import:<file>#row=<n>`, so every value can be traced back.
+CSV input has a header row; JSON input is an array of flat objects. Both formats may start with a UTF-8 BOM. Duplicate JSON object keys are errors. `--id-column` names the input field used as the record id. JSON ids must be non-empty strings. A field named like an attribute is imported directly; `--map COLUMN=ATTRIBUTE` maps another field name to an attribute. The id field is also retained as an attribute when it matches a declared attribute, even when a mapping also copies it to another attribute. If multiple fields would provide the same attribute, the row is rejected. Unknown fields are ignored with a warning.
+
+CSV cells are converted using the schema type: strings, dates, datetimes, and enum values stay strings; integer, decimal, and boolean cells are parsed as JSON scalar values. A many-valued attribute or relation uses JSON array syntax in a CSV cell. JSON values keep their JSON types. Empty CSV cells and absent JSON fields are omitted; JSON `null` is passed to attribute validation and rejected as a relation value. A relation field contains one target id, or an array of string ids for a many-valued relation, and becomes one or more `link` operations. A map source must appear in the CSV header. A JSON map source must appear in at least one object row when the array parses successfully; if the JSON structure is malformed, that structural error takes precedence and complete preceding rows may still be imported.
+
+Each imported row gets `source: import:<file>#row=<n>`, where `n` is its one-based data-row number, so every value can be traced back. All operations in an accepted import batch share one UTC timestamp assigned after the project lock is acquired. `--on-error` accepts `fail` (the default) or `skip`. The command reports rejected rows and exits with code 1 when any row or structural parse error occurs; file and storage errors use code 2. A structural parse error preserves the preceding complete rows; an input read error aborts without writing any rows. Successful accepted rows are published as one atomic class-log replacement. Existing file mode and ownership are retained on Unix; Windows replacements retain the existing owner, group, and DACL. Imports currently have no hard size limit: the parser buffers decoded source rows and staged encoded events, and atomic replacement also reads the existing class log and complete replacement into memory. The [Phase 1 scale benchmark](phase1-benchmark.md) records query latency and log size, but it does not measure peak import memory or set a safe maximum size.
 
 ## Querying
 
@@ -82,13 +96,17 @@ lattice query Customer --where 'name~Ada' --format json
 lattice query Order --where placed_at>=2026-11-01 --as-of 2026-11-15T00:00:00Z
 ```
 
-Filters are equality (`=`), substring (`~`), and comparison (`>=`, `<=`, `>`, `<`). `--follow` adds one level of related records. Output formats are table, JSON, and CSV.
+Filters are equality (`=`), substring (`~`), and comparison (`>=`, `<=`, `>`, `<`) against attributes. Repeat `--where` to combine filters; every filter must match. A filter may name an attribute on the requested class or any of its subclasses; records without that attribute do not match. Integer and decimal comparisons retain exact digits. For many-valued attributes, a comparison matches when any item matches. `--follow` may be repeated and includes one level of live records for each named relation. Querying a class includes its subclasses.
 
-The same queries exist in code, as shown in [07](07-commands-and-api.md).
+`--as-of` is inclusive and applies to every class log in the same snapshot. Followed targets are resolved only within the relation's declared target class and its descendants; missing and deleted targets are omitted. The result order follows class order in `ontology.yaml`, then record id order.
+
+Output formats are table, JSON, and CSV. JSON returns an array of records with `class`, `id`, `attrs`, `relations`, source and valid-time metadata, `updated_at`, and a `followed` map keyed by relation. CSV has the same record values, with `attrs`, `relations`, and `followed` encoded as JSON cells. Table output is tab-separated with attributes and relations shown as compact JSON; control characters in class names and ids are escaped so each record stays on one row.
+
+The same query function is available in the Rust, Python, and Node libraries for projects opened from disk. A project created from schema text has no record directory and cannot query records. See [07](07-commands-and-api.md).
 
 ## Removing data
 
-`lattice forget Customer cust-001` removes every line about one record from its file. It is destructive, so it asks for confirmation, and it lists the files it will change.
+`lattice forget Customer cust-001` removes every operation for one record from its class log. It lists the file it will change and asks for confirmation; `--yes` skips the prompt for scripts. The log is replaced atomically while holding the project lock, so other record operations cannot be lost. Forget does not rewrite Git history or remove relation lines from other class logs. After forgetting a target that other records link to, `lattice check-data` reports those links as missing.
 
 Git keeps old copies of any file that was committed. To remove those as well, the history must be rewritten, and the tool says so. A person whose data must be removed completely should be handled through the repository's own history tools. Version 1 does not do this automatically.
 
@@ -103,12 +121,12 @@ The default is the files. SQLite stores the same operations in a table, with the
 
 ## Performance
 
-These are hypotheses to test in Phase 1, not promises.
+These are hypotheses, not promises.
 
-- Loading one million operations and answering an indexed query within a few seconds on a typical laptop.
-- Writing one thousand records per second through the Python library.
+- Loading one million operations and answering a selective query within a few seconds on a typical laptop. Version 1 has no query index; the benchmark records the full replay and filter time.
+- Writing one thousand records per second through the Python library is deferred until the bindings expose record writes. Phase 1 exposes record queries in the language bindings and writes through the CLI.
 
-Each measurement will record the hardware, the size of the data, and the version of the tool.
+Each measurement records the hardware, the size of the data, and the version of the tool.
 
 ## Privacy
 

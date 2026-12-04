@@ -1,6 +1,6 @@
 # 13 · Roadmap and decisions
 
-> **Status:** blueprint v1.1 · owner decisions applied · Phase 0 feature implementation complete; exit checks pending
+> **Status:** blueprint v1.1 · Phase 0 feature implementation complete; Phase 0 exit checks pending · Phase 1 exit accepted by owner-approved AI usability review
 
 ## 1 · Decisions made
 
@@ -66,13 +66,13 @@ Phase 0 feature implementation is complete: no missing product feature was ident
 
 ### Scope review of the current implementation
 
-- The command set, schema features, exporters, edit behavior, and `diff` rules match the Phase 0 plan. Record storage and queries, document ingestion, AI drafting, package resolution, plugins, SQLite, SPARQL, LinkML, and enterprise services remain later-phase work. The informational landing page has since been added as a separate Vite site; it does not add ontology-core features.
+- The command set, schema features, exporters, edit behavior, and `diff` rules match the Phase 0 plan. Phase 1 JSONL record writes, `check-data`, CSV/JSON import, query, and forget are implemented. Rust, Python, and Node expose record queries. Document ingestion, AI drafting, package resolution, plugins, SQLite, SPARQL, LinkML, and enterprise services remain later-phase work. The informational landing page has since been added as a separate Vite site; it does not add ontology-core features.
 - The reader's file-size and nesting limits, bomb fixtures, complete error corpus, and full hint coverage improve reliability for the specified reader and diagnostics. Keep them.
 - `add` preserving comments and the exporters refusing designs they cannot represent improve the documented editing and interoperability behavior. Keep them.
 - The Node release guard and platform packages add release checks beyond the command-line feature list. They protect Phase 0 distribution by checking the actual npm tarball contents, platform module headers, and included licences. Keep this release support.
 - The package-version guard adds no user-facing feature, but it enforces ADR-015 before releases and prevents the Rust, Python, Node, lockfile, or platform packages from drifting apart. Keep it.
 - The previous hint gate used word-count and filler heuristics to guess whether prose was useful. Those rules did not measure whether a fix was helpful and imposed arbitrary constraints, so they have been removed. The gate now checks the roadmap requirement directly: a non-empty hint on each error diagnostic.
-- The Node API is synchronous in Phase 0, matching the Rust and Python APIs. Phase 0 accepts one schema of at most 1 MiB and has no record I/O; scheduling every small schema operation as a promise adds complexity without useful parallel work. The API blueprint is updated in ADR-016. Revisit this when Phase 1 adds record operations.
+- The Node API is synchronous for Phase 0 schema operations, matching the Rust and Python APIs. Phase 0 accepts one schema of at most 1 MiB. Phase 1 record I/O will determine whether binding calls need asynchronous APIs; the schema API remains synchronous.
 
 ### Phase 1 · Records
 
@@ -80,11 +80,13 @@ Phase 0 feature implementation is complete: no missing product feature was ident
 
 **Build.** The JSON Lines store, with add, link, unlink, and delete. `check-data`. `import` from CSV and JSON. `query`, with filters, `--follow`, and `--as-of`. `forget`. The query functions in the libraries.
 
+**Current implementation status (2026-12-04).** JSONL replay and writes, `check-data`, CSV/JSON import, query, forget, and Rust/Python/Node query functions are implemented. Import/query output round-trip tests pass, and the one-million-operation benchmark is recorded in [the Phase 1 benchmark](phase1-benchmark.md). The owner accepted four independent AI usability judgments in place of the planned new-user sessions; all four ontologies passed an independent `lattice check`. See the [AI usability report](phase1-ai-usability.md).
+
 **Exit criteria.**
 
-- Round-trip tests pass for import, query, and export.
-- A benchmark of one million operations is recorded, with its hardware and data size.
-- Five short sessions with new users are run, and the time to a first valid ontology is measured.
+- Round-trip tests pass for import, query, and export; see the CLI integration suite and the binding tests.
+- A benchmark of one million operations is recorded, with its hardware and data size; see [the Phase 1 benchmark](phase1-benchmark.md).
+- Original usability target: run five short sessions with new users and measure time to a first valid ontology; see the [human-session protocol](phase1-user-sessions.md). On 2026-12-04, the owner accepted four independent AI judgments as a substitute for this phase's exit check; the [AI usability report](phase1-ai-usability.md) records the results. This closes Phase 1 by owner decision, but does not represent measured human usability.
 
 ### Phase 2 · Drafting and review
 
@@ -116,7 +118,7 @@ Phase 0 feature implementation is complete: no missing product feature was ident
 
 **Audience:** everyone.
 
-**Build.** The plugin protocol, with one issue-tracker plugin and one wiki plugin, each as a separate package. The SQLite store. Optional SPARQL, behind a feature flag. The LinkML export. The landing page in `web/`.
+**Build.** The plugin protocol, with one issue-tracker plugin and one wiki plugin, each as a separate package. The SQLite store. Optional SPARQL, behind a feature flag. The LinkML export. The informational site in `web/` is already present and remains separate from the core.
 
 **Exit criteria.** A plugin written by someone outside the project works without any change to Lattice. The LinkML export of the shop example loads in LinkML's own tools.
 
@@ -128,6 +130,7 @@ Before the first public release:
 - [ ] Run a trademark search for "Lattice" in software classes. This is a legal check for the owner or a lawyer, and it has not been done yet.
 - [ ] Check that the MIT `LICENSE` file is present in every published package.
 - [ ] Add a `SECURITY.md` file with a private reporting address.
+- [ ] Add `cargo audit` and `cargo deny` checks to CI.
 - [ ] Set up trusted publishing on PyPI, provenance on npm, and a scoped token on crates.io.
 - [ ] Pass the install tests on every platform listed in [10](10-install-and-distribution.md).
 - [ ] Write a changelog and a short getting-started guide.
@@ -159,5 +162,5 @@ These are engineering choices the team settles with tests. They are not question
 
 - The YAML parser: **decided on 2026-11-28** as saphyr's event parser, `saphyr-parser`. See [ADR-011](14-decisions.md) and the [spike results](../spikes/yaml-parser/RESULTS.md).
 - The wording of error messages and hints.
-- The record file details, such as how `at` is filled in when it is left out.
+- Phase 1 exit-check work. JSONL storage, validated writes, `check-data`, CSV/JSON import, queries, and forget are implemented; see [05](05-data-and-storage.md).
 - The SHACL export details for each constraint.

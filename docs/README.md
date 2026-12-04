@@ -1,8 +1,8 @@
 # Lattice · blueprint (plug-and-play)
 
-> **Status:** blueprint v1.1 · owner decisions applied · Phase 0 feature implementation complete; exit checks pending · replaces the enterprise-first draft, which is archived in [later/](later/README.md)
+> **Status:** blueprint v1.1 · Phase 0 feature implementation complete; Phase 0 exit checks pending · Phase 1 exit accepted by owner-approved AI usability review · replaces the enterprise-first draft, which is archived in [later/](later/README.md)
 
-Lattice is a small tool for designing ontologies. You describe your domain in a simple YAML file, Lattice checks it, and exports it to the formats other tools use. Later phases add record storage and queries. The packages are not published yet; Phase 0 builds from source. Lattice needs no server and no account.
+Lattice is a small tool for designing ontologies. You describe your domain in a simple YAML file, Lattice checks it, and exports it to the formats other tools use. Phase 1 JSONL record writes, data validation, CSV/JSON import, query, and forget are implemented. The one-million-operation benchmark is recorded. The owner accepted four AI usability judgments in place of the planned new-user sessions; these are not human test results. See the [AI usability report](phase1-ai-usability.md). The packages are not published yet; Lattice builds from source and needs no server or account.
 
 Start with the summary.
 
@@ -27,6 +27,11 @@ For implementation progress and the remaining Phase 0 exit checks, see the [curr
 15. [14 · Decisions (ADR-001 to ADR-016)](14-decisions.md)
 16. [15 · References and verification](15-references.md)
 17. [16 · Shop tutorial](16-shop-tutorial.md)
+18. [Phase 1 records benchmark](phase1-benchmark.md)
+19. [Phase 1 AI usability report](phase1-ai-usability.md)
+20. [Phase 1 human-session protocol](phase1-user-sessions.md)
+21. [Export format reference](export-formats.md)
+22. [Brand guide](branding.md)
 
 ## Conventions
 

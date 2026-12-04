@@ -77,7 +77,7 @@ classes:
 |---|---|
 | `type` | Required. One of `string`, `integer`, `decimal`, `boolean`, `date`, `datetime`, or the name of an enum. |
 | `required` | `true` means every record must have a value. Default `false`. |
-| `unique` | `true` means no two records of the class may share a value. Not allowed with `many`. |
+| `unique` | `true` means no two records in the declaring class or descendants that inherit this declaration may share a value. Not allowed with `many`; see [05 · Data and storage](05-data-and-storage.md#what-is-checked-and-when). |
 | `many` | `true` means the attribute holds a list of values. Default `false`. |
 | `pattern` | A regular expression that string values must match. |
 | `min`, `max` | Limits for numbers. |
@@ -102,6 +102,8 @@ Relation meanings in plain words:
 | false | false | zero or one |
 | true | false | zero or more |
 | true | true | one or more |
+
+If a child declares an attribute with the same name as an inherited attribute, or a relation with the same name as an inherited relation, the child's declaration shadows that inherited member for the child. The child declaration supplies the effective type and constraints; the parent's declaration still applies to the parent and to descendants that do not redeclare it. Attribute and relation names are resolved separately.
 
 ## Enums
 

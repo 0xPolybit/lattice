@@ -42,7 +42,7 @@ The enterprise-era references are kept in [later/enterprise-v0.2/15-references.m
 | maturin | `PyO3/maturin` | Apache-2.0 | 5,934 | Python packaging |
 | napi-rs | `napi-rs/napi-rs` | MIT (from the LICENSE file; GitHub shows no recognized licence) | 8,072 | Node binding |
 | Oxigraph | `oxigraph/oxigraph` | Apache-2.0 or MIT | 2,069 | Optional SPARQL |
-| cargo-deny | `EmbarkStudios/cargo-deny` | Apache-2.0 | 2,511 | Licence and advisory checks in continuous integration |
+| cargo-deny | `EmbarkStudios/cargo-deny` | Apache-2.0 | 2,511 | Planned licence and advisory checks before the first public release |
 
 ## Names (checked 2026-11-28)
 
