@@ -1,6 +1,6 @@
 # 08 · AI drafting
 
-> **Status:** draft v1 (2026-11-28) · local ingestion and the offline heuristic baseline are implemented; model providers and review remain planned · decisions: ADR-006, ADR-007
+> **Status:** draft v1 (2026-11-28) · local ingestion, the offline heuristic baseline, and local proposal review are implemented; model providers remain planned · decisions: ADR-006, ADR-007
 
 Drafting helps someone who has a folder of documents but no ontology yet. It reads the documents and proposes a first design. **The tool proposes; a person decides.** Nothing is accepted automatically unless the user asks for it.
 
@@ -11,11 +11,11 @@ Drafting is optional and off by default. Manual design works without any model, 
 ```bash
 lattice ingest ./policies --as documents
 lattice draft --provider none                  # creates draft/ from ingested documents
-lattice review draft/                          # planned: accept, reject, or edit each proposal
+lattice review draft/                          # accept or reject proposals, then confirm the update
 lattice check                                  # check the design after review
 ```
 
-Drafting writes into a new or empty `draft/` folder. It never writes to the project's `ontology.yaml`. The interactive `review` command is still planned.
+Drafting writes into a new or empty `draft/` folder. It never writes to the project's `ontology.yaml`. `review` shows each eligible proposal with its support and source quotes, then applies accepted proposals only after the complete ontology passes `lattice check` and you confirm the update.
 
 The draft folder holds up to four files. `ontology.yaml` is written when at least one class proposal meets the support threshold.
 
@@ -59,18 +59,15 @@ With `--provider none`, there is no model. Candidate classes are capitalized phr
 lattice review draft/
 ```
 
-The review walks through each proposal. The keys are:
+The review walks through each proposal and shows up to three source quotes. The keys are:
 
 | Key | Action |
 |---|---|
 | `a` | Accept |
 | `r` | Reject |
-| `e` | Rename |
-| `m` | Merge into an existing class |
-| `s` | Skip for now |
 | `q` | Quit, keeping decisions so far |
 
-When the review ends, Lattice shows the changes it is about to write to `ontology.yaml`, and asks for confirmation. A script can use `--accept-all --min-support 3`. Even then, `lattice check` must pass before the change is kept.
+Rejected proposals are not saved as decisions; run `review` again to reconsider them. Classes already in `ontology.yaml` are reused without another class prompt. Review can only show proposals present in `DRAFT/ontology.yaml`; if `lattice draft` dropped a proposal, lower the draft command's `--min-support` and create a new draft. Review's own `--min-support` only filters proposals already in that file; its default is 1. Review adds classes and members to the existing ontology without replacing its name, version, description, or namespace. When the review ends, Lattice shows the full proposed changes, checks each accepted change, and asks before writing `ontology.yaml`. `--accept-all` accepts eligible proposals without individual prompts, but still requires the final confirmation. For example, `lattice review draft/ --accept-all --min-support 3` accepts proposals backed by at least three distinct documents, then asks before writing. Review currently applies classes, simple attributes, and relations; it refuses enums and extra proposal metadata rather than dropping them.
 
 ## Quality rules
 
@@ -106,7 +103,7 @@ Numbers are published only after they have been measured.
 
 | Risk | What it looks like | Mitigation |
 |---|---|---|
-| Over-generation | Too many classes, many of them duplicates | Support threshold; merge step; review |
+| Over-generation | Too many classes, many of them duplicates | Support threshold; review |
 | Wrong structure | A concept modelled as a class when it is an attribute | Review; guidance in the report |
 | Bias in the documents | The draft mirrors one team's view | The report says the draft reflects the documents |
 | Data leaving the machine | Private documents sent to a hosted model | Consent; the local option; logs of what was sent |

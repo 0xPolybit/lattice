@@ -69,6 +69,12 @@ impl Console<'_> {
         self.warn(format!("{}\n", text.as_ref()));
     }
 
+    /// Flushes a prompt before the command waits for input.
+    fn flush_stdout(&mut self) {
+        let result = self.stdout.flush();
+        self.remember(result);
+    }
+
     /// Keeps the first write error, which decides the exit code.
     fn remember(&mut self, result: io::Result<()>) {
         if let Err(error) = result {
@@ -139,6 +145,7 @@ where
         Some(("forget", sub)) => records::forget_from_args(sub, console),
         Some(("ingest", sub)) => ingest_from_args(sub, console),
         Some(("draft", sub)) => draft_from_args(sub, console),
+        Some(("review", sub)) => review_from_args(sub, console),
         Some(("diff", sub)) => {
             let old = PathBuf::from(sub.get_one::<String>("old").map_or("", String::as_str));
             let new = PathBuf::from(sub.get_one::<String>("new").map_or("", String::as_str));
@@ -343,6 +350,30 @@ fn command() -> Command {
                         .help("Require support from this many distinct documents"),
                 ),
         )
+        .subcommand(
+            Command::new("review")
+                .about("Review draft proposals and add approved items to ontology.yaml")
+                .arg(
+                    Arg::new("draft")
+                        .value_name("DRAFT")
+                        .default_value("draft")
+                        .help("The folder created by `lattice draft` (default: draft)"),
+                )
+                .arg(
+                    Arg::new("min-support")
+                        .long("min-support")
+                        .value_name("DOCUMENTS")
+                        .value_parser(clap::value_parser!(usize))
+                        .default_value("1")
+                        .help("Only review proposals supported by this many distinct documents"),
+                )
+                .arg(
+                    Arg::new("accept-all")
+                        .long("accept-all")
+                        .action(ArgAction::SetTrue)
+                        .help("Accept every eligible proposal, then ask before writing"),
+                ),
+        )
 }
 
 fn ingest_from_args(args: &ArgMatches, console: &mut Console<'_>) -> u8 {
@@ -375,6 +406,44 @@ fn draft_from_args(args: &ArgMatches, console: &mut Console<'_>) -> u8 {
                 console.say_line(format!(
                     "No class proposal met the support threshold. Saved {} rejected proposal(s) in draft/rejected.jsonl. Move or remove draft/ before rerunning with a lower --min-support.",
                     summary.rejected
+                ));
+            }
+            0
+        }
+        Err(error) => {
+            console.warn_line(format!("lattice: {error}"));
+            2
+        }
+    }
+}
+
+fn review_from_args(args: &ArgMatches, console: &mut Console<'_>) -> u8 {
+    let draft = PathBuf::from(
+        args.get_one::<String>("draft")
+            .map_or("draft", String::as_str),
+    );
+    let min_support = args.get_one::<usize>("min-support").copied().unwrap_or(1);
+    let accept_all = args.get_flag("accept-all");
+    let stdin = io::stdin();
+    let mut input = stdin.lock();
+    match crate::review::review(
+        Path::new("."),
+        &draft,
+        min_support,
+        accept_all,
+        &mut input,
+        |text| {
+            console.say(text);
+            if !text.ends_with('\n') {
+                console.flush_stdout();
+            }
+        },
+    ) {
+        Ok(summary) => {
+            if summary.applied > 0 {
+                console.say_line(format!(
+                    "Added {} reviewed proposal(s) to ontology.yaml.",
+                    summary.applied
                 ));
             }
             0

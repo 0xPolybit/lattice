@@ -23,7 +23,7 @@ command line and Rust, Python, and Node APIs.
 - Export OWL/Turtle, SHACL, JSON Schema, Python dataclasses, TypeScript interfaces, and Markdown.
 - Ingest local text documents and generate a grounded heuristic draft to review.
 
-The current product scope is schema design and export, JSONL record writes, `check-data` validation, CSV/JSON record import, query, forget, local text-document ingestion, and an offline heuristic ontology draft from the CLI. Record queries are also available from Rust, Python, and Node. Model-assisted drafting, review, and ontology package resolution remain in progress. The repository also includes a separate informational landing page in `web/`.
+The current product scope is schema design and export, JSONL record writes, `check-data` validation, CSV/JSON record import, query, forget, local text-document ingestion, offline heuristic ontology drafts, and review of evidence-backed proposals from the CLI. `lattice review` shows the source quotes and asks before changing `ontology.yaml`. Record queries are also available from Rust, Python, and Node. Model-assisted drafting and ontology package resolution remain in progress. The repository also includes a separate informational landing page in `web/`.
 
 ## Quick start
 
