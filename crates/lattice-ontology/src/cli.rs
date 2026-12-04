@@ -138,6 +138,7 @@ where
         Some(("query", sub)) => records::query_from_args(sub, console),
         Some(("forget", sub)) => records::forget_from_args(sub, console),
         Some(("ingest", sub)) => ingest_from_args(sub, console),
+        Some(("draft", sub)) => draft_from_args(sub, console),
         Some(("diff", sub)) => {
             let old = PathBuf::from(sub.get_one::<String>("old").map_or("", String::as_str));
             let new = PathBuf::from(sub.get_one::<String>("new").map_or("", String::as_str));
@@ -323,6 +324,25 @@ fn command() -> Command {
                         .help("The source format to ingest (currently documents)"),
                 ),
         )
+        .subcommand(
+            Command::new("draft")
+                .about("Create a grounded heuristic ontology proposal from ingested documents")
+                .arg(
+                    Arg::new("provider")
+                        .long("provider")
+                        .value_name("PROVIDER")
+                        .value_parser(["none"])
+                        .default_value("none")
+                        .help("Use the offline heuristic baseline"),
+                )
+                .arg(
+                    Arg::new("min-support")
+                        .long("min-support")
+                        .value_name("DOCUMENTS")
+                        .value_parser(clap::value_parser!(usize))
+                        .help("Require support from this many distinct documents"),
+                ),
+        )
 }
 
 fn ingest_from_args(args: &ArgMatches, console: &mut Console<'_>) -> u8 {
@@ -333,6 +353,30 @@ fn ingest_from_args(args: &ArgMatches, console: &mut Console<'_>) -> u8 {
                 "Ingested {} document(s) into .lattice/ingest/documents.jsonl.",
                 summary.documents
             ));
+            0
+        }
+        Err(error) => {
+            console.warn_line(format!("lattice: {error}"));
+            2
+        }
+    }
+}
+
+fn draft_from_args(args: &ArgMatches, console: &mut Console<'_>) -> u8 {
+    let min_support = args.get_one::<usize>("min-support").copied();
+    match crate::draft::draft(Path::new("."), min_support) {
+        Ok(summary) => {
+            if summary.ontology_written {
+                console.say_line(format!(
+                    "Created draft/ with {} class, {} attribute, and {} relation proposal(s); {} proposal(s) rejected. Review the evidence before using it.",
+                    summary.classes, summary.attributes, summary.relations, summary.rejected
+                ));
+            } else {
+                console.say_line(format!(
+                    "No class proposal met the support threshold. Saved {} rejected proposal(s) in draft/rejected.jsonl. Move or remove draft/ before rerunning with a lower --min-support.",
+                    summary.rejected
+                ));
+            }
             0
         }
         Err(error) => {

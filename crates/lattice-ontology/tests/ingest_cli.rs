@@ -1,11 +1,18 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+static NEXT: AtomicUsize = AtomicUsize::new(0);
 
 struct Scratch(PathBuf);
 
 impl Scratch {
     fn new() -> Self {
-        let path = std::env::temp_dir().join(format!("lattice-ingest-cli-{}", std::process::id()));
+        let path = std::env::temp_dir().join(format!(
+            "lattice-ingest-cli-{}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        ));
         let _ = std::fs::remove_dir_all(&path);
         std::fs::create_dir_all(&path).unwrap();
         Self(path)
@@ -71,4 +78,39 @@ fn ingest_command_writes_repeatable_document_jsonl() {
         std::fs::read_to_string(scratch.path().join(".lattice/ingest/documents.jsonl")).unwrap(),
         first
     );
+}
+
+#[test]
+fn ingest_project_root_skips_draft_bundles_and_temporary_draft_directories() {
+    let scratch = Scratch::new();
+    std::fs::write(scratch.path().join("policy.md"), "Customer has email.").unwrap();
+    std::fs::create_dir_all(scratch.path().join("draft")).unwrap();
+    std::fs::write(
+        scratch.path().join("draft/report.md"),
+        "Draft bundle content should not be ingested.",
+    )
+    .unwrap();
+    std::fs::write(
+        scratch.path().join("draft/evidence.jsonl"),
+        r#"{"id":"draft:evidence","source":"draft","text":"Draft evidence."}"#,
+    )
+    .unwrap();
+    std::fs::create_dir_all(scratch.path().join(".lattice-draft-tmp-stale")).unwrap();
+    std::fs::write(
+        scratch.path().join(".lattice-draft-tmp-stale/report.md"),
+        "Stale temporary bundle content should not be ingested.",
+    )
+    .unwrap();
+
+    let (code, stdout, stderr) = run(scratch.path(), &["ingest", "."]);
+    assert_eq!(code, 0, "{stdout}{stderr}");
+    assert!(stdout.contains("Ingested 1 document(s)"), "{stdout}");
+    let output =
+        std::fs::read_to_string(scratch.path().join(".lattice/ingest/documents.jsonl")).unwrap();
+    let documents: Vec<serde_json::Value> = output
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    assert_eq!(documents.len(), 1);
+    assert_eq!(documents[0]["source"], "policy.md");
 }

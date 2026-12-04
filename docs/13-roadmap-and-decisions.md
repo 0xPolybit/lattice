@@ -66,7 +66,7 @@ Phase 0 feature implementation is complete: no missing product feature was ident
 
 ### Scope review of the current implementation
 
-- The command set, schema features, exporters, edit behavior, and `diff` rules match the Phase 0 plan. Phase 1 JSONL record writes, `check-data`, CSV/JSON import, query, and forget are implemented. Rust, Python, and Node expose record queries. Document ingestion, AI drafting, package resolution, plugins, SQLite, SPARQL, LinkML, and enterprise services remain later-phase work. The informational landing page has since been added as a separate Vite site; it does not add ontology-core features.
+- The command set, schema features, exporters, edit behavior, and `diff` rules match the Phase 0 plan. Phase 1 JSONL record writes, `check-data`, CSV/JSON import, query, and forget are implemented. Rust, Python, and Node expose record queries. Local document ingestion and offline heuristic drafting are implemented as the first Phase 2 slice; model providers, review, other sources, package resolution, plugins, SQLite, SPARQL, LinkML, and enterprise services remain later work. The informational landing page is a separate Vite site.
 - The reader's file-size and nesting limits, bomb fixtures, complete error corpus, and full hint coverage improve reliability for the specified reader and diagnostics. Keep them.
 - `add` preserving comments and the exporters refusing designs they cannot represent improve the documented editing and interoperability behavior. Keep them.
 - The Node release guard and platform packages add release checks beyond the command-line feature list. They protect Phase 0 distribution by checking the actual npm tarball contents, platform module headers, and included licences. Keep this release support.
@@ -93,6 +93,8 @@ Phase 0 feature implementation is complete: no missing product feature was ident
 **Audience:** domain experts, with developers' help.
 
 **Build.** `ingest` for folders, ChatGPT and Slack exports, git repositories, and PDF text through `pdftotext`. `draft` with the `ollama` and `openai-compatible` providers, and the heuristic baseline. `review`. Grounding and caching. Consent on every hosted run.
+
+**Current implementation status (2026-12-04).** `lattice ingest` reads local Markdown, text, CSV, JSON, and JSONL files recursively into `.lattice/ingest/documents.jsonl`, skipping generated draft bundles. `lattice draft --provider none` creates a checked draft bundle with heuristic class, attribute, and relation proposals and verbatim evidence. Reserved attributes, member name collisions, ambiguous relation verbs, and proposals without supported parent or target classes are rejected with reasons. If class candidates are found but none meets the support threshold, the rejected proposals and report are saved without an invalid ontology; if no class candidates are found, no bundle is written. Model providers, interactive review, and other source formats remain to be implemented.
 
 **Exit criteria.**
 

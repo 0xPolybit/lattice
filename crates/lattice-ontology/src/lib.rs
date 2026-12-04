@@ -13,6 +13,7 @@ pub mod check;
 pub mod cli;
 pub mod diagnostic;
 pub mod diff;
+mod draft;
 pub mod export;
 pub mod files;
 mod ingest;

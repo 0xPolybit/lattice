@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use serde::Serialize;
 
 const DOCUMENT_EXTENSIONS: [&str; 5] = ["md", "txt", "csv", "json", "jsonl"];
-const SKIP_DIRECTORIES: [&str; 4] = [".git", ".lattice", "node_modules", "target"];
+const SKIP_DIRECTORIES: [&str; 5] = [".git", ".lattice", "draft", "node_modules", "target"];
 
 #[derive(Serialize)]
 struct Document {
@@ -139,7 +139,10 @@ fn collect_files(
             continue;
         }
         if metadata.is_dir() {
-            if SKIP_DIRECTORIES.contains(&entry.file_name().to_string_lossy().as_ref()) {
+            let name = entry.file_name();
+            let name = name.to_string_lossy();
+            if SKIP_DIRECTORIES.contains(&name.as_ref()) || name.starts_with(".lattice-draft-tmp-")
+            {
                 continue;
             }
             collect_files(root, &path, files)?;

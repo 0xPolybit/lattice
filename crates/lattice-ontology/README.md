@@ -56,6 +56,10 @@ The `data/` folder stores records as readable JSON Lines files. See
 [the data guide](../../docs/05-data-and-storage.md) for import, query, history,
 and deletion behavior.
 
+To ingest text documents and create an offline heuristic ontology draft, run `lattice ingest ./policies`, then `lattice draft --provider none`.
+Markdown, text, CSV, JSON, and JSONL files are read recursively into
+`.lattice/ingest/documents.jsonl`.
+
 ## Use it from Rust
 
 ```rust
@@ -115,5 +119,6 @@ The packages are not published yet.
 - [Roadmap](../../docs/13-roadmap-and-decisions.md): what is implemented and
   what is planned.
 
-Document ingestion, AI-assisted drafting, and ontology package imports are
-planned work; the current command does not provide them.
+Model-assisted drafting, review, and ontology package imports are planned
+work. Local document ingestion and the offline heuristic draft are available
+through `lattice ingest` and `lattice draft --provider none`.
