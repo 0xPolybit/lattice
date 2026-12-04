@@ -23,6 +23,7 @@ pub mod project;
 pub mod query;
 pub mod records;
 pub mod report;
+mod review;
 pub mod schema;
 pub mod show;
 pub mod yaml;

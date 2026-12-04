@@ -82,17 +82,15 @@ relations:
   LeaveRequest.requested_by: {to: Employee, required: true}   # support: 4
 ```
 
-The review asks about each item in turn:
+The review displays evidence and asks about each eligible item:
 
 ```text
-[1/3]  class LeaveRequest   (4 documents)
-       "A request for time off, submitted before the leave starts."
-       quote: "Requests for leave must be submitted at least ten days in advance."
-              (policies/leave.md, section 3)
-       [a]ccept  [r]eject  [e]dit name  [m]erge  [s]kip  [q]uit  > a
+class LeaveRequest — supported by 4 document(s)
+  policies/leave.md:3  "Requests for leave must be submitted at least ten days in advance."
+Choose [a]ccept, [r]eject, or [q]uit: a
 ```
 
-Only accepted items reach `ontology.yaml`. `lattice check` then runs, and a person has made every decision. The report names the model and the prompt version, so the draft can be reproduced later.
+Lattice checks each accepted item as it is added to a working copy, then asks for confirmation before writing `ontology.yaml`. Run `lattice check` afterward to review the complete project. The draft report names the provider and prompt version, so the draft can be reproduced later.
 
 ## 3 · Build on someone else's ontology package
 

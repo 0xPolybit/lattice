@@ -58,7 +58,8 @@ and deletion behavior.
 
 To ingest text documents and create an offline heuristic ontology draft, run `lattice ingest ./policies`, then `lattice draft --provider none`.
 Markdown, text, CSV, JSON, and JSONL files are read recursively into
-`.lattice/ingest/documents.jsonl`.
+`.lattice/ingest/documents.jsonl`. Run `lattice review` to inspect its source
+quotes and confirm which proposals to add to `ontology.yaml`.
 
 ## Use it from Rust
 
@@ -119,6 +120,7 @@ The packages are not published yet.
 - [Roadmap](../../docs/13-roadmap-and-decisions.md): what is implemented and
   what is planned.
 
-Model-assisted drafting, review, and ontology package imports are planned
-work. Local document ingestion and the offline heuristic draft are available
-through `lattice ingest` and `lattice draft --provider none`.
+Model-assisted drafting and ontology package imports are planned work. Local
+document ingestion, offline heuristic drafting, and evidence-backed proposal
+review are available through `lattice ingest`, `lattice draft --provider none`,
+and `lattice review`.
