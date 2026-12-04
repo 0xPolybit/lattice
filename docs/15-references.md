@@ -1,6 +1,6 @@
 # 15 · References and verification
 
-> **Status:** draft v1 (2026-11-28). Every licence, version, and star count was checked on that date, through the GitHub API, the crates.io API, the PyPI and npm endpoints, or the repository's licence file. Re-check before any release, since these change.
+> **Status:** draft v1.1 (2026-12-05). Dates appear in the relevant rows. The research inventory was checked on 2026-11-28; implementation dependency versions and licences reflect the current lockfiles and Cargo metadata. Re-check before any release, since these change.
 
 The enterprise-era references are kept in [later/enterprise-v0.2/15-references.md](later/enterprise-v0.2/15-references.md).
 
@@ -32,7 +32,11 @@ The enterprise-era references are kept in [later/enterprise-v0.2/15-references.m
 | `rusqlite` | 0.43.0 | MIT | Maintained | Optional SQLite store |
 | `oxttl` | 0.2.5 | MIT OR Apache-2.0 | Maintained | Reads the OWL export back in the tests. The writer is hand-written, because the serializer cannot write RDF lists. |
 | `oxrdf` | 0.3.5 | MIT OR Apache-2.0 | Maintained | Terms and triples for the OWL export tests |
-| `reqwest` | 0.13.5 | MIT OR Apache-2.0 | Updated 2026-09-08 | Model provider calls |
+| `ureq` | 2.12.1 | MIT OR Apache-2.0 | Locked 2026-12-05 | Blocking model-provider requests |
+| `webpki-roots` | 0.26.11 and 1.0.12 | [CDLA-Permissive-2.0](https://cdla.dev/permissive-2-0/) | Locked 2026-12-05 | HTTPS certificate roots used by `ureq`; 1.0.12 is a dependency of 0.26.11 |
+| `url` | 2.5.9 | MIT OR Apache-2.0 | Locked 2026-12-05 | Safely parses model-provider endpoints |
+| `zip` | 9.9.0 | MIT | Locked 2026-12-05 | Reads ChatGPT and Slack JSON exports without extracting archive entries |
+| `blake3` | 1.8.9 | Apache-2.0 option available | Locked 2026-12-05 | Content-addresses local model-response cache entries |
 
 ## Bindings and tools
 

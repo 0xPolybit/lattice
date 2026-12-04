@@ -315,32 +315,72 @@ fn command() -> Command {
         .subcommand(records::forget_command())
         .subcommand(
             Command::new("ingest")
-                .about("Read local text files into .lattice/ingest/documents.jsonl")
+                .about("Read documents, exports, git revisions, or PDF text into the ingest file")
                 .arg(
                     Arg::new("input")
                         .value_name("FILE_OR_FOLDER")
                         .required(true)
-                        .help("A text file or folder containing Markdown, text, CSV, JSON, or JSONL files"),
+                        .help("A file or folder, an export ZIP, or a git repository"),
                 )
                 .arg(
                     Arg::new("as")
                         .long("as")
                         .value_name("SOURCE")
-                        .value_parser(["documents"])
+                        .value_parser(["documents", "chatgpt", "slack", "pdf"])
                         .default_value("documents")
-                        .help("The source format to ingest (currently documents)"),
+                        .help("Read local documents, a ChatGPT export, a Slack export, or PDFs"),
+                )
+                .arg(
+                    Arg::new("git")
+                        .long("git")
+                        .action(ArgAction::SetTrue)
+                        .help("Read supported text files from a git repository revision"),
+                )
+                .arg(
+                    Arg::new("rev")
+                        .long("rev")
+                        .value_name("REVISION")
+                        .default_value("HEAD")
+                        .requires("git")
+                        .help("Git commit or revision to read (default: HEAD)"),
                 ),
         )
         .subcommand(
             Command::new("draft")
-                .about("Create a grounded heuristic ontology proposal from ingested documents")
+                .about("Create a grounded ontology proposal from ingested documents")
                 .arg(
                     Arg::new("provider")
                         .long("provider")
                         .value_name("PROVIDER")
-                        .value_parser(["none"])
+                        .value_parser(["none", "ollama", "openai-compatible"])
                         .default_value("none")
-                        .help("Use the offline heuristic baseline"),
+                        .help("Use heuristic extraction, a local Ollama model, or an OpenAI-compatible model"),
+                )
+                .arg(
+                    Arg::new("model")
+                        .long("model")
+                        .value_name("MODEL")
+                        .help("Model name required for Ollama and OpenAI-compatible providers"),
+                )
+                .arg(
+                    Arg::new("base-url")
+                        .long("base-url")
+                        .value_name("URL")
+                        .help("Provider URL (defaults to localhost Ollama or the OpenAI API)"),
+                )
+                .arg(
+                    Arg::new("consent-hosted")
+                        .long("consent-hosted")
+                        .action(ArgAction::SetTrue)
+                        .help("Explicitly allow a remote model endpoint to receive document text"),
+                )
+                .arg(
+                    Arg::new("max-tokens")
+                        .long("max-tokens")
+                        .value_name("TOKENS")
+                        .value_parser(clap::value_parser!(usize))
+                        .default_value("1024")
+                        .help("Maximum generated tokens per document chunk"),
                 )
                 .arg(
                     Arg::new("min-support")
@@ -378,7 +418,21 @@ fn command() -> Command {
 
 fn ingest_from_args(args: &ArgMatches, console: &mut Console<'_>) -> u8 {
     let input = args.get_one::<String>("input").map_or("", String::as_str);
-    match crate::ingest::ingest(Path::new("."), Path::new(input)) {
+    let format = match args
+        .get_one::<String>("as")
+        .map_or("documents", String::as_str)
+    {
+        "chatgpt" => crate::ingest::SourceFormat::Chatgpt,
+        "slack" => crate::ingest::SourceFormat::Slack,
+        "pdf" => crate::ingest::SourceFormat::Pdf,
+        _ => crate::ingest::SourceFormat::Documents,
+    };
+    let options = crate::ingest::IngestOptions {
+        format,
+        git: args.get_flag("git"),
+        revision: args.get_one::<String>("rev").map_or("HEAD", String::as_str),
+    };
+    match crate::ingest::ingest(Path::new("."), Path::new(input), options) {
         Ok(summary) => {
             console.say_line(format!(
                 "Ingested {} document(s) into .lattice/ingest/documents.jsonl.",
@@ -394,8 +448,30 @@ fn ingest_from_args(args: &ArgMatches, console: &mut Console<'_>) -> u8 {
 }
 
 fn draft_from_args(args: &ArgMatches, console: &mut Console<'_>) -> u8 {
-    let min_support = args.get_one::<usize>("min-support").copied();
-    match crate::draft::draft(Path::new("."), min_support) {
+    let provider = match args
+        .get_one::<String>("provider")
+        .map_or("none", String::as_str)
+    {
+        "ollama" => crate::model::Provider::Ollama,
+        "openai-compatible" => crate::model::Provider::OpenAiCompatible,
+        _ => crate::model::Provider::Heuristic,
+    };
+    let stdin = io::stdin();
+    let mut input = stdin.lock();
+    let options = crate::draft::DraftOptions {
+        provider,
+        model: args.get_one::<String>("model").cloned(),
+        base_url: args.get_one::<String>("base-url").cloned(),
+        min_support: args.get_one::<usize>("min-support").copied(),
+        consent_hosted: args.get_flag("consent-hosted"),
+        max_tokens: args.get_one::<usize>("max-tokens").copied().unwrap_or(1024),
+    };
+    match crate::draft::draft(Path::new("."), options, &mut input, |text| {
+        console.say(text);
+        if !text.ends_with('\n') {
+            console.flush_stdout();
+        }
+    }) {
         Ok(summary) => {
             if summary.ontology_written {
                 console.say_line(format!(
@@ -412,7 +488,11 @@ fn draft_from_args(args: &ArgMatches, console: &mut Console<'_>) -> u8 {
         }
         Err(error) => {
             console.warn_line(format!("lattice: {error}"));
-            2
+            if error.external {
+                3
+            } else {
+                2
+            }
         }
     }
 }
