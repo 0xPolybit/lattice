@@ -8,7 +8,7 @@ Lattice is a Rust-first toolkit for designing and checking ontology schemas in Y
 
 **Product line:** Define a domain schema once. Check it with the Rust core, then export OWL, SHACL, JSON Schema, Python, TypeScript, or Markdown.
 
-The current product is schema design, validation, editing, and export. Document ingestion, AI-assisted drafting, record storage, and package resolution are roadmap work; copy and visuals should not imply they ship today.
+The current product includes schema design, validation, editing, export, JSONL records, local document ingestion, and offline heuristic drafting. Model-assisted drafting, interactive review, and package resolution remain roadmap work; copy and visuals should not imply those features ship today.
 
 ## Mark
 

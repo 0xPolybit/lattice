@@ -21,8 +21,9 @@ command line and Rust, Python, and Node APIs.
 - Check schemas and get diagnostics with actionable hints.
 - Initialize, inspect, format, edit, and compare schema projects.
 - Export OWL/Turtle, SHACL, JSON Schema, Python dataclasses, TypeScript interfaces, and Markdown.
+- Ingest local text documents and generate a grounded heuristic draft to review.
 
-The current product scope is schema design and export, JSONL record writes, `check-data` validation, CSV/JSON record import, query, and forget from the CLI. Record queries are also available from Rust, Python, and Node. Document or chat ingestion, AI-assisted drafting, and ontology package resolution are later-phase work. The repository also includes a separate informational landing page in `web/`.
+The current product scope is schema design and export, JSONL record writes, `check-data` validation, CSV/JSON record import, query, forget, local text-document ingestion, and an offline heuristic ontology draft from the CLI. Record queries are also available from Rust, Python, and Node. Model-assisted drafting, review, and ontology package resolution remain in progress. The repository also includes a separate informational landing page in `web/`.
 
 ## Quick start
 

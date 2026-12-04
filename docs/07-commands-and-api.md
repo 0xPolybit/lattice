@@ -1,8 +1,8 @@
 # 07 · Commands and library API
 
-> **Status:** full-version blueprint · Phase 1 features are implemented. Record writes, `check-data`, CSV/JSON import, query, and forget are available from the CLI; query functions are available from the Rust, Python, and Node APIs. Phase 0 exit status is tracked in [13](13-roadmap-and-decisions.md#current-phase-0-status).
+> **Status:** full-version blueprint · Phase 1 features, local text-document ingestion, and offline heuristic drafting are implemented. Record writes, `check-data`, CSV/JSON import, query, forget, `ingest`, and `draft --provider none` are available from the CLI; query functions are available from the Rust, Python, and Node APIs. Phase 0 exit status is tracked in [13](13-roadmap-and-decisions.md#current-phase-0-status).
 
-The long-term goal is to make each feature available from the command line and the Rust, Python, and Node libraries. The Phase 0 section describes the schema API. Phase 1 record writes, checks, CSV/JSON import, queries, and forget are available from the CLI; query functions are also available in the Rust, Python, and Node APIs.
+The long-term goal is to make each feature available from the command line and the Rust, Python, and Node libraries. The Phase 0 section describes the schema API. Phase 1 record writes, checks, CSV/JSON import, queries, and forget are available from the CLI; query functions are also available in the Rust, Python, and Node APIs. Local text-document ingestion and offline heuristic drafting are available from the CLI.
 
 ## Command line
 
@@ -23,8 +23,8 @@ Usage: `lattice <command> [options]`
 | `import` | Loads records from a headered CSV or JSON array | `lattice import customers.csv --as Customer --id-column email --map display_name=name` | 1 · implemented |
 | `query` | Filters records and follows relations | `lattice query Order --where status=pending --follow customer` | 1 · implemented |
 | `forget` | Removes every operation for one record, after confirmation | `lattice forget Customer cust-001 --yes` | 1 · implemented |
-| `ingest` | Reads documents from files, exports, git, or a plugin | `lattice ingest ./policies --as documents` | 2 |
-| `draft` | Proposes a draft ontology from documents. Hosted providers need `--consent-hosted` on every run. | `lattice draft ./policies --provider ollama --model qwen2.5:7b` | 2 |
+| `ingest` | Reads local Markdown, text, CSV, JSON, and JSONL files into `.lattice/ingest/documents.jsonl` | `lattice ingest ./policies --as documents` | 2 · local files implemented |
+| `draft` | Proposes a grounded ontology from ingested documents using the offline heuristic baseline | `lattice draft --provider none --min-support 2` | 2 · heuristic implemented |
 | `review` | Accepts or rejects each drafted item | `lattice review draft/` | 2 |
 | `pkg add`, `pkg check`, `pkg update` | Manages ontology packages and the lock file | `lattice pkg add acme-hr-ontology` | 3 |
 
@@ -33,6 +33,10 @@ Exports are: `owl` (Turtle), `shacl`, `jsonschema`, `python`, `typescript`, and 
 `import` accepts `--as CLASS`, `--id-column COLUMN`, repeatable `--map COLUMN=ATTRIBUTE`, and `--on-error fail|skip`. It validates each row and its relation links together, then publishes accepted rows as one class-log update. See [05 · Data and storage](05-data-and-storage.md#importing) for type conversion, relation fields, source metadata, and failure behavior.
 
 `forget` lists the class log it will replace and asks for confirmation. Use `--yes` (or `-y`) to skip the prompt in scripts. It removes the selected record's operations from that class log only; it does not edit Git history or remove references in other class logs.
+
+`ingest` reads a supported file or reads supported files recursively from a folder and replaces `.lattice/ingest/documents.jsonl`. It skips `.git`, `.lattice`, `draft`, `node_modules`, `target`, and `.lattice-draft-tmp-*` folders, and does not follow symbolic links. It refuses an input with no supported files, preserving the previous ingest file. Folder inputs use normalized paths relative to the selected folder; a single-file input uses its file name.
+
+`draft` reads `.lattice/ingest/documents.jsonl` and writes a proposal bundle to `draft/`. The folder must be new or empty. It proposes capitalized terms as classes, a few explicit attribute and relation phrases, and keeps the matching quotes in `evidence.jsonl`. Attribute types default to `string`; inspect them before use. `--min-support` counts distinct source documents, defaulting to two when at least five documents were ingested and one otherwise. If class proposals are found but none meets that threshold, Lattice saves `rejected.jsonl` and `report.md` without an ontology. If no class candidates are found, it reports an error and writes no bundle. Move or remove `draft/` before running draft again. Model providers and interactive review remain planned.
 
 ### Planned shared options
 

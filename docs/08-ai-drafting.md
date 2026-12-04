@@ -1,6 +1,6 @@
 # 08 · AI drafting
 
-> **Status:** draft v1 (2026-11-28) · blueprint only · decisions: ADR-006, ADR-007
+> **Status:** draft v1 (2026-11-28) · local ingestion and the offline heuristic baseline are implemented; model providers and review remain planned · decisions: ADR-006, ADR-007
 
 Drafting helps someone who has a folder of documents but no ontology yet. It reads the documents and proposes a first design. **The tool proposes; a person decides.** Nothing is accepted automatically unless the user asks for it.
 
@@ -9,28 +9,30 @@ Drafting is optional and off by default. Manual design works without any model, 
 ## The flow
 
 ```bash
-lattice ingest ./policies --as documents       # reads the files (optional step)
-lattice draft ./policies --provider ollama --model qwen2.5:7b
-lattice review draft/                          # accept, reject, or edit each proposal
-lattice check                                  # the accepted design must pass the checks
+lattice ingest ./policies --as documents
+lattice draft --provider none                  # creates draft/ from ingested documents
+lattice review draft/                          # planned: accept, reject, or edit each proposal
+lattice check                                  # check the design after review
 ```
 
-Drafting writes into a `draft/` folder. It never writes to `ontology.yaml`. Only `review` does, and only for items the user accepts.
+Drafting writes into a new or empty `draft/` folder. It never writes to the project's `ontology.yaml`. The interactive `review` command is still planned.
 
-The draft folder holds four files:
+The draft folder holds up to four files. `ontology.yaml` is written when at least one class proposal meets the support threshold.
 
 | File | Contents |
 |---|---|
-| `ontology.yaml` | The proposed design. Each item has a comment giving its support, the number of documents that mention it. |
-| `evidence.jsonl` | Every quote behind a proposal, with its document and location |
+| `ontology.yaml` | The proposed design. Present when at least one class proposal meets the support threshold. Each item has a comment giving its support, the number of documents that mention it. |
+| `evidence.jsonl` | Every quote behind a proposal, with its document path and line |
 | `rejected.jsonl` | Proposals that were dropped, and why |
 | `report.md` | The counts, the provider, the model, the prompt version, and the time taken |
+
+When class proposals are found but none meets the support threshold, Lattice saves the rejected proposals and report without writing an invalid `ontology.yaml`. Lower `--min-support` and run the command again after moving or removing `draft/`. If no class candidates are found, Lattice reports an error and writes no bundle.
 
 ## Providers
 
 | Provider | How it connects | Does data leave the machine? | Status |
 |---|---|---|---|
-| `none` (default) | Heuristic only | No | Version 1 |
+| `none` (default) | Heuristic only | No | Implemented baseline |
 | `ollama` | A local Ollama server | No | Version 1. Recommended for private documents. |
 | `openai-compatible` | Any server with the OpenAI-style API, such as OpenAI, LM Studio, vLLM, or the llama.cpp server | Yes, unless the server is local | Version 1 |
 | `anthropic` | The Anthropic Messages API | Yes | Phase 2 |
@@ -39,7 +41,7 @@ Keys come only from environment variables, such as `LATTICE_API_KEY`. They never
 
 ## What happens inside
 
-1. **Split** each document into chunks at headings or paragraph breaks, at most about 1,200 tokens each.
+1. **Split** each document into chunks at headings or paragraph breaks, at most about 1,200 tokens each. Model providers are planned; the current heuristic scans full document text.
 2. **Ask** the model, for each chunk, with a fixed and versioned prompt. The model returns JSON. It lists candidate classes, attributes, and relations. Each one comes with evidence quotes.
 3. **Validate** the response against the proposal format. If it is invalid, retry once. If it is still invalid, skip the chunk and note that in the report.
 4. **Ground** every proposal. Each quote must appear in the source chunk, with whitespace and capitalization normalized. A proposal with no verified quote is rejected and written to `rejected.jsonl`.
@@ -49,7 +51,7 @@ Keys come only from environment variables, such as `LATTICE_API_KEY`. They never
 
 ### Heuristic mode
 
-With `--provider none`, there is no model. Candidate classes are frequent capitalized phrases. Attributes come from phrases such as "with", "has", or "of". Relations come from pairs of candidates in one sentence, linked by verbs such as "places" or "belongs to". The report labels this output as heuristic. It is the baseline that model-based drafting must beat.
+With `--provider none`, there is no model. Candidate classes are capitalized phrases, including multiword names and acronyms; common leading words such as “the” are removed without regard to capitalization. Attributes come from simple “has”, “includes”, “contains”, or “requires” phrases and use `string` as a clearly reported default type. Relations come from a small list of explicit verbs between class candidates. Reserved attribute names, member name collisions, and relation verbs that point at multiple classes are rejected. Every proposal is retained only when its exact evidence quote appears in the source, and attributes or relations are rejected if their class candidates do not meet the support threshold. The report labels this output as heuristic. It is the baseline that model-based drafting must beat.
 
 ## Review
 

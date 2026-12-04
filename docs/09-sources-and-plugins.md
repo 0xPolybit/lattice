@@ -14,7 +14,7 @@ A source is anywhere documents or records come from. Version 1 reads common file
 | Git repository | `lattice ingest ./repo --git --rev HEAD` | Reads the files at a revision, using the `git` command |
 | PDF text | `lattice ingest ./papers --as pdf` | Uses `pdftotext` if it is installed. Lattice does not bundle a PDF engine in version 1. |
 
-The local source is implemented. It reads a supported file or recursively reads Markdown, plain text, CSV, JSON, and JSON Lines from a folder. Folder ingestion skips `.git`, `.lattice`, `node_modules`, and `target`, and does not follow symbolic links. It writes `.lattice/ingest/documents.jsonl`, replacing the previous ingest file. An input with no supported files is an error and leaves the previous file intact. Folder IDs use normalized paths relative to the selected folder; a single file uses its file name. Other listed source types remain planned. Every source produces the same thing: a list of documents.
+The local source is implemented. It reads a supported file or recursively reads Markdown, plain text, CSV, JSON, and JSON Lines from a folder. Folder ingestion skips `.git`, `.lattice`, `draft`, `node_modules`, `target`, and `.lattice-draft-tmp-*`, and does not follow symbolic links. It writes `.lattice/ingest/documents.jsonl`, replacing the previous ingest file. An input with no supported files is an error and leaves the previous file intact. Folder IDs use normalized paths relative to the selected folder; a single file uses its file name. Other listed source types remain planned. Every source produces the same thing: a list of documents.
 
 ## The document format
 
@@ -26,7 +26,7 @@ Sources write documents as JSON Lines, one document per line. The file is kept i
 
 | Field | Meaning |
 |---|---|
-| `id` | Stable for the path within the selected folder; a single-file input uses its file name |
+| `id` | Stable for the path within the selected folder; every document ID must be unique within the ingest file. A single-file input uses its file name. |
 | `source` | Where the text came from, such as a file path or an export reference |
 | `time` | When the text was written, when that is known. Local file ingestion omits it. |
 | `text` | The text itself |
