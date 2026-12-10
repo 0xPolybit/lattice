@@ -40,7 +40,7 @@ The old phase names stay in the docs as the record of what pre-Phase 01 contains
 - Review and commit the working-tree doc edits, so the README and docs 00 and 04 state the closed-world rules and projection exports.
 
 **Delete**
-- Remove the duplicate research material from the repository: `reports/` (two copies of the report and a verification file) and `research_notes/` (about 7.9 MB of paper PDFs and their text). Keep [17](17-ontology-research-and-product-direction.md) and the guide PDF. The owner approves this first, because the notes may be cited elsewhere.
+- Remove the duplicate research material from the repository: `reports/` (two copies of the report, a build script and a verification file) and `research_notes/` (about 19 MB of paper PDFs, extracted text and notes). Keep [17](17-ontology-research-and-product-direction.md) and the guide PDF. The owner approves this first, because the notes may be cited elsewhere.
 
 **Document**
 - Keep the status table in [13](13-roadmap-and-decisions.md) current after each Verify item.
