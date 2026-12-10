@@ -8,6 +8,8 @@ Lattice is a small, fast tool for designing ontologies. An ontology is a formal 
 
 You describe your domain in a simple YAML file. Lattice checks it and explains mistakes in plain words. It exports the design to the formats other tools understand, such as OWL for Protégé, SHACL for validators, JSON Schema for LLM outputs, and typed code for Python and TypeScript. JSONL record operations, local and export ingestion, Git and PDF text ingestion, heuristic and model-assisted drafting, and proposal review are implemented; record queries are available from Rust, Python, Node, and the CLI.
 
+Lattice is **schema-first**: it authors domain models and validates records under closed-world application rules. It does not contain a full OWL reasoner or an enterprise action runtime. Exports are documented projections, not lossless round trips. See [17 · Ontology research and product direction](17-ontology-research-and-product-direction.md) for the research behind this boundary.
+
 Nothing runs in the background. There is no server and no account.
 
 It is for people who need a domain model now. The first users are app developers who need a model for an app, an assistant, or a data pipeline. Domain experts come second, and they can start from their own documents. Small teams come third.
