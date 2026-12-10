@@ -16,6 +16,8 @@ The enterprise-era references are kept in [later/enterprise-v0.2/15-references.m
 | NVIDIA Auto Ontology [S1] | `NVIDIA/auto-ontology` | Apache-2.0 | 15,413 | 2026-11-27 | See [02](02-landscape.md) |
 | HelixDB Foundry [S3] | `HelixDB/helix-foundry` | Apache-2.0 | 2,202 | 2026-11-27 | See [02](02-landscape.md) |
 | Ontexus [S2] | `jingw2/ontexus` | PolyForm Noncommercial 1.0.0 (from the LICENSE file; GitHub shows "Other") | 606 | 2026-11-27 | No code reused |
+| Open Ontologies | `fabio-rovai/open-ontologies` | MIT (verified from LICENSE) | not rechecked | source checked 2026-12-10, version 2.1.0 | Rust RDF/OWL engine; possible external reasoner. See [17](17-ontology-research-and-product-direction.md) |
+| Palantir Foundry + AIP | [Official Ontology docs](https://www.palantir.com/docs/foundry/ontology/overview/) | Proprietary platform | n/a | docs checked 2026-12-10 | Operational ontology, AIP, OSDK and SuperRepo; see [17](17-ontology-research-and-product-direction.md) |
 
 ## Libraries and parsers (crates.io)
 

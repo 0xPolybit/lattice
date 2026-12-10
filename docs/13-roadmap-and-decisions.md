@@ -1,6 +1,6 @@
 # 13 · Roadmap and decisions
 
-> **Status:** blueprint v1.1 · Phase 0 feature implementation complete; Phase 0 exit checks pending · Phase 1 exit accepted by owner-approved AI usability review
+> **Status:** blueprint v1.2 · pre-Phase 01 (the current product, shown below as Phases 0 to 2) · exit checks open · the plan from Phase 01 onward is in [18](18-development-plan.md)
 
 ## 1 · Decisions made
 
@@ -29,6 +29,8 @@ Enterprise features remain deferred ([later/](later/README.md)).
 ## 3 · Phases
 
 Each phase ends when its exit criteria pass, not when a date arrives. Numbers are targets to test, not promises.
+
+The current product is pre-Phase 01. The sections below record what it contains and its exit status. From Phase 01 onward the plan is in [18 · Development plan](18-development-plan.md), which replaces the Phase 3 and Phase 4 entries here.
 
 ### Phase 0 · Language and command line
 
@@ -73,6 +75,7 @@ Phase 0 feature implementation is complete: no missing product feature was ident
 - The package-version guard adds no user-facing feature, but it enforces ADR-015 before releases and prevents the Rust, Python, Node, lockfile, or platform packages from drifting apart. Keep it.
 - The previous hint gate used word-count and filler heuristics to guess whether prose was useful. Those rules did not measure whether a fix was helpful and imposed arbitrary constraints, so they have been removed. The gate now checks the roadmap requirement directly: a non-empty hint on each error diagnostic.
 - The Node API is synchronous for Phase 0 schema operations, matching the Rust and Python APIs. Phase 0 accepts one schema of at most 1 MiB. Phase 1 record I/O will determine whether binding calls need asynchronous APIs; the schema API remains synchronous.
+- The 2026-12-10 [ontology research and product-direction review](17-ontology-research-and-product-direction.md) recommends keeping the local-first schema-first core, prioritizing package reuse and external-reasoner integration, and treating Phase 2 implementation and its still-open evaluation as separate statuses. These are recommendations, not new owner decisions.
 
 ### Phase 1 · Records
 
@@ -103,7 +106,7 @@ Phase 0 feature implementation is complete: no missing product feature was ident
 - A test confirms that no hosted call is made without consent on that run.
 - Two people who are not programmers complete a draft review, using only the guide. This is measured.
 
-### Phase 3 · Packages and teams
+### Phase 3 · Packages and teams (superseded by [18](18-development-plan.md))
 
 **Audience:** small teams.
 
@@ -116,7 +119,7 @@ Phase 0 feature implementation is complete: no missing product feature was ident
 - `diff --fail-on breaking` is tested on twenty change cases.
 - A team of three shares a package through git, and runs `pkg check` in continuous integration.
 
-### Phase 4 · Extensions
+### Phase 4 · Extensions (superseded by [18](18-development-plan.md))
 
 **Audience:** everyone.
 
