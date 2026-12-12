@@ -1,6 +1,6 @@
 # 05 · Data and storage
 
-> **Status:** draft v1 (2026-12-03) · JSONL replay, project loading, validated writes, `check-data`, CSV/JSON import, query, and forget implemented · decisions: ADR-003
+> **Status:** draft v1 (2026-12-12) · JSONL replay, project loading, validated writes, `check-data`, CSV/JSON import, query, forget, and a rebuildable equality-query index implemented · decisions: ADR-003
 
 Records are the things your design describes: this customer, that order. They are plain text files in your project, so git can track them, diff them, and restore them.
 
@@ -123,7 +123,7 @@ JSONL remains the default and source of truth. SQLite is not implemented or requ
 
 ## Performance
 
-The benchmark uses a Ryzen 7 8840HS Windows 11 laptop and one million JSONL operations. It measures a new CLI process for each query. The first query builds the index; later runs verify it by hashing the source files and use the index. See the [Phase 1 benchmark](phase1-benchmark.md) for the cold build, warm latency, and index size.
+On the Phase 1 benchmark machine, a selective equality query over one million operations has a warm median of `0.446 s`, below the under-one-second target. The first query after the data changes takes `6.723 s` because it builds a 58.9 MiB index for the 112.3 MiB log. Each timing uses a new CLI process and includes source-file validation. These are measurements of one machine and synthetic dataset, not general guarantees; see the [Phase 1 benchmark](phase1-benchmark.md).
 
 - Writing one thousand records per second through the Python library is deferred until the bindings expose record writes. Phase 1 exposes record queries in the language bindings and writes through the CLI.
 
