@@ -12,6 +12,7 @@ The current product is **pre-Phase 01**. It contains what [13](13-roadmap-and-de
 | Records (old Phase 1) | JSONL add, link, unlink, delete; `check-data`; CSV and JSON import; `query` with filters, `--follow` and `--as-of`; `forget`; one-million-operation benchmark | No query threshold: the recorded median selective query is 3.945 s. Human usability is unmeasured; the owner accepted four AI judgments in place of five sessions |
 | Drafting and review (old Phase 2) | `ingest`; `draft` with the heuristic, Ollama and OpenAI-compatible providers; grounded quotes; consent on each hosted run; `review` | Three-domain evaluation against the heuristic baseline and hand-authored designs has not run; two non-programmers have not completed a draft review. The test-to-exit mapping for consent and verified quotes is recorded in [08](08-ai-drafting.md) |
 | Phase 01 competency questions | Five shop questions with expected answers run by `scripts/test_local.py` against copied example data | Add a second example and at least five questions after the owner selects the example |
+| Draft evaluation | Protocol and scoring rules recorded in [phase2-evaluation.md](phase2-evaluation.md) | Owner-selected domains, source sets, gold designs, and model condition are needed before the runner and results can be completed |
 | Launch items | Landing page in `web/`; MIT licence | `SECURITY.md`; `cargo audit` and `cargo deny` in CI; trademark search |
 | Research follow-through | Plain-language boundary in the README and docs 00, 01, 02, 04 and 15; research synthesis in [17](17-ontology-research-and-product-direction.md) | Duplicate research material still sits in the repository (Phase 01, Delete) |
 
@@ -37,8 +38,8 @@ The old phase names stay in the docs as the record of what pre-Phase 01 contains
 - A drafting evaluation runner in `scripts/`, not in the CLI. It runs `draft` on fixed source sets and scores the proposals against hand-authored designs.
 
 **Modify**
-- Map the existing consent and quote tests to the Phase 2 exit wording, and record the mapping in [08](08-ai-drafting.md). Fix any gap the mapping finds.
-- Review and commit the working-tree doc edits, so the README and docs 00 and 04 state the closed-world rules and projection exports.
+- Completed: mapped the consent and verified-quote tests to the Phase 2 exit wording in [08](08-ai-drafting.md); the existing checks pass.
+- Completed: reviewed the README and docs 00 and 04; their closed-world rules and projection-export limits were already committed, so no edits were needed.
 
 **Delete**
 - Remove the duplicate research material from the repository: `reports/` (two copies of the report, a build script and a verification file) and `research_notes/` (about 19 MB of paper PDFs, extracted text and notes). Keep [17](17-ontology-research-and-product-direction.md) and the guide PDF. The owner approves this first, because the notes may be cited elsewhere.
@@ -46,7 +47,7 @@ The old phase names stay in the docs as the record of what pre-Phase 01 contains
 **Document**
 - Keep the status table in [13](13-roadmap-and-decisions.md) current after each Verify item.
 - Add `SECURITY.md` with a private reporting address, which the owner supplies.
-- Write the drafting evaluation protocol before running it, in `docs/phase2-evaluation.md`. Publish the results whatever they show.
+- Completed: wrote the drafting evaluation protocol in [phase2-evaluation.md](phase2-evaluation.md). Publish the results whatever they show.
 
 **Verify (exit)**
 1. CI passes on Linux, macOS and Windows, and the run link is recorded in [13](13-roadmap-and-decisions.md).
@@ -166,7 +167,7 @@ Only on measured need.
 ## 11 · Decisions needed from the owner
 
 1. The query threshold (Phase 01).
-2. The three drafting domains and the second example.
+2. The three drafting domains, their source sets, the model/provider for evaluation, and the second example.
 3. Approval to publish, and when.
 4. The trademark search result, and the `SECURITY.md` reporting address.
 5. Human sessions, or the AI judgments as the baseline.

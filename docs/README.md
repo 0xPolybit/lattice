@@ -34,6 +34,7 @@ For implementation progress and the remaining Phase 0 exit checks, see the [curr
 22. [Brand guide](branding.md)
 23. [17 · Ontology research and product direction](17-ontology-research-and-product-direction.md)
 24. [18 · Development plan](18-development-plan.md)
+25. [Phase 2 drafting evaluation protocol](phase2-evaluation.md)
 
 ## Conventions
 
