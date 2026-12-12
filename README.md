@@ -122,9 +122,9 @@ The full core CI mode is `python scripts/test_local.py --ci-core`; it also runs 
 
 ## Project status
 
-The current product is pre-Phase 01. Phase 0's schema, commands, bindings, and exporters are implemented, and so are Phase 1's record writes, validation, CSV/JSON import, query, and forget commands, with query APIs in Rust, Python, and Node. Phase 2's ingestion, drafting, and review are implemented too. Phase 1's exit was accepted by the owner's decision to use four AI usability judgments in place of five new-user sessions; these are not human test results. See the [AI usability report](docs/phase1-ai-usability.md) and the [development plan](docs/18-development-plan.md) for the work from Phase 01 onward.
+Phase 01 is in progress. The rebuildable query index meets the warm selective-query target at a `0.446 s` median over one million operations; its first build takes `6.723 s`. Ten shop and clinic competency questions pass locally. A three-domain offline drafting proxy run is published; it matched construct names but exposed missing attribute constraints and relation cardinalities. The owner accepted AI judgments as proxies for the earlier usability checks; none of these reports claim measured human times. See the [benchmark](docs/phase1-benchmark.md), [drafting evaluation](docs/phase2-evaluation.md), [AI proxy walkthroughs](docs/phase1-ai-proxy-evaluation.md), and [development plan](docs/18-development-plan.md).
 
-Open exit checks include remote CI confirmation, package publication and install verification, a tutorial exercise with two first-time users, and the Phase 2 evaluations. The CLI and language bindings can be built from source today. See the [roadmap status](docs/13-roadmap-and-decisions.md#current-phase-0-status) and [distribution guide](docs/10-install-and-distribution.md).
+Open work includes package publication and registry install checks, which require a release decision. A separate model-provider comparison and real human usability study remain optional future evidence; Phase 01 uses the clearly labeled AI proxies the owner selected. The CLI and language bindings can be built from source today. See the [roadmap status](docs/13-roadmap-and-decisions.md#current-phase-0-status) and [distribution guide](docs/10-install-and-distribution.md).
 
 ## Repository map
 

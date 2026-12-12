@@ -75,7 +75,7 @@ The checkout implements:
 - local/export/Git/PDF ingestion and heuristic/Ollama/OpenAI-compatible drafting with exact quote verification and review;
 - one Rust core with Python and Node bindings.
 
-Packages are unpublished. Package resolution, plugins, SQLite, SPARQL and LinkML remain later work. Phase 2 code exists, but drafting and human-usability exit evaluations are still open.
+Packages are unpublished. Package resolution, plugins, SQLite, SPARQL and LinkML remain later work. Phase 01 has recorded a three-domain heuristic proxy evaluation and AI walkthroughs; no model-provider comparison or human usability evidence is claimed.
 
 Each export is a **projection**, not a lossless round trip. OWL carries the supported logical subset; SHACL and Lattice carry validation rules; JSON Schema/code exports use identifiers for relations. Lattice checks uniqueness itself because SHACL Core cannot express it. Unsupported constructs must continue to fail explicitly rather than silently change meaning.
 

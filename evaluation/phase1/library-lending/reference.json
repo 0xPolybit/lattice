@@ -1,0 +1,16 @@
+{
+  "domain": "library lending",
+  "classes": ["Book", "Loan", "Member"],
+  "attributes": [
+    {"class": "Book", "name": "isbn", "type": "string", "required": true, "unique": true},
+    {"class": "Book", "name": "title", "type": "string", "required": true},
+    {"class": "Member", "name": "member_number", "type": "string", "required": true, "unique": true},
+    {"class": "Member", "name": "name", "type": "string", "required": true},
+    {"class": "Loan", "name": "due_date", "type": "date", "required": true},
+    {"class": "Loan", "name": "status", "type": "enum", "required": true}
+  ],
+  "relations": [
+    {"class": "Loan", "name": "belongs_to", "target": "Member", "required": true, "many": false},
+    {"class": "Loan", "name": "includes", "target": "Book", "required": true, "many": true}
+  ]
+}

@@ -1,6 +1,6 @@
 # 13 · Roadmap and decisions
 
-> **Status:** blueprint v1.2 · pre-Phase 01 (the current product, shown below as Phases 0 to 2) · exit checks open · the plan from Phase 01 onward is in [18](18-development-plan.md)
+> **Status:** blueprint v1.2 · Phase 01 in progress · the pre-Phase 01 product is described below as Phases 0 to 2 · forward work is in [18](18-development-plan.md)
 
 ## 1 · Decisions made
 
@@ -30,7 +30,7 @@ Enterprise features remain deferred ([later/](later/README.md)).
 
 Each phase ends when its exit criteria pass, not when a date arrives. Numbers are targets to test, not promises.
 
-The current product is pre-Phase 01. The sections below record what it contains and its exit status. From Phase 01 onward the plan is in [18 · Development plan](18-development-plan.md), which replaces the Phase 3 and Phase 4 entries here.
+The project has entered Phase 01. The sections below record the earlier product and its phase status. Current work and decisions from Phase 01 onward are in [18 · Development plan](18-development-plan.md), which replaces the Phase 3 and Phase 4 entries here.
 
 ### Phase 0 · Language and command line
 
@@ -45,7 +45,7 @@ The current product is pre-Phase 01. The sections below record what it contains 
 - The SHACL export passes pySHACL on the sample models, and the OWL export opens in Protégé.
 - Tests with known YAML bomb files pass.
 - At least 90% of the error cases in the test set carry a hint.
-- Two developers who have not read the documentation each complete the shop tutorial in under ten minutes. This is a target to test.
+- The owner accepted AI proxy walkthroughs in place of the planned first-time-user checks. The [AI usability report](phase1-ai-usability.md) and [tutorial/review proxy report](phase1-ai-proxy-evaluation.md) record the limits; no human completion time is claimed.
 
 ### Current Phase 0 status
 
@@ -62,9 +62,9 @@ Reviewed against the repository on 2026-12-12. The full GitHub Actions matrix, i
 | SHACL and OWL interoperability | Python's pySHACL checks pass; automated OWL parsing passes; Protégé 5.6.9 opened the shop export on Windows on 2026-12-02; the latest CI matrix passed in [run 48960987162](https://github.com/0xPolybit/lattice/actions/runs/48960987162). | Repeat on exporter changes |
 | YAML bomb resistance | Known bomb and malformed-input fixtures pass locally and in the full Rust CI job in [run 48960987162](https://github.com/0xPolybit/lattice/actions/runs/48960987162). | Repeat on parser changes |
 | Error hints | The local corpus check passes for LAT-E001 through LAT-E020 and requires non-empty help on every error diagnostic; this exceeds the 90% target | Review wording when changing diagnostics; no lexical scoring rule is used |
-| Shop tutorial | The examples were checked locally on Windows and are written up in [16](16-shop-tutorial.md) | Have two first-time users complete it and record their time |
+| Shop tutorial | CLI steps and expected outputs are checked locally and written up in [16](16-shop-tutorial.md); the owner accepted AI proxy walkthroughs | No human completion time was measured |
 
-Phase 0 feature implementation is complete: no missing product feature was identified, both local-runner modes pass on Windows, and the remote matrix passed in the run above. The remaining phase exit criteria are registry publication and install verification and the two-person tutorial exercise. Registry publishing is an external release action listed in section 4; it has not been done.
+Phase 0 feature implementation is complete: no missing product feature was identified, both local-runner modes pass on Windows, and the remote matrix passed in the run above. The remaining phase exit criterion is registry publication and install verification, which is an external release action listed in section 4 and has not been done. The owner accepted AI proxy walkthroughs for the tutorial check; no human time is reported.
 
 ### Scope review of the current implementation
 
@@ -83,13 +83,13 @@ Phase 0 feature implementation is complete: no missing product feature was ident
 
 **Build.** The JSON Lines store, with add, link, unlink, and delete. `check-data`. `import` from CSV and JSON. `query`, with filters, `--follow`, and `--as-of`. `forget`. The query functions in the libraries.
 
-**Current implementation status (2026-12-12).** JSONL replay and writes, `check-data`, CSV/JSON import, query, forget, and Rust/Python/Node query functions are implemented. Import/query output round-trip tests pass, and the one-million-operation benchmark is recorded in [the Phase 1 benchmark](phase1-benchmark.md). The owner accepted four independent AI usability judgments in place of the planned new-user sessions; all four ontologies passed an independent `lattice check`. See the [AI usability report](phase1-ai-usability.md).
+**Current implementation status (2026-12-12).** JSONL replay and writes, `check-data`, CSV/JSON import, query, forget, and Rust/Python/Node query functions are implemented. Import/query output round-trip tests pass. The rebuildable equality index meets the owner's warm-query target: `0.446 s` median over one million operations, with a `6.723 s` first build; see [the Phase 1 benchmark](phase1-benchmark.md). The owner accepted four independent AI usability judgments in place of the planned new-user sessions; all four ontologies passed an independent `lattice check`. See the [AI usability report](phase1-ai-usability.md).
 
 **Exit criteria.**
 
 - Round-trip tests pass for import, query, and export; see the CLI integration suite and the binding tests.
 - A benchmark of one million operations is recorded, with its hardware and data size; see [the Phase 1 benchmark](phase1-benchmark.md).
-- A selective equality query over one million operations has a median latency under one second on the benchmark machine; the JSONL logs remain the source of truth and any index is rebuildable.
+- A warm selective equality query over one million operations has a median latency under one second on the benchmark machine; the JSONL logs remain the source of truth and the index is rebuildable. The first query after data changes is slower because it creates the index.
 - At least ten competency questions across the shop and clinic appointment examples pass through the local and CI runners.
 - Original usability target: run five short sessions with new users and measure time to a first valid ontology; see the [human-session protocol](phase1-user-sessions.md). On 2026-12-04, the owner accepted four independent AI judgments as a substitute for this phase's exit check; the [AI usability report](phase1-ai-usability.md) records the results. This closes Phase 1 by owner decision, but does not represent measured human usability.
 
@@ -103,10 +103,10 @@ Phase 0 feature implementation is complete: no missing product feature was ident
 
 **Exit criteria.**
 
-- Drafts are evaluated on three domains, against the heuristic baseline and against a first design written by a person. The results are published.
+- The offline heuristic is evaluated on three synthetic domains against AI-authored reference designs; its proxy scores and limitations are published in [the Phase 1 drafting evaluation](phase2-evaluation.md). No model-provider condition or human review time is claimed.
 - A test confirms that no proposal is accepted without a verified quote.
 - A test confirms that no hosted call is made without consent on that run.
-- Two people who are not programmers complete a draft review, using only the guide. This is measured.
+- An AI proxy walkthrough of draft review is documented separately from human usability evidence. No human review time is claimed.
 
 ### Phase 3 · Packages and teams (superseded by [18](18-development-plan.md))
 

@@ -1,0 +1,184 @@
+{
+  "evaluation": "offline heuristic draft against AI-authored synthetic references",
+  "limitations": [
+    "This is a proxy comparison, not an independent expert or human evaluation.",
+    "The offline heuristic provider was used; no remote or local model was called.",
+    "Review time and human acceptance, edit, and rejection decisions were not measured."
+  ],
+  "run_date_utc": "2026-12-12",
+  "hash_method": "SHA-256 of UTF-8 text with CRLF and CR line endings normalized to LF",
+  "lattice_version": "lattice 0.1.0",
+  "lattice_commit": "c5c6644509bde2046cfc114b3aa1207cafe64220",
+  "provider": "none",
+  "min_support_documents": 2,
+  "domains": [
+    {
+      "domain": "clinic appointment scheduling",
+      "source_count": 3,
+      "sources": [
+        {
+          "path": "clinic-scheduling/sources/booking-guide.md",
+          "sha256": "45718fc8a974fb29816eba77f505de5247f662fb799af5e743f27da60bb8f635"
+        },
+        {
+          "path": "clinic-scheduling/sources/provider-roster.md",
+          "sha256": "66c34f83dec39689593b2d9f3754a5bb3ece04f192bbbce990f228bfd7a26da8"
+        },
+        {
+          "path": "clinic-scheduling/sources/schedule.md",
+          "sha256": "ee6a25f29f97237fdb3f534adf2d8e2e450e30cef5840b45a9fd23a60727a087"
+        }
+      ],
+      "reference_sha256": "a78d6b0c5641ae21d6218c7adc3afa5a41751490b12bd269a6cd2718c911278c",
+      "construct_scores": {
+        "classes": {
+          "true_positive": 3,
+          "false_positive": 0,
+          "false_negative": 0,
+          "precision": 1.0,
+          "recall": 1.0
+        },
+        "attributes": {
+          "true_positive": 5,
+          "false_positive": 0,
+          "false_negative": 0,
+          "precision": 1.0,
+          "recall": 1.0
+        },
+        "relations": {
+          "true_positive": 2,
+          "false_positive": 0,
+          "false_negative": 0,
+          "precision": 1.0,
+          "recall": 1.0
+        }
+      },
+      "field_accuracy": {
+        "matched_attributes_with_correct_type_and_constraints": 0,
+        "matched_attributes": 5,
+        "matched_relations_with_correct_target_and_cardinality": 0,
+        "matched_relations": 2
+      },
+      "evidence": {
+        "accepted_proposals": 10,
+        "rejected_proposals": 0,
+        "total_proposals": 10,
+        "evidence_quotes": 33,
+        "exact_source_line_quotes": 33,
+        "non_exact_source_line_quotes": 0
+      }
+    },
+    {
+      "domain": "library lending",
+      "source_count": 3,
+      "sources": [
+        {
+          "path": "library-lending/sources/lending-desk.md",
+          "sha256": "a5179ccc01f3a90e09ee6c0a19f8f9c48bda175451aa5ba4c2f1ff344aec0ebd"
+        },
+        {
+          "path": "library-lending/sources/loan-policy.md",
+          "sha256": "e1767a61e6e9196ce14626688f634c4d71da35ef41be6dbb1a92dfbcf7ec31e4"
+        },
+        {
+          "path": "library-lending/sources/member-guide.md",
+          "sha256": "377d019cfc0ea25059b3a0707a0da54c94fca11291a9febc39fb59b8a1f61d17"
+        }
+      ],
+      "reference_sha256": "be8ba07994c3f03e3bce9d0f80ef0194f1fa2ea7106ca9e66c938d5231b05f5b",
+      "construct_scores": {
+        "classes": {
+          "true_positive": 3,
+          "false_positive": 0,
+          "false_negative": 0,
+          "precision": 1.0,
+          "recall": 1.0
+        },
+        "attributes": {
+          "true_positive": 6,
+          "false_positive": 0,
+          "false_negative": 0,
+          "precision": 1.0,
+          "recall": 1.0
+        },
+        "relations": {
+          "true_positive": 2,
+          "false_positive": 0,
+          "false_negative": 0,
+          "precision": 1.0,
+          "recall": 1.0
+        }
+      },
+      "field_accuracy": {
+        "matched_attributes_with_correct_type_and_constraints": 0,
+        "matched_attributes": 6,
+        "matched_relations_with_correct_target_and_cardinality": 0,
+        "matched_relations": 2
+      },
+      "evidence": {
+        "accepted_proposals": 11,
+        "rejected_proposals": 0,
+        "total_proposals": 11,
+        "evidence_quotes": 36,
+        "exact_source_line_quotes": 36,
+        "non_exact_source_line_quotes": 0
+      }
+    },
+    {
+      "domain": "product catalog",
+      "source_count": 3,
+      "sources": [
+        {
+          "path": "product-catalog/sources/catalog.md",
+          "sha256": "45723173c57c6860dd7b357ecc8e2540ce3743a7c08343975b35f174177e2555"
+        },
+        {
+          "path": "product-catalog/sources/ordering-guide.md",
+          "sha256": "93535d1716eaf5e4a68cb728498bd00b30c08f5c366848d197a8e346f80f5e43"
+        },
+        {
+          "path": "product-catalog/sources/supplier-sheet.md",
+          "sha256": "2c5f80e290d40b02726bfc50b8c96660dbd00940da00889f77d93e95d5f2d1f2"
+        }
+      ],
+      "reference_sha256": "71cc79caae934f99035d566f7b31dbce9610a11d30879a7981375a48c5d7fb53",
+      "construct_scores": {
+        "classes": {
+          "true_positive": 2,
+          "false_positive": 0,
+          "false_negative": 0,
+          "precision": 1.0,
+          "recall": 1.0
+        },
+        "attributes": {
+          "true_positive": 4,
+          "false_positive": 0,
+          "false_negative": 0,
+          "precision": 1.0,
+          "recall": 1.0
+        },
+        "relations": {
+          "true_positive": 1,
+          "false_positive": 0,
+          "false_negative": 0,
+          "precision": 1.0,
+          "recall": 1.0
+        }
+      },
+      "field_accuracy": {
+        "matched_attributes_with_correct_type_and_constraints": 0,
+        "matched_attributes": 4,
+        "matched_relations_with_correct_target_and_cardinality": 1,
+        "matched_relations": 1
+      },
+      "evidence": {
+        "accepted_proposals": 7,
+        "rejected_proposals": 0,
+        "total_proposals": 7,
+        "evidence_quotes": 23,
+        "exact_source_line_quotes": 23,
+        "non_exact_source_line_quotes": 0
+      }
+    }
+  ]
+}

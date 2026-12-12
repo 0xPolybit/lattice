@@ -1,0 +1,1 @@
+The Book has an isbn. The Book has a title. The Member has a member_number. The Member has a name. The Loan has a due_date. The Loan has a status. The Loan belongs to a Member. The Loan includes a Book.

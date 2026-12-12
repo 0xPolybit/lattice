@@ -104,7 +104,7 @@ Here, “verified source evidence” means a single-line quote that exactly appe
 
 ## How we will know it works
 
-The evaluation protocol is in [phase2-evaluation.md](phase2-evaluation.md). It defines the gold design, heuristic and model conditions, construct scoring, evidence review, and timing measures. The three domains and their source sets have not yet been selected, so no results are reported.
+The current synthetic, offline heuristic evaluation and its limits are in [phase2-evaluation.md](phase2-evaluation.md). Its reference designs are AI-authored, and its results are proxies rather than independent expert or human findings. No model-provider condition or human review time has been measured.
 
 ## Known risks
 

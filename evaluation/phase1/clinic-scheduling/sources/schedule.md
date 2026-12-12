@@ -1,0 +1,1 @@
+A Patient has a patient_number. A Patient has a name. An Appointment has an appointment_time. An Appointment has a status. An Appointment belongs to a Patient. An Appointment includes a Provider. A Provider has a specialty.

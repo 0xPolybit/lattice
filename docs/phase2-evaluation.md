@@ -1,60 +1,44 @@
-# Phase 2 · Drafting evaluation protocol
+# Phase 1 · Drafting proxy evaluation
 
-> **Status:** protocol only · no domains or results selected yet · written before the evaluation runs
+> **Status:** proxy run completed 2026-12-12 · no human or model-provider evaluation is claimed
 
-This protocol compares Lattice's heuristic and model-assisted drafts with independent designs made by people. It measures whether a draft names the concepts in its source documents, whether its evidence supports those proposals, and how much review the draft needs. It does not treat exact quote matching as proof that a proposal is true.
+This evaluation checks the offline heuristic draft against small, fixed, synthetic examples in product catalog, clinic appointment scheduling, and library lending. The source documents and reference designs were authored by AI for this run. The references are not independent expert gold standards. Results are useful as a reproducible smoke check and as a prompt for the next evaluation; they do not establish real-world drafting quality.
 
-## Domain and source selection
+## Method
 
-The owner selects three domains. For each domain, keep a fixed source set and record its origin, date, file list, and SHA-256 hashes. Use documents that may be evaluated and, if a hosted provider is selected, shared with that provider after the normal per-run consent. Do not include private or personal data in a hosted run.
+The runner is `scripts/evaluate_drafting.py`. It creates a temporary project for each domain, runs `lattice ingest`, then `lattice draft --provider none --min-support 2`, and checks the resulting proposal. It compares classes, attributes, and relations with the domain's AI-authored `reference.json`. It also checks whether each saved evidence quote appears on its recorded source line. `evaluation/phase1/results.json` records the source/reference hashes (SHA-256 after line-ending normalization) and machine-readable scores.
 
-Before generating any draft, a domain expert writes and checks a gold `ontology.yaml` from the source set. The gold author must not see model or heuristic output. A separate person then creates a first design from the same sources without seeing the gold or draft outputs. Keep both files and their authorship dates outside the model's input folder.
+No local or hosted model provider was called. The run did not measure human acceptance, edits, rejection decisions, or review time. It is not an independent AI evaluation: the same AI assistant that prepared the fixtures and references ran and interpreted the result.
 
-For each domain, run these conditions on the same frozen source files:
+## Results
 
-1. **Heuristic:** `lattice draft --provider none --min-support 1`.
-2. **Model:** the selected provider and model, with the same sources and `--min-support 1`.
-3. **First human design:** the independently authored design, checked with `lattice check`.
+| Domain | Source files | Classes (P/R/F1) | Attributes (P/R/F1) | Relations (P/R/F1) | Attribute fields fully correct | Relations fully correct | Exact evidence lines |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Product catalog | 3 | 1.00/1.00/1.00 (2 TP) | 1.00/1.00/1.00 (4 TP) | 1.00/1.00/1.00 (1 TP) | 0/4 | 1/1 | 23/23 |
+| Clinic scheduling | 3 | 1.00/1.00/1.00 (3 TP) | 1.00/1.00/1.00 (5 TP) | 1.00/1.00/1.00 (2 TP) | 0/5 | 0/2 | 33/33 |
+| Library lending | 3 | 1.00/1.00/1.00 (3 TP) | 1.00/1.00/1.00 (6 TP) | 1.00/1.00/1.00 (2 TP) | 0/6 | 0/2 | 36/36 |
+| **Total** | **9** | **1.00/1.00/1.00 (8 TP)** | **1.00/1.00/1.00 (15 TP)** | **1.00/1.00/1.00 (5 TP)** | **0/15** | **1/5** | **92/92** |
 
-Use fresh project directories for each run. Ingest only the selected source directory, not the project root. The fixed support threshold avoids the default changing with the number of documents. Record the Lattice commit, prompt version, provider, model identifier and version when available, endpoint host (never credentials), support threshold, run date, and whether a hosted call was made.
+Construct precision, recall, and F1 are all 1.00 for these fixtures: 28 expected names and relationships matched, with no extra or missing constructs. The heuristic also produced 92 evidence quotes, each found on its recorded source line. No proposals were rejected by the minimum-support threshold.
 
-## Scoring
+Field accuracy is much weaker. None of the 15 matched attributes had the full expected type and constraints; the heuristic emitted simple string attributes and did not infer required, unique, enum, or numeric-bound rules. Only one of five relations had the expected target and cardinality. The product-supplier relation was optional and single-valued, which matched the heuristic's default. The clinic and library references require stronger cardinalities than the heuristic supplies.
 
-Score classes, attributes, and relations separately. Normalize case and separators only. A class matches its gold name or a synonym recorded in the gold before scoring. An attribute is identified by its class and name. A relation is identified by its source class, relation name, and target class. Do not count an attribute with the wrong owner or a relation with the wrong target as a match. Record disagreements and the reason for each.
+## Interpretation and limits
 
-For each construct type and each condition, report true positives, false positives, false negatives, precision, recall, and F1. Report the three domains separately and also show their unweighted mean; do not pool all constructs into one micro-average. Report type, required/optional, uniqueness, and relation cardinality correctness separately from construct-name precision and recall.
+- The perfect name scores reflect short controlled examples written to exercise the supported heuristic patterns. They should not be generalized to business documents, varied writing, or larger ontologies.
+- Exact quote presence checks textual grounding only. It does not show that a quote supports a design decision or that the design is semantically correct.
+- AI-authored sources and references can share assumptions with the extraction patterns. A blinded domain expert and an independent evaluator would provide stronger evidence.
+- The missing schema constraints are visible in the results and reinforce that generated drafts need review. The heuristic does not infer enough information to make these examples ready for production use.
+- This run has no model-assisted condition. A model comparison requires a separately pinned provider/model and an approved source-sharing decision for hosted endpoints.
+- Review-time and usability fields are **not measured**. The four AI judgments accepted by the owner for the earlier first-use task remain separately described in [phase1-ai-usability.md](phase1-ai-usability.md); they are not human study data.
 
-Review every emitted proposal and label its evidence as:
+## Reproduce
 
-- **Exact:** the quote is an exact, single-line source excerpt. The automated draft and review checks should enforce this.
-- **Supports:** the quote gives enough context to support the proposed construct.
-- **Unclear** or **unsupported:** the quote is present but does not establish the proposal.
+From the repository root:
 
-Report textual grounding failures separately from semantic support failures. The first should be zero for accepted proposals; a quote can still be irrelevant or misleading. Include automatically rejected proposals and their reasons as a separate count.
+```bash
+cargo build --release --locked -p lattice-ontology --bin lattice
+python scripts/evaluate_drafting.py --output evaluation/phase1/results.json
+```
 
-For the manual review, record each proposal as accepted unchanged, edited then accepted, or rejected. Measure review time from the first proposal prompt to the final confirmation, excluding setup and source reading. Report total minutes, minutes per accepted item, and the three decision counts. A reviewer must not see which provider produced a proposal until decisions are recorded.
-
-The human first design is an independent condition, not the gold itself. Score it against the gold with the same construct matching rules. Report its author time and any differences from the gold.
-
-## Report contents
-
-For each domain, publish:
-
-- source-set identifier, dates, file count, and hashes (omit source text when it cannot be shared);
-- the gold ontology and the human-first design, when publication rights allow;
-- Lattice commit, prompt version, provider/model details, support threshold, run date, and cache status;
-- per-construct confusion counts, precision, recall, F1, and schema-field correctness;
-- exact-grounding, semantic-support, and automatic-rejection counts;
-- accepted, edited, and rejected proposal counts and review time;
-- failures, exclusions, and a short explanation of ambiguous matches.
-
-When the provider exposes token usage or cost, include it. Do not estimate missing usage. If a condition was not run or a measure could not be collected, label it **not measured**. Do not claim results until the fixed runs and reviews are complete.
-
-## Still needed before execution
-
-- The owner selects the three domains and approves the source sets.
-- Each domain needs a checked, independently authored gold ontology and a separate human-first design.
-- The owner selects any model/provider used for the model condition and approves hosted use when applicable.
-- A reviewer records proposal decisions and review time for each draft.
-
-The execution script belongs in `scripts/`, not in the CLI. It should consume the selected fixed datasets, run the conditions in fresh temporary projects, and write machine-readable counts plus a report. It must not invent domain data or present unmeasured fields as zero.
+The default output is JSON on standard output. The checked-in result includes the source hashes and the Lattice engine commit used for this run. Synthetic inputs and references are in [`evaluation/phase1/`](../evaluation/phase1/).
