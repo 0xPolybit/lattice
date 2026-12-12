@@ -1,6 +1,6 @@
 # 13 · Roadmap and decisions
 
-> **Status:** blueprint v1.1 · Phase 0 feature implementation complete; Phase 0 exit checks pending · Phase 1 exit accepted by owner-approved AI usability review
+> **Status:** blueprint v1.2 · pre-Phase 01 (the current product, shown below as Phases 0 to 2) · exit checks open · the plan from Phase 01 onward is in [18](18-development-plan.md)
 
 ## 1 · Decisions made
 
@@ -11,7 +11,7 @@ On 2026-11-28 the project owner agreed with the recommendation on each of the fi
 | Name and packages | The project is **Lattice**. The packages are `lattice-ontology` on PyPI, npm, and crates.io. The Python import is `lattice_ontology`, and the command is `lattice`. | Package names throughout ([10](10-install-and-distribution.md)). Names are reserved by publishing the first release. A trademark search is a launch step (section 4). |
 | Schema language | Lattice has its own simple YAML language ([04](04-schema-language.md)). A LinkML export is planned for Phase 4. | No LinkML dependency in version 1. The export is a later feature. |
 | First audience | **1. App developers**, including people who publish packages for them. **2. Domain experts.** **3. Small teams.** Enterprise is deferred. | The order of work in section 3, and the examples in [12](12-examples.md). |
-| Licence | Keep **MIT**, as in the repository's `LICENSE` file. Dependencies stay permissive: MIT, Apache-2.0, BSD, ISC, or Unicode-3.0. | [11](11-security-and-privacy.md) and ADR-013 |
+| Licence | Keep **MIT**, as in the repository's `LICENSE` file. Dependencies stay permissive: MIT, Apache-2.0, BSD, ISC, Unicode-3.0, or CDLA-Permissive-2.0 for HTTPS root certificates. | [11](11-security-and-privacy.md) and ADR-013 |
 | AI drafting | **Off by default.** Local models come first, and Ollama is the recommended option. A hosted model needs consent on every run. | [08](08-ai-drafting.md) and ADR-006 |
 
 ## 2 · Who it is for, phase by phase
@@ -29,6 +29,8 @@ Enterprise features remain deferred ([later/](later/README.md)).
 ## 3 · Phases
 
 Each phase ends when its exit criteria pass, not when a date arrives. Numbers are targets to test, not promises.
+
+The current product is pre-Phase 01. The sections below record what it contains and its exit status. From Phase 01 onward the plan is in [18 · Development plan](18-development-plan.md), which replaces the Phase 3 and Phase 4 entries here.
 
 ### Phase 0 · Language and command line
 
@@ -66,13 +68,14 @@ Phase 0 feature implementation is complete: no missing product feature was ident
 
 ### Scope review of the current implementation
 
-- The command set, schema features, exporters, edit behavior, and `diff` rules match the Phase 0 plan. Phase 1 JSONL record writes, `check-data`, CSV/JSON import, query, and forget are implemented. Rust, Python, and Node expose record queries. Document ingestion, AI drafting, package resolution, plugins, SQLite, SPARQL, LinkML, and enterprise services remain later-phase work. The informational landing page has since been added as a separate Vite site; it does not add ontology-core features.
+- The command set, schema features, exporters, edit behavior, and `diff` rules match the Phase 0 plan. Phase 1 JSONL record operations, `check-data`, CSV/JSON import, query, and forget are implemented. Rust, Python, and Node expose record queries. Phase 2 local/export ingestion, Git and PDF sources, heuristic and model-assisted drafting, and evidence-backed review are implemented; package resolution, plugins, SQLite, SPARQL, LinkML, and enterprise services remain later work. The informational landing page is a separate Vite site.
 - The reader's file-size and nesting limits, bomb fixtures, complete error corpus, and full hint coverage improve reliability for the specified reader and diagnostics. Keep them.
 - `add` preserving comments and the exporters refusing designs they cannot represent improve the documented editing and interoperability behavior. Keep them.
 - The Node release guard and platform packages add release checks beyond the command-line feature list. They protect Phase 0 distribution by checking the actual npm tarball contents, platform module headers, and included licences. Keep this release support.
 - The package-version guard adds no user-facing feature, but it enforces ADR-015 before releases and prevents the Rust, Python, Node, lockfile, or platform packages from drifting apart. Keep it.
 - The previous hint gate used word-count and filler heuristics to guess whether prose was useful. Those rules did not measure whether a fix was helpful and imposed arbitrary constraints, so they have been removed. The gate now checks the roadmap requirement directly: a non-empty hint on each error diagnostic.
 - The Node API is synchronous for Phase 0 schema operations, matching the Rust and Python APIs. Phase 0 accepts one schema of at most 1 MiB. Phase 1 record I/O will determine whether binding calls need asynchronous APIs; the schema API remains synchronous.
+- The 2026-12-10 [ontology research and product-direction review](17-ontology-research-and-product-direction.md) recommends keeping the local-first schema-first core, prioritizing package reuse and external-reasoner integration, and treating Phase 2 implementation and its still-open evaluation as separate statuses. These are recommendations, not new owner decisions.
 
 ### Phase 1 · Records
 
@@ -94,6 +97,8 @@ Phase 0 feature implementation is complete: no missing product feature was ident
 
 **Build.** `ingest` for folders, ChatGPT and Slack exports, git repositories, and PDF text through `pdftotext`. `draft` with the `ollama` and `openai-compatible` providers, and the heuristic baseline. `review`. Grounding and caching. Consent on every hosted run.
 
+**Current implementation status (2026-12-05).** `lattice ingest` reads local Markdown, text, CSV, JSON, and JSONL files, ChatGPT and Slack JSON ZIP exports, tracked Git revisions, and PDF text via `pdftotext`. It replaces `.lattice/ingest/documents.jsonl` only after the source is fully read. `lattice draft` supports the offline heuristic baseline, local Ollama, and OpenAI-compatible chat completions. Model output must include exact source quotes; only grounded quotes count toward support, invalid model responses are retried once and then skipped, and valid responses are cached under `.lattice/cache/`. Remote endpoints require consent on each invocation. `lattice review` displays support and source quotes, checks the final ontology, and writes accepted proposals only after confirmation.
+
 **Exit criteria.**
 
 - Drafts are evaluated on three domains, against the heuristic baseline and against a first design written by a person. The results are published.
@@ -101,7 +106,7 @@ Phase 0 feature implementation is complete: no missing product feature was ident
 - A test confirms that no hosted call is made without consent on that run.
 - Two people who are not programmers complete a draft review, using only the guide. This is measured.
 
-### Phase 3 · Packages and teams
+### Phase 3 · Packages and teams (superseded by [18](18-development-plan.md))
 
 **Audience:** small teams.
 
@@ -114,7 +119,7 @@ Phase 0 feature implementation is complete: no missing product feature was ident
 - `diff --fail-on breaking` is tested on twenty change cases.
 - A team of three shares a package through git, and runs `pkg check` in continuous integration.
 
-### Phase 4 · Extensions
+### Phase 4 · Extensions (superseded by [18](18-development-plan.md))
 
 **Audience:** everyone.
 
@@ -154,7 +159,7 @@ Before the first public release:
 | Plugins are misused | Confirmation before first use. Documentation that says plugins are not sandboxed. |
 | Users expect a graphical editor | The OWL export works with Protégé in version 1. A playground later, if asked for. |
 | The name conflicts with an existing trademark | The trademark search in section 4, before launch. |
-| Hosted-model use without consent | Consent on every run. Logs record names and hashes only. |
+| Hosted-model use without consent | The final endpoint is parsed before classifying it as local or hosted. Consent is required on every hosted run; Lattice writes no model-request log. |
 
 ## 7 · Team decisions in Phase 0
 

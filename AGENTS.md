@@ -15,3 +15,9 @@
 - Reuse existing project patterns when they are clear; avoid new abstractions for one-off operations.
 - Add regression tests for demonstrated bugs and tests for documented behavior. Do not build speculative test frameworks.
 - Update documentation when behavior or user instructions change.
+
+## Delegated work
+
+- For tasks the user has already requested, do not ask the user to approve routine tool use, read-only reviews, or implementation steps. Continue within the granted scope.
+- Run delegated reviewers in automatic mode when available. State clearly whether the task is read-only or may edit files, and instruct reviewers not to ask the user for permission or clarification.
+- If a tool is blocked by an approval gate, report the block to the coordinating agent and continue with work that remains available; do not turn it into a user permission request.

@@ -69,6 +69,12 @@ impl Console<'_> {
         self.warn(format!("{}\n", text.as_ref()));
     }
 
+    /// Flushes a prompt before the command waits for input.
+    fn flush_stdout(&mut self) {
+        let result = self.stdout.flush();
+        self.remember(result);
+    }
+
     /// Keeps the first write error, which decides the exit code.
     fn remember(&mut self, result: io::Result<()>) {
         if let Err(error) = result {
@@ -137,6 +143,9 @@ where
         Some(("import", sub)) => records::import_from_args(sub, console),
         Some(("query", sub)) => records::query_from_args(sub, console),
         Some(("forget", sub)) => records::forget_from_args(sub, console),
+        Some(("ingest", sub)) => ingest_from_args(sub, console),
+        Some(("draft", sub)) => draft_from_args(sub, console),
+        Some(("review", sub)) => review_from_args(sub, console),
         Some(("diff", sub)) => {
             let old = PathBuf::from(sub.get_one::<String>("old").map_or("", String::as_str));
             let new = PathBuf::from(sub.get_one::<String>("new").map_or("", String::as_str));
@@ -304,6 +313,226 @@ fn command() -> Command {
         .subcommand(records::import_command())
         .subcommand(records::query_command())
         .subcommand(records::forget_command())
+        .subcommand(
+            Command::new("ingest")
+                .about("Read documents, exports, git revisions, or PDF text into the ingest file")
+                .arg(
+                    Arg::new("input")
+                        .value_name("FILE_OR_FOLDER")
+                        .required(true)
+                        .help("A file or folder, an export ZIP, or a git repository"),
+                )
+                .arg(
+                    Arg::new("as")
+                        .long("as")
+                        .value_name("SOURCE")
+                        .value_parser(["documents", "chatgpt", "slack", "pdf"])
+                        .default_value("documents")
+                        .help("Read local documents, a ChatGPT export, a Slack export, or PDFs"),
+                )
+                .arg(
+                    Arg::new("git")
+                        .long("git")
+                        .action(ArgAction::SetTrue)
+                        .help("Read supported text files from a git repository revision"),
+                )
+                .arg(
+                    Arg::new("rev")
+                        .long("rev")
+                        .value_name("REVISION")
+                        .default_value("HEAD")
+                        .requires("git")
+                        .help("Git commit or revision to read (default: HEAD)"),
+                ),
+        )
+        .subcommand(
+            Command::new("draft")
+                .about("Create a grounded ontology proposal from ingested documents")
+                .arg(
+                    Arg::new("provider")
+                        .long("provider")
+                        .value_name("PROVIDER")
+                        .value_parser(["none", "ollama", "openai-compatible"])
+                        .default_value("none")
+                        .help("Use heuristic extraction, a local Ollama model, or an OpenAI-compatible model"),
+                )
+                .arg(
+                    Arg::new("model")
+                        .long("model")
+                        .value_name("MODEL")
+                        .help("Model name required for Ollama and OpenAI-compatible providers"),
+                )
+                .arg(
+                    Arg::new("base-url")
+                        .long("base-url")
+                        .value_name("URL")
+                        .help("Provider URL (defaults to localhost Ollama or the OpenAI API)"),
+                )
+                .arg(
+                    Arg::new("consent-hosted")
+                        .long("consent-hosted")
+                        .action(ArgAction::SetTrue)
+                        .help("Explicitly allow a remote model endpoint to receive document text"),
+                )
+                .arg(
+                    Arg::new("max-tokens")
+                        .long("max-tokens")
+                        .value_name("TOKENS")
+                        .value_parser(clap::value_parser!(usize))
+                        .default_value("1024")
+                        .help("Maximum generated tokens per document chunk"),
+                )
+                .arg(
+                    Arg::new("min-support")
+                        .long("min-support")
+                        .value_name("DOCUMENTS")
+                        .value_parser(clap::value_parser!(usize))
+                        .help("Require support from this many distinct documents"),
+                ),
+        )
+        .subcommand(
+            Command::new("review")
+                .about("Review draft proposals and add approved items to ontology.yaml")
+                .arg(
+                    Arg::new("draft")
+                        .value_name("DRAFT")
+                        .default_value("draft")
+                        .help("The folder created by `lattice draft` (default: draft)"),
+                )
+                .arg(
+                    Arg::new("min-support")
+                        .long("min-support")
+                        .value_name("DOCUMENTS")
+                        .value_parser(clap::value_parser!(usize))
+                        .default_value("1")
+                        .help("Only review proposals supported by this many distinct documents"),
+                )
+                .arg(
+                    Arg::new("accept-all")
+                        .long("accept-all")
+                        .action(ArgAction::SetTrue)
+                        .help("Accept every eligible proposal, then ask before writing"),
+                ),
+        )
+}
+
+fn ingest_from_args(args: &ArgMatches, console: &mut Console<'_>) -> u8 {
+    let input = args.get_one::<String>("input").map_or("", String::as_str);
+    let format = match args
+        .get_one::<String>("as")
+        .map_or("documents", String::as_str)
+    {
+        "chatgpt" => crate::ingest::SourceFormat::Chatgpt,
+        "slack" => crate::ingest::SourceFormat::Slack,
+        "pdf" => crate::ingest::SourceFormat::Pdf,
+        _ => crate::ingest::SourceFormat::Documents,
+    };
+    let options = crate::ingest::IngestOptions {
+        format,
+        git: args.get_flag("git"),
+        revision: args.get_one::<String>("rev").map_or("HEAD", String::as_str),
+    };
+    match crate::ingest::ingest(Path::new("."), Path::new(input), options) {
+        Ok(summary) => {
+            console.say_line(format!(
+                "Ingested {} document(s) into .lattice/ingest/documents.jsonl.",
+                summary.documents
+            ));
+            0
+        }
+        Err(error) => {
+            console.warn_line(format!("lattice: {error}"));
+            2
+        }
+    }
+}
+
+fn draft_from_args(args: &ArgMatches, console: &mut Console<'_>) -> u8 {
+    let provider = match args
+        .get_one::<String>("provider")
+        .map_or("none", String::as_str)
+    {
+        "ollama" => crate::model::Provider::Ollama,
+        "openai-compatible" => crate::model::Provider::OpenAiCompatible,
+        _ => crate::model::Provider::Heuristic,
+    };
+    let stdin = io::stdin();
+    let mut input = stdin.lock();
+    let options = crate::draft::DraftOptions {
+        provider,
+        model: args.get_one::<String>("model").cloned(),
+        base_url: args.get_one::<String>("base-url").cloned(),
+        min_support: args.get_one::<usize>("min-support").copied(),
+        consent_hosted: args.get_flag("consent-hosted"),
+        max_tokens: args.get_one::<usize>("max-tokens").copied().unwrap_or(1024),
+    };
+    match crate::draft::draft(Path::new("."), options, &mut input, |text| {
+        console.say(text);
+        if !text.ends_with('\n') {
+            console.flush_stdout();
+        }
+    }) {
+        Ok(summary) => {
+            if summary.ontology_written {
+                console.say_line(format!(
+                    "Created draft/ with {} class, {} attribute, and {} relation proposal(s); {} proposal(s) rejected. Review the evidence before using it.",
+                    summary.classes, summary.attributes, summary.relations, summary.rejected
+                ));
+            } else {
+                console.say_line(format!(
+                    "No class proposal met the support threshold. Saved {} rejected proposal(s) in draft/rejected.jsonl. Move or remove draft/ before rerunning with a lower --min-support.",
+                    summary.rejected
+                ));
+            }
+            0
+        }
+        Err(error) => {
+            console.warn_line(format!("lattice: {error}"));
+            if error.external {
+                3
+            } else {
+                2
+            }
+        }
+    }
+}
+
+fn review_from_args(args: &ArgMatches, console: &mut Console<'_>) -> u8 {
+    let draft = PathBuf::from(
+        args.get_one::<String>("draft")
+            .map_or("draft", String::as_str),
+    );
+    let min_support = args.get_one::<usize>("min-support").copied().unwrap_or(1);
+    let accept_all = args.get_flag("accept-all");
+    let stdin = io::stdin();
+    let mut input = stdin.lock();
+    match crate::review::review(
+        Path::new("."),
+        &draft,
+        min_support,
+        accept_all,
+        &mut input,
+        |text| {
+            console.say(text);
+            if !text.ends_with('\n') {
+                console.flush_stdout();
+            }
+        },
+    ) {
+        Ok(summary) => {
+            if summary.applied > 0 {
+                console.say_line(format!(
+                    "Added {} reviewed proposal(s) to ontology.yaml.",
+                    summary.applied
+                ));
+            }
+            0
+        }
+        Err(error) => {
+            console.warn_line(format!("lattice: {error}"));
+            2
+        }
+    }
 }
 
 /// Creates the project folder in the current folder. Refusals are usage errors (exit 2).
