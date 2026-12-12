@@ -43,6 +43,16 @@ impl Number {
         self.digits.is_empty() || self.point >= self.digits.len() as i64
     }
 
+    /// A stable key for exact equality, independent of decimal spelling.
+    pub(crate) fn equality_key(&self) -> String {
+        if self.digits.is_empty() {
+            return "0".to_string();
+        }
+        let sign = if self.negative { "-" } else { "" };
+        let exponent = self.point - self.digits.len() as i64;
+        format!("{sign}{}e{exponent}", self.digits)
+    }
+
     /// Compares two numbers exactly.
     pub fn compare(&self, other: &Number) -> std::cmp::Ordering {
         use std::cmp::Ordering;

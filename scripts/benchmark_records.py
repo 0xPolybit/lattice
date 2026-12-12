@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Measure full JSONL replay and a selective query over one million records.
+"""Measure first-use index construction and warm selective queries over one million records.
 
 Build the optimized CLI first with:
     cargo build --release --locked -p lattice-ontology --bin lattice
@@ -155,7 +155,9 @@ def main() -> None:
             elif len(rows) != matched:
                 raise RuntimeError("query result count changed between benchmark runs")
 
-        median_seconds = statistics.median(durations)
+        warm_durations = durations[1:]
+        warm_median = statistics.median(warm_durations) if warm_durations else None
+        query_index = project / ".lattice" / "records-index.bin"
         summary = {
             "date_utc": time.strftime("%Y-%m-%d", time.gmtime()),
             "tool_version": version,
@@ -173,8 +175,10 @@ def main() -> None:
             "query": "Item where bucket=42",
             "query_matches": matched,
             "runs_seconds": [round(duration, 3) for duration in durations],
-            "median_seconds": round(median_seconds, 3),
-            "effective_scan_rate_operations_per_second": round(args.records / median_seconds),
+            "first_query_seconds_including_index_build": round(durations[0], 3),
+            "warm_runs_seconds": [round(duration, 3) for duration in warm_durations],
+            "warm_median_seconds": round(warm_median, 3) if warm_median is not None else None,
+            "query_index_bytes": query_index.stat().st_size if query_index.exists() else 0,
         }
         print(json.dumps(summary, indent=2))
 

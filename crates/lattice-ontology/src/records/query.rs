@@ -2,6 +2,8 @@
 
 use std::cmp::Ordering;
 use std::collections::BTreeMap;
+use std::fs::File;
+use std::io::BufReader;
 use std::str::FromStr;
 
 use serde::Serialize;
@@ -9,7 +11,7 @@ use serde_json::{Number as JsonNumber, Value};
 use time::format_description::well_known::Rfc3339;
 use time::OffsetDateTime;
 
-use super::{load_snapshot, parse_timestamp, Record, RecordError, Replay};
+use super::{load_snapshot, parse_timestamp, Record, RecordError, RecordIndex, Replay};
 use crate::query::{self, AttributeInfo};
 use crate::schema::{self, Schema};
 
@@ -146,6 +148,24 @@ pub(crate) fn query_records(
             })
         })
         .transpose()?;
+    if as_of.is_none()
+        && filters
+            .iter()
+            .any(|filter| filter.operator == Operator::Equal)
+    {
+        let (index, _index_lock) = RecordIndex::load_or_build(project_dir, schema)?;
+        if let Some(candidates) = indexed_candidates(&index, &candidate_classes, &filters, schema) {
+            return query_from_index(
+                project_dir,
+                schema,
+                &candidate_classes,
+                &filters,
+                &options.follow,
+                &index,
+                candidates,
+            );
+        }
+    }
     let snapshot = load_snapshot(project_dir, schema, as_of)?;
     let mut results = Vec::new();
 
@@ -186,6 +206,167 @@ pub(crate) fn query_records(
         }
     }
     Ok(results)
+}
+
+fn indexed_candidates(
+    index: &RecordIndex,
+    candidate_classes: &[(String, crate::query::ClassInfo)],
+    filters: &[Filter],
+    schema: &Schema,
+) -> Option<Vec<u32>> {
+    let mut best: Option<Vec<u32>> = None;
+    for filter in filters
+        .iter()
+        .filter(|filter| filter.operator == Operator::Equal)
+    {
+        let mut candidates = Vec::new();
+        let mut complete = true;
+        for (class, info) in candidate_classes {
+            let Some(attribute) = info
+                .attributes
+                .iter()
+                .find(|attribute| attribute.name == filter.field)
+            else {
+                continue;
+            };
+            let expected = match parse_filter_value(schema, attribute, &filter.value) {
+                Ok(value) => value,
+                Err(_) => continue,
+            };
+            let (Some(class_index), Some(attribute_index)) = (
+                index.class_index(class),
+                index.attribute_index(&filter.field),
+            ) else {
+                return None;
+            };
+            if !index.has_attribute_index(class_index, attribute_index) {
+                complete = false;
+                break;
+            }
+            let Some(value) = super::index::canonical_value(&expected, &attribute.ty) else {
+                complete = false;
+                break;
+            };
+            if let Some(records) = index.posting(class_index, attribute_index, &value) {
+                candidates.extend_from_slice(records);
+            }
+        }
+        if complete {
+            candidates.sort_unstable();
+            candidates.dedup();
+            if best
+                .as_ref()
+                .is_none_or(|current| candidates.len() < current.len())
+            {
+                best = Some(candidates);
+            }
+        }
+    }
+    best.filter(|records| records.len() <= (index.record_count() / 16).max(1024))
+}
+
+fn query_from_index(
+    project_dir: &std::path::Path,
+    schema: &Schema,
+    candidate_classes: &[(String, crate::query::ClassInfo)],
+    filters: &[Filter],
+    follow_relations: &[String],
+    index: &RecordIndex,
+    mut candidates: Vec<u32>,
+) -> Result<Vec<QueryRecord>, RecordError> {
+    let class_order = candidate_classes
+        .iter()
+        .enumerate()
+        .map(|(position, (class, _))| (class.as_str(), position))
+        .collect::<BTreeMap<_, _>>();
+    candidates.sort_unstable_by(|left, right| {
+        let left_class = index.record_class(*left).unwrap_or_default();
+        let right_class = index.record_class(*right).unwrap_or_default();
+        class_order
+            .get(left_class)
+            .cmp(&class_order.get(right_class))
+            .then_with(|| index.record_id(*left).cmp(&index.record_id(*right)))
+    });
+
+    let mut readers = BTreeMap::<u32, BufReader<File>>::new();
+    let mut loaded = BTreeMap::<u32, Record>::new();
+    let mut results = Vec::new();
+    for candidate in candidates {
+        let record = indexed_record(
+            index,
+            project_dir,
+            schema,
+            candidate,
+            &mut readers,
+            &mut loaded,
+        )?;
+        let Some((_, class_info)) = candidate_classes
+            .iter()
+            .find(|(class, _)| class == &record.class)
+        else {
+            continue;
+        };
+        if !filters
+            .iter()
+            .all(|filter| record_matches(filter, &record, &class_info.attributes, schema))
+        {
+            continue;
+        }
+        let mut followed = BTreeMap::new();
+        for relation_name in follow_relations {
+            let relation = class_info
+                .relations
+                .iter()
+                .find(|relation| relation.name == *relation_name);
+            let mut targets = Vec::new();
+            if let Some(relation) = relation {
+                if let Some(ids) = record.relations.get(relation_name) {
+                    for id in ids {
+                        for target_class in index
+                            .classes()
+                            .iter()
+                            .filter(|class| is_same_or_subclass(schema, class, &relation.target))
+                        {
+                            let Some(target_index) = index
+                                .class_index(target_class)
+                                .and_then(|class_index| index.find_record(class_index, id))
+                            else {
+                                continue;
+                            };
+                            let target = indexed_record(
+                                index,
+                                project_dir,
+                                schema,
+                                target_index,
+                                &mut readers,
+                                &mut loaded,
+                            )?;
+                            targets.push(followed_record(&target));
+                        }
+                    }
+                }
+            }
+            followed.insert(relation_name.clone(), targets);
+        }
+        results.push(query_record(&record, followed));
+    }
+    Ok(results)
+}
+
+fn indexed_record(
+    index: &RecordIndex,
+    project_dir: &std::path::Path,
+    schema: &Schema,
+    record_index: u32,
+    readers: &mut BTreeMap<u32, BufReader<File>>,
+    loaded: &mut BTreeMap<u32, Record>,
+) -> Result<Record, RecordError> {
+    if let Some(record) = loaded.get(&record_index) {
+        return Ok(record.clone());
+    }
+    let record = index.load_record(project_dir, schema, record_index, readers)?;
+    loaded.insert(record_index, record.clone());
+    Ok(record)
 }
 
 fn parse_filter(text: &str) -> Result<Filter, RecordError> {
@@ -559,6 +740,20 @@ mod tests {
             .len(),
             1
         );
+        assert_eq!(
+            query_records(
+                &root,
+                &project_schema,
+                "Item",
+                &QueryOptions {
+                    filters: vec!["amount=0.100000000000000000020".to_string()],
+                    ..QueryOptions::default()
+                }
+            )
+            .unwrap()
+            .len(),
+            1
+        );
         assert!(query_records(
             &root,
             &project_schema,
@@ -569,6 +764,138 @@ mod tests {
             }
         )
         .is_err());
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn equality_index_rebuilds_after_log_updates_and_index_corruption() {
+        let root = std::env::temp_dir().join(format!(
+            "lattice-query-index-{}-{}",
+            std::process::id(),
+            OffsetDateTime::now_utc().unix_timestamp_nanos()
+        ));
+        fs::create_dir_all(&root).unwrap();
+        let schema = schema();
+        write_event(
+            &root,
+            &schema,
+            &event(
+                "Customer",
+                "c-1",
+                "2026-11-28T09:00:00Z",
+                RecordOperation::Put {
+                    attrs: BTreeMap::from([
+                        ("name".to_string(), Value::String("Ada".to_string())),
+                        ("rank".to_string(), Value::Number(7.into())),
+                    ]),
+                },
+            ),
+        );
+        write_event(
+            &root,
+            &schema,
+            &event(
+                "Asset",
+                "a-1",
+                "2026-11-28T09:01:00Z",
+                RecordOperation::Put {
+                    attrs: BTreeMap::from([("sku".to_string(), Value::String("S-1".to_string()))]),
+                },
+            ),
+        );
+        write_event(
+            &root,
+            &schema,
+            &event(
+                "Customer",
+                "c-1",
+                "2026-11-28T09:02:00Z",
+                RecordOperation::Link {
+                    relation: "owns".to_string(),
+                    to: "a-1".to_string(),
+                },
+            ),
+        );
+        let options = QueryOptions {
+            filters: vec!["rank=7".to_string()],
+            follow: vec!["owns".to_string()],
+            ..QueryOptions::default()
+        };
+        let first = query_records(&root, &schema, "Party", &options).unwrap();
+        assert_eq!(first.len(), 1);
+        assert_eq!(first[0].followed["owns"][0].id, "a-1");
+
+        fs::write(root.join(".lattice").join("records-index.bin"), b"corrupt").unwrap();
+        write_event(
+            &root,
+            &schema,
+            &event(
+                "Customer",
+                "c-2",
+                "2026-11-28T09:03:00Z",
+                RecordOperation::Put {
+                    attrs: BTreeMap::from([
+                        ("name".to_string(), Value::String("Grace".to_string())),
+                        ("rank".to_string(), Value::Number(7.into())),
+                    ]),
+                },
+            ),
+        );
+        let updated = query_records(&root, &schema, "Party", &options).unwrap();
+        assert_eq!(updated.len(), 2);
+        assert!(updated.iter().any(|record| record.id == "c-2"));
+        assert!(updated
+            .iter()
+            .find(|record| record.id == "c-2")
+            .unwrap()
+            .followed["owns"]
+            .is_empty());
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn equality_query_falls_back_for_high_cardinality_attributes() {
+        let root = std::env::temp_dir().join(format!(
+            "lattice-query-cardinality-{}-{}",
+            std::process::id(),
+            OffsetDateTime::now_utc().unix_timestamp_nanos()
+        ));
+        fs::create_dir_all(root.join("data")).unwrap();
+        let (loaded_schema, report) = crate::report::load_text(
+            "name: query-test\nversion: 0.1.0\nclasses:\n  Item:\n    description: An item.\n    attributes:\n      label: {type: string}\n",
+        );
+        assert!(!report.has_errors());
+        let schema = loaded_schema.unwrap();
+        fs::write(root.join("ontology.yaml"), "name: query-test\nversion: 0.1.0\nclasses:\n  Item:\n    description: An item.\n    attributes:\n      label: {type: string}\n").unwrap();
+        let mut log = String::new();
+        for index in 0..1025 {
+            let event = event(
+                "Item",
+                &format!("i-{index:04}"),
+                "2026-11-28T09:00:00Z",
+                RecordOperation::Put {
+                    attrs: BTreeMap::from([(
+                        "label".to_string(),
+                        Value::String(format!("item-{index}")),
+                    )]),
+                },
+            );
+            log.push_str(&event.to_json_line().unwrap());
+            log.push('\n');
+        }
+        fs::write(root.join("data").join("item.jsonl"), log).unwrap();
+        let records = query_records(
+            &root,
+            &schema,
+            "Item",
+            &QueryOptions {
+                filters: vec!["label=item-1024".to_string()],
+                ..QueryOptions::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(records.len(), 1);
+        assert_eq!(records[0].id, "i-1024");
         let _ = fs::remove_dir_all(&root);
     }
 
