@@ -2,6 +2,8 @@
 
 > **Status:** draft v1 (2026-11-28) · blueprint only · all names and packages are fictional, and output is illustrative
 
+The runnable examples used by the local and CI competency checks are [`examples/shop/`](../examples/shop/) and [`examples/clinic/`](../examples/clinic/). The clinic contains only fictional appointment-scheduling data, with no medical details.
+
 These four stories show the intended experience. Each one is written as a user would try it.
 
 ## 1 · Design a shop model in five minutes

@@ -1,0 +1,31 @@
+name: clinic
+version: 0.1.0
+description: A small clinic appointment schedule using fictional records.
+namespace: https://example.org/clinic#
+
+enums:
+  AppointmentStatus:
+    values: [scheduled, checked_in, completed, cancelled]
+  Specialty:
+    values: [family_medicine, pediatrics]
+
+classes:
+  Patient:
+    description: A fictional person with an appointment.
+    attributes:
+      name: {type: string, required: true}
+
+  Provider:
+    description: A clinic professional who sees patients.
+    attributes:
+      name: {type: string, required: true}
+      specialty: {type: Specialty, required: true}
+
+  Appointment:
+    description: A scheduled visit between one patient and one provider.
+    attributes:
+      scheduled_for: {type: datetime, required: true}
+      status: {type: AppointmentStatus, required: true}
+    relations:
+      patient: {to: Patient, required: true}
+      provider: {to: Provider, required: true}

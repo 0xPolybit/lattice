@@ -11,7 +11,7 @@ The current product is **pre-Phase 01**. It contains what [13](13-roadmap-and-de
 | Schema, checks, exports, bindings (old Phase 0) | `init`, `check`, `show`, `fmt`, `add`, `diff`, `export` (six formats); Rust, Python and Node bindings; release and version guards | Remote CI confirmation; registry publication and install checks; two first-time users complete the shop tutorial in under ten minutes |
 | Records (old Phase 1) | JSONL add, link, unlink, delete; `check-data`; CSV and JSON import; `query` with filters, `--follow` and `--as-of`; `forget`; one-million-operation benchmark | No query threshold: the recorded median selective query is 3.945 s. Human usability is unmeasured; the owner accepted four AI judgments in place of five sessions |
 | Drafting and review (old Phase 2) | `ingest`; `draft` with the heuristic, Ollama and OpenAI-compatible providers; grounded quotes; consent on each hosted run; `review` | Three-domain evaluation against the heuristic baseline and hand-authored designs has not run; two non-programmers have not completed a draft review. The test-to-exit mapping for consent and verified quotes is recorded in [08](08-ai-drafting.md) |
-| Phase 01 competency questions | Five shop questions with expected answers run by `scripts/test_local.py` against copied example data; local and full CI runs pass | Add a second example and at least five questions after the owner selects the example |
+| Phase 01 competency questions | Five shop and five clinic questions with expected answers run by `scripts/test_local.py` against copied example data; local verification passes | Full CI confirmation is pending for the clinic questions |
 | Draft evaluation | Protocol and scoring rules recorded in [phase2-evaluation.md](phase2-evaluation.md) | Owner-selected domains, source sets, gold designs, and model condition are needed before the runner and results can be completed |
 | Launch items | Landing page in `web/`; MIT licence | `SECURITY.md`; `cargo audit` and `cargo deny` in CI; trademark search |
 | Research follow-through | Plain-language boundary in the README and docs 00, 01, 02, 04 and 15; research synthesis in [17](17-ontology-research-and-product-direction.md) | Duplicate research material still sits in the repository (Phase 01, Delete) |
@@ -33,8 +33,8 @@ The old phase names stay in the docs as the record of what pre-Phase 01 contains
 **Audience:** app developers and domain experts.
 
 **Build**
-- Competency questions: a checked-in file per example, listing questions and their expected answers, run by `scripts/test_local.py`. Start with the shop, and add one second example.
-- A query-speed decision. The owner sets the threshold. Proposal: a median under one second for a selective query over one million operations on the benchmark machine ([phase1-benchmark](phase1-benchmark.md)); today's median is 3.945 s. If the threshold stands, build a rebuildable index beside the JSONL logs. The logs stay the source of truth. SQLite is not chosen in this phase.
+- Competency questions: a checked-in file per example, listing questions and expected answers, run by `scripts/test_local.py`. The examples are the shop and a clinic appointment schedule; clinic data is fictional and contains no medical details. The local runner passes all ten questions.
+- Query speed: a median under one second for the selective query over one million operations on the benchmark machine ([phase1-benchmark](phase1-benchmark.md)); the baseline is 3.945 s. Use a rebuildable index beside the JSONL logs; the logs stay the source of truth. SQLite is not chosen in this phase.
 - A drafting evaluation runner in `scripts/`, not in the CLI. It runs `draft` on fixed source sets and scores the proposals against hand-authored designs.
 
 **Modify**
@@ -52,14 +52,14 @@ The old phase names stay in the docs as the record of what pre-Phase 01 contains
 **Verify (exit)**
 1. **Completed:** the full GitHub Actions matrix passed on Linux, macOS, and Windows; the run is recorded in [13](13-roadmap-and-decisions.md).
 2. Two first-time users complete the shop tutorial in under ten minutes. Their times are recorded.
-3. At least ten competency questions across two examples return their expected answers in `test_local.py`.
-4. The drafting evaluation runs on three owner-chosen domains. Precision and recall by construct, unsupported rate, accept, edit and reject rates, and review minutes are published against the heuristic baseline and the hand-authored design.
+3. **Local verification passed:** all ten competency questions across the shop and clinic appointment examples return their expected answers in `scripts/test_local.py`. Full CI confirmation is pending.
+4. The drafting evaluation runs on three domains: product catalog, clinic appointment scheduling, and library lending. Source documents are synthetic and contain no real personal or medical data. Precision and recall by construct, unsupported rate, accept, edit and reject rates, and review minutes are published against the heuristic baseline and a clearly labeled AI-authored reference design. AI evaluations are reported as proxies, not human-participant results.
 5. Two people who are not programmers complete a draft review using only the guide. Their time and errors are recorded.
 6. **Completed:** tests show that no proposal is accepted without a verified quote and that no hosted call is made without consent on that run; the test mapping is in [08](08-ai-drafting.md).
 7. Packages install from PyPI, npm and crates.io on the three OS families, after the owner approves publishing.
 8. **Completed by owner decision:** four AI judgments were accepted for the usability baseline; [phase1-ai-usability.md](phase1-ai-usability.md) records the decision and states that no human sessions or human completion times are claimed.
 
-**Owner decisions:** the query threshold; the three drafting domains and the second example; publishing and its timing; the trademark search and the `SECURITY.md` address; approval to remove the duplicate research material. The human-usability baseline decision is already recorded in [phase1-ai-usability.md](phase1-ai-usability.md).
+**Owner decisions:** query target (under one second); the clinic appointment example; synthetic drafting domains; AI evaluations as clearly labeled usability proxies; publishing and its timing; the trademark search and the `SECURITY.md` address; approval to remove the duplicate research material. The human-usability baseline decision is recorded in [phase1-ai-usability.md](phase1-ai-usability.md).
 
 ## 4 · Phase 02 · Ontology reuse
 

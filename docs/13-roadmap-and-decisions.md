@@ -83,12 +83,14 @@ Phase 0 feature implementation is complete: no missing product feature was ident
 
 **Build.** The JSON Lines store, with add, link, unlink, and delete. `check-data`. `import` from CSV and JSON. `query`, with filters, `--follow`, and `--as-of`. `forget`. The query functions in the libraries.
 
-**Current implementation status (2026-12-04).** JSONL replay and writes, `check-data`, CSV/JSON import, query, forget, and Rust/Python/Node query functions are implemented. Import/query output round-trip tests pass, and the one-million-operation benchmark is recorded in [the Phase 1 benchmark](phase1-benchmark.md). The owner accepted four independent AI usability judgments in place of the planned new-user sessions; all four ontologies passed an independent `lattice check`. See the [AI usability report](phase1-ai-usability.md).
+**Current implementation status (2026-12-12).** JSONL replay and writes, `check-data`, CSV/JSON import, query, forget, and Rust/Python/Node query functions are implemented. Import/query output round-trip tests pass, and the one-million-operation benchmark is recorded in [the Phase 1 benchmark](phase1-benchmark.md). The owner accepted four independent AI usability judgments in place of the planned new-user sessions; all four ontologies passed an independent `lattice check`. See the [AI usability report](phase1-ai-usability.md).
 
 **Exit criteria.**
 
 - Round-trip tests pass for import, query, and export; see the CLI integration suite and the binding tests.
 - A benchmark of one million operations is recorded, with its hardware and data size; see [the Phase 1 benchmark](phase1-benchmark.md).
+- A selective equality query over one million operations has a median latency under one second on the benchmark machine; the JSONL logs remain the source of truth and any index is rebuildable.
+- At least ten competency questions across the shop and clinic appointment examples pass through the local and CI runners.
 - Original usability target: run five short sessions with new users and measure time to a first valid ontology; see the [human-session protocol](phase1-user-sessions.md). On 2026-12-04, the owner accepted four independent AI judgments as a substitute for this phase's exit check; the [AI usability report](phase1-ai-usability.md) records the results. This closes Phase 1 by owner decision, but does not represent measured human usability.
 
 ### Phase 2 · Drafting and review

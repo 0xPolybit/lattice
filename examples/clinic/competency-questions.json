@@ -1,0 +1,50 @@
+{
+  "questions": [
+    {
+      "question": "Which appointments are scheduled?",
+      "query": {"class": "Appointment", "where": ["status=scheduled"]},
+      "expected": [
+        {"id": "appt-100", "attrs": {"status": "scheduled"}},
+        {"id": "appt-101", "attrs": {"status": "scheduled"}}
+      ]
+    },
+    {
+      "question": "Who is seeing Ari Example, and which provider will see them?",
+      "query": {"class": "Appointment", "where": ["status=scheduled"], "follow": ["patient", "provider"]},
+      "expected": [
+        {
+          "id": "appt-100",
+          "followed": {
+            "patient": [{"id": "patient-001", "attrs": {"name": "Ari Example"}}],
+            "provider": [{"id": "provider-lee", "attrs": {"name": "Jordan Lee"}}]
+          }
+        },
+        {
+          "id": "appt-101",
+          "followed": {
+            "patient": [{"id": "patient-002", "attrs": {"name": "Casey Sample"}}],
+            "provider": [{"id": "provider-chen", "attrs": {"name": "Taylor Chen"}}]
+          }
+        }
+      ]
+    },
+    {
+      "question": "Which appointments are after 10 AM on December 15, 2026?",
+      "query": {"class": "Appointment", "where": ["scheduled_for>2026-12-15T10:00:00Z"]},
+      "expected": [
+        {"id": "appt-101", "attrs": {"scheduled_for": "2026-12-15T11:00:00Z"}},
+        {"id": "appt-102", "attrs": {"scheduled_for": "2026-12-16T13:30:00Z"}}
+      ]
+    },
+    {
+      "question": "Which providers work in family medicine?",
+      "query": {"class": "Provider", "where": ["specialty=family_medicine"]},
+      "expected": [{"id": "provider-lee", "attrs": {"name": "Jordan Lee"}}]
+    },
+    {
+      "question": "Which appointments were cancelled?",
+      "query": {"class": "Appointment", "where": ["status=cancelled"]},
+      "expected": [{"id": "appt-102", "attrs": {"status": "cancelled"}}]
+    }
+  ]
+}

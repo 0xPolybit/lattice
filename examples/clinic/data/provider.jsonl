@@ -1,0 +1,2 @@
+{"op":"put","class":"Provider","id":"provider-lee","attrs":{"name":"Jordan Lee","specialty":"family_medicine"},"at":"2026-12-12T09:00:00Z","source":"example:clinic"}
+{"op":"put","class":"Provider","id":"provider-chen","attrs":{"name":"Taylor Chen","specialty":"pediatrics"},"at":"2026-12-12T09:00:00Z","source":"example:clinic"}

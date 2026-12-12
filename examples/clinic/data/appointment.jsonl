@@ -1,0 +1,9 @@
+{"op":"put","class":"Appointment","id":"appt-100","attrs":{"scheduled_for":"2026-12-15T09:00:00Z","status":"scheduled"},"at":"2026-12-12T09:00:00Z","source":"example:clinic"}
+{"op":"link","class":"Appointment","id":"appt-100","relation":"patient","to":"patient-001","at":"2026-12-12T09:00:01Z","source":"example:clinic"}
+{"op":"link","class":"Appointment","id":"appt-100","relation":"provider","to":"provider-lee","at":"2026-12-12T09:00:02Z","source":"example:clinic"}
+{"op":"put","class":"Appointment","id":"appt-101","attrs":{"scheduled_for":"2026-12-15T11:00:00Z","status":"scheduled"},"at":"2026-12-12T09:01:00Z","source":"example:clinic"}
+{"op":"link","class":"Appointment","id":"appt-101","relation":"patient","to":"patient-002","at":"2026-12-12T09:01:01Z","source":"example:clinic"}
+{"op":"link","class":"Appointment","id":"appt-101","relation":"provider","to":"provider-chen","at":"2026-12-12T09:01:02Z","source":"example:clinic"}
+{"op":"put","class":"Appointment","id":"appt-102","attrs":{"scheduled_for":"2026-12-16T13:30:00Z","status":"cancelled"},"at":"2026-12-12T09:02:00Z","source":"example:clinic"}
+{"op":"link","class":"Appointment","id":"appt-102","relation":"patient","to":"patient-001","at":"2026-12-12T09:02:01Z","source":"example:clinic"}
+{"op":"link","class":"Appointment","id":"appt-102","relation":"provider","to":"provider-lee","at":"2026-12-12T09:02:02Z","source":"example:clinic"}
