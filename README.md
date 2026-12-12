@@ -53,6 +53,8 @@ lattice export jsonschema > shop.schema.json
 
 See the [shop tutorial](docs/16-shop-tutorial.md) for the full workflow, including edits, diffs, and use from Python and Node.
 
+The checked-in [clinic example](examples/clinic/) shows a fictional appointment schedule with patients, providers, and five tested questions. It contains no real patient or medical data.
+
 ## Try a small example
 
 Classes are kinds of things, such as `Customer`. Attributes are facts about
@@ -132,6 +134,7 @@ Open exit checks include remote CI confirmation, package publication and install
 | `bindings/python/` | PyO3 Python package |
 | `bindings/node/` | napi-rs Node package |
 | `examples/shop/` | Worked ontology schema, sample records, and checked competency questions |
+| `examples/clinic/` | Fictional appointment schedule with sample records and checked competency questions |
 | `docs/` | Product blueprint, decisions, and tutorial |
 | `web/` | Vite landing page |
 | `assets/brand/` | Light and dark Lattice marks |

@@ -1,0 +1,2 @@
+{"op":"put","class":"Patient","id":"patient-001","attrs":{"name":"Ari Example"},"at":"2026-12-12T09:00:00Z","source":"example:clinic"}
+{"op":"put","class":"Patient","id":"patient-002","attrs":{"name":"Casey Sample"},"at":"2026-12-12T09:00:00Z","source":"example:clinic"}
