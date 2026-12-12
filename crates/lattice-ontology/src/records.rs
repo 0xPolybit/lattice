@@ -6,12 +6,14 @@
 
 mod check;
 mod import;
+mod index;
 mod query;
 mod store;
 mod validation;
 
 pub(crate) use check::check_data;
 pub(crate) use import::{import_file, ImportMode};
+pub(crate) use index::RecordIndex;
 pub(crate) use query::query_records;
 pub use query::{FollowedRecord, QueryOptions, QueryRecord};
 pub(crate) use store::{

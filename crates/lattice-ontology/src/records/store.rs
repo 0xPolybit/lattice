@@ -504,7 +504,7 @@ fn classify_log_error(mut error: RecordError) -> StoreError {
     }
 }
 
-fn project_lock(project_dir: &Path, exclusive: bool) -> Result<File, RecordError> {
+pub(super) fn project_lock(project_dir: &Path, exclusive: bool) -> Result<File, RecordError> {
     let lock_dir = project_dir.join(".lattice");
     std::fs::create_dir_all(project_dir).map_err(|error| {
         RecordError::io(

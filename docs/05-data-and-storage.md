@@ -104,6 +104,8 @@ Output formats are table, JSON, and CSV. JSON returns an array of records with `
 
 The same query function is available in the Rust, Python, and Node libraries for projects opened from disk. A project created from schema text has no record directory and cannot query records. See [07](07-commands-and-api.md).
 
+Current-state queries with a selective equality filter may use a rebuildable index in `.lattice/records-index.bin`. Lattice checks the schema and record-log contents before using it; writes through Lattice invalidate it automatically, and edits to JSONL are detected on the next query. JSONL remains the source of truth. The index keeps record offsets and equality postings, not a second authoritative copy of the data. Queries with `--as-of`, range or substring filters, no useful equality filter, or a broad match use full replay instead. The first query after the logs change rebuilds the index and takes longer; repeated selective queries use it.
+
 ## Removing data
 
 `lattice forget Customer cust-001` removes every operation for one record from its class log. It lists the file it will change and asks for confirmation; `--yes` skips the prompt for scripts. The log is replaced atomically while holding the project lock, so other record operations cannot be lost. Forget does not rewrite Git history or remove relation lines from other class logs. After forgetting a target that other records link to, `lattice check-data` reports those links as missing.
@@ -115,15 +117,14 @@ Git keeps old copies of any file that was committed. To remove those as well, th
 | Backend | When to use it | Status |
 |---|---|---|
 | JSON Lines files (default) | Most projects. Diffable, reviewable, and easy to back up. | Version 1 |
-| SQLite (optional) | Large data sets, where loading every file on each run becomes slow | Version 1.x, behind the same interface |
+| SQLite (optional) | Only if the rebuildable query index misses the measured speed target | Conditional later work |
 
-The default is the files. SQLite stores the same operations in a table, with the current state kept in a second table. Switching backends requires one setting in `lattice.toml`, and `lattice export data` moves the data back to files.
+JSONL remains the default and source of truth. SQLite is not implemented or required. The rebuildable current-state index is stored under `.lattice/` and can be removed; Lattice will recreate it from the logs when needed.
 
 ## Performance
 
-These are hypotheses, not promises.
+The benchmark uses a Ryzen 7 8840HS Windows 11 laptop and one million JSONL operations. It measures a new CLI process for each query. The first query builds the index; later runs verify it by hashing the source files and use the index. See the [Phase 1 benchmark](phase1-benchmark.md) for the cold build, warm latency, and index size.
 
-- Loading one million operations and answering a selective query within a few seconds on a typical laptop. Version 1 has no query index; the benchmark records the full replay and filter time.
 - Writing one thousand records per second through the Python library is deferred until the bindings expose record writes. Phase 1 exposes record queries in the language bindings and writes through the CLI.
 
 Each measurement records the hardware, the size of the data, and the version of the tool.
