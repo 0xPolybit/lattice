@@ -55,11 +55,11 @@ The old phase names stay in the docs as the record of what pre-Phase 01 contains
 3. At least ten competency questions across two examples return their expected answers in `test_local.py`.
 4. The drafting evaluation runs on three owner-chosen domains. Precision and recall by construct, unsupported rate, accept, edit and reject rates, and review minutes are published against the heuristic baseline and the hand-authored design.
 5. Two people who are not programmers complete a draft review using only the guide. Their time and errors are recorded.
-6. Tests show that no proposal is accepted without a verified quote, and that no hosted call is made without consent on that run.
+6. **Completed:** tests show that no proposal is accepted without a verified quote and that no hosted call is made without consent on that run; the test mapping is in [08](08-ai-drafting.md).
 7. Packages install from PyPI, npm and crates.io on the three OS families, after the owner approves publishing.
-8. The owner records a decision on human usability: run the five sessions in [phase1-user-sessions](phase1-user-sessions.md), or accept the AI judgments for the baseline.
+8. **Completed by owner decision:** four AI judgments were accepted for the usability baseline; [phase1-ai-usability.md](phase1-ai-usability.md) records the decision and states that no human sessions or human completion times are claimed.
 
-**Owner decisions:** the query threshold; the three drafting domains and the second example; publishing and its timing; the trademark search and the `SECURITY.md` address; the human-usability decision; approval to remove the duplicate research material.
+**Owner decisions:** the query threshold; the three drafting domains and the second example; publishing and its timing; the trademark search and the `SECURITY.md` address; approval to remove the duplicate research material. The human-usability baseline decision is already recorded in [phase1-ai-usability.md](phase1-ai-usability.md).
 
 ## 4 · Phase 02 · Ontology reuse
 
