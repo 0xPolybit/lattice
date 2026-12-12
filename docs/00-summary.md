@@ -1,6 +1,6 @@
 # 00 · Summary
 
-> **Status:** blueprint v1.1 · Phase 0 feature implementation complete; exit checks pending · Phase 1 exit accepted by owner-approved AI usability review (see [roadmap](13-roadmap-and-decisions.md))
+> **Status:** blueprint v1.1 · Phase 0 feature implementation complete · Phase 01 in progress; the warm million-record query target is met and AI proxy checks are documented (see [roadmap](13-roadmap-and-decisions.md))
 
 ## What it is
 

@@ -1,6 +1,6 @@
 # Lattice · blueprint (plug-and-play)
 
-> **Status:** blueprint v1.2 · pre-Phase 01 product (Phases 0 to 2 as built; exit checks open) · the forward plan is in [18](18-development-plan.md) · replaces the enterprise-first draft, which is archived in [later/](later/README.md)
+> **Status:** blueprint v1.2 · Phase 01 in progress · the earlier product (Phases 0 to 2 as built) is summarized in [13](13-roadmap-and-decisions.md) · forward work is in [18](18-development-plan.md) · the enterprise-first draft is archived in [later/](later/README.md)
 
 Lattice is a small tool for designing ontologies. You describe your domain in a simple YAML file, Lattice checks it, and exports it to the formats other tools use. Phase 1 JSONL record writes, data validation, CSV/JSON import, query, and forget are implemented. The one-million-operation benchmark is recorded. The owner accepted four AI usability judgments in place of the planned new-user sessions; these are not human test results. See the [AI usability report](phase1-ai-usability.md). The packages are not published yet; Lattice builds from source and needs no server or account.
 
@@ -34,7 +34,9 @@ For implementation progress and the remaining Phase 0 exit checks, see the [curr
 22. [Brand guide](branding.md)
 23. [17 · Ontology research and product direction](17-ontology-research-and-product-direction.md)
 24. [18 · Development plan](18-development-plan.md)
-25. [Phase 2 drafting evaluation protocol](phase2-evaluation.md)
+25. [Phase 1 drafting proxy evaluation](phase2-evaluation.md)
+26. [Phase 1 synthetic drafting fixtures](../evaluation/phase1/README.md)
+27. [Phase 1 AI proxy walkthroughs](phase1-ai-proxy-evaluation.md)
 
 ## Conventions
 
