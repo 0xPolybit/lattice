@@ -2,8 +2,8 @@
 """Run Lattice checks locally without setting up the Python and Node bindings.
 
 The default mode needs only Python's standard library and a stable Rust toolchain:
-it runs the ordinary Rust tests and compares the shop CLI's six exports with the
-checked-in golden files.
+it runs the ordinary Rust tests, compares the shop CLI's six exports with the
+checked-in golden files, and runs each example's competency questions.
 
 --ci-core runs the larger core CI job. It expects LATTICE_PYTHON, LATTICE_NODE,
 and LATTICE_TSC to point to the tools used by the ignored interoperability tests.
@@ -74,6 +74,61 @@ def capture(command: list[str], *, cwd: Path = ROOT) -> str:
     return result.stdout
 
 
+def matches_expected(actual: object, expected: object) -> bool:
+    if isinstance(expected, dict):
+        return isinstance(actual, dict) and all(
+            key in actual and matches_expected(actual[key], value)
+            for key, value in expected.items()
+        )
+    if isinstance(expected, list):
+        return isinstance(actual, list) and len(actual) == len(expected) and all(
+            matches_expected(actual_item, expected_item)
+            for actual_item, expected_item in zip(actual, expected)
+        )
+    return actual == expected
+
+
+def run_competency_questions(binary: Path) -> None:
+    question_files = sorted((ROOT / "examples").glob("*/competency-questions.json"))
+    if not question_files:
+        raise SystemExit("No examples/*/competency-questions.json files were found")
+
+    print("\n== Example competency questions ==")
+    for question_file in question_files:
+        example = question_file.parent
+        try:
+            questions = json.loads(question_file.read_text(encoding="utf-8"))["questions"]
+        except (OSError, json.JSONDecodeError, KeyError, TypeError) as error:
+            raise SystemExit(f"Invalid competency-question file {question_file}: {error}") from error
+
+        with tempfile.TemporaryDirectory(prefix="lattice-competency-") as temporary:
+            project = Path(temporary) / "project"
+            shutil.copytree(example, project)
+            capture([str(binary), "check-data"], cwd=project)
+
+            for item in questions:
+                query = item["query"]
+                command = [str(binary), "query", query["class"]]
+                for value in query.get("where", []):
+                    command.extend(["--where", value])
+                for relation in query.get("follow", []):
+                    command.extend(["--follow", relation])
+                command.extend(["--format", "json"])
+                output = capture(command, cwd=project)
+                try:
+                    actual = json.loads(output)
+                except json.JSONDecodeError as error:
+                    raise SystemExit(f"Query for {item['question']!r} returned invalid JSON: {error}") from error
+                if not matches_expected(actual, item["expected"]):
+                    expected_text = json.dumps(item["expected"], indent=2, ensure_ascii=False)
+                    actual_text = json.dumps(actual, indent=2, ensure_ascii=False)
+                    raise SystemExit(
+                        f"Competency question failed for {example.name}: {item['question']}\n"
+                        f"Expected: {expected_text}\nActual: {actual_text}"
+                    )
+                print(f"OK: {example.name}: {item['question']}")
+
+
 def cargo_metadata() -> dict:
     output = capture(["cargo", "metadata", "--locked", "--no-deps", "--format-version", "1"])
     try:
@@ -115,6 +170,8 @@ def local_mode() -> None:
     show = capture([str(binary), "show", "Order"], cwd=SHOP)
     if "Order" not in show:
         raise SystemExit("lattice show Order did not include the Order class")
+
+    run_competency_questions(binary)
 
     golden_dir = ROOT / "crates" / "lattice-ontology" / "tests" / "golden" / "export"
     for export_format, golden_name in GOLDEN_EXPORTS.items():

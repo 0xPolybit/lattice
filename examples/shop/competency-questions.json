@@ -1,0 +1,40 @@
+{
+  "questions": [
+    {
+      "question": "Which orders are still waiting for payment?",
+      "query": {"class": "Order", "where": ["status=pending"]},
+      "expected": [{"id": "ord-100", "attrs": {"status": "pending"}}]
+    },
+    {
+      "question": "Who placed the order waiting for payment, and which products are in it?",
+      "query": {"class": "Order", "where": ["status=pending"], "follow": ["customer", "items"]},
+      "expected": [
+        {
+          "id": "ord-100",
+          "followed": {
+            "customer": [{"id": "cust-ada", "attrs": {"name": "Ada Lovelace"}}],
+            "items": [
+              {"id": "book-001", "attrs": {"sku": "BOOK-001"}},
+              {"id": "book-002", "attrs": {"sku": "BOOK-002"}}
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "question": "Which products cost more than 10 euros?",
+      "query": {"class": "Product", "where": ["price>10"]},
+      "expected": [{"id": "book-001", "attrs": {"price": 19.95}}]
+    },
+    {
+      "question": "Which customers have an example.test email address?",
+      "query": {"class": "Customer", "where": ["email~example.test"]},
+      "expected": [{"id": "cust-ada"}, {"id": "cust-grace"}]
+    },
+    {
+      "question": "Which orders shipped on or after December 1, 2026?",
+      "query": {"class": "Order", "where": ["status=shipped", "placed_at>=2026-12-01T00:00:00Z"]},
+      "expected": [{"id": "ord-101", "attrs": {"status": "shipped"}}]
+    }
+  ]
+}
