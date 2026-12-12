@@ -49,18 +49,18 @@ The current product is pre-Phase 01. The sections below record what it contains 
 
 ### Current Phase 0 status
 
-Reviewed against the repository on 2026-12-12. The full GitHub Actions matrix passed for the current Phase 01 changes in [run 48960449975](https://github.com/0xPolybit/lattice/actions/runs/48960449975).
+Reviewed against the repository on 2026-12-12. The full GitHub Actions matrix, including competency questions in the clean-install core run, passed in [run 48960987162](https://github.com/0xPolybit/lattice/actions/runs/48960987162).
 
 | Requirement | Repository status | Remaining work |
 |---|---|---|
 | YAML reader, checker, diagnostics, and Phase 0 commands | Implemented: `init`, `check`, `show`, `fmt`, `add`, `diff`, and `export` | None identified in this review |
 | Rust library and Python and Node bindings | Implemented, with matching schema checks, edits, exports, and basic schema queries | None identified in this review |
 | Fast local verification | `python scripts/test_local.py` runs the Rust tests, builds the CLI, checks the shop schema and records, runs each example's competency questions, and compares all six CLI exports with their golden files. It needs Python 3.10+ and stable Rust; no Python or Node binding build is required. | Run after core changes; CI calls the full mode |
-| Six exports and cross-language golden coverage | All Rust, Python, Node, and website jobs passed in [GitHub Actions run 48960449975](https://github.com/0xPolybit/lattice/actions/runs/48960449975), including Rust core on Linux, macOS, and Windows. | Repeat on changes |
-| One version across package manifests | `scripts/check_versions.py` is part of the full core CI workflow; the workflow passed in [run 48960449975](https://github.com/0xPolybit/lattice/actions/runs/48960449975). | Repeat on changes |
-| Install/build on Linux, macOS, and Windows | Cargo, Python, and Node build/install jobs passed across the CI matrix in [run 48960449975](https://github.com/0xPolybit/lattice/actions/runs/48960449975). | Packages remain unpublished; registry installation checks still require an approved release. |
-| SHACL and OWL interoperability | Python's pySHACL checks pass; automated OWL parsing passes; Protégé 5.6.9 opened the shop export on Windows on 2026-12-02; the latest CI matrix passed in [run 48960449975](https://github.com/0xPolybit/lattice/actions/runs/48960449975). | Repeat on exporter changes |
-| YAML bomb resistance | Known bomb and malformed-input fixtures pass locally and in the full Rust CI job in [run 48960449975](https://github.com/0xPolybit/lattice/actions/runs/48960449975). | Repeat on parser changes |
+| Six exports and cross-language golden coverage | All Rust, Python, Node, and website jobs passed in [GitHub Actions run 48960987162](https://github.com/0xPolybit/lattice/actions/runs/48960987162), including Rust core on Linux, macOS, and Windows. | Repeat on changes |
+| One version across package manifests | `scripts/check_versions.py` is part of the full core CI workflow; the workflow passed in [run 48960987162](https://github.com/0xPolybit/lattice/actions/runs/48960987162). | Repeat on changes |
+| Install/build on Linux, macOS, and Windows | Cargo, Python, and Node build/install jobs passed across the CI matrix in [run 48960987162](https://github.com/0xPolybit/lattice/actions/runs/48960987162). | Packages remain unpublished; registry installation checks still require an approved release. |
+| SHACL and OWL interoperability | Python's pySHACL checks pass; automated OWL parsing passes; Protégé 5.6.9 opened the shop export on Windows on 2026-12-02; the latest CI matrix passed in [run 48960987162](https://github.com/0xPolybit/lattice/actions/runs/48960987162). | Repeat on exporter changes |
+| YAML bomb resistance | Known bomb and malformed-input fixtures pass locally and in the full Rust CI job in [run 48960987162](https://github.com/0xPolybit/lattice/actions/runs/48960987162). | Repeat on parser changes |
 | Error hints | The local corpus check passes for LAT-E001 through LAT-E020 and requires non-empty help on every error diagnostic; this exceeds the 90% target | Review wording when changing diagnostics; no lexical scoring rule is used |
 | Shop tutorial | The examples were checked locally on Windows and are written up in [16](16-shop-tutorial.md) | Have two first-time users complete it and record their time |
 
