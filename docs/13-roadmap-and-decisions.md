@@ -49,22 +49,22 @@ The current product is pre-Phase 01. The sections below record what it contains 
 
 ### Current Phase 0 status
 
-Reviewed against the repository on 2026-12-03. This records what is present in the checkout; it does not claim that the latest remote CI run is green.
+Reviewed against the repository on 2026-12-12. The full GitHub Actions matrix passed for the current Phase 01 changes in [run 48960449975](https://github.com/0xPolybit/lattice/actions/runs/48960449975).
 
 | Requirement | Repository status | Remaining work |
 |---|---|---|
 | YAML reader, checker, diagnostics, and Phase 0 commands | Implemented: `init`, `check`, `show`, `fmt`, `add`, `diff`, and `export` | None identified in this review |
 | Rust library and Python and Node bindings | Implemented, with matching schema checks, edits, exports, and basic schema queries | None identified in this review |
-| Fast local verification | `python scripts/test_local.py` runs the standard Rust tests, builds the CLI, checks the shop example, and compares all six CLI exports with their golden files. It needs Python 3.10+ and stable Rust; no Python or Node binding build is required. | Run it after core changes; CI calls the full mode |
-| Six exports and cross-language golden coverage | Rust (including ignored interoperability tests), Python (67 tests), and Node (44 tests) passed locally on Windows on 2026-12-02; golden outputs agree | Confirm the latest GitHub CI results |
-| One version across package manifests | `scripts/check_versions.py` checks Cargo, Python, Node, the Node lockfile, and all five Node platform packages; it passes locally | Confirm the workflow passes remotely |
-| Install/build on Linux, macOS, and Windows | Cargo, Python, and Node source builds/install checks pass locally on Windows. The CI matrix covers all three OS families and installs Node into a clean local consumer. | Confirm the workflow passes remotely. The Phase 0 exit criterion names registry installs; no packages are published yet, so publish and verify those installs before calling this criterion complete. |
-| SHACL and OWL interoperability | Python's pySHACL checks pass; automated OWL parsing passes; Protégé 5.6.9 opened the shop export on Windows on 2026-12-02 | Confirm the workflow passes remotely |
-| YAML bomb resistance | Known bomb and malformed-input fixtures pass in the local Rust suite | Confirm the latest CI results |
+| Fast local verification | `python scripts/test_local.py` runs the Rust tests, builds the CLI, checks the shop schema and records, runs each example's competency questions, and compares all six CLI exports with their golden files. It needs Python 3.10+ and stable Rust; no Python or Node binding build is required. | Run after core changes; CI calls the full mode |
+| Six exports and cross-language golden coverage | All Rust, Python, Node, and website jobs passed in [GitHub Actions run 48960449975](https://github.com/0xPolybit/lattice/actions/runs/48960449975), including Rust core on Linux, macOS, and Windows. | Repeat on changes |
+| One version across package manifests | `scripts/check_versions.py` is part of the full core CI workflow; the workflow passed in [run 48960449975](https://github.com/0xPolybit/lattice/actions/runs/48960449975). | Repeat on changes |
+| Install/build on Linux, macOS, and Windows | Cargo, Python, and Node build/install jobs passed across the CI matrix in [run 48960449975](https://github.com/0xPolybit/lattice/actions/runs/48960449975). | Packages remain unpublished; registry installation checks still require an approved release. |
+| SHACL and OWL interoperability | Python's pySHACL checks pass; automated OWL parsing passes; Protégé 5.6.9 opened the shop export on Windows on 2026-12-02; the latest CI matrix passed in [run 48960449975](https://github.com/0xPolybit/lattice/actions/runs/48960449975). | Repeat on exporter changes |
+| YAML bomb resistance | Known bomb and malformed-input fixtures pass locally and in the full Rust CI job in [run 48960449975](https://github.com/0xPolybit/lattice/actions/runs/48960449975). | Repeat on parser changes |
 | Error hints | The local corpus check passes for LAT-E001 through LAT-E020 and requires non-empty help on every error diagnostic; this exceeds the 90% target | Review wording when changing diagnostics; no lexical scoring rule is used |
 | Shop tutorial | The examples were checked locally on Windows and are written up in [16](16-shop-tutorial.md) | Have two first-time users complete it and record their time |
 
-Phase 0 feature implementation is complete: no missing product feature was identified, and both local-runner modes pass on Windows. The remaining phase exit criteria are confirmation of the remote OS matrix, registry publication and install verification, and the two-person tutorial exercise. Registry publishing is an external release action listed in section 4; it has not been done.
+Phase 0 feature implementation is complete: no missing product feature was identified, both local-runner modes pass on Windows, and the remote matrix passed in the run above. The remaining phase exit criteria are registry publication and install verification and the two-person tutorial exercise. Registry publishing is an external release action listed in section 4; it has not been done.
 
 ### Scope review of the current implementation
 
