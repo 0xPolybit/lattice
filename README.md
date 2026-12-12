@@ -108,7 +108,7 @@ Node.js 20.19 or newer is required. Use `npm run build` to make a production bui
 
 ## Development checks
 
-For a quick local check, use the standard-library runner. It runs the Rust test suite and checks the shop CLI against all six checked-in export goldens; it does not build the Python or Node bindings:
+For a quick local check, use the standard-library runner. It runs the Rust test suite, checks the shop CLI against all six checked-in export goldens, and checks each example's competency questions against expected query results; it does not build the Python or Node bindings:
 
 ```sh
 python scripts/test_local.py
@@ -131,7 +131,7 @@ Open exit checks include remote CI confirmation, package publication and install
 | `crates/lattice-ontology/` | Rust core library and command line |
 | `bindings/python/` | PyO3 Python package |
 | `bindings/node/` | napi-rs Node package |
-| `examples/shop/` | Worked ontology schema |
+| `examples/shop/` | Worked ontology schema, sample records, and checked competency questions |
 | `docs/` | Product blueprint, decisions, and tutorial |
 | `web/` | Vite landing page |
 | `assets/brand/` | Light and dark Lattice marks |

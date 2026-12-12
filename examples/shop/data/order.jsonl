@@ -1,0 +1,7 @@
+{"op":"put","class":"Order","id":"ord-100","attrs":{"placed_at":"2026-12-01T10:05:00Z","status":"pending"},"at":"2026-12-01T10:05:00Z","source":"example:shop"}
+{"op":"link","class":"Order","id":"ord-100","relation":"customer","to":"cust-ada","at":"2026-12-01T10:05:01Z","source":"example:shop"}
+{"op":"link","class":"Order","id":"ord-100","relation":"items","to":"book-001","at":"2026-12-01T10:05:02Z","source":"example:shop"}
+{"op":"link","class":"Order","id":"ord-100","relation":"items","to":"book-002","at":"2026-12-01T10:05:03Z","source":"example:shop"}
+{"op":"put","class":"Order","id":"ord-101","attrs":{"placed_at":"2026-12-02T11:30:00Z","status":"shipped"},"at":"2026-12-02T11:30:00Z","source":"example:shop"}
+{"op":"link","class":"Order","id":"ord-101","relation":"customer","to":"cust-grace","at":"2026-12-02T11:30:01Z","source":"example:shop"}
+{"op":"link","class":"Order","id":"ord-101","relation":"items","to":"notebook-001","at":"2026-12-02T11:30:02Z","source":"example:shop"}

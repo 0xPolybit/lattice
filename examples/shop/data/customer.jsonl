@@ -1,0 +1,2 @@
+{"op":"put","class":"Customer","id":"cust-ada","attrs":{"name":"Ada Lovelace","email":"ada@example.test"},"at":"2026-12-01T10:00:00Z","source":"example:shop"}
+{"op":"put","class":"Customer","id":"cust-grace","attrs":{"name":"Grace Hopper","email":"grace@example.test"},"at":"2026-12-01T10:00:00Z","source":"example:shop"}
