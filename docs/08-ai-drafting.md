@@ -104,13 +104,7 @@ Here, “verified source evidence” means a single-line quote that exactly appe
 
 ## How we will know it works
 
-Phase 2 includes an evaluation with three sample domains. For each, a person writes a gold ontology by hand first.
-
-- Measure precision and recall for classes, attributes, and relations.
-- Measure the review time per accepted item.
-- Compare three results: the heuristic baseline, the model-based draft, and a first design written by a person.
-
-Numbers are published only after they have been measured.
+The evaluation protocol is in [phase2-evaluation.md](phase2-evaluation.md). It defines the gold design, heuristic and model conditions, construct scoring, evidence review, and timing measures. The three domains and their source sets have not yet been selected, so no results are reported.
 
 ## Known risks
 
