@@ -50,7 +50,7 @@ The old phase names stay in the docs as the record of what pre-Phase 01 contains
 - Completed: wrote the drafting evaluation protocol in [phase2-evaluation.md](phase2-evaluation.md). Publish the results whatever they show.
 
 **Verify (exit)**
-1. CI passes on Linux, macOS and Windows, and the run link is recorded in [13](13-roadmap-and-decisions.md).
+1. **Completed:** the full GitHub Actions matrix passed on Linux, macOS, and Windows; the run is recorded in [13](13-roadmap-and-decisions.md).
 2. Two first-time users complete the shop tutorial in under ten minutes. Their times are recorded.
 3. At least ten competency questions across two examples return their expected answers in `test_local.py`.
 4. The drafting evaluation runs on three owner-chosen domains. Precision and recall by construct, unsupported rate, accept, edit and reject rates, and review minutes are published against the heuristic baseline and the hand-authored design.
