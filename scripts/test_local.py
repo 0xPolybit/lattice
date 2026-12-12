@@ -3,7 +3,8 @@
 
 The default mode needs only Python's standard library and a stable Rust toolchain:
 it runs the ordinary Rust tests, compares the shop CLI's six exports with the
-checked-in golden files, and runs each example's competency questions.
+checked-in golden files, and runs each example's competency questions. The full
+core mode runs those questions against its cleanly installed CLI as well.
 
 --ci-core runs the larger core CI job. It expects LATTICE_PYTHON, LATTICE_NODE,
 and LATTICE_TSC to point to the tools used by the ignored interoperability tests.
@@ -244,6 +245,7 @@ def ci_core_mode() -> None:
         version = capture([str(binary), "--version"])
         if package["version"] not in version:
             raise SystemExit(f"Unexpected installed CLI version output: {version.strip()!r}")
+        run_competency_questions(binary)
 
     print("\nFull core CI checks passed.")
 
@@ -253,7 +255,7 @@ def main() -> None:
     parser.add_argument(
         "--ci-core",
         action="store_true",
-        help="run the full core CI suite; requires Python, Node, and TypeScript interop tools",
+        help="run the full core CI suite and example competency questions; requires Python, Node, and TypeScript",
     )
     args = parser.parse_args()
     if args.ci_core:

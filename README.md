@@ -116,7 +116,7 @@ python scripts/test_local.py
 
 This needs Python 3.10 or newer and a stable Rust toolchain. The first run downloads and builds Rust dependencies.
 
-The full core CI mode is `python scripts/test_local.py --ci-core`; it also runs the ignored Python/TypeScript interoperability tests, package version guard, Clippy, formatting check, and clean Cargo install. It needs the Python, Node, and TypeScript tools set up as in the [CI workflow](.github/workflows/ci.yml). CI then separately builds and tests the Python and Node bindings and builds the website.
+The full core CI mode is `python scripts/test_local.py --ci-core`; it also runs the example competency questions, ignored Python/TypeScript interoperability tests, package version guard, Clippy, formatting check, and clean Cargo install. It needs the Python, Node, and TypeScript tools set up as in the [CI workflow](.github/workflows/ci.yml). CI then separately builds and tests the Python and Node bindings and builds the website.
 
 ## Project status
 
