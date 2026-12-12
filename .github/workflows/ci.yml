@@ -1,7 +1,7 @@
 # Continuous integration for the Lattice core, language bindings, and landing page.
 #
 # The core matrix uses scripts/test_local.py --ci-core for the version guard, tests (including ignored interoperability
-# tests), clippy, formatting, and a clean cargo install. The Python and Node binding jobs build and test their packages;
+# tests), competency questions, clippy, formatting, and a clean cargo install. The Python and Node binding jobs build and test their packages;
 # the website job builds the informational landing page.
 name: CI
 
