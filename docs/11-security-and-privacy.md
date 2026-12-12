@@ -22,11 +22,11 @@ Lattice is a local tool. Most of its security comes from what it refuses to do: 
 | Malicious schema | A YAML file that expands enormously (a "YAML bomb") | Limits on file size, nesting depth, and alias expansion. Tested with known bomb files. |
 | Malicious plugin | A plugin reads files it should not | Plugins are shown and confirmed before first use. They are not sandboxed in version 1, and this is stated. |
 | Path tricks | Record data or lock files escape through a symlinked directory | The record store refuses symlinked `.lattice/` and `data/` directories, and refuses symlinked or hard-linked log files. Explicit output paths are checked against the project folder before any write. |
-| Secret leakage | An API key ends up in a committed file | Keys are read only from the environment. Lattice refuses to write a value that looks like a key into a project file. |
-| Data exposure to a provider | Personal documents sent to a hosted model | Consent on every run that uses a hosted provider. The local option. Logs record names and hashes only. |
+| Secret leakage | An API key ends up in a committed file | Provider keys are read from the environment and sent in the HTTP authorization header; Lattice does not write them to project files. |
+| Data exposure to a provider | Personal documents sent to a remote model | Consent on every run. The prompt lists source files and sizes; local providers keep requests on the machine. |
 | Compromised dependency | A library with a known vulnerability | Lock files pin versions. Adding `cargo audit` and `cargo deny` to CI is planned before the first public release. |
 | Compromised release | A tampered package on a registry | Trusted publishing, provenance, and signed checksums. Users can verify them. |
-| Log leakage | Document text appears in a log | Logs record identifiers, counts, and times. Content is never logged. |
+| Cache exposure | Quoted source text appears in a cached model response | Cache stays under the Git-ignored `.lattice/` folder; remove `.lattice/cache/model-responses/` to clear it. |
 
 ## Personal data
 
@@ -39,7 +39,7 @@ Records about people are personal data. Lattice does not encrypt them. The prote
 | Item | Position |
 |---|---|
 | Lattice itself | MIT, as in the repository's existing `LICENSE` file. The owner has decided to keep it ([13](13-roadmap-and-decisions.md)). |
-| Dependencies | Permissive licences only: MIT, Apache-2.0, BSD, ISC, or Unicode-3.0. Automated enforcement with `cargo deny` is planned. |
+| Dependencies | Permissive licences only: MIT, Apache-2.0, BSD, ISC, Unicode-3.0, or CDLA-Permissive-2.0 (used by HTTPS root certificates). Automated enforcement with `cargo deny` is planned. |
 | Other tools in the research | Read for ideas only. No code is copied from them. This includes Ontexus (PolyForm Noncommercial) and the memory-paper code, which has no licence. |
 | owlready2 | Not used. It is LGPL-3.0, which conflicts with the permissive policy. |
 | Ontology packages | Each package keeps its own licence. Lattice shows the licence of each imported package in `lattice graph`. |

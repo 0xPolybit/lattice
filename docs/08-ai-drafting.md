@@ -1,6 +1,6 @@
 # 08 · AI drafting
 
-> **Status:** draft v1 (2026-11-28) · blueprint only · decisions: ADR-006, ADR-007
+> **Status:** draft v1 (2026-12-05) · local and export ingestion, Git/PDF sources, heuristic drafting, Ollama, OpenAI-compatible models, and evidence-backed proposal review are implemented · decisions: ADR-006, ADR-007
 
 Drafting helps someone who has a folder of documents but no ontology yet. It reads the documents and proposes a first design. **The tool proposes; a person decides.** Nothing is accepted automatically unless the user asks for it.
 
@@ -9,47 +9,50 @@ Drafting is optional and off by default. Manual design works without any model, 
 ## The flow
 
 ```bash
-lattice ingest ./policies --as documents       # reads the files (optional step)
-lattice draft ./policies --provider ollama --model qwen2.5:7b
-lattice review draft/                          # accept, reject, or edit each proposal
-lattice check                                  # the accepted design must pass the checks
+lattice ingest ./policies --as documents
+lattice draft --provider none                  # creates draft/ from ingested documents
+lattice review draft/                          # accept or reject proposals, then confirm the update
+lattice check                                  # check the design after review
 ```
 
-Drafting writes into a `draft/` folder. It never writes to `ontology.yaml`. Only `review` does, and only for items the user accepts.
+To use a local Ollama server, run `lattice draft --provider ollama --model <model>`. For a remote OpenAI-compatible service, set `LATTICE_API_KEY` if it requires a key, then run `lattice draft --provider openai-compatible --model <model>` and approve the per-run prompt. The prompt shows the endpoint that will receive the text. In scripts, pass `--consent-hosted` for that run.
 
-The draft folder holds four files:
+Drafting writes into a new or empty `draft/` folder. It never writes to the project's `ontology.yaml`. `review` shows each eligible proposal with its support and source quotes, then applies accepted proposals only after the complete ontology passes `lattice check` and you confirm the update.
+
+The draft folder holds up to four files. `ontology.yaml` is written when at least one class proposal meets the support threshold.
 
 | File | Contents |
 |---|---|
-| `ontology.yaml` | The proposed design. Each item has a comment giving its support, the number of documents that mention it. |
-| `evidence.jsonl` | Every quote behind a proposal, with its document and location |
+| `ontology.yaml` | The proposed design. Present when at least one class proposal meets the support threshold. Each item has a comment giving its support, the number of documents that mention it. |
+| `evidence.jsonl` | Every quote behind a proposal, with its document path and line |
 | `rejected.jsonl` | Proposals that were dropped, and why |
 | `report.md` | The counts, the provider, the model, the prompt version, and the time taken |
+
+When class proposals are found but none meets the support threshold, Lattice saves the rejected proposals and report without writing an invalid `ontology.yaml`. Lower `--min-support` and run the command again after moving or removing `draft/`. If no class candidates are found, Lattice reports an error and writes no bundle.
 
 ## Providers
 
 | Provider | How it connects | Does data leave the machine? | Status |
 |---|---|---|---|
-| `none` (default) | Heuristic only | No | Version 1 |
-| `ollama` | A local Ollama server | No | Version 1. Recommended for private documents. |
-| `openai-compatible` | Any server with the OpenAI-style API, such as OpenAI, LM Studio, vLLM, or the llama.cpp server | Yes, unless the server is local | Version 1 |
-| `anthropic` | The Anthropic Messages API | Yes | Phase 2 |
+| `none` (default) | Heuristic only | No | Implemented baseline |
+| `ollama` | Ollama's local chat API | No for a local endpoint; a remote endpoint needs consent | Implemented. Recommended for private documents. |
+| `openai-compatible` | A server with the OpenAI-style chat completions API, such as OpenAI, LM Studio, vLLM, or llama.cpp | Yes for a remote endpoint; local endpoints do not need consent | Implemented |
 
-Keys come only from environment variables, such as `LATTICE_API_KEY`. They never go into a project file.
+The OpenAI API key comes from the `LATTICE_API_KEY` environment variable. It never goes into a project file and is sent to remote endpoints only over HTTPS. Other compatible servers may not need a key. Custom endpoints must use `http://` or `https://` URLs without user information, queries, or fragments. The OpenAI-compatible provider uses chat completions with JSON response mode, `max_tokens`, and temperature 0; servers must support those request fields. Lattice does not follow provider redirects, so configure the final request endpoint directly.
 
 ## What happens inside
 
-1. **Split** each document into chunks at headings or paragraph breaks, at most about 1,200 tokens each.
-2. **Ask** the model, for each chunk, with a fixed and versioned prompt. The model returns JSON. It lists candidate classes, attributes, and relations. Each one comes with evidence quotes.
-3. **Validate** the response against the proposal format. If it is invalid, retry once. If it is still invalid, skip the chunk and note that in the report.
-4. **Ground** every proposal. Each quote must appear in the source chunk, with whitespace and capitalization normalized. A proposal with no verified quote is rejected and written to `rejected.jsonl`.
-5. **Merge** proposals across chunks and documents, by normalized name and synonyms.
+1. **Split** each document into chunks of at most 4,800 UTF-8 bytes, ending at whitespace where possible. This is roughly 1,200 tokens, but the estimate varies by language and model.
+2. **Ask** the model, for each chunk, with a fixed and versioned prompt. The model returns JSON. It lists candidate classes, attributes, and relations. Each one comes with an exact quote from one physical source line that includes the proposed name.
+3. **Validate** the response against the proposal format. If it is invalid, retry once. If it is still invalid, skip the chunk and note its source and line in the report, or in the error when no class candidate is found.
+4. **Ground** every proposal. Each quote must appear exactly in the original source document. A proposal with no verified quote is rejected and written to `rejected.jsonl`.
+5. **Merge** proposals across chunks and documents by normalized class and member names.
 6. **Score by support.** Support is the number of distinct documents that back a proposal. Items below `--min-support` are dropped. The default is 2 when there are five or more documents, and 1 otherwise.
-7. **Write** the draft folder.
+7. **Write** the draft folder. Only verified evidence contributes to the support count.
 
 ### Heuristic mode
 
-With `--provider none`, there is no model. Candidate classes are frequent capitalized phrases. Attributes come from phrases such as "with", "has", or "of". Relations come from pairs of candidates in one sentence, linked by verbs such as "places" or "belongs to". The report labels this output as heuristic. It is the baseline that model-based drafting must beat.
+With `--provider none`, there is no model. Candidate classes are capitalized phrases, including multiword names and acronyms; common leading words such as “the” are removed without regard to capitalization. Attributes come from simple “has”, “includes”, “contains”, or “requires” phrases and use `string` as a clearly reported default type. Relations come from a small list of explicit verbs between class candidates. Reserved attribute names, member name collisions, and relation verbs that point at multiple classes are rejected. Every proposal is retained only when its exact evidence quote appears in the source, and attributes or relations are rejected if their class candidates do not meet the support threshold. The report labels this output as heuristic. It is the baseline that model-based drafting must beat.
 
 ## Review
 
@@ -57,18 +60,15 @@ With `--provider none`, there is no model. Candidate classes are frequent capita
 lattice review draft/
 ```
 
-The review walks through each proposal. The keys are:
+The review walks through each proposal and shows up to three source quotes. The keys are:
 
 | Key | Action |
 |---|---|
 | `a` | Accept |
 | `r` | Reject |
-| `e` | Rename |
-| `m` | Merge into an existing class |
-| `s` | Skip for now |
 | `q` | Quit, keeping decisions so far |
 
-When the review ends, Lattice shows the changes it is about to write to `ontology.yaml`, and asks for confirmation. A script can use `--accept-all --min-support 3`. Even then, `lattice check` must pass before the change is kept.
+Rejected proposals are not saved as decisions; run `review` again to reconsider them. Classes already in `ontology.yaml` are reused without another class prompt. Review can only show proposals present in `DRAFT/ontology.yaml`; if `lattice draft` dropped a proposal, lower the draft command's `--min-support` and create a new draft. Review's own `--min-support` only filters proposals already in that file; its default is 1. Review adds classes and members to the existing ontology without replacing its name, version, description, or namespace. When the review ends, Lattice shows the full proposed changes, checks each accepted change, and asks before writing `ontology.yaml`. `--accept-all` accepts eligible proposals without individual prompts, but still requires the final confirmation. For example, `lattice review draft/ --accept-all --min-support 3` accepts proposals backed by at least three distinct documents, then asks before writing. Review currently applies classes, simple attributes, and relations; it refuses enums and extra proposal metadata rather than dropping them.
 
 ## Quality rules
 
@@ -79,14 +79,15 @@ When the review ends, Lattice shows the changes it is about to write to `ontolog
 
 ## Cost and limits
 
-- Before any hosted call, Lattice prints an estimate of the tokens it will send.
-- `--max-tokens` sets a cap. When the cap is reached, the run stops and keeps the finished work.
-- Each chunk's response is cached under `.lattice/cache/`, keyed by provider, model, prompt version, and chunk. Re-running a draft costs nothing for unchanged chunks.
+- Before any hosted call, Lattice lists the source files and sizes and prints a rough input-token estimate.
+- `--max-tokens` caps generated tokens for each chunk. If the model returns invalid output, Lattice retries once, then skips that chunk and reports it.
+- Each valid response is cached under `.lattice/cache/model-responses/`, keyed by provider, endpoint, model, prompt version, output limit, and chunk. Re-running unchanged chunks with the same settings reuses the cached response. The cache can contain quoted source text; remove that folder to clear it.
 
 ## Privacy
 
-- Hosted providers need consent on every run. Before a hosted run, Lattice lists the files and their sizes and asks for consent. In a script, the run must include `--consent-hosted`. Consent is never saved in a file, so each run asks again.
-- `.lattice/logs/` records file names, sizes, hashes, and times. It never records document text.
+- Remote model endpoints need consent on every run, including when responses are already cached. Before the run, Lattice lists the endpoint, files, and file sizes and asks for consent. In a script, pass `--consent-hosted` for that invocation. Consent is never saved.
+- OpenAI-compatible endpoint failures return exit code 3 and include a short response detail when the server provides one. Lattice does not retry with a different request format; use a server that supports the documented chat-completions request.
+- Model response cache files are local and may contain source quotes. They are stored under `.lattice/`, which is ignored by Git.
 - For private documents, use a local provider.
 - Automatic redaction of personal data is not part of version 1.
 
@@ -104,8 +105,8 @@ Numbers are published only after they have been measured.
 
 | Risk | What it looks like | Mitigation |
 |---|---|---|
-| Over-generation | Too many classes, many of them duplicates | Support threshold; merge step; review |
+| Over-generation | Too many classes, many of them duplicates | Support threshold; review |
 | Wrong structure | A concept modelled as a class when it is an attribute | Review; guidance in the report |
 | Bias in the documents | The draft mirrors one team's view | The report says the draft reflects the documents |
-| Data leaving the machine | Private documents sent to a hosted model | Consent; the local option; logs of what was sent |
+| Data leaving the machine | Private documents sent to a remote model | The per-run consent prompt lists source files; use a local provider for private documents |
 | Drift over time | Results change when the model changes | Versions recorded in the report; the cache keeps results |

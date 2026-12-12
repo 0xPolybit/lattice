@@ -9,11 +9,15 @@
 </div>
 
 Lattice helps you describe the important things in a subject and how they
-connect, using a readable YAML file. That structured description is an
+connect, using a readable YAML file. That structured description is a lightweight
 ontology. For example, a shop might have Customers, Products, and Orders; an
 Order has a status and points to the Customer who placed it. Lattice checks the
 design and exports it for other tools. The Rust core powers the `lattice`
 command line and Rust, Python, and Node APIs.
+
+Lattice is schema-first: it authors domain models and validates records under
+closed-world application rules. It does not contain a full OWL reasoner or an
+enterprise action runtime; standards tools can consume its exports instead.
 
 ## What it does
 
@@ -21,8 +25,9 @@ command line and Rust, Python, and Node APIs.
 - Check schemas and get diagnostics with actionable hints.
 - Initialize, inspect, format, edit, and compare schema projects.
 - Export OWL/Turtle, SHACL, JSON Schema, Python dataclasses, TypeScript interfaces, and Markdown.
+- Ingest local text, ChatGPT and Slack exports, Git revisions, or PDF text; generate grounded drafts with heuristics, Ollama, or an OpenAI-compatible model.
 
-The current product scope is schema design and export, JSONL record writes, `check-data` validation, CSV/JSON record import, query, and forget from the CLI. Record queries are also available from Rust, Python, and Node. Document or chat ingestion, AI-assisted drafting, and ontology package resolution are later-phase work. The repository also includes a separate informational landing page in `web/`.
+The current product scope includes schema design and export, JSONL record operations, local text-document ingestion, ChatGPT and Slack exports, Git revisions, PDF text, heuristic and model-assisted drafts, and review of evidence-backed proposals. Remote model endpoints require consent on every run. Ontology package resolution remains planned. The repository also includes a separate informational landing page in `web/`.
 
 ## Quick start
 
@@ -115,9 +120,9 @@ The full core CI mode is `python scripts/test_local.py --ci-core`; it also runs 
 
 ## Project status
 
-Phase 0's schema, commands, bindings, and exporters are implemented. Phase 1's record writes, validation, CSV/JSON import, query, and forget commands are also implemented; query APIs are available in Rust, Python, and Node. The one-million-operation benchmark is recorded. Phase 1's exit is complete by the owner's decision to accept four AI usability judgments in place of five new-user sessions; these are not human test results. See the [AI usability report](docs/phase1-ai-usability.md).
+The current product is pre-Phase 01. Phase 0's schema, commands, bindings, and exporters are implemented, and so are Phase 1's record writes, validation, CSV/JSON import, query, and forget commands, with query APIs in Rust, Python, and Node. Phase 2's ingestion, drafting, and review are implemented too. Phase 1's exit was accepted by the owner's decision to use four AI usability judgments in place of five new-user sessions; these are not human test results. See the [AI usability report](docs/phase1-ai-usability.md) and the [development plan](docs/18-development-plan.md) for the work from Phase 01 onward.
 
-The Phase 0 exit checklist still tracks remote CI confirmation, package publication and install verification, and a tutorial exercise with two first-time users. The CLI and language bindings can be built from source today. See the [roadmap status](docs/13-roadmap-and-decisions.md#current-phase-0-status) and [distribution guide](docs/10-install-and-distribution.md).
+Open exit checks include remote CI confirmation, package publication and install verification, a tutorial exercise with two first-time users, and the Phase 2 evaluations. The CLI and language bindings can be built from source today. See the [roadmap status](docs/13-roadmap-and-decisions.md#current-phase-0-status) and [distribution guide](docs/10-install-and-distribution.md).
 
 ## Repository map
 
