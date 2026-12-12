@@ -77,6 +77,17 @@ Rejected proposals are not saved as decisions; run `review` again to reconsider 
 - **Every report names the model, the provider, the prompt version, and the counts,** so a result can be reproduced.
 - **Nothing is accepted automatically** unless the user asks for it on the command line.
 
+## Exit check coverage
+
+The automated Phase 2 exit checks in [13](13-roadmap-and-decisions.md) are covered by these tests:
+
+| Exit check | Tests | What they verify |
+|---|---|---|
+| A proposal needs verified source evidence | `heuristic_draft_emits_valid_schema_and_verbatim_evidence` and `model_draft_counts_only_grounded_support_and_caches_responses` in `tests/draft_cli.rs`; `model_evidence_quotes_must_be_single_line_and_name_anchored` in `src/draft.rs`; `review_refuses_evidence_with_a_wrong_source_line` in `tests/review_cli.rs` | Heuristic quotes are copied from source text; model quotes must be one line, include the proposed name, and occur in the source to count toward support; review checks that the quote matches its recorded source line. |
+| A hosted call requires consent on that run | `declined_hosted_draft_sends_no_request_and_shows_the_endpoint` in `tests/draft_cli.rs`; `hosted_drafting_stops_when_the_run_is_not_approved` and `cached_hosted_responses_still_require_consent` in `src/draft.rs` | A declined or missing response stops before model collection, and cached responses do not bypass the per-run consent check. |
+
+Here, “verified source evidence” means a single-line quote that exactly appears in the ingested document; review also confirms its recorded source line. This checks textual grounding, not whether the quoted claim is semantically true.
+
 ## Cost and limits
 
 - Before any hosted call, Lattice lists the source files and sizes and prints a rough input-token estimate.
