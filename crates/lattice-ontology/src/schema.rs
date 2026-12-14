@@ -4,6 +4,7 @@
 //! and values of the wrong kind, such as text where a true or false is expected. What the
 //! values mean, such as whether a named class exists, is checked later, in `check.rs`.
 
+use std::path::{Component, Path};
 use std::sync::OnceLock;
 
 use regex::Regex;
@@ -93,26 +94,105 @@ pub struct Schema {
     pub description: Option<Text>,
     pub namespace: Option<Text>,
     pub imports: Vec<Import>,
+    /// Explicit correspondences recorded in the adjacent `mappings.yaml` file.
+    pub mappings: Vec<Mapping>,
     pub enums: Vec<Enum>,
     pub classes: Vec<Class>,
 }
 
+/// An entry under `imports`: a local path, a pinned Git file, or the older package form with a
+/// version range.
 #[derive(Debug, Clone)]
 pub struct Import {
+    /// The local path, the file path inside a Git repository, or the package name in the older form.
     pub name: Text,
+    /// The version range of the older package form. A path or Git import has none.
     pub range: Option<Text>,
+    /// The Git repository URL of a pinned import.
+    pub git: Option<Text>,
+    /// The full commit SHA of a pinned Git import.
+    pub rev: Option<Text>,
+}
+
+impl Import {
+    /// Whether this import names a file in a Git repository.
+    pub fn is_git(&self) -> bool {
+        self.git.is_some()
+    }
+}
+
+/// A correspondence between two terms, read from `mappings.yaml`.
+#[derive(Debug, Clone)]
+pub struct Mapping {
+    pub from: Text,
+    pub to: Text,
+    pub match_type: Text,
+    pub evidence: Text,
+}
+
+/// Whether an import path has no platform-specific root or drive prefix.
+pub(crate) fn is_relative_import_path(value: &str) -> bool {
+    let path = Path::new(value);
+    !path.has_root() && !matches!(path.components().next(), Some(Component::Prefix(_)))
+}
+
+/// Whether a path names a file inside a repository: relative, with no parent-directory step.
+pub(crate) fn is_repository_path(value: &str) -> bool {
+    !value.trim().is_empty()
+        && is_relative_import_path(value)
+        && Path::new(value)
+            .components()
+            .all(|component| matches!(component, Component::Normal(_)))
+}
+
+/// Whether a revision is a full Git commit SHA: 40 lowercase hexadecimal characters.
+pub(crate) fn is_full_commit_sha(rev: &str) -> bool {
+    rev.len() == 40
+        && rev
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+}
+
+/// Whether a Git URL uses a transport that Lattice supports and carries no embedded credentials.
+/// Git runs transport helpers for schemes such as `ext::`, and an SSH login name is not a credential,
+/// so a user name is accepted only on `ssh`.
+pub(crate) fn is_allowed_git_url(value: &str) -> bool {
+    let Ok(url) = url::Url::parse(value) else {
+        return false;
+    };
+    match url.scheme() {
+        "https" | "http" | "git" | "file" => url.username().is_empty() && url.password().is_none(),
+        "ssh" => url.password().is_none(),
+        _ => false,
+    }
+}
+
+/// Whether a Git URL carries a user name or password.
+pub(crate) fn git_url_has_userinfo(value: &str) -> bool {
+    url::Url::parse(value).is_ok_and(|url| !url.username().is_empty() || url.password().is_some())
 }
 
 #[derive(Debug, Clone)]
 pub struct Enum {
     pub name: Text,
-    pub values: Vec<Text>,
+    pub iri: Option<Text>,
+    pub deprecated: Option<Text>,
+    pub values: Vec<EnumValue>,
     pub description: Option<Text>,
+}
+
+#[derive(Debug, Clone)]
+pub struct EnumValue {
+    pub name: Text,
+    pub iri: Option<Text>,
+    pub deprecated: Option<Text>,
 }
 
 #[derive(Debug, Clone)]
 pub struct Class {
     pub name: Text,
+    pub iri: Option<Text>,
+    pub deprecated: Option<Text>,
     pub description: Option<Text>,
     pub synonyms: Vec<Text>,
     pub examples: Vec<Text>,
@@ -125,6 +205,8 @@ pub struct Class {
 #[derive(Debug, Clone)]
 pub struct Attribute {
     pub name: Text,
+    pub iri: Option<Text>,
+    pub deprecated: Option<Text>,
     pub ty: Option<Text>,
     pub required: Option<Spanned<bool>>,
     pub unique: Option<Spanned<bool>>,
@@ -141,6 +223,8 @@ pub struct Attribute {
 #[derive(Debug, Clone)]
 pub struct Relation {
     pub name: Text,
+    pub iri: Option<Text>,
+    pub deprecated: Option<Text>,
     pub to: Option<Text>,
     pub many: Option<Spanned<bool>>,
     pub required: Option<Spanned<bool>>,
@@ -157,7 +241,7 @@ const TOP_KEYS: [&str; 7] = [
     "enums",
     "classes",
 ];
-const CLASS_KEYS: [&str; 7] = [
+const CLASS_KEYS: [&str; 9] = [
     "description",
     "synonyms",
     "examples",
@@ -165,8 +249,10 @@ const CLASS_KEYS: [&str; 7] = [
     "abstract",
     "attributes",
     "relations",
+    "iri",
+    "deprecated",
 ];
-const ATTRIBUTE_KEYS: [&str; 11] = [
+const ATTRIBUTE_KEYS: [&str; 13] = [
     "type",
     "required",
     "unique",
@@ -178,9 +264,20 @@ const ATTRIBUTE_KEYS: [&str; 11] = [
     "description",
     "synonyms",
     "examples",
+    "iri",
+    "deprecated",
 ];
-const RELATION_KEYS: [&str; 5] = ["to", "many", "required", "inverse", "description"];
-const ENUM_KEYS: [&str; 2] = ["values", "description"];
+const RELATION_KEYS: [&str; 7] = [
+    "to",
+    "many",
+    "required",
+    "inverse",
+    "description",
+    "iri",
+    "deprecated",
+];
+const ENUM_KEYS: [&str; 4] = ["values", "description", "iri", "deprecated"];
+const ENUM_VALUE_KEYS: [&str; 3] = ["name", "iri", "deprecated"];
 
 /// Builds the schema from the root of the tree. Problems are added to `diags`, and the build
 /// goes on past them, so one run reports as many problems as it can.
@@ -229,17 +326,163 @@ pub fn build(root: Option<&Node>, diags: &mut Vec<Diagnostic>) -> Schema {
     schema
 }
 
-fn imports(entry: &Entry, diags: &mut Vec<Diagnostic>) -> Vec<Import> {
-    let Some(entries) = mapping(&entry.value, "'imports'", diags) else {
+/// Builds mappings from the adjacent `mappings.yaml` file.
+pub fn build_mappings(root: Option<&Node>, diags: &mut Vec<Diagnostic>) -> Vec<Mapping> {
+    let Some(root) = root else {
         return Vec::new();
     };
-    entries
+    let Some(entries) = mapping(root, "the top level of mappings.yaml", diags) else {
+        return Vec::new();
+    };
+    check_keys(entries, &["mappings"], "mappings.yaml", diags);
+    let Some(entry) = entries.iter().find(|entry| entry.key == "mappings") else {
+        diags.push(
+            Diagnostic::new(
+                "LAT-E015",
+                root.pos,
+                root.len,
+                "mappings.yaml is missing the required key 'mappings'",
+            )
+            .with_help("add a mappings list, or remove the empty mappings.yaml file"),
+        );
+        return Vec::new();
+    };
+    let Value::Seq(items) = &entry.value.value else {
+        diags.push(
+            Diagnostic::new(
+                "LAT-E016",
+                entry.value.pos,
+                entry.value.len,
+                "'mappings' should be a list",
+            )
+            .with_help("write each mapping as a list item with from, to, match, and evidence"),
+        );
+        return Vec::new();
+    };
+    items
         .iter()
-        .map(|e| Import {
-            name: key_text(e),
-            range: text(e, diags),
+        .filter_map(|item| {
+            let fields = mapping(item, "a mapping", diags)?;
+            check_keys(
+                fields,
+                &["from", "to", "match", "evidence"],
+                "a mapping",
+                diags,
+            );
+            let mut values = Vec::new();
+            for key in ["from", "to", "match", "evidence"] {
+                let Some(field) = fields.iter().find(|field| field.key == key) else {
+                    diags.push(
+                        Diagnostic::new(
+                            "LAT-E015",
+                            item.pos,
+                            item.len,
+                            format!("a mapping is missing the required key '{key}'"),
+                        )
+                        .with_help("provide both terms, a match type, and evidence"),
+                    );
+                    return None;
+                };
+                values.push(text(field, diags)?);
+            }
+            Some(Mapping {
+                from: values.remove(0),
+                to: values.remove(0),
+                match_type: values.remove(0),
+                evidence: values.remove(0),
+            })
         })
         .collect()
+}
+
+fn imports(entry: &Entry, diags: &mut Vec<Diagnostic>) -> Vec<Import> {
+    match &entry.value.value {
+        // Keep reading the old package-range form so it can receive a useful migration error.
+        Value::Map(entries) => entries
+            .iter()
+            .map(|e| Import {
+                name: key_text(e),
+                range: text(e, diags),
+                git: None,
+                rev: None,
+            })
+            .collect(),
+        Value::Seq(items) => items
+            .iter()
+            .filter_map(|item| import_entry(item, diags))
+            .collect(),
+        Value::Scalar(value) if value.text.is_empty() && !value.quoted => Vec::new(),
+        other => {
+            diags.push(
+                Diagnostic::new(
+                    "LAT-E016",
+                    entry.value.pos,
+                    entry.value.len,
+                    format!(
+                        "'imports' should be a list of local paths, not {}",
+                        kind_name(other)
+                    ),
+                )
+                .with_help("write imports as a list, such as: - path: ../shared/ontology.yaml"),
+            );
+            Vec::new()
+        }
+    }
+}
+
+/// One entry of the imports list: a local path, or a pinned Git file with `git`, `rev`, and `path`.
+fn import_entry(item: &Node, diags: &mut Vec<Diagnostic>) -> Option<Import> {
+    let fields = mapping(item, "an import", diags)?;
+    let is_git = fields
+        .iter()
+        .any(|field| field.key == "git" || field.key == "rev");
+    if is_git {
+        check_keys(fields, &["git", "rev", "path"], "an import", diags);
+        let git = import_field(fields, item, "git", diags)?;
+        let rev = import_field(fields, item, "rev", diags)?;
+        let path = import_field(fields, item, "path", diags)?;
+        Some(Import {
+            name: path,
+            range: None,
+            git: Some(git),
+            rev: Some(rev),
+        })
+    } else {
+        check_keys(fields, &["path"], "an import", diags);
+        let path = import_field(fields, item, "path", diags)?;
+        Some(Import {
+            name: path,
+            range: None,
+            git: None,
+            rev: None,
+        })
+    }
+}
+
+fn import_field(
+    fields: &[Entry],
+    item: &Node,
+    key: &str,
+    diags: &mut Vec<Diagnostic>,
+) -> Option<Text> {
+    match fields.iter().find(|field| field.key == key) {
+        Some(field) => text(field, diags),
+        None => {
+            diags.push(
+                Diagnostic::new(
+                    "LAT-E015",
+                    item.pos,
+                    item.len,
+                    format!("an import is missing the required key '{key}'"),
+                )
+                .with_help(
+                    "write a local import as `- path: ../shared/ontology.yaml`, or a pinned import \
+                     with `git`, `rev`, and `path`",
+                ),
+            );
+            None
+        }
+    }
 }
 
 fn enums(entry: &Entry, diags: &mut Vec<Diagnostic>) -> Vec<Enum> {
@@ -266,18 +509,97 @@ fn enum_def(entry: &Entry, diags: &mut Vec<Diagnostic>) -> Option<Enum> {
     }
     let mut values = Vec::new();
     let mut description = None;
+    let mut iri = None;
+    let mut deprecated = None;
     for e in entries {
         match e.key.as_str() {
-            "values" => values = text_list(e, diags),
+            "values" => values = enum_values(e, diags),
             "description" => description = text(e, diags),
+            "iri" => iri = text(e, diags),
+            "deprecated" => deprecated = text(e, diags),
             _ => {}
         }
     }
     Some(Enum {
         name: key_text(entry),
+        iri,
+        deprecated,
         values,
         description,
     })
+}
+
+fn enum_values(entry: &Entry, diags: &mut Vec<Diagnostic>) -> Vec<EnumValue> {
+    let Value::Seq(items) = &entry.value.value else {
+        let _ = text_list(entry, diags);
+        return Vec::new();
+    };
+    items
+        .iter()
+        .filter_map(|item| match &item.value {
+            Value::Scalar(value) if value.text.is_empty() && !value.quoted => {
+                diags.push(
+                    Diagnostic::new(
+                        "LAT-E015",
+                        item.pos,
+                        item.len,
+                        "an item in 'values' has no value",
+                    )
+                    .with_help("give the item a value, or remove the dash"),
+                );
+                None
+            }
+            Value::Scalar(value) => Some(EnumValue {
+                name: Text {
+                    value: value.text.clone(),
+                    pos: item.pos,
+                    len: item.len,
+                },
+                iri: None,
+                deprecated: None,
+            }),
+            Value::Map(fields) => {
+                check_keys(fields, &ENUM_VALUE_KEYS, "an enum value", diags);
+                let name = fields.iter().find(|field| field.key == "name");
+                let Some(name) = name.and_then(|field| text(field, diags)) else {
+                    diags.push(
+                        Diagnostic::new(
+                            "LAT-E015",
+                            item.pos,
+                            item.len,
+                            "an enum value with metadata is missing the required key 'name'",
+                        )
+                        .with_help("write the value's name alongside its iri or deprecation note"),
+                    );
+                    return None;
+                };
+                let iri = fields
+                    .iter()
+                    .find(|field| field.key == "iri")
+                    .and_then(|field| text(field, diags));
+                let deprecated = fields
+                    .iter()
+                    .find(|field| field.key == "deprecated")
+                    .and_then(|field| text(field, diags));
+                Some(EnumValue {
+                    name,
+                    iri,
+                    deprecated,
+                })
+            }
+            other => {
+                let message = format!(
+                    "the items in 'values' should be text, not {}",
+                    kind_name(other)
+                );
+                diags.push(
+                    Diagnostic::new("LAT-E016", item.pos, item.len, message)
+                        .with_help(hint_for("text")),
+                );
+                None
+            }
+        })
+        .collect()
 }
 
 fn classes(entry: &Entry, diags: &mut Vec<Diagnostic>) -> Vec<Class> {
@@ -305,6 +627,8 @@ fn class_def(entry: &Entry, diags: &mut Vec<Diagnostic>) -> Option<Class> {
     check_keys(entries, &CLASS_KEYS, &context, diags);
     let mut class = Class {
         name: key_text(entry),
+        iri: None,
+        deprecated: None,
         description: None,
         synonyms: Vec::new(),
         examples: Vec::new(),
@@ -322,6 +646,8 @@ fn class_def(entry: &Entry, diags: &mut Vec<Diagnostic>) -> Option<Class> {
             "abstract" => class.is_abstract = flag(e, diags),
             "attributes" => class.attributes = attributes(e, diags),
             "relations" => class.relations = relations(e, diags),
+            "iri" => class.iri = text(e, diags),
+            "deprecated" => class.deprecated = text(e, diags),
             _ => {}
         }
     }
@@ -352,6 +678,8 @@ fn attribute(entry: &Entry, diags: &mut Vec<Diagnostic>) -> Option<Attribute> {
     }
     let mut attribute = Attribute {
         name: key_text(entry),
+        iri: None,
+        deprecated: None,
         ty: None,
         required: None,
         unique: None,
@@ -377,6 +705,8 @@ fn attribute(entry: &Entry, diags: &mut Vec<Diagnostic>) -> Option<Attribute> {
             "description" => attribute.description = text(e, diags),
             "synonyms" => attribute.synonyms = text_list(e, diags),
             "examples" => attribute.examples = text_list(e, diags),
+            "iri" => attribute.iri = text(e, diags),
+            "deprecated" => attribute.deprecated = text(e, diags),
             _ => {}
         }
     }
@@ -407,6 +737,8 @@ fn relation(entry: &Entry, diags: &mut Vec<Diagnostic>) -> Option<Relation> {
     }
     let mut relation = Relation {
         name: key_text(entry),
+        iri: None,
+        deprecated: None,
         to: None,
         many: None,
         required: None,
@@ -420,6 +752,8 @@ fn relation(entry: &Entry, diags: &mut Vec<Diagnostic>) -> Option<Relation> {
             "required" => relation.required = flag(e, diags),
             "inverse" => relation.inverse = text(e, diags),
             "description" => relation.description = text(e, diags),
+            "iri" => relation.iri = text(e, diags),
+            "deprecated" => relation.deprecated = text(e, diags),
             _ => {}
         }
     }

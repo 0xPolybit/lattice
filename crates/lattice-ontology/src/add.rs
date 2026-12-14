@@ -13,7 +13,9 @@ use crate::check::BUILT_IN_TYPES;
 use crate::diagnostic::Pos;
 use crate::files::{link_problem, write_file_atomic};
 use crate::names::{closest, is_camel_case, is_reserved, is_snake_case};
-use crate::report::{load_bytes, load_text, read_contents, too_large_report, Contents, Report};
+use crate::report::{
+    load_bytes, load_file_bytes, load_text, read_contents, too_large_report, Contents, Report,
+};
 use crate::schema::{Attribute, Class, Relation, Schema, Spanned, Text};
 
 /// What `add` is asked to add.
@@ -149,6 +151,8 @@ pub enum AddError {
     },
     /// A class with this name already exists.
     ClassExists(String),
+    /// The class is declared in an imported ontology, so this file cannot add to it.
+    ImportedClass(String),
     /// The name does not follow the convention for its kind.
     BadName { kind: &'static str, name: String },
     /// The name is reserved by the record format.
@@ -191,6 +195,9 @@ impl fmt::Display for AddError {
             AddError::Io(error) => write!(f, "cannot read or write ontology.yaml: {error}"),
             AddError::NoSuchClass { name, .. } => write!(f, "there is no class named '{name}'"),
             AddError::ClassExists(name) => write!(f, "there is already a class named '{name}'"),
+            AddError::ImportedClass(name) => {
+                write!(f, "the class '{name}' is defined in an imported ontology")
+            }
             AddError::BadName { kind, name } => write!(f, "'{name}' is not a valid {kind} name"),
             AddError::Reserved(name) => write!(f, "'{name}' is reserved by the record format"),
             AddError::Duplicate { class, name } => write!(
@@ -255,9 +262,16 @@ impl AddError {
             AddError::TypeIsClass(ty) => Some(format!(
                 "a relation points at a class. Add one with: add rel CLASS name:{ty}:one"
             )),
-            AddError::PackageTarget(_) => {
-                Some("point the relation at a class in this file".to_string())
-            }
+            AddError::PackageTarget(_) => Some(
+                "remove the package prefix and use the class name; classes from local imports are \
+                 available by name"
+                    .to_string(),
+            ),
+            AddError::ImportedClass(_) => Some(
+                "change the imported ontology instead; imported classes are not edited or \
+                 redefined in this file"
+                    .to_string(),
+            ),
             AddError::UniqueAndMany => Some("remove either unique or many".to_string()),
             AddError::Layout(_) => Some(
                 "write that part over several lines first, then run add again".to_string(),
@@ -296,7 +310,7 @@ pub fn add_to_file(path: &Path, change: &Change) -> Result<String, AddError> {
             })
         }
     };
-    let edited = add_to_text(&text, change)?;
+    let edited = add_to_checked_text(&text, file_design(path), change)?;
     write_file_atomic(path, &edited).map_err(AddError::Io)?;
     Ok(edited)
 }
@@ -304,7 +318,41 @@ pub fn add_to_file(path: &Path, change: &Change) -> Result<String, AddError> {
 /// The text of a design with the item added. The result has been read back, and it is the old
 /// design with the new item and nothing else changed.
 pub fn add_to_text(text: &str, change: &Change) -> Result<String, AddError> {
+    add_to_checked_text(text, text_design, change)
+}
+
+/// The text of the design file at `path` with the item added, checked against that file's local
+/// imports. Nothing is written, so `text` must be the file's current text.
+pub(crate) fn add_to_text_at(path: &Path, text: &str, change: &Change) -> Result<String, AddError> {
+    add_to_checked_text(text, file_design(path), change)
+}
+
+/// A design, its findings, and how many of its classes the checked text declares itself.
+type Checked = (Option<Schema>, Report, usize);
+
+/// Reads a text-only design, where every class is declared in the text.
+fn text_design(text: &str) -> Checked {
     let (schema, report) = load_text(text);
+    let authored = schema.as_ref().map_or(0, |schema| schema.classes.len());
+    (schema, report, authored)
+}
+
+/// Reads a design file's text and resolves its direct local imports against `path`.
+fn file_design(path: &Path) -> impl Fn(&str) -> Checked + '_ {
+    move |text| {
+        let loaded = load_file_bytes(path, text.as_bytes());
+        (loaded.schema, loaded.report, loaded.authored_classes)
+    }
+}
+
+/// Adds the item to `text`, whose design `load` reads and checks. The edited text is read back, and
+/// it must be the old design with the new item and nothing else changed.
+fn add_to_checked_text(
+    text: &str,
+    load: impl Fn(&str) -> Checked,
+    change: &Change,
+) -> Result<String, AddError> {
+    let (schema, report, authored_classes) = load(text);
     let schema = match schema {
         Some(schema) if !report.has_errors() => schema,
         _ => {
@@ -314,9 +362,9 @@ pub fn add_to_text(text: &str, change: &Change) -> Result<String, AddError> {
             })
         }
     };
-    let expected = expected_design(&schema, change)?;
+    let expected = expected_design(&schema, authored_classes, change)?;
     let edited = edit_text(text, change)?;
-    let (after, after_report) = load_text(&edited);
+    let (after, after_report, _) = load(&edited);
     match after {
         Some(after)
             if !after_report.has_errors() && fingerprint(&after) == fingerprint(&expected) =>
@@ -328,7 +376,15 @@ pub fn add_to_text(text: &str, change: &Change) -> Result<String, AddError> {
 }
 
 /// The design the file should describe after the change, or the reason the change is refused.
-fn expected_design(schema: &Schema, change: &Change) -> Result<Schema, AddError> {
+///
+/// Classes from local imports follow the file's own classes, so `authored_classes` marks where the
+/// file's own classes end. A new class is inserted there, and a class beyond it is imported and
+/// therefore cannot be changed here.
+fn expected_design(
+    schema: &Schema,
+    authored_classes: usize,
+    change: &Change,
+) -> Result<Schema, AddError> {
     let mut next = schema.clone();
     match change {
         Change::Class { name } => {
@@ -338,22 +394,33 @@ fn expected_design(schema: &Schema, change: &Change) -> Result<Schema, AddError>
                     name: name.clone(),
                 });
             }
-            if schema.classes.iter().any(|c| c.name.value == *name) {
-                return Err(AddError::ClassExists(name.clone()));
+            if let Some(index) = schema.classes.iter().position(|c| c.name.value == *name) {
+                if index < authored_classes {
+                    return Err(AddError::ClassExists(name.clone()));
+                }
+                return Err(AddError::ImportedClass(name.clone()));
             }
-            next.classes.push(Class {
-                name: spanned_text(name),
-                description: None,
-                synonyms: Vec::new(),
-                examples: Vec::new(),
-                is_a: None,
-                is_abstract: None,
-                attributes: Vec::new(),
-                relations: Vec::new(),
-            });
+            next.classes.insert(
+                authored_classes,
+                Class {
+                    name: spanned_text(name),
+                    iri: None,
+                    deprecated: None,
+                    description: None,
+                    synonyms: Vec::new(),
+                    examples: Vec::new(),
+                    is_a: None,
+                    is_abstract: None,
+                    attributes: Vec::new(),
+                    relations: Vec::new(),
+                },
+            );
         }
         Change::Attribute { class, spec } => {
             let index = class_index(schema, class)?;
+            if index >= authored_classes {
+                return Err(AddError::ImportedClass(class.clone()));
+            }
             check_member_name(&schema.classes[index], &spec.name, "attribute")?;
             check_type(schema, &spec.ty)?;
             if spec.unique && spec.many {
@@ -361,6 +428,8 @@ fn expected_design(schema: &Schema, change: &Change) -> Result<Schema, AddError>
             }
             next.classes[index].attributes.push(Attribute {
                 name: spanned_text(&spec.name),
+                iri: None,
+                deprecated: None,
                 ty: Some(spanned_text(&spec.ty)),
                 required: flag(spec.required),
                 unique: flag(spec.unique),
@@ -376,6 +445,9 @@ fn expected_design(schema: &Schema, change: &Change) -> Result<Schema, AddError>
         }
         Change::Relation { class, spec } => {
             let index = class_index(schema, class)?;
+            if index >= authored_classes {
+                return Err(AddError::ImportedClass(class.clone()));
+            }
             check_member_name(&schema.classes[index], &spec.name, "relation")?;
             if spec.target.contains(':') {
                 return Err(AddError::PackageTarget(spec.target.clone()));
@@ -393,6 +465,8 @@ fn expected_design(schema: &Schema, change: &Change) -> Result<Schema, AddError>
             }
             next.classes[index].relations.push(Relation {
                 name: spanned_text(&spec.name),
+                iri: None,
+                deprecated: None,
                 to: Some(spanned_text(&spec.target)),
                 many: flag(spec.many),
                 required: flag(spec.required),

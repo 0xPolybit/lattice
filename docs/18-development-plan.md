@@ -8,7 +8,7 @@ The core from the earlier phases is implemented. Phase 01 is proving its example
 
 | Area | Built | Still open |
 |---|---|---|
-| Schema, checks, exports, bindings (old Phase 0) | `init`, `check`, `show`, `fmt`, `add`, `diff`, `export` (six formats); Rust, Python and Node bindings; local verification | Registry publication and install checks remain owner-gated; two first-time-user tutorial sessions were replaced by the accepted AI proxy decision; no human times are claimed |
+| Schema, checks, exports, bindings (old Phase 0) | `init`, `check`, `show`, `fmt`, `add`, `diff`, `export` (seven formats); Rust, Python and Node bindings; local verification | Registry publication and install checks remain owner-gated; two first-time-user tutorial sessions were replaced by the accepted AI proxy decision; no human times are claimed |
 | Records (old Phase 1) | JSONL add, link, unlink, delete; `check-data`; CSV and JSON import; indexed `query` with filters, `--follow` and `--as-of`; `forget`; one-million-operation benchmark | Warm selective query target met: `0.446 s` median; first index build `6.723 s`. Four AI usability judgments were accepted by the owner as proxies; no human completion time is measured |
 | Drafting and review (old Phase 2) | `ingest`; heuristic, Ollama and OpenAI-compatible `draft`; grounded quotes; hosted consent; `review`; three-domain proxy evaluation; AI walkthrough in [phase1-ai-proxy-evaluation.md](phase1-ai-proxy-evaluation.md) | A model-provider comparison and independent or human review measurements remain unrun. Consent and verified-quote test mapping is in [08](08-ai-drafting.md) |
 | Phase 01 competency questions | Five shop and five clinic questions with expected answers run by `scripts/test_local.py`; all ten pass locally and CI passed on commit `c0a8cc8` (run `48969578697`) | Repeat after changes |
@@ -68,14 +68,17 @@ The old phase names stay in the docs as the record of what pre-Phase 01 contains
 **Audience:** domain experts and small teams, with developers' help.
 
 **Build**
-- Pinned imports: an `imports` list in `ontology.yaml`, naming a local path or a git revision. A lock file records the resolved revision and a content hash. `check` refuses a stale lock.
-- Stable identity: an optional `iri` on each class, attribute, relation and enum value, and a `deprecated` note that names the replacement. A rename that keeps the IRI is a change that `diff` can classify.
-- Explicit mappings: a `mappings.yaml` file. Each mapping names two terms, a match type (exact, close, broad or narrow) and the evidence for it. A mapping without evidence fails `check`.
-- A one-way LinkML export, with a conformance test.
+- Local imports: relative paths with a content lock, resolved recursively from the root's imports. A cycle is refused and named. Pinned Git imports use a supported URL without credentials, a full lowercase commit SHA, and a file path, with the repository cached under the project's `.lattice` folder by `lattice lock` only; other commands read that cache.
+- Stable identity: optional IRIs and deprecation notes on classes, attributes, relations, enums, and enum values; `diff` pairs stable IRIs across renames and treats identity removal as breaking.
+- Explicit mappings: adjacent `mappings.yaml` files with exact, close, broad, or narrow match types and required evidence are checked and exported.
+- One-way LinkML export is implemented and loads in LinkML's own linter (LinkML 1.12.1, no errors).
+
+The implementation order, the import and lock contract, and the verification matrix are in [19](19-phase02-implementation.md).
 
 **Modify**
-- The reader, checker, `fmt`, exporters and `diff` learn imports, IRIs and mappings. `fmt` keeps the order of imports and mappings.
-- [04](04-schema-language.md) and [07](07-commands-and-api.md) describe the new fields.
+- The reader, checker, `fmt`, exporters, diff, Rust API, and Python and Node query APIs carry identity metadata. Canonical formatting preserves identity fields, enum-value metadata, and both import forms; the adjacent `mappings.yaml` is read in order and projected, but is not rewritten by `fmt`.
+- Import diagnostics, mapping diagnostics, and lock diagnostics name the file and line they point into.
+- [04](04-schema-language.md) and [07](07-commands-and-api.md) describe the new fields and commands.
 
 **Delete**
 - The `graph` command leaves the plan. Nothing needs it yet.
@@ -87,11 +90,13 @@ The old phase names stay in the docs as the record of what pre-Phase 01 contains
 - A design note for JSON-LD and PROV-O, stating their loss and provenance contracts, before any code.
 
 **Verify (exit)**
-1. Import tests: a cycle is refused; a changed import without a lock update is refused; a missing file is refused.
-2. Identity tests: a rename that keeps its IRI is classified as additive or cosmetic; removing an IRI is breaking.
-3. `diff --fail-on breaking` passes on twenty import and identity change cases, with the expected categories recorded.
-4. The LinkML export of the shop loads in LinkML's own tools.
-5. Two example projects import one shared ontology at pinned revisions. Rust, Python and Node produce the same golden output.
+1. Import tests: a two-file and a three-file cycle are refused; a changed transitive import and a missing file are refused; a lock refresh accepts the new contents.
+2. Identity tests: a rename that keeps its IRI is classified as cosmetic; removing or changing an IRI is breaking.
+3. `diff --fail-on breaking` passes on twenty import and identity change cases, with the expected categories recorded in [19](19-phase02-implementation.md).
+4. The LinkML export of the shop loads in LinkML's own tools: `linkml-lint` 1.12.1 reports no errors.
+5. Two example projects import one shared ontology at a pinned revision. Rust, Python and Node produce the same golden output.
+
+**Current status (2026-12-14):** the Phase 02 build and all five exit checks are complete. Recursive local imports, pinned Git imports, identity-aware diff, evidence-checked mappings, LinkML own-tool validation, the 20-case matrix, and cross-language shared-import parity are implemented and tested. The optional external-reasoner workflow and the JSON-LD/PROV-O design note from the Document list are not part of these exit checks and remain unwritten. Package commands remain in Phase 03.
 
 ## 5 · Phase 03 · Narrow integrations on evidence
 

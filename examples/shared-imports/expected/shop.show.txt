@@ -1,0 +1,16 @@
+imported-shop 0.1.0
+A shop that reuses the shared party ontology.
+
+Enums
+  PartyKind  person, organization
+
+Customer (child of Party)
+  A party that buys from the shop.
+  attributes
+    email  string  required
+
+Party
+  A person or an organization.
+  attributes
+    name  string     required
+    kind  PartyKind  required

@@ -12,7 +12,7 @@
 //! they are not written.
 
 use super::jsonschema::quote;
-use super::{flag, is_identifier, with_notes, ABSTRACT_NOTE, UNIQUE_NOTE};
+use super::{flag, is_identifier, term_note, with_notes, ABSTRACT_NOTE, UNIQUE_NOTE};
 use crate::schema::{Attribute, Class, Enum, Relation, Schema};
 
 /// The words that a class or an enum cannot be named. These are the reserved words of JavaScript, the names
@@ -108,14 +108,27 @@ pub fn write(schema: &Schema) -> String {
 /// An enum: a union of its values, one value on each line.
 fn enum_block(enum_def: &Enum) -> String {
     let mut lines: Vec<String> = Vec::new();
-    if let Some(description) = &enum_def.description {
-        lines.push(jsdoc(&description.value));
+    let mut notes = Vec::new();
+    if let Some(note) = term_note(enum_def.iri.as_ref(), enum_def.deprecated.as_ref()) {
+        notes.push(note);
+    }
+    if let Some(description) = with_notes(
+        enum_def
+            .description
+            .as_ref()
+            .map(|text| text.value.as_str()),
+        &notes.iter().map(String::as_str).collect::<Vec<_>>(),
+    ) {
+        lines.push(jsdoc(&description));
     }
     lines.push(format!("export type {} =", enum_def.name.value));
     let last = enum_def.values.len().saturating_sub(1);
     for (index, value) in enum_def.values.iter().enumerate() {
+        if let Some(note) = term_note(value.iri.as_ref(), value.deprecated.as_ref()) {
+            lines.push(format!("  // {}", line_comment(&note)));
+        }
         let end = if index == last { ";" } else { "" };
-        lines.push(format!("  | {}{end}", quote(&value.value)));
+        lines.push(format!("  | {}{end}", quote(&value.name.value)));
     }
     lines.join("\n")
 }
@@ -126,15 +139,17 @@ fn interface_block(class: &Class) -> String {
         .is_a
         .as_ref()
         .map_or(String::new(), |parent| format!(" extends {}", parent.value));
-    let note: &[&str] = if flag(class.is_abstract.as_ref()) {
-        &[ABSTRACT_NOTE]
-    } else {
-        &[]
-    };
+    let mut notes = Vec::new();
+    if flag(class.is_abstract.as_ref()) {
+        notes.push(ABSTRACT_NOTE.to_string());
+    }
+    if let Some(note) = term_note(class.iri.as_ref(), class.deprecated.as_ref()) {
+        notes.push(note);
+    }
     let mut lines: Vec<String> = Vec::new();
     if let Some(description) = with_notes(
         class.description.as_ref().map(|text| text.value.as_str()),
-        note,
+        &notes.iter().map(String::as_str).collect::<Vec<_>>(),
     ) {
         lines.push(jsdoc(&description));
     }
@@ -160,17 +175,19 @@ fn interface_block(class: &Class) -> String {
 fn attribute_lines(attribute: &Attribute) -> Vec<String> {
     let ty = attribute.ty.as_ref().map_or("", |ty| ty.value.as_str());
     let base = typescript_scalar(ty).unwrap_or(ty);
-    let note: &[&str] = if flag(attribute.unique.as_ref()) {
-        &[UNIQUE_NOTE]
-    } else {
-        &[]
-    };
+    let mut notes = Vec::new();
+    if flag(attribute.unique.as_ref()) {
+        notes.push(UNIQUE_NOTE.to_string());
+    }
+    if let Some(note) = term_note(attribute.iri.as_ref(), attribute.deprecated.as_ref()) {
+        notes.push(note);
+    }
     let mut lines = field_doc(with_notes(
         attribute
             .description
             .as_ref()
             .map(|text| text.value.as_str()),
-        note,
+        &notes.iter().map(String::as_str).collect::<Vec<_>>(),
     ));
     lines.push(field_line(
         &attribute.name.value,
@@ -184,10 +201,13 @@ fn attribute_lines(attribute: &Attribute) -> Vec<String> {
 /// The lines of a relation's field. A relation holds the identifier of its target.
 fn relation_lines(relation: &Relation) -> Vec<String> {
     let target = relation.to.as_ref().map_or("", |to| to.value.as_str());
-    let description = relation.description.as_ref().map_or_else(
+    let mut description = relation.description.as_ref().map_or_else(
         || format!("The identifier of a {target} record."),
         |text| text.value.clone(),
     );
+    if let Some(note) = term_note(relation.iri.as_ref(), relation.deprecated.as_ref()) {
+        description.push_str(&format!(" {note}"));
+    }
     let mut lines = field_doc(Some(description));
     lines.push(field_line(
         &relation.name.value,
@@ -236,6 +256,13 @@ fn jsdoc(text: &str) -> String {
         .map(|c| if c.is_control() { ' ' } else { c })
         .collect();
     format!("/** {} */", one_line.replace("*/", "*\\/"))
+}
+
+/// A one-line comment's text: a control character becomes a space, so the comment cannot run on.
+fn line_comment(text: &str) -> String {
+    text.chars()
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .collect()
 }
 
 /// The JSDoc line above a field, indented under its interface, when there is a description or a note.

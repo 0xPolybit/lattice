@@ -18,9 +18,26 @@ impl Turtle<'_> {
         }
     }
 
+    /// A declared identity when one exists, or the name derived from the namespace.
+    pub(super) fn identity_term(&self, local: &str, iri: Option<&str>) -> String {
+        iri.map_or_else(|| self.term(local), |iri| format!("<{iri}>"))
+    }
+
     /// The term for one value of an enum. The value is percent-encoded, so any text names an individual.
     pub(super) fn individual(&self, enum_name: &str, value: &str) -> String {
         self.term(&format!("{enum_name}.{}", percent_encode(value)))
+    }
+
+    pub(super) fn individual_with_iri(
+        &self,
+        enum_name: &str,
+        value: &str,
+        iri: Option<&str>,
+    ) -> String {
+        iri.map_or_else(
+            || self.individual(enum_name, value),
+            |iri| format!("<{iri}>"),
+        )
     }
 
     /// Writes one subject with its statements. The first statement shares the subject's line, and each

@@ -23,11 +23,12 @@ enterprise action runtime; standards tools can consume its exports instead.
 
 - Describe classes, attributes, relations, enums, inheritance, and supported constraints in `ontology.yaml`.
 - Check schemas and get diagnostics with actionable hints.
+- Import shared ontologies by relative path or pinned Git revision, with a committed content lock.
 - Initialize, inspect, format, edit, and compare schema projects.
-- Export OWL/Turtle, SHACL, JSON Schema, Python dataclasses, TypeScript interfaces, and Markdown.
+- Export OWL/Turtle, SHACL, JSON Schema, Python dataclasses, TypeScript interfaces, Markdown, and LinkML.
 - Ingest local text, ChatGPT and Slack exports, Git revisions, or PDF text; generate grounded drafts with heuristics, Ollama, or an OpenAI-compatible model.
 
-The current product scope includes schema design and export, JSONL record operations, local text-document ingestion, ChatGPT and Slack exports, Git revisions, PDF text, heuristic and model-assisted drafts, and review of evidence-backed proposals. Remote model endpoints require consent on every run. Ontology package resolution remains planned. The repository also includes a separate informational landing page in `web/`.
+The current product scope includes schema design and export, JSONL record operations, local text-document ingestion, ChatGPT and Slack exports, Git revisions, PDF text, heuristic and model-assisted drafts, and review of evidence-backed proposals. Remote model endpoints require consent on every run. Recursive local ontology imports and pinned Git imports are supported; package resolution remains planned. The repository also includes a separate informational landing page in `web/`.
 
 ## Quick start
 

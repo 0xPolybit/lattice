@@ -115,6 +115,7 @@ where
             ontology_path.display()
         ))
     })?;
+    let authored_classes = ontology.authored_classes;
     let existing_schema = match ontology.schema {
         Some(schema) if !ontology.report.has_errors() => schema,
         _ => {
@@ -143,6 +144,11 @@ where
         .iter()
         .map(|class| class.name.value.clone())
         .collect();
+    // Imported classes are part of the checked design but cannot be changed in this file.
+    let imported_classes: BTreeSet<String> = existing_schema.classes[authored_classes..]
+        .iter()
+        .map(|class| class.name.value.clone())
+        .collect();
     let mut available_classes = existing_classes.clone();
     let mut accepted = Vec::new();
     let original_text = ontology.text;
@@ -158,7 +164,11 @@ where
         };
         let description = change_description(&proposal.change);
         if existing_classes.contains(class) {
-            say(&format!("Using existing class '{class}' for this draft.\n"));
+            if imported_classes.contains(class) {
+                say(&format!("Using imported class '{class}' for this draft.\n"));
+            } else {
+                say(&format!("Using existing class '{class}' for this draft.\n"));
+            }
             continue;
         }
         if proposal.support < min_support {
@@ -170,7 +180,7 @@ where
         }
         match choose(proposal, accept_all, input, &mut say)? {
             Choice::Accept => {
-                updated = add::add_to_text(&updated, &proposal.change)
+                updated = add::add_to_text_at(&ontology_path, &updated, &proposal.change)
                     .map_err(|error| ReviewError(format!("cannot apply {description}: {error}")))?;
                 available_classes.insert(class.clone());
                 accepted.push(proposal.change.clone());
@@ -212,6 +222,13 @@ where
                 ));
                 continue;
             }
+            if imported_classes.contains(class) {
+                say(&format!(
+                    "Skipping {}: class '{class}' is defined in an imported ontology.\n",
+                    description
+                ));
+                continue;
+            }
             if let Some(target) = target {
                 if !available_classes.contains(target) {
                     say(&format!(
@@ -230,9 +247,10 @@ where
             }
             match choose(proposal, accept_all, input, &mut say)? {
                 Choice::Accept => {
-                    updated = add::add_to_text(&updated, &proposal.change).map_err(|error| {
-                        ReviewError(format!("cannot apply {description}: {error}"))
-                    })?;
+                    updated = add::add_to_text_at(&ontology_path, &updated, &proposal.change)
+                        .map_err(|error| {
+                            ReviewError(format!("cannot apply {description}: {error}"))
+                        })?;
                     accepted.push(proposal.change.clone());
                 }
                 Choice::Reject => {}

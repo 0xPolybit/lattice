@@ -1,0 +1,35 @@
+id: "https://example.org/imported-clinic#"
+name: imported-clinic
+default_prefix: lattice
+default_range: string
+prefixes:
+  linkml: https://w3id.org/linkml/
+  lattice: "https://example.org/imported-clinic#"
+imports:
+  - linkml:types
+
+description: A clinic that reuses the shared party ontology.
+
+enums:
+  PartyKind:
+    permissible_values:
+      person:
+      organization:
+
+classes:
+  Patient:
+    description: A party who receives care.
+    is_a: Party
+    attributes:
+      record_number:
+        range: string
+        required: true
+  Party:
+    description: A person or an organization.
+    attributes:
+      name:
+        range: string
+        required: true
+      kind:
+        range: PartyKind
+        required: true

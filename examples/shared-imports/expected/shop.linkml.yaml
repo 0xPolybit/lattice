@@ -1,0 +1,35 @@
+id: "https://example.org/imported-shop#"
+name: imported-shop
+default_prefix: lattice
+default_range: string
+prefixes:
+  linkml: https://w3id.org/linkml/
+  lattice: "https://example.org/imported-shop#"
+imports:
+  - linkml:types
+
+description: A shop that reuses the shared party ontology.
+
+enums:
+  PartyKind:
+    permissible_values:
+      person:
+      organization:
+
+classes:
+  Customer:
+    description: A party that buys from the shop.
+    is_a: Party
+    attributes:
+      email:
+        range: string
+        required: true
+  Party:
+    description: A person or an organization.
+    attributes:
+      name:
+        range: string
+        required: true
+      kind:
+        range: PartyKind
+        required: true

@@ -1,0 +1,12 @@
+name: imported-shop
+version: 0.1.0
+description: A shop that reuses the shared party ontology.
+namespace: https://example.org/imported-shop#
+imports:
+  - path: ../shared/ontology.yaml
+classes:
+  Customer:
+    description: A party that buys from the shop.
+    is_a: Party
+    attributes:
+      email: {type: string, required: true}

@@ -37,6 +37,7 @@ For implementation progress and the remaining Phase 0 exit checks, see the [curr
 25. [Phase 1 drafting proxy evaluation](phase2-evaluation.md)
 26. [Phase 1 synthetic drafting fixtures](../evaluation/phase1/README.md)
 27. [Phase 1 AI proxy walkthroughs](phase1-ai-proxy-evaluation.md)
+28. [Phase 02 implementation notes](19-phase02-implementation.md)
 
 ## Conventions
 

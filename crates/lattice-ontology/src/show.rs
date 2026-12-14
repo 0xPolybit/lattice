@@ -94,7 +94,7 @@ fn enums(schema: &Schema) -> String {
     let width = widest(schema.enums.iter().map(|e| e.name.value.as_str()));
     let mut out = String::from("Enums\n");
     for e in &schema.enums {
-        let values: Vec<&str> = e.values.iter().map(|v| v.value.as_str()).collect();
+        let values: Vec<&str> = e.values.iter().map(|v| v.name.value.as_str()).collect();
         out.push_str(&format!(
             "  {:<width$}  {}\n",
             e.name.value,

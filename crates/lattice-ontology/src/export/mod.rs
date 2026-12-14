@@ -5,6 +5,7 @@
 //! problem is a diagnostic, LAT-E020, with its place in the file, and nothing is written.
 
 pub mod jsonschema;
+pub mod linkml;
 pub mod markdown;
 pub mod owl;
 pub mod python;
@@ -24,17 +25,19 @@ pub enum Format {
     Python,
     TypeScript,
     Markdown,
+    LinkML,
 }
 
 impl Format {
     /// Every format, in the order docs/07 lists them.
-    pub const ALL: [Format; 6] = [
+    pub const ALL: [Format; 7] = [
         Format::Owl,
         Format::Shacl,
         Format::JsonSchema,
         Format::Python,
         Format::TypeScript,
         Format::Markdown,
+        Format::LinkML,
     ];
 
     /// The name used on the command line.
@@ -46,6 +49,7 @@ impl Format {
             Format::Python => "python",
             Format::TypeScript => "typescript",
             Format::Markdown => "markdown",
+            Format::LinkML => "linkml",
         }
     }
 
@@ -58,6 +62,7 @@ impl Format {
             Format::Python => "Python",
             Format::TypeScript => "TypeScript",
             Format::Markdown => "Markdown",
+            Format::LinkML => "LinkML",
         }
     }
 
@@ -85,6 +90,7 @@ pub fn export(schema: &Schema, format: Format) -> Result<String, ExportError> {
         Format::Python => python::write,
         Format::TypeScript => typescript::write,
         Format::Markdown => markdown::write,
+        Format::LinkML => linkml::write,
     };
     let problems = problems(schema, format);
     if problems.is_empty() {
@@ -225,7 +231,7 @@ fn python_name_problems(schema: &Schema, found: &mut Vec<Diagnostic>) {
     }
     for enum_def in &schema.enums {
         for value in &enum_def.values {
-            let text = value.value.as_str();
+            let text = value.name.value.as_str();
             let usable = is_identifier(text)
                 && !python::KEYWORDS.contains(&text)
                 && !text.starts_with('_')
@@ -236,8 +242,8 @@ fn python_name_problems(schema: &Schema, found: &mut Vec<Diagnostic>) {
                 found.push(
                     Diagnostic::new(
                         "LAT-E020",
-                        value.pos,
-                        value.len,
+                        value.name.pos,
+                        value.name.len,
                         format!(
                             "the value '{text}' of '{}' cannot be a member name in Python",
                             enum_def.name.value
@@ -390,6 +396,18 @@ fn name_problems(schema: &Schema, format: Format, found: &mut Vec<Diagnostic>) {
 /// sentence that follows the description.
 const ABSTRACT_NOTE: &str = "Abstract: create records of a child class instead.";
 const UNIQUE_NOTE: &str = "Unique: no two records may share a value.";
+
+/// A term's identity and deprecation note, as one comment sentence.
+pub(super) fn term_note(iri: Option<&Text>, deprecated: Option<&Text>) -> Option<String> {
+    let mut notes = Vec::new();
+    if let Some(iri) = iri {
+        notes.push(format!("identity IRI: {}", iri.value));
+    }
+    if let Some(note) = deprecated {
+        notes.push(format!("deprecated: {}", note.value));
+    }
+    (!notes.is_empty()).then(|| notes.join("; "))
+}
 
 /// A description with the notes after it, or `None` when there is neither.
 fn with_notes(description: Option<&str>, notes: &[&str]) -> Option<String> {
