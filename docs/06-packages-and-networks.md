@@ -1,6 +1,6 @@
 # 06 · Packages and networks
 
-> **Status:** draft v1 (2026-11-28) · blueprint only · decisions: ADR-004, ADR-015
+> **Status:** draft v1 (2026-11-28) · package resolution and commands are planned for Phase 03 · decisions: ADR-004, ADR-015
 
 An ontology can be shared like any other software. It travels in an ordinary package: a PyPI package, an npm package, a Cargo crate, a git repository, or a folder. Other ontologies can depend on it by name and version. The network of ontologies is the graph of those dependencies, plus the mappings between them.
 
@@ -45,6 +45,8 @@ In your `ontology.yaml`:
 imports:
   acme-hr-ontology: "^2.1"
 ```
+
+This is the planned package-import form for Phase 03. The current Phase 02 implementation accepts direct local paths as a list; see [04](04-schema-language.md) and [19](19-phase02-implementation.md).
 
 Then:
 

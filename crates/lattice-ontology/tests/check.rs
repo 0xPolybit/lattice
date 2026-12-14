@@ -188,11 +188,19 @@ fn unique_and_many_together_are_reported() {
 }
 
 #[test]
-fn an_import_cannot_be_checked_yet() {
+fn the_old_package_import_form_gets_a_migration_error() {
     let report = check_text(&file(
         "imports:\n  schema-core: \"^1.2\"\nclasses:\n  Customer:\n    description: A buyer.\n",
     ));
     assert_eq!(codes(&report), vec!["LAT-E009"]);
+    assert!(report.diagnostics[0]
+        .message
+        .contains("rewrite it as a local path import"));
+    assert!(report.diagnostics[0]
+        .help
+        .as_deref()
+        .unwrap()
+        .contains("does not infer a path"));
 }
 
 #[test]

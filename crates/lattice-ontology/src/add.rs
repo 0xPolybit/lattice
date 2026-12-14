@@ -13,7 +13,9 @@ use crate::check::BUILT_IN_TYPES;
 use crate::diagnostic::Pos;
 use crate::files::{link_problem, write_file_atomic};
 use crate::names::{closest, is_camel_case, is_reserved, is_snake_case};
-use crate::report::{load_bytes, load_text, read_contents, too_large_report, Contents, Report};
+use crate::report::{
+    load_bytes, load_file_bytes, load_text, read_contents, too_large_report, Contents, Report,
+};
 use crate::schema::{Attribute, Class, Relation, Schema, Spanned, Text};
 
 /// What `add` is asked to add.
@@ -296,7 +298,25 @@ pub fn add_to_file(path: &Path, change: &Change) -> Result<String, AddError> {
             })
         }
     };
-    let edited = add_to_text(&text, change)?;
+    let loaded = load_file_bytes(path, &bytes);
+    let schema = match loaded.schema {
+        Some(schema) if !loaded.report.has_errors() => schema,
+        _ => {
+            return Err(AddError::Invalid {
+                report: loaded.report,
+                text,
+            })
+        }
+    };
+    let expected = expected_design(&schema, change)?;
+    let edited = edit_text(&text, change)?;
+    let after = load_file_bytes(path, edited.as_bytes());
+    match after.schema {
+        Some(after_schema)
+            if !after.report.has_errors()
+                && fingerprint(&after_schema) == fingerprint(&expected) => {}
+        _ => return Err(AddError::NotSafe),
+    }
     write_file_atomic(path, &edited).map_err(AddError::Io)?;
     Ok(edited)
 }

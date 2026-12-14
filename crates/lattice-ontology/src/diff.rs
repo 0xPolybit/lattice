@@ -137,9 +137,8 @@ fn package_changes(old: &Schema, new: &Schema, out: &mut Vec<Change>) {
     );
 }
 
-/// Imports name the packages that a design depends on, with the range of versions it accepts. A
-/// removed import is breaking. A changed range is breaking too, because comparing two version
-/// ranges is not done yet, so every change is treated as the stricter case.
+/// Imports name a local ontology path or a package and version range. A removed import is breaking;
+/// changing a package range is breaking because range compatibility is not calculated here.
 fn import_changes(old: &Schema, new: &Schema, location: &str, out: &mut Vec<Change>) {
     for after in &new.imports {
         match old
@@ -147,29 +146,27 @@ fn import_changes(old: &Schema, new: &Schema, location: &str, out: &mut Vec<Chan
             .iter()
             .find(|i| i.name.value == after.name.value)
         {
-            None => push(
-                out,
-                Category::Additive,
-                location,
-                format!(
-                    "import added: {} {}",
-                    after.name.value,
-                    text(&after.range).unwrap_or("(any version)")
-                ),
-            ),
+            None => {
+                let description = match &after.range {
+                    Some(range) => format!("import added: {} {}", after.name.value, range.value),
+                    None => format!("import added: local path {}", after.name.value),
+                };
+                push(out, Category::Additive, location, description);
+            }
             Some(before) => {
                 if text(&before.range) != text(&after.range) {
-                    push(
-                        out,
-                        Category::Breaking,
-                        location,
-                        format!(
+                    let description = match (&before.range, &after.range) {
+                        (Some(old), Some(new)) => format!(
                             "import {} range changed from {} to {}",
-                            after.name.value,
-                            text(&before.range).unwrap_or("(any version)"),
-                            text(&after.range).unwrap_or("(any version)")
+                            after.name.value, old.value, new.value
                         ),
-                    );
+                        _ => format!(
+                            "import dependency changed: {} -> {}",
+                            import_description(before),
+                            import_description(after)
+                        ),
+                    };
+                    push(out, Category::Breaking, location, description);
                 }
             }
         }
@@ -187,6 +184,13 @@ fn import_changes(old: &Schema, new: &Schema, location: &str, out: &mut Vec<Chan
                 format!("import removed: {}", before.name.value),
             );
         }
+    }
+}
+
+fn import_description(import: &crate::schema::Import) -> String {
+    match &import.range {
+        Some(range) => format!("package {} {}", import.name.value, range.value),
+        None => format!("local path {}", import.name.value),
     }
 }
 

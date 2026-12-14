@@ -55,7 +55,7 @@ classes:
 | `version` | yes | A semantic version, such as `0.1.0` ([06](06-packages-and-networks.md)). |
 | `description` | no | One or two sentences. |
 | `namespace` | for exports | The base address for names in OWL and JSON-LD. It is an IRI (RFC 3987) with a scheme that ends in `#` or `/` and has no other `#`, such as `https://example.org/shop#`, so that a name can be joined to it. |
-| `imports` | no | Other ontology packages and the version ranges accepted, such as `schema-core: "^1.2"`. |
+| `imports` | no | Relative paths to shared local ontologies. See [Phase 02 imports](19-phase02-implementation.md). Package imports are planned for Phase 03. |
 | `enums` | no | Named lists of allowed values. |
 | `classes` | yes | At least one class. |
 
