@@ -12,7 +12,7 @@
 //! `examples`, so they are not written. The output needs Python 3.10 or later, for `kw_only` and for the
 //! `X | None` annotations.
 
-use super::{flag, with_notes, ABSTRACT_NOTE, UNIQUE_NOTE};
+use super::{flag, term_note, with_notes, ABSTRACT_NOTE, UNIQUE_NOTE};
 use crate::schema::{Attribute, Class, Enum, Relation, Schema};
 
 /// The Python keywords, which a name in the design cannot be.
@@ -131,8 +131,18 @@ fn imports(uses: &Uses) -> String {
 /// An enum: a `str` and `Enum` subclass with one member for each value.
 fn enum_block(enum_def: &Enum) -> String {
     let mut lines = vec![format!("class {}(str, Enum):", enum_def.name.value)];
-    if let Some(description) = &enum_def.description {
-        lines.push(format!("    {}", py_string(&description.value)));
+    let mut notes = Vec::new();
+    if let Some(note) = term_note(enum_def.iri.as_ref(), enum_def.deprecated.as_ref()) {
+        notes.push(note);
+    }
+    if let Some(description) = with_notes(
+        enum_def
+            .description
+            .as_ref()
+            .map(|text| text.value.as_str()),
+        &notes.iter().map(String::as_str).collect::<Vec<_>>(),
+    ) {
+        lines.push(format!("    {}", py_string(&description)));
         lines.push(String::new());
     }
     for value in &enum_def.values {
@@ -233,20 +243,6 @@ fn relation_lines(relation: &Relation) -> Vec<String> {
         flag(relation.required.as_ref()),
     ));
     lines
-}
-
-fn term_note(
-    iri: Option<&crate::schema::Text>,
-    deprecated: Option<&crate::schema::Text>,
-) -> Option<String> {
-    let mut notes = Vec::new();
-    if let Some(iri) = iri {
-        notes.push(format!("identity IRI: {}", iri.value));
-    }
-    if let Some(note) = deprecated {
-        notes.push(format!("deprecated: {}", note.value));
-    }
-    (!notes.is_empty()).then(|| notes.join("; "))
 }
 
 /// One field: a required value has no default, an optional one is `None`, and a list of values is empty.
