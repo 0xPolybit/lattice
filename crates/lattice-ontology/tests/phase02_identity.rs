@@ -134,6 +134,51 @@ fn a_changed_identity_iri_is_reported_as_a_breaking_identity_change() {
 }
 
 #[test]
+fn linkml_projects_mappings_on_attributes_and_relations() {
+    let folder = folder("linkml-slot-mappings");
+    std::fs::write(
+        folder.join("ontology.yaml"),
+        "name: people\nversion: 1.0.0\nnamespace: \"https://example.org/people#\"\nenums:\n  Status:\n    values:\n      - name: old\n        iri: https://example.org/terms/status/old\n      - current\nclasses:\n  Person:\n    description: A person.\n    attributes:\n      email:\n        type: string\n        iri: https://example.org/terms/person/email\n      status: {type: Status}\n    relations:\n      friend: {to: Person}\n  Human:\n    description: A human.\n    attributes:\n      mail:\n        type: string\n        iri: https://example.org/terms/human/mail\n",
+    )
+    .unwrap();
+    std::fs::write(
+        folder.join("mappings.yaml"),
+        "mappings:\n  - from: Person.email\n    to: Human.mail\n    match: exact\n    evidence: Both are email addresses.\n  - from: Person.friend\n    to: Person\n    match: close\n    evidence: Both link people.\n",
+    )
+    .unwrap();
+    let project = Project::open(&folder).unwrap();
+    assert!(!project.report().has_errors(), "{:?}", project.report());
+    let linkml = project.export(Format::LinkML).unwrap();
+    assert!(
+        linkml.contains("exact_mappings: [\"https://example.org/terms/human/mail\"]"),
+        "{linkml}"
+    );
+    assert!(
+        linkml.contains("close_mappings: [\"https://example.org/people#Person\"]"),
+        "{linkml}"
+    );
+    let _ = std::fs::remove_dir_all(folder);
+}
+
+#[test]
+fn linkml_does_not_invent_a_meaning_for_a_value_without_an_iri() {
+    let folder = folder("linkml-meaning");
+    std::fs::write(
+        folder.join("ontology.yaml"),
+        "name: people\nversion: 1.0.0\nnamespace: \"https://example.org/people#\"\nenums:\n  Status:\n    values:\n      - name: old\n        iri: https://example.org/terms/status/old\n      - current\nclasses:\n  Person:\n    description: A person.\n    attributes:\n      status: {type: Status}\n",
+    )
+    .unwrap();
+    let project = Project::open(&folder).unwrap();
+    let linkml = project.export(Format::LinkML).unwrap();
+    assert!(
+        linkml.contains("meaning: \"https://example.org/terms/status/old\""),
+        "{linkml}"
+    );
+    assert!(!linkml.contains("Status.current"), "{linkml}");
+    let _ = std::fs::remove_dir_all(folder);
+}
+
+#[test]
 fn a_rename_with_a_stable_iri_keeps_its_mappings() {
     let folder = folder("mapping-rename");
     let write = |name: &str, class: &str, from: &str| {

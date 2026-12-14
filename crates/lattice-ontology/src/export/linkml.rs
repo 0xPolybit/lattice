@@ -46,7 +46,7 @@ pub fn write(schema: &Schema) -> String {
             }
             mappings_lines(
                 &mut out,
-                &enumeration.name.value,
+                &[enumeration.name.value.as_str()],
                 enumeration.iri.as_ref(),
                 &schema.mappings,
                 schema,
@@ -54,7 +54,7 @@ pub fn write(schema: &Schema) -> String {
             );
             out.push_str("    permissible_values:\n");
             for value in &enumeration.values {
-                value_lines(&mut out, value, &enumeration.name, &schema.namespace);
+                value_lines(&mut out, value);
             }
         }
         out.push('\n');
@@ -90,7 +90,7 @@ fn class_lines(out: &mut String, class: &Class, schema: &Schema) {
     }
     mappings_lines(
         out,
-        &class.name.value,
+        &[class.name.value.as_str()],
         class.iri.as_ref(),
         &schema.mappings,
         schema,
@@ -102,6 +102,7 @@ fn class_lines(out: &mut String, class: &Class, schema: &Schema) {
         for attribute in &class.attributes {
             attribute_lines(
                 out,
+                &class.name.value,
                 &attribute.name,
                 &attribute.iri,
                 &attribute.deprecated,
@@ -122,7 +123,7 @@ fn class_lines(out: &mut String, class: &Class, schema: &Schema) {
             );
         }
         for relation in &class.relations {
-            relation_lines(out, relation, schema);
+            relation_lines(out, &class.name.value, relation, schema);
         }
     }
 }
@@ -130,6 +131,7 @@ fn class_lines(out: &mut String, class: &Class, schema: &Schema) {
 #[allow(clippy::too_many_arguments)]
 fn attribute_lines(
     out: &mut String,
+    owner: &str,
     name: &Text,
     iri: &Option<Text>,
     deprecated: &Option<Text>,
@@ -175,12 +177,21 @@ fn attribute_lines(
     if deprecated.is_some() {
         out.push_str("        deprecated: true\n");
     }
-    mappings_lines(out, &name.value, iri.as_ref(), &schema.mappings, schema, 8);
+    let qualified = format!("{owner}.{}", name.value);
+    mappings_lines(
+        out,
+        &[qualified.as_str(), name.value.as_str()],
+        iri.as_ref(),
+        &schema.mappings,
+        schema,
+        8,
+    );
 }
 
-fn relation_lines(out: &mut String, relation: &Relation, schema: &Schema) {
+fn relation_lines(out: &mut String, owner: &str, relation: &Relation, schema: &Schema) {
     attribute_lines(
         out,
+        owner,
         &relation.name,
         &relation.iri,
         &relation.deprecated,
@@ -195,18 +206,10 @@ fn relation_lines(out: &mut String, relation: &Relation, schema: &Schema) {
     );
 }
 
-fn value_lines(out: &mut String, value: &EnumValue, enum_name: &Text, namespace: &Option<Text>) {
+fn value_lines(out: &mut String, value: &EnumValue) {
     out.push_str(&format!("      {}:\n", text_value(&value.name.value)));
     if let Some(iri) = &value.iri {
         out.push_str(&format!("        meaning: {}\n", text_value(&iri.value)));
-    } else if let Some(namespace) = namespace {
-        out.push_str(&format!(
-            "        meaning: {}\n",
-            text_value(&format!(
-                "{}{}.{}",
-                namespace.value, enum_name.value, value.name.value
-            ))
-        ));
     }
     if value.deprecated.is_some() {
         out.push_str("        deprecated: true\n");
@@ -215,14 +218,14 @@ fn value_lines(out: &mut String, value: &EnumValue, enum_name: &Text, namespace:
 
 fn mappings_lines(
     out: &mut String,
-    name: &str,
+    names: &[&str],
     iri: Option<&Text>,
     mappings: &[Mapping],
     schema: &Schema,
     indent: usize,
 ) {
     let pad = " ".repeat(indent);
-    let reference = iri.map_or(name, |iri| iri.value.as_str());
+    let reference = iri.map_or("", |iri| iri.value.as_str());
     for (kind, key) in [
         ("exact", "exact_mappings"),
         ("close", "close_mappings"),
@@ -232,7 +235,8 @@ fn mappings_lines(
         let targets: Vec<String> = mappings
             .iter()
             .filter(|mapping| {
-                (mapping.from.value == name || mapping.from.value == reference)
+                (names.iter().any(|name| mapping.from.value == *name)
+                    || mapping.from.value == reference)
                     && mapping.match_type.value == kind
             })
             .map(|mapping| mapping_target(&mapping.to.value, schema))
