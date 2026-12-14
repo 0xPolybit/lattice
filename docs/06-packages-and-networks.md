@@ -46,7 +46,7 @@ imports:
   acme-hr-ontology: "^2.1"
 ```
 
-This is the planned package-import form for Phase 03. The current Phase 02 implementation accepts direct local paths as a list; see [04](04-schema-language.md) and [19](19-phase02-implementation.md).
+This is the planned package-import form for Phase 03. The current Phase 02 implementation accepts a list of relative local paths and pinned Git files; see [04](04-schema-language.md) and [19](19-phase02-implementation.md).
 
 Then:
 
@@ -56,7 +56,7 @@ lattice pkg add acme-hr-ontology      # records the package in lattice.toml and 
 lattice check                         # resolves names, checks versions, and reports problems
 ```
 
-Classes from an imported package are named with the package prefix, for example `acme-hr-ontology:Employee`, and can be used as a parent or as a relation target. Classes from a direct local import use their plain name instead ([19](19-phase02-implementation.md)).
+Classes from an imported package are named with the package prefix, for example `acme-hr-ontology:Employee`, and can be used as a parent or as a relation target. Classes from a local or pinned Git import use their plain name instead ([19](19-phase02-implementation.md)).
 
 ## Resolution rules
 
