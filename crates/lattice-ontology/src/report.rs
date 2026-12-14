@@ -704,7 +704,7 @@ impl ResolveState<'_> {
         rev: &str,
         import: &Import,
     ) -> Option<PathBuf> {
-        let lattice = self.root_dir.join(".lattice");
+        let lattice = plain_path(&self.root_dir).join(".lattice");
         let cache = lattice.join("git");
         for folder in [&lattice, &cache] {
             if let Err(error) = ensure_real_directory(folder) {
@@ -968,6 +968,22 @@ fn relative_path(base: &Path, target: &Path) -> Option<PathBuf> {
         out.push(component.as_os_str());
     }
     Some(out)
+}
+
+/// Removes the Windows verbatim prefix from a canonical path, because Git rejects it. Elsewhere the
+/// path is returned unchanged.
+fn plain_path(path: &Path) -> PathBuf {
+    #[cfg(windows)]
+    {
+        let text = path.to_string_lossy();
+        if let Some(rest) = text.strip_prefix(r"\\?\UNC\") {
+            return PathBuf::from(format!(r"\\{rest}"));
+        }
+        if let Some(rest) = text.strip_prefix(r"\\?\") {
+            return PathBuf::from(rest);
+        }
+    }
+    path.to_path_buf()
 }
 
 /// Removes `.` and resolves `..` in a path without reading the file system.

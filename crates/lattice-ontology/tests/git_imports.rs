@@ -1,0 +1,190 @@
+//! Integration tests for pinned Git imports. They use a local repository and a `file://` URL, so
+//! they do not need the network.
+
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use lattice_ontology::project::Project;
+use lattice_ontology::report::load_file;
+
+fn folder(label: &str) -> PathBuf {
+    let path =
+        std::env::temp_dir().join(format!("lattice-git-import-{label}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&path);
+    std::fs::create_dir_all(&path).expect("the folder is created");
+    path
+}
+
+fn clean(path: PathBuf) {
+    let _ = std::fs::remove_dir_all(path);
+}
+
+fn git(dir: &Path, arguments: &[&str]) -> String {
+    let output = Command::new("git")
+        .arg("-C")
+        .arg(dir)
+        .args(arguments)
+        .output()
+        .expect("git runs");
+    assert!(
+        output.status.success(),
+        "git {arguments:?} failed: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    String::from_utf8_lossy(&output.stdout).trim().to_string()
+}
+
+/// Creates a repository whose `shared/ontology.yaml` defines one class, and returns its URL and SHA.
+fn repository(root: &Path) -> (String, String) {
+    let repo = root.join("repository");
+    std::fs::create_dir_all(repo.join("shared")).unwrap();
+    std::fs::write(
+        repo.join("shared/ontology.yaml"),
+        "name: shared\nversion: 1.0.0\nclasses:\n  Employee:\n    attributes:\n      name: {type: string, required: true}\n",
+    )
+    .unwrap();
+    git(&repo, &["init", "--quiet"]);
+    git(&repo, &["add", "."]);
+    git(
+        &repo,
+        &[
+            "-c",
+            "user.name=Lattice Test",
+            "-c",
+            "user.email=lattice@example.test",
+            "commit",
+            "--quiet",
+            "-m",
+            "shared ontology",
+        ],
+    );
+    let sha = git(&repo, &["rev-parse", "HEAD"]);
+    let url = format!("file:///{}", repo.to_string_lossy().replace('\\', "/"));
+    (url, sha)
+}
+
+fn app(root: &Path, import: &str) {
+    std::fs::create_dir_all(root.join("app")).unwrap();
+    std::fs::write(
+        root.join("app/ontology.yaml"),
+        format!(
+            "name: app\nversion: 0.1.0\nimports:\n  - {import}\nclasses:\n  Contractor:\n    is_a: Employee\n"
+        ),
+    )
+    .unwrap();
+}
+
+fn run_in(dir: &Path, arguments: &[&str]) -> (i32, String, String) {
+    let output = Command::new(env!("CARGO_BIN_EXE_lattice"))
+        .args(arguments)
+        .current_dir(dir)
+        .output()
+        .expect("the lattice binary runs");
+    (
+        output.status.code().unwrap_or(-1),
+        String::from_utf8_lossy(&output.stdout).into_owned(),
+        String::from_utf8_lossy(&output.stderr).into_owned(),
+    )
+}
+
+#[test]
+fn a_pinned_git_file_is_locked_hashed_and_used() {
+    let dir = folder("resolve");
+    let (url, sha) = repository(&dir);
+    app(
+        &dir,
+        &format!("git: {url}\n    rev: {sha}\n    path: shared/ontology.yaml"),
+    );
+
+    let (code, out, err) = run_in(&dir.join("app"), &["lock"]);
+    assert_eq!(code, 0, "{out}{err}");
+    let entry: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(dir.join("app/ontology.lock.json")).unwrap())
+            .unwrap();
+    assert_eq!(entry["format"], 2);
+    let import = &entry["imports"][0];
+    assert_eq!(import["git"], url);
+    assert_eq!(import["rev"], sha);
+    assert_eq!(import["path"], "shared/ontology.yaml");
+    assert_eq!(import["blake3"].as_str().unwrap().len(), 64, "{import}");
+    assert!(
+        dir.join("app/.lattice/git").is_dir(),
+        "the cache is in the project"
+    );
+
+    let (code, out, err) = run_in(&dir.join("app"), &["check"]);
+    assert_eq!(code, 0, "{out}{err}");
+    let project = Project::open(&dir.join("app")).expect("the project opens");
+    assert_eq!(project.classes().unwrap(), ["Contractor", "Employee"]);
+
+    // A second lock reads the fetch path of the same cache and writes the same entry.
+    let (code, out, err) = run_in(&dir.join("app"), &["lock"]);
+    assert_eq!(code, 0, "{out}{err}");
+    clean(dir);
+}
+
+#[test]
+fn a_branch_a_tag_and_a_short_sha_are_refused() {
+    let dir = folder("revisions");
+    let (url, sha) = repository(&dir);
+    git(&dir.join("repository"), &["tag", "v1"]);
+    let short = &sha[..12];
+    for rev in ["main", "v1", short] {
+        let project = dir.join(format!("app-{rev}"));
+        std::fs::create_dir_all(&project).unwrap();
+        std::fs::write(
+            project.join("ontology.yaml"),
+            format!(
+                "name: app\nversion: 0.1.0\nimports:\n  - git: {url}\n    rev: {rev}\n    path: shared/ontology.yaml\nclasses:\n  Contractor: {{}}\n"
+            ),
+        )
+        .unwrap();
+        let (code, out, _) = run_in(&project, &["check"]);
+        assert_eq!(code, 1, "{rev}: {out}");
+        assert!(
+            out.contains("is not a full 40-character commit SHA"),
+            "{rev}: {out}"
+        );
+        assert!(!project.join("ontology.lock.json").exists());
+
+        let (code, _, err) = run_in(&project, &["lock"]);
+        assert_eq!(code, 1, "{rev}: {err}");
+        assert!(!project.join("ontology.lock.json").exists());
+    }
+    clean(dir);
+}
+
+#[test]
+fn a_revision_that_is_not_in_the_repository_is_refused() {
+    let dir = folder("missing-rev");
+    let (url, _) = repository(&dir);
+    app(
+        &dir,
+        &format!(
+            "git: {url}\n    rev: 0123456789abcdef0123456789abcdef01234567\n    path: shared/ontology.yaml"
+        ),
+    );
+    let (code, _, err) = run_in(&dir.join("app"), &["lock"]);
+    assert_eq!(code, 1, "{err}");
+    assert!(
+        err.contains("0123456789abcdef0123456789abcdef01234567"),
+        "{err}"
+    );
+    clean(dir);
+}
+
+#[test]
+fn a_pinned_path_outside_the_repository_is_refused() {
+    let dir = folder("escape");
+    let (url, sha) = repository(&dir);
+    app(
+        &dir,
+        &format!("git: {url}\n    rev: {sha}\n    path: ../outside.yaml"),
+    );
+    let loaded = load_file(&dir.join("app/ontology.yaml")).expect("the app is read");
+    assert!(loaded.report.has_errors());
+    assert!(loaded.report.diagnostics.iter().any(|diagnostic| diagnostic
+        .message
+        .contains("must be a relative file path inside the repository")));
+    clean(dir);
+}
