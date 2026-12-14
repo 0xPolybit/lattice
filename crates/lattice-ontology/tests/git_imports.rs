@@ -426,3 +426,57 @@ fn read_only_commands_use_the_cache_without_cloning_or_fetching() {
     assert_eq!(code, 1, "lock is the only command that fetches");
     clean(dir);
 }
+
+/// Creates a folder link at `link` for `target`. A Windows folder junction needs no privilege.
+fn link_folder(target: &Path, link: &Path) {
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(target, link).expect("the folder link is created");
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+
+        let output = Command::new("cmd")
+            .arg("/C")
+            .raw_arg(format!(
+                "mklink /J \"{}\" \"{}\"",
+                link.display(),
+                target.display()
+            ))
+            .output()
+            .expect("cmd runs");
+        assert!(
+            output.status.success(),
+            "mklink /J failed: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
+}
+
+#[test]
+fn a_git_cache_that_resolves_outside_the_project_is_refused() {
+    let dir = folder("outside-cache");
+    let (url, sha) = repository(&dir);
+    app(
+        &dir,
+        &format!("git: {url}\n    rev: {sha}\n    path: shared/ontology.yaml"),
+    );
+    let outside = dir.join("outside");
+    std::fs::create_dir_all(&outside).unwrap();
+    link_folder(&outside, &dir.join("app/.lattice"));
+
+    let (code, out, err) = run_in(&dir.join("app"), &["lock"]);
+    let text = format!("{out}{err}");
+    assert_eq!(code, 1, "{text}");
+    assert!(
+        text.contains("not a real folder") || text.contains("resolves outside the project"),
+        "{text}"
+    );
+    assert_eq!(
+        std::fs::read_dir(&outside).unwrap().count(),
+        0,
+        "nothing is created outside the project"
+    );
+    clean(dir);
+}
