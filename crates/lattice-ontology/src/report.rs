@@ -608,49 +608,12 @@ impl ResolveState<'_> {
         }
         let rev = rev.value.to_ascii_lowercase();
         let repo = self.git_checkout(source_file, &git.value, &rev, import)?;
-        let canonical_repo = std::fs::canonicalize(&repo).unwrap_or_else(|_| repo.clone());
-        let file = repo.join(&import.name.value);
-        let canonical_file = match std::fs::canonicalize(&file) {
-            Ok(file) => file,
-            Err(error) => {
-                self.report.diagnostics.push(import_diagnostic(
-                    import,
-                    source_file,
-                    format!("cannot read the pinned file {}: {error}", import.name.value),
-                ));
-                return None;
-            }
-        };
-        if !canonical_file.starts_with(&canonical_repo) {
-            self.report.diagnostics.push(import_diagnostic(
-                import,
-                source_file,
-                format!(
-                    "the pinned path {} points outside the repository",
-                    import.name.value
-                ),
-            ));
-            return None;
-        }
-        let bytes = match read_contents(&canonical_file) {
-            Ok(Contents::Bytes(bytes)) => bytes,
-            Ok(Contents::TooLarge(len)) => {
-                self.report.diagnostics.push(import_diagnostic(
-                    import,
-                    source_file,
-                    format!(
-                        "the pinned file is {len} bytes, over the {} byte limit",
-                        yaml::MAX_BYTES
-                    ),
-                ));
-                return None;
-            }
-            Err(error) => {
-                self.report.diagnostics.push(import_diagnostic(
-                    import,
-                    source_file,
-                    format!("cannot read the pinned file: {error}"),
-                ));
+        let bytes = match git_blob(&repo, &rev, &import.name.value) {
+            Ok(bytes) => bytes,
+            Err(message) => {
+                self.report
+                    .diagnostics
+                    .push(import_diagnostic(import, source_file, message));
                 return None;
             }
         };
@@ -952,6 +915,92 @@ fn git_detail(output: &Output) -> String {
         detail.to_string()
     };
     detail.chars().take(2000).collect()
+}
+
+/// Reads a regular file at a pinned revision from the repository's object database. The working tree
+/// is not consulted, so a symbolic link or submodule recorded in the repository cannot make Lattice
+/// read a file outside the cache.
+fn git_blob(repo: &Path, rev: &str, path: &str) -> Result<Vec<u8>, String> {
+    let listing = git_command()
+        .arg("-C")
+        .arg(repo)
+        .args(["ls-tree", "-l", "-z", rev, "--"])
+        .arg(path)
+        .output()
+        .map_err(|error| format!("cannot run git to look up the pinned file {path}: {error}"))?;
+    if !listing.status.success() {
+        return Err(format!(
+            "cannot look up the pinned file {path}: {}",
+            git_detail(&listing)
+        ));
+    }
+    let entries = String::from_utf8_lossy(&listing.stdout);
+    let mut entries = entries.split('\0').filter(|entry| !entry.is_empty());
+    let entry = match (entries.next(), entries.next()) {
+        (Some(entry), None) => entry,
+        (None, _) => return Err(format!("the pinned file {path} is not in the revision")),
+        (Some(_), Some(_)) => {
+            return Err(format!(
+                "the pinned path {path} is not a single file in the revision"
+            ))
+        }
+    };
+    let (fields, listed) = entry
+        .split_once('\t')
+        .ok_or_else(|| format!("cannot read the pinned file {path}: unexpected Git output"))?;
+    let fields: Vec<&str> = fields.split_whitespace().collect();
+    if fields.len() != 4 || listed != path {
+        return Err(format!("the pinned file {path} is not in the revision"));
+    }
+    let (mode, kind, object, size) = (fields[0], fields[1], fields[2], fields[3]);
+    let what = match mode {
+        "120000" => Some("a symbolic link"),
+        "160000" => Some("a submodule"),
+        "040000" => Some("a folder"),
+        _ if kind != "blob" => Some("not a regular file"),
+        _ => None,
+    };
+    if let Some(what) = what {
+        return Err(format!(
+            "the pinned path {path} is {what}, not a regular file"
+        ));
+    }
+    if !matches!(mode, "100644" | "100755") {
+        return Err(format!(
+            "the pinned path {path} is not a regular file (mode {mode})"
+        ));
+    }
+    let Ok(size) = size.parse::<u64>() else {
+        return Err(format!(
+            "cannot read the pinned file {path}: unexpected Git output"
+        ));
+    };
+    if size > yaml::MAX_BYTES as u64 {
+        return Err(format!(
+            "the pinned file is {size} bytes, over the {} byte limit",
+            yaml::MAX_BYTES
+        ));
+    }
+    let blob = git_command()
+        .arg("-C")
+        .arg(repo)
+        .args(["cat-file", "blob", object])
+        .output()
+        .map_err(|error| format!("cannot run git to read the pinned file {path}: {error}"))?;
+    if !blob.status.success() {
+        return Err(format!(
+            "cannot read the pinned file {path}: {}",
+            git_detail(&blob)
+        ));
+    }
+    if blob.stdout.len() > yaml::MAX_BYTES {
+        return Err(format!(
+            "the pinned file is {} bytes, over the {} byte limit",
+            blob.stdout.len(),
+            yaml::MAX_BYTES
+        ));
+    }
+    Ok(blob.stdout)
 }
 
 /// The path of `target` relative to `base`, when both share a root. Both are expected to be

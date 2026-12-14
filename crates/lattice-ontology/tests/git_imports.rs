@@ -36,13 +36,19 @@ fn git(dir: &Path, arguments: &[&str]) -> String {
 
 /// Creates a repository whose `shared/ontology.yaml` defines one class, and returns its URL and SHA.
 fn repository(root: &Path) -> (String, String) {
-    let repo = root.join("repository");
-    std::fs::create_dir_all(repo.join("shared")).unwrap();
-    std::fs::write(
-        repo.join("shared/ontology.yaml"),
+    repository_file(
+        root,
+        "shared/ontology.yaml",
         "name: shared\nversion: 1.0.0\nclasses:\n  Employee:\n    attributes:\n      name: {type: string, required: true}\n",
     )
-    .unwrap();
+}
+
+/// Creates a repository with one committed file at `path`, and returns its URL and SHA.
+fn repository_file(root: &Path, path: &str, body: &str) -> (String, String) {
+    let repo = root.join("repository");
+    let file = repo.join(path);
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(&file, body).unwrap();
     git(&repo, &["init", "--quiet"]);
     git(&repo, &["add", "."]);
     git(
@@ -63,10 +69,73 @@ fn repository(root: &Path) -> (String, String) {
     (url, sha)
 }
 
+fn git_with_input(dir: &Path, arguments: &[&str], input: &[u8]) -> String {
+    use std::io::Write;
+    use std::process::Stdio;
+
+    let mut child = Command::new("git")
+        .arg("-C")
+        .arg(dir)
+        .args(arguments)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .expect("git runs");
+    child
+        .stdin
+        .take()
+        .expect("git reads its input")
+        .write_all(input)
+        .expect("git input is written");
+    let output = child.wait_with_output().expect("git finishes");
+    assert!(
+        output.status.success(),
+        "git {arguments:?} failed: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    String::from_utf8_lossy(&output.stdout).trim().to_string()
+}
+
+/// Adds one index entry without touching the working tree, commits it, and returns the new SHA.
+fn commit_entry(repo: &Path, mode_and_object: &str, path: &str, message: &str) -> String {
+    git(
+        repo,
+        &[
+            "update-index",
+            "--add",
+            "--cacheinfo",
+            &format!("{mode_and_object},{path}"),
+        ],
+    );
+    let tree = git(repo, &["write-tree"]);
+    let commit = git(
+        repo,
+        &[
+            "-c",
+            "user.name=Lattice Test",
+            "-c",
+            "user.email=lattice@example.test",
+            "commit-tree",
+            &tree,
+            "-p",
+            "HEAD",
+            "-m",
+            message,
+        ],
+    );
+    git(repo, &["update-ref", "HEAD", &commit]);
+    commit
+}
+
 fn app(root: &Path, import: &str) {
-    std::fs::create_dir_all(root.join("app")).unwrap();
+    app_named(root, "app", import);
+}
+
+fn app_named(root: &Path, name: &str, import: &str) {
+    let folder = root.join(name);
+    std::fs::create_dir_all(&folder).unwrap();
     std::fs::write(
-        root.join("app/ontology.yaml"),
+        folder.join("ontology.yaml"),
         format!(
             "name: app\nversion: 0.1.0\nimports:\n  - {import}\nclasses:\n  Contractor:\n    is_a: Employee\n"
         ),
@@ -258,4 +327,65 @@ fn supported_git_urls_pass_validation() {
             report.diagnostics
         );
     }
+}
+
+#[test]
+fn a_symlink_or_submodule_cannot_be_the_pinned_file() {
+    let dir = folder("entry-modes");
+    let (url, _) = repository(&dir);
+    let repo = dir.join("repository");
+    let link_blob = git_with_input(&repo, &["hash-object", "-w", "--stdin"], b"outside.yaml");
+    let symlink = commit_entry(
+        &repo,
+        &format!("120000,{link_blob}"),
+        "shared/ontology.yaml",
+        "symlink",
+    );
+    let submodule = commit_entry(
+        &repo,
+        &format!("160000,{symlink}"),
+        "vendor/ontology",
+        "submodule",
+    );
+
+    app_named(
+        &dir,
+        "app-symlink",
+        &format!("git: {url}\n    rev: {symlink}\n    path: shared/ontology.yaml"),
+    );
+    let (code, out, _) = run_in(&dir.join("app-symlink"), &["check"]);
+    assert_eq!(code, 1, "{out}");
+    assert!(
+        out.contains("shared/ontology.yaml is a symbolic link"),
+        "{out}"
+    );
+
+    app_named(
+        &dir,
+        "app-submodule",
+        &format!("git: {url}\n    rev: {submodule}\n    path: vendor/ontology"),
+    );
+    let (code, out, _) = run_in(&dir.join("app-submodule"), &["check"]);
+    assert_eq!(code, 1, "{out}");
+    assert!(out.contains("vendor/ontology is a submodule"), "{out}");
+    clean(dir);
+}
+
+#[test]
+fn a_pinned_path_that_begins_with_a_dash_is_read_as_a_path() {
+    let dir = folder("dash-path");
+    let (url, sha) = repository_file(
+        &dir,
+        "-shared/ontology.yaml",
+        "name: shared\nversion: 1.0.0\nclasses:\n  Employee: {}\n",
+    );
+    app(
+        &dir,
+        &format!("git: {url}\n    rev: {sha}\n    path: -shared/ontology.yaml"),
+    );
+    let (code, out, err) = run_in(&dir.join("app"), &["lock"]);
+    assert_eq!(code, 0, "{out}{err}");
+    let (code, out, err) = run_in(&dir.join("app"), &["check"]);
+    assert_eq!(code, 0, "{out}{err}");
+    clean(dir);
 }
