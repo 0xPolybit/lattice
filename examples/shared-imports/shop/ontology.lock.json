@@ -1,0 +1,9 @@
+{
+  "format": 2,
+  "imports": [
+    {
+      "path": "../shared/ontology.yaml",
+      "blake3": "ea8aa4c7bff53c6e445e9a2d605e94df65ca96ba024fbca70a0fa1048370d071"
+    }
+  ]
+}
