@@ -150,6 +150,25 @@ pub(crate) fn is_full_commit_sha(rev: &str) -> bool {
     rev.len() == 40 && rev.bytes().all(|byte| byte.is_ascii_hexdigit())
 }
 
+/// Whether a Git URL uses a transport that Lattice supports and carries no embedded credentials.
+/// Git runs transport helpers for schemes such as `ext::`, and an SSH login name is not a credential,
+/// so a user name is accepted only on `ssh`.
+pub(crate) fn is_allowed_git_url(value: &str) -> bool {
+    let Ok(url) = url::Url::parse(value) else {
+        return false;
+    };
+    match url.scheme() {
+        "https" | "http" | "git" | "file" => url.username().is_empty() && url.password().is_none(),
+        "ssh" => url.password().is_none(),
+        _ => false,
+    }
+}
+
+/// Whether a Git URL carries a user name or password.
+pub(crate) fn git_url_has_userinfo(value: &str) -> bool {
+    url::Url::parse(value).is_ok_and(|url| !url.username().is_empty() || url.password().is_some())
+}
+
 #[derive(Debug, Clone)]
 pub struct Enum {
     pub name: Text,

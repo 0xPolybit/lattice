@@ -188,3 +188,74 @@ fn a_pinned_path_outside_the_repository_is_refused() {
         .contains("must be a relative file path inside the repository")));
     clean(dir);
 }
+
+#[test]
+fn unsupported_git_urls_are_refused_before_a_repository_is_used() {
+    let dir = folder("urls");
+    let cases = [
+        (
+            "ext::sh -c touch% /tmp/lattice-ext",
+            "uses an unsupported transport",
+        ),
+        (
+            "ftp://example.org/shared.git",
+            "uses an unsupported transport",
+        ),
+        (
+            "https://user:token@example.org/shared.git",
+            "contains embedded credentials",
+        ),
+        (
+            "https://token@example.org/shared.git",
+            "contains embedded credentials",
+        ),
+        ("--upload-pack=touch", "is not an absolute URL"),
+    ];
+    for (index, (url, expected)) in cases.iter().enumerate() {
+        let app = dir.join(format!("app-{index}"));
+        std::fs::create_dir_all(&app).unwrap();
+        std::fs::write(
+            app.join("ontology.yaml"),
+            format!(
+                "name: app\nversion: 0.1.0\nimports:\n  - git: {url}\n    rev: 0123456789abcdef0123456789abcdef01234567\n    path: shared/ontology.yaml\nclasses:\n  Contractor: {{}}\n"
+            ),
+        )
+        .unwrap();
+        let (code, out, _) = run_in(&app, &["check"]);
+        assert_eq!(code, 1, "{url}: {out}");
+        assert!(out.contains(expected), "{url}: {out}");
+        assert!(
+            !app.join(".lattice").exists(),
+            "{url}: no cache is created for a refused URL"
+        );
+        assert!(
+            !out.contains("token@"),
+            "{url} echoes the credential: {out}"
+        );
+    }
+    clean(dir);
+}
+
+/// A text-only check refuses a Git import for lacking a file context, which shows that the URL and
+/// revision themselves were accepted.
+#[test]
+fn supported_git_urls_pass_validation() {
+    for url in [
+        "https://example.org/team/shared.git",
+        "http://example.org/team/shared.git",
+        "ssh://git@example.org/team/shared.git",
+        "git://example.org/team/shared.git",
+        "file:///srv/shared.git",
+    ] {
+        let report = lattice_ontology::report::check_text(&format!(
+            "name: app\nversion: 0.1.0\nimports:\n  - git: {url}\n    rev: 0123456789abcdef0123456789abcdef01234567\n    path: shared/ontology.yaml\nclasses:\n  Contractor: {{}}\n"
+        ));
+        assert!(
+            report.diagnostics.iter().any(|diagnostic| diagnostic
+                .message
+                .contains("cannot be resolved without a project folder")),
+            "{url}: {:?}",
+            report.diagnostics
+        );
+    }
+}
