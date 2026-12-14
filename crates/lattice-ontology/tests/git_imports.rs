@@ -69,6 +69,21 @@ fn repository_file(root: &Path, path: &str, body: &str) -> (String, String) {
     (url, sha)
 }
 
+fn git_raw(dir: &Path, arguments: &[&str]) -> Vec<u8> {
+    let output = Command::new("git")
+        .arg("-C")
+        .arg(dir)
+        .args(arguments)
+        .output()
+        .expect("git runs");
+    assert!(
+        output.status.success(),
+        "git {arguments:?} failed: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    output.stdout
+}
+
 fn git_with_input(dir: &Path, arguments: &[&str], input: &[u8]) -> String {
     use std::io::Write;
     use std::process::Stdio;
@@ -186,9 +201,15 @@ fn a_pinned_git_file_is_locked_hashed_and_used() {
     let project = Project::open(&dir.join("app")).expect("the project opens");
     assert_eq!(project.classes().unwrap(), ["Contractor", "Employee"]);
 
-    // A second lock reads the fetch path of the same cache and writes the same entry.
+    // A second lock reads the fetch path of the same cache and writes the same entry and bytes.
+    let before = std::fs::read(dir.join("app/ontology.lock.json")).unwrap();
     let (code, out, err) = run_in(&dir.join("app"), &["lock"]);
     assert_eq!(code, 0, "{out}{err}");
+    assert_eq!(
+        std::fs::read(dir.join("app/ontology.lock.json")).unwrap(),
+        before,
+        "the lock is deterministic"
+    );
     clean(dir);
 }
 
@@ -453,6 +474,79 @@ fn link_folder(target: &Path, link: &Path) {
             String::from_utf8_lossy(&output.stderr)
         );
     }
+}
+
+#[test]
+fn the_locked_hash_covers_the_exact_committed_blob() {
+    let dir = folder("blob-bytes");
+    let repo = dir.join("repository");
+    std::fs::create_dir_all(repo.join("shared")).unwrap();
+    std::fs::write(repo.join(".gitattributes"), "*.yaml text eol=crlf\n").unwrap();
+    std::fs::write(
+        repo.join("shared/ontology.yaml"),
+        "name: shared\r\nversion: 1.0.0\r\nclasses:\r\n  Employee: {}\r\n",
+    )
+    .unwrap();
+    git(&repo, &["init", "--quiet"]);
+    git(&repo, &["add", "."]);
+    git(
+        &repo,
+        &[
+            "-c",
+            "user.name=Lattice Test",
+            "-c",
+            "user.email=lattice@example.test",
+            "commit",
+            "--quiet",
+            "-m",
+            "shared ontology",
+        ],
+    );
+    let sha = git(&repo, &["rev-parse", "HEAD"]);
+    let url = format!("file:///{}", repo.to_string_lossy().replace('\\', "/"));
+    app(
+        &dir,
+        &format!("git: {url}\n    rev: {sha}\n    path: shared/ontology.yaml"),
+    );
+    let (code, out, err) = run_in(&dir.join("app"), &["lock"]);
+    assert_eq!(code, 0, "{out}{err}");
+
+    let blob = git_raw(
+        &repo,
+        &["cat-file", "blob", &format!("{sha}:shared/ontology.yaml")],
+    );
+    assert!(
+        blob.windows(2).all(|pair| pair != b"\r\n"),
+        "the committed blob uses LF"
+    );
+    let cache = dir.join("app/.lattice/git");
+    let repository_folder = std::fs::read_dir(&cache)
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path();
+    let checked_out = std::fs::read(repository_folder.join("shared/ontology.yaml")).unwrap();
+    assert!(
+        checked_out.windows(2).any(|pair| pair == b"\r\n"),
+        "the working tree uses CRLF, so a working-tree read would hash other bytes"
+    );
+
+    let lock: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(dir.join("app/ontology.lock.json")).unwrap())
+            .unwrap();
+    let entry = &lock["imports"][0];
+    assert_eq!(
+        entry["blake3"].as_str().unwrap(),
+        blake3::hash(&blob).to_hex().to_string(),
+        "the lock hashes the blob"
+    );
+    let path = entry["path"].as_str().unwrap();
+    assert!(
+        !Path::new(path).is_absolute(),
+        "the lock records a relative path: {path}"
+    );
+    clean(dir);
 }
 
 #[test]
