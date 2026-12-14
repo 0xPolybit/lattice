@@ -600,7 +600,7 @@ impl ResolveState<'_> {
     fn load_git_import(&mut self, source_file: &Path, import: &Import) -> Option<schema::Schema> {
         let git = import.git.as_ref()?;
         let rev = import.rev.as_ref()?;
-        if url::Url::parse(git.value.as_str()).is_err()
+        if !schema::is_allowed_git_url(&git.value)
             || !schema::is_full_commit_sha(&rev.value)
             || !schema::is_repository_path(&import.name.value)
         {

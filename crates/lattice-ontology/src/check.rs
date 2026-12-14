@@ -192,6 +192,21 @@ fn import_source(
                 "use a URL such as https://example.org/shared.git or file:///srv/shared.git",
             ));
         }
+        if !crate::schema::is_allowed_git_url(&git.value) {
+            return Err(if crate::schema::git_url_has_userinfo(&git.value) {
+                (
+                    "the import repository URL contains embedded credentials".to_string(),
+                    "remove the user name and password from the URL, and configure credentials \
+                     with Git itself",
+                )
+            } else {
+                (
+                    "the import repository URL uses an unsupported transport".to_string(),
+                    "use an https, http, ssh, git, or file URL; transport helpers such as ext:: \
+                     are refused",
+                )
+            });
+        }
         let Some(rev) = &import.rev else {
             return Err((
                 "a Git import is missing 'rev'".to_string(),
