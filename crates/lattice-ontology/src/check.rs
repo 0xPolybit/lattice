@@ -216,10 +216,11 @@ fn import_source(
         if !crate::schema::is_full_commit_sha(&rev.value) {
             return Err((
                 format!(
-                    "the Git import revision '{}' is not a full 40-character commit SHA",
+                    "the Git import revision '{}' is not a full lowercase 40-character commit SHA",
                     rev.value
                 ),
-                "use the full commit SHA; branches, tags, and short SHAs are not accepted",
+                "use the full lowercase commit SHA; branches, tags, short SHAs, and uppercase \
+                 letters are not accepted",
             ));
         }
         if !crate::schema::is_repository_path(&import.name.value) {

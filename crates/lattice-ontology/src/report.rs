@@ -617,9 +617,9 @@ impl ResolveState<'_> {
         {
             return None;
         }
-        let rev = rev.value.to_ascii_lowercase();
-        let repo = self.git_checkout(source_file, &git.value, &rev, import)?;
-        let bytes = match git_blob(&repo, &rev, &import.name.value) {
+        let rev = rev.value.as_str();
+        let repo = self.git_checkout(source_file, &git.value, rev, import)?;
+        let bytes = match git_blob(&repo, rev, &import.name.value) {
             Ok(bytes) => bytes,
             Err(message) => {
                 self.report
@@ -630,7 +630,7 @@ impl ResolveState<'_> {
         };
         self.locked.push(LockedImport::git(
             git.value.clone(),
-            rev,
+            rev.to_string(),
             import.name.value.clone(),
             blake3::hash(&bytes).to_hex().to_string(),
         ));

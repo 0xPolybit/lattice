@@ -145,9 +145,12 @@ pub(crate) fn is_repository_path(value: &str) -> bool {
             .all(|component| matches!(component, Component::Normal(_)))
 }
 
-/// Whether a revision is a full Git commit SHA: 40 hexadecimal characters.
+/// Whether a revision is a full Git commit SHA: 40 lowercase hexadecimal characters.
 pub(crate) fn is_full_commit_sha(rev: &str) -> bool {
-    rev.len() == 40 && rev.bytes().all(|byte| byte.is_ascii_hexdigit())
+    rev.len() == 40
+        && rev
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
 }
 
 /// Whether a Git URL uses a transport that Lattice supports and carries no embedded credentials.
