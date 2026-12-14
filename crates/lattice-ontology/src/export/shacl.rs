@@ -53,11 +53,13 @@ impl Turtle<'_> {
     }
 
     fn node_shape(&mut self, class: &Class, schema: &Schema) {
-        let note: &[&str] = if flag(class.is_abstract.as_ref()) {
-            &[ABSTRACT_NOTE]
-        } else {
-            &[]
-        };
+        let mut notes = Vec::new();
+        if flag(class.is_abstract.as_ref()) {
+            notes.push(ABSTRACT_NOTE.to_string());
+        }
+        if let Some(note) = &class.deprecated {
+            notes.push(format!("Deprecated: {}", note.value));
+        }
         let mut statements: Vec<(&'static str, Vec<String>)> = vec![
             ("a", vec!["sh:NodeShape".to_string()]),
             (
@@ -68,7 +70,11 @@ impl Turtle<'_> {
                 )],
             ),
         ];
-        push_description(&mut statements, class.description.as_ref(), note);
+        push_description(
+            &mut statements,
+            class.description.as_ref(),
+            &notes.iter().map(String::as_str).collect::<Vec<_>>(),
+        );
         // The class's own properties come first, then those of its ancestors, each in its declared order.
         let mut owners = vec![class];
         owners.extend(ancestors(class, schema));
@@ -133,12 +139,18 @@ impl Turtle<'_> {
         if let Some(max) = &attribute.max {
             statements.push(("sh:maxInclusive", vec![json_number(&max.value.text)]));
         }
-        let note: &[&str] = if flag(attribute.unique.as_ref()) {
-            &[UNIQUE_NOTE]
-        } else {
-            &[]
-        };
-        push_description(&mut statements, attribute.description.as_ref(), note);
+        let mut notes = Vec::new();
+        if flag(attribute.unique.as_ref()) {
+            notes.push(UNIQUE_NOTE.to_string());
+        }
+        if let Some(note) = &attribute.deprecated {
+            notes.push(format!("Deprecated: {}", note.value));
+        }
+        push_description(
+            &mut statements,
+            attribute.description.as_ref(),
+            &notes.iter().map(String::as_str).collect::<Vec<_>>(),
+        );
         blank_node(&statements)
     }
 
@@ -166,7 +178,15 @@ impl Turtle<'_> {
             flag(relation.required.as_ref()),
             flag(relation.many.as_ref()),
         );
-        push_description(&mut statements, relation.description.as_ref(), &[]);
+        let mut notes = Vec::new();
+        if let Some(note) = &relation.deprecated {
+            notes.push(format!("Deprecated: {}", note.value));
+        }
+        push_description(
+            &mut statements,
+            relation.description.as_ref(),
+            &notes.iter().map(String::as_str).collect::<Vec<_>>(),
+        );
         blank_node(&statements)
     }
 }
