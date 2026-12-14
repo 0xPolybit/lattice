@@ -55,11 +55,30 @@ classes:
 | `version` | yes | A semantic version, such as `0.1.0` ([06](06-packages-and-networks.md)). |
 | `description` | no | One or two sentences. |
 | `namespace` | for exports | The base address for names in OWL and JSON-LD. It is an IRI (RFC 3987) with a scheme that ends in `#` or `/` and has no other `#`, such as `https://example.org/shop#`, so that a name can be joined to it. |
-| `imports` | no | A list of relative paths to shared local ontologies, such as `- path: ../shared/ontology.yaml`. `lattice lock` records each file's content hash. See [Phase 02 imports](19-phase02-implementation.md). Package imports are planned for Phase 03. |
+| `imports` | no | Shared ontology sources: a relative local path such as `- path: ../shared/ontology.yaml`, or a pinned Git file with `git`, `rev`, and `path`. `lattice lock` records every file in the resolved graph and its content hash. See [19](19-phase02-implementation.md). Package imports are planned for Phase 03. |
 | `enums` | no | Named lists of allowed values. |
 | `classes` | yes | At least one class. |
 
 An optional `mappings.yaml` beside `ontology.yaml` records correspondences between terms. It is separate from the schema file; see [Phase 02 mappings](19-phase02-implementation.md).
+
+### Imports
+
+`imports` accepts two forms:
+
+```yaml
+imports:
+  - path: ../shared/ontology.yaml
+  - git: https://example.org/team/shared.git
+    rev: 0123456789abcdef0123456789abcdef01234567
+    path: ontologies/customer.yaml
+```
+
+Local paths are relative to the file that names them and may themselves import other local or pinned
+files. A cycle is refused and named. A Git entry must name a full 40-character commit SHA; a branch, a
+tag, or a short SHA is refused. Lattice caches the repository under the project's `.lattice` folder and
+checks out the exact commit. `lattice lock` writes `ontology.lock.json` with every file in the graph and
+its BLAKE3 hash; `lattice check` refuses a changed, missing, added, or stale entry. The lock and import
+contract is in [19](19-phase02-implementation.md).
 
 ## Classes
 
@@ -68,7 +87,7 @@ An optional `mappings.yaml` beside `ontology.yaml` records correspondences betwe
 | `description` | Recommended. Used in exports and in drafting. |
 | `synonyms` | Other names for the class. Used when matching drafts and documents. |
 | `examples` | Example instances, in plain text. |
-| `is_a` | The parent class. One parent only in version 1. May name a class from a local import by its plain name, such as `Employee`. A package-qualified name is not supported yet. |
+| `is_a` | The parent class. One parent only in version 1. May name a class from an import by its plain name, such as `Employee`. A package-qualified name is not supported yet. |
 | `abstract` | `true` means no records of this class can be created directly. Used for base classes. |
 | `iri` | Optional absolute IRI that gives the class a stable identity across renames. |
 | `deprecated` | Optional non-empty note describing the deprecation and, when applicable, its replacement. |
@@ -149,7 +168,7 @@ Other checks in version 1:
 | LAT-E006 | `pattern` is not a valid regular expression | error |
 | LAT-E007 | `min` is greater than `max` | error |
 | LAT-E008 | `unique` combined with `many` | error |
-| LAT-E009 | An import or package reference that cannot be used: the old package form, a path that is not relative or is repeated, a missing or stale `ontology.lock.json`, an imported ontology with errors, or a package-qualified class name | error |
+| LAT-E009 | An import or package reference that cannot be used: the old package form, a path that is not relative or is repeated, a Git revision that is not a full commit SHA, a missing or stale `ontology.lock.json`, an imported ontology with errors, or a package-qualified class name | error |
 | LAT-W001 | Name does not follow the convention | warning |
 | LAT-W002 | Class has no description | warning |
 | LAT-W003 | `unit` used on a non-numeric type | warning |
@@ -177,7 +196,7 @@ The reader and the shape checks add codes that the table above does not list. Ea
 | LAT-E021 | An identity IRI is not absolute, or a deprecation note is empty | error |
 | LAT-E022 | A mapping names an unknown term, uses an unsupported match type, or has empty evidence | error |
 
-Four rules apply in version 1. `imports` accepts direct local paths only, and the lock file must match them: the old package form, a path that is not relative, a repeated path, and a package-qualified class name such as `schema-core:Party` each produce LAT-E009. A `pattern` must be a valid regular expression in Rust's syntax (LAT-E006). A parent or relation target may name a class from a local import, and an attribute type may name an enum from one, by plain name ([19](19-phase02-implementation.md)). The exports may need a simpler pattern, and that check comes with the exporters.
+Four rules apply in version 1. `imports` accepts relative local paths and pinned Git files, and the lock file must match the whole graph: the old package form, a path that is not relative, a repeated source, a Git revision that is not a full 40-character commit SHA, a Git path outside the repository, and a package-qualified class name such as `schema-core:Party` each produce LAT-E009. A `pattern` must be a valid regular expression in Rust's syntax (LAT-E006). A parent or relation target may name a class from an import, and an attribute type may name an enum from one, by plain name ([19](19-phase02-implementation.md)). The exports may need a simpler pattern, and that check comes with the exporters.
 
 ## How each concept maps to other formats
 
