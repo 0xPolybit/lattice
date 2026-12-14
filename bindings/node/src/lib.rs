@@ -255,7 +255,7 @@ impl Project {
             .map_err(|error| project_error(&env, error))
     }
 
-    /// The design in one format: `owl`, `shacl`, `jsonschema`, `python`, `typescript`, or `markdown`. The text is what
+    /// The design in one format: `owl`, `shacl`, `jsonschema`, `python`, `typescript`, `markdown`, or `linkml`. The text is what
     /// `lattice export` writes.
     #[napi]
     pub fn export(&self, env: Env, format: String) -> Result<String> {
