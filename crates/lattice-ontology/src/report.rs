@@ -150,7 +150,7 @@ pub fn write_import_lock(path: &Path) -> Result<usize, LockError> {
     }
     let authored_classes = schema.classes.len();
     let authored_enums = schema.enums.len();
-    let locked_imports = resolve_imports(path, &mut schema, &mut report);
+    let locked_imports = resolve_imports(path, &mut schema, &mut report, GitAccess::Network);
     load_mappings(path, &mut schema, &mut report);
     check::check_resolved(
         &schema,
@@ -337,7 +337,7 @@ fn load_project_bytes(path: &Path, bytes: &[u8]) -> Loaded {
     }
     let authored_classes = schema.classes.len();
     let authored_enums = schema.enums.len();
-    let locked_imports = resolve_imports(path, &mut schema, &mut report);
+    let locked_imports = resolve_imports(path, &mut schema, &mut report, GitAccess::CacheOnly);
     load_mappings(path, &mut schema, &mut report);
     if !locked_imports.is_empty() {
         verify_import_lock(path, &schema.imports, &locked_imports, &mut report);
@@ -426,11 +426,20 @@ fn load_mappings_file(mapping_path: &Path, schema: &mut schema::Schema, report: 
     }
 }
 
+/// Whether resolving a Git import may reach the network. Only `lattice lock` may clone or fetch; every
+/// read-only command uses the cache that `lock` wrote.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum GitAccess {
+    CacheOnly,
+    Network,
+}
+
 /// Resolves, validates, and adds the whole local and pinned Git import graph to the in-memory view.
 fn resolve_imports(
     path: &Path,
     schema: &mut schema::Schema,
     report: &mut Report,
+    git_access: GitAccess,
 ) -> Vec<LockedImport> {
     let parent = path
         .parent()
@@ -439,6 +448,7 @@ fn resolve_imports(
     let root_dir = std::fs::canonicalize(parent).unwrap_or_else(|_| normalize_path(parent));
     let mut state = ResolveState {
         root_dir,
+        git_access,
         report,
         visited: HashSet::new(),
         stack: Vec::new(),
@@ -453,6 +463,7 @@ fn resolve_imports(
 
 struct ResolveState<'a> {
     root_dir: PathBuf,
+    git_access: GitAccess,
     report: &'a mut Report,
     /// Files whose terms are already in the resolved view.
     visited: HashSet<PathBuf>,
@@ -658,8 +669,9 @@ impl ResolveState<'_> {
         Some(imported)
     }
 
-    /// Clones or fetches the repository into the project's `.lattice` cache, checks out the exact
-    /// commit, and returns the cache path. Every Git call receives its arguments as an array.
+    /// Returns the cached repository for `url`. Only `lattice lock` clones or fetches and checks out the
+    /// exact commit; a read-only command reads an existing cache and refuses when it is missing. Every
+    /// Git call receives its arguments as an array.
     fn git_checkout(
         &mut self,
         source_file: &Path,
@@ -669,13 +681,12 @@ impl ResolveState<'_> {
     ) -> Option<PathBuf> {
         let lattice = plain_path(&self.root_dir).join(".lattice");
         let cache = lattice.join("git");
+        let network = self.git_access == GitAccess::Network;
         for folder in [&lattice, &cache] {
-            if let Err(error) = ensure_real_directory(folder) {
-                self.report.diagnostics.push(import_diagnostic(
-                    import,
-                    source_file,
-                    format!("cannot create the Git cache {}: {error}", folder.display()),
-                ));
+            if let Err(message) = ensure_cache_root(folder, &self.root_dir, network) {
+                self.report
+                    .diagnostics
+                    .push(import_diagnostic(import, source_file, message));
                 return None;
             }
         }
@@ -701,6 +712,40 @@ impl ResolveState<'_> {
                 return None;
             }
         };
+        if exists {
+            match std::fs::canonicalize(&repo) {
+                Ok(path) if path.starts_with(&self.root_dir) => {}
+                Ok(_) => {
+                    self.report.diagnostics.push(import_diagnostic(
+                        import,
+                        source_file,
+                        format!(
+                            "the Git cache {} resolves outside the project",
+                            repo.display()
+                        ),
+                    ));
+                    return None;
+                }
+                Err(error) => {
+                    self.report.diagnostics.push(import_diagnostic(
+                        import,
+                        source_file,
+                        format!("cannot read the Git cache {}: {error}", repo.display()),
+                    ));
+                    return None;
+                }
+            }
+        } else if !network {
+            self.report.diagnostics.push(import_diagnostic(
+                import,
+                source_file,
+                format!(
+                    "the Git cache {} is missing; run `lattice lock` to clone it",
+                    repo.display()
+                ),
+            ));
+            return None;
+        }
         if !exists {
             let output = git_command()
                 .arg("clone")
@@ -718,7 +763,7 @@ impl ResolveState<'_> {
             ) {
                 return None;
             }
-        } else {
+        } else if network {
             let output = git_command()
                 .arg("-C")
                 .arg(&repo)
@@ -735,7 +780,7 @@ impl ResolveState<'_> {
             }
         }
         let mut found = git_commit_exists(&repo, rev);
-        if !found {
+        if !found && network {
             let output = git_command()
                 .arg("-C")
                 .arg(&repo)
@@ -753,68 +798,73 @@ impl ResolveState<'_> {
             found = git_commit_exists(&repo, rev);
         }
         if !found {
-            self.report.diagnostics.push(import_diagnostic(
+            let message = if network {
+                format!("the pinned revision {rev} is not in the repository")
+            } else {
+                format!("the pinned revision {rev} is not in the Git cache; run `lattice lock`")
+            };
+            self.report
+                .diagnostics
+                .push(import_diagnostic(import, source_file, message));
+            return None;
+        }
+        if network {
+            let output = git_command()
+                .arg("-C")
+                .arg(&repo)
+                .args([
+                    "-c",
+                    "advice.detachedHead=false",
+                    "checkout",
+                    "--quiet",
+                    "--detach",
+                    "--force",
+                    rev,
+                ])
+                .output();
+            if !git_succeeded(
+                output,
                 import,
                 source_file,
-                format!("the pinned revision {rev} is not in the repository"),
-            ));
-            return None;
-        }
-        let output = git_command()
-            .arg("-C")
-            .arg(&repo)
-            .args([
-                "-c",
-                "advice.detachedHead=false",
-                "checkout",
-                "--quiet",
-                "--detach",
-                "--force",
-                rev,
-            ])
-            .output();
-        if !git_succeeded(
-            output,
-            import,
-            source_file,
-            "check out the pinned revision",
-            self.report,
-        ) {
-            return None;
-        }
-        let head = git_command()
-            .arg("-C")
-            .arg(&repo)
-            .args(["rev-parse", "HEAD"])
-            .output();
-        match head {
-            Ok(output) if output.status.success() => {
-                let actual = String::from_utf8_lossy(&output.stdout).trim().to_string();
-                if !actual.eq_ignore_ascii_case(rev) {
+                "check out the pinned revision",
+                self.report,
+            ) {
+                return None;
+            }
+            let head = git_command()
+                .arg("-C")
+                .arg(&repo)
+                .args(["rev-parse", "HEAD"])
+                .output();
+            match head {
+                Ok(output) if output.status.success() => {
+                    let actual = String::from_utf8_lossy(&output.stdout).trim().to_string();
+                    if actual != rev {
+                        self.report.diagnostics.push(import_diagnostic(
+                            import,
+                            source_file,
+                            format!("the checked-out revision is {actual}, not {rev}"),
+                        ));
+                        return None;
+                    }
+                }
+                Ok(output) => {
+                    let detail = git_detail(&output);
                     self.report.diagnostics.push(import_diagnostic(
                         import,
                         source_file,
-                        format!("the checked-out revision is {actual}, not {rev}"),
+                        format!("cannot read the checked-out revision: {detail}"),
                     ));
                     return None;
                 }
-            }
-            Ok(output) => {
-                let detail = git_detail(&output);
-                self.report.diagnostics.push(import_diagnostic(
-                    import,
-                    source_file,
-                    format!("cannot read the checked-out revision: {detail}"),
-                ));
-                return None;
-            }
-            Err(error) => {
-                self.report.diagnostics.push(import_diagnostic(
-                    import,
-                    source_file,
-                    format!("cannot run git: {error}"),
-                ));
-                return None;
+                Err(error) => {
+                    self.report.diagnostics.push(import_diagnostic(
+                        import,
+                        source_file,
+                        format!("cannot run git: {error}"),
+                    ));
+                    return None;
+                }
             }
         }
         Some(repo)
@@ -852,6 +902,46 @@ fn conflicting_term(schema: &schema::Schema, imported: &schema::Schema) -> Optio
                 })
         })
         .map(str::to_string)
+}
+
+/// Accepts a real cache folder inside `root`, creating it when `create` is set. A link, a folder that
+/// resolves outside the project, or a missing folder in read-only mode is refused with the reason.
+fn ensure_cache_root(path: &Path, root: &Path, create: bool) -> Result<(), String> {
+    match std::fs::symlink_metadata(path) {
+        Ok(metadata) if metadata.is_dir() && !metadata.file_type().is_symlink() => {}
+        Ok(_) => {
+            return Err(format!(
+                "the Git cache {} is not a real folder",
+                path.display()
+            ))
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            if !create {
+                return Err(format!(
+                    "the Git cache {} is missing; run `lattice lock` to create it",
+                    path.display()
+                ));
+            }
+            ensure_real_directory(path).map_err(|error| {
+                format!("cannot create the Git cache {}: {error}", path.display())
+            })?;
+        }
+        Err(error) => {
+            return Err(format!(
+                "cannot inspect the Git cache {}: {error}",
+                path.display()
+            ))
+        }
+    }
+    let canonical = std::fs::canonicalize(path)
+        .map_err(|error| format!("cannot read the Git cache {}: {error}", path.display()))?;
+    if !canonical.starts_with(root) {
+        return Err(format!(
+            "the Git cache {} resolves outside the project",
+            path.display()
+        ));
+    }
+    Ok(())
 }
 
 /// A command for Git with prompting turned off, so that a missing credential fails instead of waiting.

@@ -353,11 +353,11 @@ fn a_symlink_or_submodule_cannot_be_the_pinned_file() {
         "app-symlink",
         &format!("git: {url}\n    rev: {symlink}\n    path: shared/ontology.yaml"),
     );
-    let (code, out, _) = run_in(&dir.join("app-symlink"), &["check"]);
-    assert_eq!(code, 1, "{out}");
+    let (code, out, err) = run_in(&dir.join("app-symlink"), &["lock"]);
+    assert_eq!(code, 1, "{out}{err}");
     assert!(
-        out.contains("shared/ontology.yaml is a symbolic link"),
-        "{out}"
+        format!("{out}{err}").contains("shared/ontology.yaml is a symbolic link"),
+        "{out}{err}"
     );
 
     app_named(
@@ -365,9 +365,12 @@ fn a_symlink_or_submodule_cannot_be_the_pinned_file() {
         "app-submodule",
         &format!("git: {url}\n    rev: {submodule}\n    path: vendor/ontology"),
     );
-    let (code, out, _) = run_in(&dir.join("app-submodule"), &["check"]);
-    assert_eq!(code, 1, "{out}");
-    assert!(out.contains("vendor/ontology is a submodule"), "{out}");
+    let (code, out, err) = run_in(&dir.join("app-submodule"), &["lock"]);
+    assert_eq!(code, 1, "{out}{err}");
+    assert!(
+        format!("{out}{err}").contains("vendor/ontology is a submodule"),
+        "{out}{err}"
+    );
     clean(dir);
 }
 
@@ -387,5 +390,39 @@ fn a_pinned_path_that_begins_with_a_dash_is_read_as_a_path() {
     assert_eq!(code, 0, "{out}{err}");
     let (code, out, err) = run_in(&dir.join("app"), &["check"]);
     assert_eq!(code, 0, "{out}{err}");
+    clean(dir);
+}
+
+#[test]
+fn read_only_commands_use_the_cache_without_cloning_or_fetching() {
+    let dir = folder("read-only");
+    let (url, sha) = repository(&dir);
+    app(
+        &dir,
+        &format!("git: {url}\n    rev: {sha}\n    path: shared/ontology.yaml"),
+    );
+
+    let (code, out, _) = run_in(&dir.join("app"), &["check"]);
+    assert_eq!(code, 1, "{out}");
+    assert!(out.contains("run `lattice lock`"), "{out}");
+    assert!(
+        !dir.join("app/.lattice").exists(),
+        "check must not create the Git cache"
+    );
+
+    let (code, out, err) = run_in(&dir.join("app"), &["lock"]);
+    assert_eq!(code, 0, "{out}{err}");
+    std::fs::remove_dir_all(dir.join("repository")).expect("the source repository is removed");
+
+    let (code, out, err) = run_in(&dir.join("app"), &["check"]);
+    assert_eq!(code, 0, "{out}{err}");
+    let (code, out, err) = run_in(&dir.join("app"), &["show"]);
+    assert_eq!(code, 0, "{out}{err}");
+    assert!(out.contains("Employee"), "{out}");
+    let project = Project::open(&dir.join("app")).expect("the project opens from the cache");
+    assert_eq!(project.classes().unwrap(), ["Contractor", "Employee"]);
+
+    let (code, _, _) = run_in(&dir.join("app"), &["lock"]);
+    assert_eq!(code, 1, "lock is the only command that fetches");
     clean(dir);
 }
