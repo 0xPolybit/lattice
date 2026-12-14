@@ -2,13 +2,14 @@
 
 use std::collections::HashSet;
 use std::io::Read;
-use std::path::Path;
+use std::path::{Component, Path, PathBuf};
+use std::process::{Command, Output};
 
 use serde::{Deserialize, Serialize};
 
 use crate::check;
 use crate::diagnostic::{Diagnostic, Severity};
-use crate::files::write_file_atomic_bytes;
+use crate::files::{ensure_real_directory, write_file_atomic_bytes};
 use crate::schema;
 use crate::schema::Import;
 use crate::yaml;
@@ -116,7 +117,7 @@ pub(crate) fn load_file_bytes(path: &Path, bytes: &[u8]) -> Loaded {
     load_project_bytes(path, bytes)
 }
 
-/// Creates or refreshes the explicit lock for a project's direct local imports.
+/// Creates or refreshes the explicit lock for a project's import graph.
 pub fn write_import_lock(path: &Path) -> Result<usize, LockError> {
     let bytes = match read_contents(path).map_err(|error| {
         LockError::Io(std::io::Error::new(
@@ -149,7 +150,7 @@ pub fn write_import_lock(path: &Path) -> Result<usize, LockError> {
     }
     let authored_classes = schema.classes.len();
     let authored_enums = schema.enums.len();
-    let locked_imports = resolve_direct_imports(path, &mut schema, &mut report);
+    let locked_imports = resolve_imports(path, &mut schema, &mut report);
     load_mappings(path, &mut schema, &mut report);
     check::check_resolved(
         &schema,
@@ -180,7 +181,7 @@ pub fn write_import_lock(path: &Path) -> Result<usize, LockError> {
     }
 
     let lock = ImportLock {
-        format: 1,
+        format: LOCK_FORMAT,
         imports: locked_imports,
     };
     let mut lock_bytes = serde_json::to_vec_pretty(&lock).map_err(|error| {
@@ -225,6 +226,8 @@ impl std::fmt::Display for LockError {
 
 impl std::error::Error for LockError {}
 
+const LOCK_FORMAT: u8 = 2;
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct ImportLock {
@@ -232,18 +235,59 @@ struct ImportLock {
     imports: Vec<LockedImport>,
 }
 
+/// One file in the import graph. A local import records its path relative to the root ontology's
+/// folder. A pinned Git import records the repository, the revision, and the file path inside it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct LockedImport {
-    path: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    git: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    rev: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    path: Option<String>,
     blake3: String,
 }
 
+impl LockedImport {
+    fn local(path: String, blake3: String) -> Self {
+        LockedImport {
+            git: None,
+            rev: None,
+            path: Some(path),
+            blake3,
+        }
+    }
+
+    fn git(git: String, rev: String, path: String, blake3: String) -> Self {
+        LockedImport {
+            git: Some(git),
+            rev: Some(rev),
+            path: Some(path),
+            blake3,
+        }
+    }
+
+    /// The entry without its content hash, which is what identifies it in the lock.
+    fn same_file(&self, other: &LockedImport) -> bool {
+        self.git == other.git && self.path == other.path
+    }
+
+    fn describe(&self) -> String {
+        match (&self.git, &self.path) {
+            (Some(git), Some(path)) => format!("git {git} path {path}"),
+            (None, Some(path)) => path.clone(),
+            _ => "(unknown file)".to_string(),
+        }
+    }
+}
+
 fn import_lock_path(ontology_path: &Path) -> std::path::PathBuf {
-    ontology_path
+    let folder = ontology_path
         .parent()
-        .unwrap_or_else(|| Path::new("."))
-        .join("ontology.lock.json")
+        .filter(|parent| !parent.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    folder.join("ontology.lock.json")
 }
 
 fn import_diagnostic(import: &Import, message: impl Into<String>) -> Diagnostic {
@@ -279,7 +323,7 @@ fn load_project_bytes(path: &Path, bytes: &[u8]) -> Loaded {
     }
     let authored_classes = schema.classes.len();
     let authored_enums = schema.enums.len();
-    let locked_imports = resolve_direct_imports(path, &mut schema, &mut report);
+    let locked_imports = resolve_imports(path, &mut schema, &mut report);
     load_mappings(path, &mut schema, &mut report);
     if !locked_imports.is_empty() {
         verify_import_lock(path, &schema.imports, &locked_imports, &mut report);
@@ -358,59 +402,131 @@ fn load_mappings(path: &Path, schema: &mut schema::Schema, report: &mut Report) 
     }
 }
 
-/// Resolves, validates, and adds direct local imports to the in-memory view.
-fn resolve_direct_imports(
+/// Resolves, validates, and adds the whole local and pinned Git import graph to the in-memory view.
+fn resolve_imports(
     path: &Path,
     schema: &mut schema::Schema,
     report: &mut Report,
 ) -> Vec<LockedImport> {
-    let mut locked_imports = Vec::with_capacity(schema.imports.len());
-    let mut seen_paths = HashSet::new();
-    for import in &schema.imports {
-        if import.range.is_some()
-            || import.name.value.trim().is_empty()
-            || !seen_paths.insert(import.name.value.as_str())
-        {
-            continue;
+    let parent = path
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    let root_dir = std::fs::canonicalize(parent).unwrap_or_else(|_| normalize_path(parent));
+    let mut state = ResolveState {
+        root_dir,
+        report,
+        visited: HashSet::new(),
+        stack: Vec::new(),
+        locked: Vec::new(),
+    };
+    if let Ok(root) = std::fs::canonicalize(path) {
+        state.stack.push(root);
+    }
+    state.merge_imports(path, schema);
+    state.locked
+}
+
+struct ResolveState<'a> {
+    root_dir: PathBuf,
+    report: &'a mut Report,
+    /// Files whose terms are already in the resolved view.
+    visited: HashSet<PathBuf>,
+    /// The files on the current import path, which is how a cycle is found.
+    stack: Vec<PathBuf>,
+    locked: Vec<LockedImport>,
+}
+
+impl ResolveState<'_> {
+    /// Resolves each import of `source_file` into `schema`, in the order the file lists them.
+    fn merge_imports(&mut self, source_file: &Path, schema: &mut schema::Schema) {
+        let imports = schema.imports.clone();
+        for import in &imports {
+            let Some(imported) = self.load_import(source_file, import) else {
+                continue;
+            };
+            if let Some(name) = conflicting_term(schema, &imported) {
+                self.report.diagnostics.push(import_diagnostic(
+                    import,
+                    format!(
+                        "imported ontology {} repeats the term '{name}'",
+                        self.describe_source(source_file)
+                    ),
+                ));
+                continue;
+            }
+            schema.enums.extend(imported.enums);
+            schema.classes.extend(imported.classes);
         }
+    }
+
+    fn load_import(&mut self, source_file: &Path, import: &Import) -> Option<schema::Schema> {
+        if import.range.is_some() || import.name.value.trim().is_empty() {
+            return None;
+        }
+        if import.is_git() {
+            return self.load_git_import(import);
+        }
+        self.load_local_import(source_file, import)
+    }
+
+    fn load_local_import(&mut self, source_file: &Path, import: &Import) -> Option<schema::Schema> {
         if !schema::is_relative_import_path(&import.name.value) {
-            continue;
+            return None;
         }
-        let import_path = Path::new(&import.name.value);
-        let resolved = path
+        let folder = source_file
             .parent()
-            .unwrap_or_else(|| Path::new("."))
-            .join(import_path);
-        let import_bytes = match read_contents(&resolved) {
+            .filter(|parent| !parent.as_os_str().is_empty())
+            .unwrap_or_else(|| Path::new("."));
+        let resolved = normalize_path(&folder.join(&import.name.value));
+        let identity = std::fs::canonicalize(&resolved).unwrap_or_else(|_| resolved.clone());
+        if let Some(index) = self.stack.iter().position(|path| path == &identity) {
+            let cycle = self
+                .stack
+                .iter()
+                .skip(index)
+                .chain(std::iter::once(&identity))
+                .map(|path| self.lock_name(path))
+                .collect::<Vec<_>>()
+                .join(" -> ");
+            self.report
+                .diagnostics
+                .push(import_diagnostic(import, format!("import cycle: {cycle}")));
+            return None;
+        }
+        if self.visited.contains(&identity) {
+            return None;
+        }
+        let bytes = match read_contents(&resolved) {
             Ok(Contents::Bytes(bytes)) => bytes,
             Ok(Contents::TooLarge(len)) => {
-                report.diagnostics.push(import_diagnostic(
+                self.report.diagnostics.push(import_diagnostic(
                     import,
                     format!(
                         "imported ontology is {len} bytes, over the {} byte limit",
                         yaml::MAX_BYTES
                     ),
                 ));
-                continue;
+                return None;
             }
             Err(error) => {
-                report.diagnostics.push(import_diagnostic(
+                self.report.diagnostics.push(import_diagnostic(
                     import,
                     format!(
                         "cannot read imported ontology {}: {error}",
                         resolved.display()
                     ),
                 ));
-                continue;
+                return None;
             }
         };
-        locked_imports.push(LockedImport {
-            path: import.name.value.clone(),
-            blake3: blake3::hash(&import_bytes).to_hex().to_string(),
-        });
-        let (imported, mut imported_report) = parse_bytes(&import_bytes);
-        let Some(imported) = imported else {
-            report.diagnostics.push(import_diagnostic(
+        self.locked.push(LockedImport::local(
+            self.lock_name(&identity),
+            blake3::hash(&bytes).to_hex().to_string(),
+        ));
+        let (mut imported, mut imported_report) = parse_bytes(&bytes);
+        let Some(mut imported) = imported.take() else {
+            self.report.diagnostics.push(import_diagnostic(
                 import,
                 format!(
                     "imported ontology {} cannot be read: {}",
@@ -418,21 +534,25 @@ fn resolve_direct_imports(
                     error_details(&imported_report)
                 ),
             ));
-            continue;
+            return None;
         };
         if !imported.imports.is_empty() {
-            report.diagnostics.push(import_diagnostic(
-                import,
-                format!(
-                    "imported ontology {} has imports of its own, which are not supported yet",
-                    resolved.display()
-                ),
-            ));
-            continue;
+            let authored_classes = imported.classes.len();
+            let authored_enums = imported.enums.len();
+            self.stack.push(identity.clone());
+            self.merge_imports(&resolved, &mut imported);
+            self.stack.pop();
+            check::check_resolved(
+                &imported,
+                authored_classes,
+                authored_enums,
+                &mut imported_report.diagnostics,
+            );
+        } else {
+            check::check(&imported, &mut imported_report.diagnostics);
         }
-        check::check(&imported, &mut imported_report.diagnostics);
         if imported_report.has_errors() {
-            report.diagnostics.push(import_diagnostic(
+            self.report.diagnostics.push(import_diagnostic(
                 import,
                 format!(
                     "imported ontology {} has errors: {}",
@@ -440,39 +560,353 @@ fn resolve_direct_imports(
                     first_error(&imported_report)
                 ),
             ));
-            continue;
+            return None;
         }
-        let conflict = imported
-            .classes
-            .iter()
-            .map(|class| class.name.value.as_str())
-            .find(|name| schema.classes.iter().any(|class| class.name.value == *name))
-            .or_else(|| {
-                imported
-                    .enums
-                    .iter()
-                    .map(|enum_def| enum_def.name.value.as_str())
-                    .find(|name| {
-                        schema
-                            .enums
-                            .iter()
-                            .any(|enum_def| enum_def.name.value == *name)
-                    })
-            });
-        if let Some(name) = conflict {
-            report.diagnostics.push(import_diagnostic(
+        self.visited.insert(identity);
+        Some(imported)
+    }
+
+    fn load_git_import(&mut self, import: &Import) -> Option<schema::Schema> {
+        let git = import.git.as_ref()?;
+        let rev = import.rev.as_ref()?;
+        if url::Url::parse(git.value.as_str()).is_err()
+            || !schema::is_full_commit_sha(&rev.value)
+            || !schema::is_repository_path(&import.name.value)
+        {
+            return None;
+        }
+        let rev = rev.value.to_ascii_lowercase();
+        let repo = self.git_checkout(&git.value, &rev, import)?;
+        let canonical_repo = std::fs::canonicalize(&repo).unwrap_or_else(|_| repo.clone());
+        let file = repo.join(&import.name.value);
+        let canonical_file = match std::fs::canonicalize(&file) {
+            Ok(file) => file,
+            Err(error) => {
+                self.report.diagnostics.push(import_diagnostic(
+                    import,
+                    format!("cannot read the pinned file {}: {error}", import.name.value),
+                ));
+                return None;
+            }
+        };
+        if !canonical_file.starts_with(&canonical_repo) {
+            self.report.diagnostics.push(import_diagnostic(
                 import,
                 format!(
-                    "imported ontology {} repeats the term '{name}'",
-                    resolved.display()
+                    "the pinned path {} points outside the repository",
+                    import.name.value
                 ),
             ));
-            continue;
+            return None;
         }
-        schema.enums.extend(imported.enums);
-        schema.classes.extend(imported.classes);
+        let bytes = match read_contents(&canonical_file) {
+            Ok(Contents::Bytes(bytes)) => bytes,
+            Ok(Contents::TooLarge(len)) => {
+                self.report.diagnostics.push(import_diagnostic(
+                    import,
+                    format!(
+                        "the pinned file is {len} bytes, over the {} byte limit",
+                        yaml::MAX_BYTES
+                    ),
+                ));
+                return None;
+            }
+            Err(error) => {
+                self.report.diagnostics.push(import_diagnostic(
+                    import,
+                    format!("cannot read the pinned file: {error}"),
+                ));
+                return None;
+            }
+        };
+        self.locked.push(LockedImport::git(
+            git.value.clone(),
+            rev,
+            import.name.value.clone(),
+            blake3::hash(&bytes).to_hex().to_string(),
+        ));
+        let (imported, mut imported_report) = parse_bytes(&bytes);
+        let Some(imported) = imported else {
+            self.report.diagnostics.push(import_diagnostic(
+                import,
+                format!(
+                    "the pinned ontology cannot be read: {}",
+                    error_details(&imported_report)
+                ),
+            ));
+            return None;
+        };
+        if !imported.imports.is_empty() {
+            self.report.diagnostics.push(import_diagnostic(
+                import,
+                "a pinned Git ontology cannot have imports of its own yet",
+            ));
+            return None;
+        }
+        check::check(&imported, &mut imported_report.diagnostics);
+        if imported_report.has_errors() {
+            self.report.diagnostics.push(import_diagnostic(
+                import,
+                format!(
+                    "the pinned ontology has errors: {}",
+                    first_error(&imported_report)
+                ),
+            ));
+            return None;
+        }
+        Some(imported)
     }
-    locked_imports
+
+    /// Clones or fetches the repository into the project's `.lattice` cache, checks out the exact
+    /// commit, and returns the cache path. Every Git call receives its arguments as an array.
+    fn git_checkout(&mut self, url: &str, rev: &str, import: &Import) -> Option<PathBuf> {
+        let lattice = self.root_dir.join(".lattice");
+        let cache = lattice.join("git");
+        for folder in [&lattice, &cache] {
+            if let Err(error) = ensure_real_directory(folder) {
+                self.report.diagnostics.push(import_diagnostic(
+                    import,
+                    format!("cannot create the Git cache {}: {error}", folder.display()),
+                ));
+                return None;
+            }
+        }
+        let name = blake3::hash(url.as_bytes()).to_hex().to_string();
+        let repo = cache.join(name);
+        let exists = match std::fs::symlink_metadata(&repo) {
+            Ok(metadata) if metadata.is_dir() && !metadata.file_type().is_symlink() => true,
+            Ok(_) => {
+                self.report.diagnostics.push(import_diagnostic(
+                    import,
+                    format!("the Git cache {} is not a real folder", repo.display()),
+                ));
+                return None;
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => false,
+            Err(error) => {
+                self.report.diagnostics.push(import_diagnostic(
+                    import,
+                    format!("cannot inspect the Git cache {}: {error}", repo.display()),
+                ));
+                return None;
+            }
+        };
+        if !exists {
+            let output = git_command()
+                .arg("clone")
+                .arg("--quiet")
+                .arg(url)
+                .arg(&repo)
+                .output();
+            if !git_succeeded(output, import, "clone the repository", self.report) {
+                return None;
+            }
+        } else {
+            let output = git_command()
+                .arg("-C")
+                .arg(&repo)
+                .args(["fetch", "--quiet", "origin"])
+                .output();
+            if !git_succeeded(output, import, "fetch the repository", self.report) {
+                return None;
+            }
+        }
+        let mut found = git_commit_exists(&repo, rev);
+        if !found {
+            let output = git_command()
+                .arg("-C")
+                .arg(&repo)
+                .args(["fetch", "--quiet", "origin", rev])
+                .output();
+            if !git_succeeded(output, import, "fetch the pinned revision", self.report) {
+                return None;
+            }
+            found = git_commit_exists(&repo, rev);
+        }
+        if !found {
+            self.report.diagnostics.push(import_diagnostic(
+                import,
+                format!("the pinned revision {rev} is not in the repository"),
+            ));
+            return None;
+        }
+        let output = git_command()
+            .arg("-C")
+            .arg(&repo)
+            .args([
+                "-c",
+                "advice.detachedHead=false",
+                "checkout",
+                "--quiet",
+                "--detach",
+                "--force",
+                rev,
+            ])
+            .output();
+        if !git_succeeded(output, import, "check out the pinned revision", self.report) {
+            return None;
+        }
+        let head = git_command()
+            .arg("-C")
+            .arg(&repo)
+            .args(["rev-parse", "HEAD"])
+            .output();
+        match head {
+            Ok(output) if output.status.success() => {
+                let actual = String::from_utf8_lossy(&output.stdout).trim().to_string();
+                if !actual.eq_ignore_ascii_case(rev) {
+                    self.report.diagnostics.push(import_diagnostic(
+                        import,
+                        format!("the checked-out revision is {actual}, not {rev}"),
+                    ));
+                    return None;
+                }
+            }
+            Ok(output) => {
+                let detail = git_detail(&output);
+                self.report.diagnostics.push(import_diagnostic(
+                    import,
+                    format!("cannot read the checked-out revision: {detail}"),
+                ));
+                return None;
+            }
+            Err(error) => {
+                self.report.diagnostics.push(import_diagnostic(
+                    import,
+                    format!("cannot run git: {error}"),
+                ));
+                return None;
+            }
+        }
+        Some(repo)
+    }
+
+    /// A path for a message or lock entry: relative to the root ontology's folder, with `/` separators.
+    fn lock_name(&self, path: &Path) -> String {
+        relative_path(&self.root_dir, path)
+            .unwrap_or_else(|| path.to_path_buf())
+            .to_string_lossy()
+            .replace('\\', "/")
+    }
+
+    fn describe_source(&self, source_file: &Path) -> String {
+        self.lock_name(source_file)
+    }
+}
+
+fn conflicting_term(schema: &schema::Schema, imported: &schema::Schema) -> Option<String> {
+    imported
+        .classes
+        .iter()
+        .map(|class| class.name.value.as_str())
+        .find(|name| schema.classes.iter().any(|class| class.name.value == *name))
+        .or_else(|| {
+            imported
+                .enums
+                .iter()
+                .map(|enum_def| enum_def.name.value.as_str())
+                .find(|name| {
+                    schema
+                        .enums
+                        .iter()
+                        .any(|enum_def| enum_def.name.value == *name)
+                })
+        })
+        .map(str::to_string)
+}
+
+/// A command for Git with prompting turned off, so that a missing credential fails instead of waiting.
+fn git_command() -> Command {
+    let mut command = Command::new("git");
+    command.env("GIT_TERMINAL_PROMPT", "0");
+    command
+}
+
+fn git_commit_exists(repo: &Path, rev: &str) -> bool {
+    let commit = format!("{rev}^{{commit}}");
+    git_command()
+        .arg("-C")
+        .arg(repo)
+        .args(["rev-parse", "--verify", "--quiet", &commit])
+        .output()
+        .is_ok_and(|output| output.status.success())
+}
+
+/// Reports a failed Git command with its stderr. Returns whether the command succeeded.
+fn git_succeeded(
+    output: std::io::Result<Output>,
+    import: &Import,
+    action: &str,
+    report: &mut Report,
+) -> bool {
+    match output {
+        Ok(output) if output.status.success() => true,
+        Ok(output) => {
+            report.diagnostics.push(import_diagnostic(
+                import,
+                format!("cannot {action}: {}", git_detail(&output)),
+            ));
+            false
+        }
+        Err(error) => {
+            report.diagnostics.push(import_diagnostic(
+                import,
+                format!("cannot run git to {action}: {error}"),
+            ));
+            false
+        }
+    }
+}
+
+fn git_detail(output: &Output) -> String {
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    let detail = stderr.trim();
+    let detail = if detail.is_empty() {
+        output.status.to_string()
+    } else {
+        detail.to_string()
+    };
+    detail.chars().take(2000).collect()
+}
+
+/// The path of `target` relative to `base`, when both share a root. Both are expected to be
+/// normalized or canonical.
+fn relative_path(base: &Path, target: &Path) -> Option<PathBuf> {
+    let base: Vec<Component<'_>> = base.components().collect();
+    let target: Vec<Component<'_>> = target.components().collect();
+    let common = base
+        .iter()
+        .zip(&target)
+        .take_while(|(left, right)| left == right)
+        .count();
+    if common == 0 {
+        return None;
+    }
+    let mut out = PathBuf::new();
+    for _ in common..base.len() {
+        out.push("..");
+    }
+    for component in &target[common..] {
+        out.push(component.as_os_str());
+    }
+    Some(out)
+}
+
+/// Removes `.` and resolves `..` in a path without reading the file system.
+fn normalize_path(path: &Path) -> PathBuf {
+    let mut out = PathBuf::new();
+    for component in path.components() {
+        match component {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                if !out.pop() {
+                    out.push(component.as_os_str());
+                }
+            }
+            _ => out.push(component.as_os_str()),
+        }
+    }
+    out
 }
 
 fn verify_import_lock(
@@ -482,11 +916,7 @@ fn verify_import_lock(
     report: &mut Report,
 ) {
     let lock_path = import_lock_path(ontology_path);
-    let Some(first) = actual.first().and_then(|locked| {
-        imports
-            .iter()
-            .find(|import| import.name.value == locked.path)
-    }) else {
+    let Some(first) = imports.first() else {
         return;
     };
     let bytes = match read_contents(&lock_path) {
@@ -517,7 +947,7 @@ fn verify_import_lock(
         }
     };
     let lock = match serde_json::from_slice::<ImportLock>(&bytes) {
-        Ok(lock) if lock.format == 1 => lock,
+        Ok(lock) if lock.format == LOCK_FORMAT => lock,
         Ok(_) => {
             report.diagnostics.push(import_diagnostic(
                 first,
@@ -534,11 +964,34 @@ fn verify_import_lock(
         }
     };
     if lock.imports.as_slice() != actual {
+        let detail = lock_difference(&lock.imports, actual)
+            .map_or_else(String::new, |detail| format!(" ({detail})"));
         report.diagnostics.push(import_diagnostic(
             first,
-            "ontology.lock.json does not match the current imports or their contents",
+            format!(
+                "ontology.lock.json does not match the current imports or their contents{detail}"
+            ),
         ));
     }
+}
+
+/// The first difference between the lock and the resolved graph, for a message that names the file.
+fn lock_difference(locked: &[LockedImport], actual: &[LockedImport]) -> Option<String> {
+    for entry in actual {
+        match locked.iter().find(|locked| locked.same_file(entry)) {
+            None => return Some(format!("no entry for {}", entry.describe())),
+            Some(locked) if locked.blake3 != entry.blake3 || locked.rev != entry.rev => {
+                return Some(format!("content changed for {}", entry.describe()))
+            }
+            Some(_) => {}
+        }
+    }
+    for entry in locked {
+        if !actual.iter().any(|actual| actual.same_file(entry)) {
+            return Some(format!("stale entry for {}", entry.describe()));
+        }
+    }
+    None
 }
 
 /// Rejects a lock that still lists imports when the ontology declares none. A project without
@@ -572,7 +1025,7 @@ fn verify_no_imports_lock(ontology_path: &Path, report: &mut Report) {
         }
     };
     let message = match serde_json::from_slice::<ImportLock>(&bytes) {
-        Ok(lock) if lock.format != 1 => {
+        Ok(lock) if lock.format != LOCK_FORMAT => {
             "ontology.lock.json has an unsupported format version".to_string()
         }
         Ok(lock) if lock.imports.is_empty() => return,

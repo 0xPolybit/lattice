@@ -11,7 +11,7 @@ use crate::names::{
     closest, is_camel_case, is_package_name, is_reserved, is_snake_case, to_camel_case,
     to_snake_case,
 };
-use crate::schema::{Attribute, Class, Enum, Relation, Schema, Text};
+use crate::schema::{Attribute, Class, Enum, Import, Relation, Schema, Text};
 
 /// The built-in attribute types. Any other type must be the name of an enum.
 pub static BUILT_IN_TYPES: [&str; 6] = [
@@ -150,50 +150,111 @@ fn is_semver(version: &str) -> bool {
 fn check_imports(schema: &Schema, diags: &mut Vec<Diagnostic>, imports_resolved: bool) {
     let mut seen = HashSet::new();
     for import in &schema.imports {
-        let message = if import.range.is_some() {
-            Some(format!(
-                "the package import '{}' is not supported; rewrite it as a local path import",
-                import.name.value
-            ))
-        } else if import.name.value.trim().is_empty() {
-            Some("an import path must not be empty".to_string())
-        } else if !crate::schema::is_relative_import_path(&import.name.value) {
-            Some(format!(
-                "the import path '{}' must be relative",
-                import.name.value
-            ))
-        } else if !seen.insert(import.name.value.as_str()) {
-            Some(format!(
-                "the import path '{}' is repeated",
-                import.name.value
-            ))
-        } else if !imports_resolved {
-            Some(format!(
-                "the local import '{}' cannot be resolved without its ontology file",
-                import.name.value
-            ))
-        } else {
-            None
-        };
-        let Some(message) = message else {
-            continue;
+        let (message, help) = match import_source(import, &mut seen, imports_resolved) {
+            Ok(()) => continue,
+            Err((message, help)) => (message, help),
         };
         diags.push(
-            Diagnostic::new(
-                "LAT-E009",
-                import.name.pos,
-                import.name.len,
-                message,
-            )
-            .with_help(if import.range.is_some() {
-                "choose a local ontology path explicitly; Lattice does not infer a path from the package name"
-            } else if !imports_resolved {
-                "text-only checks cannot resolve local imports; use a file-based operation with the importing ontology's path"
-            } else {
-                "use one relative path per imported ontology"
-            }),
+            Diagnostic::new("LAT-E009", import.name.pos, import.name.len, message).with_help(help),
         );
     }
+}
+
+/// The problem with one import, if any. The key of a repeated import is its source and its path, so
+/// two files from one repository are allowed.
+fn import_source(
+    import: &Import,
+    seen: &mut HashSet<String>,
+    imports_resolved: bool,
+) -> Result<(), (String, &'static str)> {
+    if import.range.is_some() {
+        return Err((
+            format!(
+                "the package import '{}' is not supported; rewrite it as a local path import",
+                import.name.value
+            ),
+            "choose a local ontology path explicitly; Lattice does not infer a path from the package name",
+        ));
+    }
+    if import.name.value.trim().is_empty() {
+        return Err((
+            "an import path must not be empty".to_string(),
+            "use one relative path per imported ontology",
+        ));
+    }
+    if let Some(git) = &import.git {
+        if url::Url::parse(git.value.as_str()).is_err() {
+            return Err((
+                format!(
+                    "the import repository '{}' is not an absolute URL",
+                    git.value
+                ),
+                "use a URL such as https://example.org/shared.git or file:///srv/shared.git",
+            ));
+        }
+        let Some(rev) = &import.rev else {
+            return Err((
+                "a Git import is missing 'rev'".to_string(),
+                "add the full 40-character commit SHA, not a branch or a tag",
+            ));
+        };
+        if !crate::schema::is_full_commit_sha(&rev.value) {
+            return Err((
+                format!(
+                    "the Git import revision '{}' is not a full 40-character commit SHA",
+                    rev.value
+                ),
+                "use the full commit SHA; branches, tags, and short SHAs are not accepted",
+            ));
+        }
+        if !crate::schema::is_repository_path(&import.name.value) {
+            return Err((
+                format!(
+                    "the Git import path '{}' must be a relative file path inside the repository",
+                    import.name.value
+                ),
+                "use a path such as shared/ontology.yaml",
+            ));
+        }
+        if !seen.insert(format!("git:{}:{}", git.value, import.name.value)) {
+            return Err((
+                format!("the Git import '{}' is repeated", import.name.value),
+                "use one entry per repository file and revision",
+            ));
+        }
+        if !imports_resolved {
+            return Err((
+                format!(
+                    "the Git import '{}' cannot be resolved without a project folder",
+                    import.name.value
+                ),
+                "text-only checks cannot fetch Git imports; use a file-based operation with the importing ontology's path",
+            ));
+        }
+        return Ok(());
+    }
+    if !crate::schema::is_relative_import_path(&import.name.value) {
+        return Err((
+            format!("the import path '{}' must be relative", import.name.value),
+            "use one relative path per imported ontology",
+        ));
+    }
+    if !seen.insert(format!("local:{}", import.name.value)) {
+        return Err((
+            format!("the import path '{}' is repeated", import.name.value),
+            "use one relative path per imported ontology",
+        ));
+    }
+    if !imports_resolved {
+        return Err((
+            format!(
+                "the local import '{}' cannot be resolved without its ontology file",
+                import.name.value
+            ),
+            "text-only checks cannot resolve local imports; use a file-based operation with the importing ontology's path",
+        ));
+    }
+    Ok(())
 }
 
 fn check_enum(enum_def: &Enum, diags: &mut Vec<Diagnostic>) {

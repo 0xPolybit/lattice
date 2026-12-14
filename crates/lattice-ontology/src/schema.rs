@@ -100,13 +100,25 @@ pub struct Schema {
     pub classes: Vec<Class>,
 }
 
-/// An entry under `imports`: a direct local path, or the older package form with a version range.
+/// An entry under `imports`: a local path, a pinned Git file, or the older package form with a
+/// version range.
 #[derive(Debug, Clone)]
 pub struct Import {
-    /// The path, or the package name in the older form.
+    /// The local path, the file path inside a Git repository, or the package name in the older form.
     pub name: Text,
-    /// The version range of the older package form. A local path import has none.
+    /// The version range of the older package form. A path or Git import has none.
     pub range: Option<Text>,
+    /// The Git repository URL of a pinned import.
+    pub git: Option<Text>,
+    /// The full commit SHA of a pinned Git import.
+    pub rev: Option<Text>,
+}
+
+impl Import {
+    /// Whether this import names a file in a Git repository.
+    pub fn is_git(&self) -> bool {
+        self.git.is_some()
+    }
 }
 
 /// A correspondence between two terms, read from `mappings.yaml`.
@@ -122,6 +134,20 @@ pub struct Mapping {
 pub(crate) fn is_relative_import_path(value: &str) -> bool {
     let path = Path::new(value);
     !path.has_root() && !matches!(path.components().next(), Some(Component::Prefix(_)))
+}
+
+/// Whether a path names a file inside a repository: relative, with no parent-directory step.
+pub(crate) fn is_repository_path(value: &str) -> bool {
+    !value.trim().is_empty()
+        && is_relative_import_path(value)
+        && Path::new(value)
+            .components()
+            .all(|component| matches!(component, Component::Normal(_)))
+}
+
+/// Whether a revision is a full Git commit SHA: 40 hexadecimal characters.
+pub(crate) fn is_full_commit_sha(rev: &str) -> bool {
+    rev.len() == 40 && rev.bytes().all(|byte| byte.is_ascii_hexdigit())
 }
 
 #[derive(Debug, Clone)]
@@ -355,27 +381,13 @@ fn imports(entry: &Entry, diags: &mut Vec<Diagnostic>) -> Vec<Import> {
             .map(|e| Import {
                 name: key_text(e),
                 range: text(e, diags),
+                git: None,
+                rev: None,
             })
             .collect(),
         Value::Seq(items) => items
             .iter()
-            .filter_map(|item| {
-                let fields = mapping(item, "an import", diags)?;
-                check_keys(fields, &["path"], "an import", diags);
-                let Some(path) = fields.iter().find(|field| field.key == "path") else {
-                    diags.push(
-                        Diagnostic::new(
-                            "LAT-E015",
-                            item.pos,
-                            item.len,
-                            "an import is missing the required key 'path'",
-                        )
-                        .with_help("add a relative path, such as: path: ../shared/ontology.yaml"),
-                    );
-                    return None;
-                };
-                text(path, diags).map(|name| Import { name, range: None })
-            })
+            .filter_map(|item| import_entry(item, diags))
             .collect(),
         Value::Scalar(value) if value.text.is_empty() && !value.quoted => Vec::new(),
         other => {
@@ -392,6 +404,61 @@ fn imports(entry: &Entry, diags: &mut Vec<Diagnostic>) -> Vec<Import> {
                 .with_help("write imports as a list, such as: - path: ../shared/ontology.yaml"),
             );
             Vec::new()
+        }
+    }
+}
+
+/// One entry of the imports list: a local path, or a pinned Git file with `git`, `rev`, and `path`.
+fn import_entry(item: &Node, diags: &mut Vec<Diagnostic>) -> Option<Import> {
+    let fields = mapping(item, "an import", diags)?;
+    let is_git = fields
+        .iter()
+        .any(|field| field.key == "git" || field.key == "rev");
+    if is_git {
+        check_keys(fields, &["git", "rev", "path"], "an import", diags);
+        let git = import_field(fields, item, "git", diags)?;
+        let rev = import_field(fields, item, "rev", diags)?;
+        let path = import_field(fields, item, "path", diags)?;
+        Some(Import {
+            name: path,
+            range: None,
+            git: Some(git),
+            rev: Some(rev),
+        })
+    } else {
+        check_keys(fields, &["path"], "an import", diags);
+        let path = import_field(fields, item, "path", diags)?;
+        Some(Import {
+            name: path,
+            range: None,
+            git: None,
+            rev: None,
+        })
+    }
+}
+
+fn import_field(
+    fields: &[Entry],
+    item: &Node,
+    key: &str,
+    diags: &mut Vec<Diagnostic>,
+) -> Option<Text> {
+    match fields.iter().find(|field| field.key == key) {
+        Some(field) => text(field, diags),
+        None => {
+            diags.push(
+                Diagnostic::new(
+                    "LAT-E015",
+                    item.pos,
+                    item.len,
+                    format!("an import is missing the required key '{key}'"),
+                )
+                .with_help(
+                    "write a local import as `- path: ../shared/ontology.yaml`, or a pinned import \
+                     with `git`, `rev`, and `path`",
+                ),
+            );
+            None
         }
     }
 }

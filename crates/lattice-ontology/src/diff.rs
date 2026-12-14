@@ -138,21 +138,19 @@ fn package_changes(old: &Schema, new: &Schema, out: &mut Vec<Change>) {
     );
 }
 
-/// Imports name a local ontology path or a package and version range. A removed import is breaking;
-/// changing a package range is breaking because range compatibility is not calculated here.
+/// Imports name a local ontology path, a pinned Git file, or a package and version range. A removed
+/// import is breaking; changing a package range or a Git revision is breaking because compatibility
+/// is not calculated here.
 fn import_changes(old: &Schema, new: &Schema, location: &str, out: &mut Vec<Change>) {
     for after in &new.imports {
-        match old
-            .imports
-            .iter()
-            .find(|i| i.name.value == after.name.value)
-        {
+        let key = import_key(after);
+        match old.imports.iter().find(|i| import_key(i) == key) {
             None => {
                 let description = format!("import added: {}", import_description(after));
                 push(out, Category::Additive, location, description);
             }
             Some(before) => {
-                if text(&before.range) != text(&after.range) {
+                if before.range != after.range || before.rev != after.rev {
                     let description = match (&before.range, &after.range) {
                         (Some(old), Some(new)) => format!(
                             "import {} range changed from {} to {}",
@@ -170,11 +168,8 @@ fn import_changes(old: &Schema, new: &Schema, location: &str, out: &mut Vec<Chan
         }
     }
     for before in &old.imports {
-        if !new
-            .imports
-            .iter()
-            .any(|i| i.name.value == before.name.value)
-        {
+        let key = import_key(before);
+        if !new.imports.iter().any(|i| import_key(i) == key) {
             push(
                 out,
                 Category::Breaking,
@@ -185,7 +180,22 @@ fn import_changes(old: &Schema, new: &Schema, location: &str, out: &mut Vec<Chan
     }
 }
 
+/// How two imports name the same dependency: a local path, a repository file, or a package.
+fn import_key(import: &crate::schema::Import) -> String {
+    if let Some(git) = &import.git {
+        format!("git:{}:{}", git.value, import.name.value)
+    } else if import.range.is_some() {
+        format!("package:{}", import.name.value)
+    } else {
+        format!("local:{}", import.name.value)
+    }
+}
+
 fn import_description(import: &crate::schema::Import) -> String {
+    if let Some(git) = &import.git {
+        let rev = import.rev.as_ref().map_or("", |rev| rev.value.as_str());
+        return format!("git {} at {} path {}", git.value, rev, import.name.value);
+    }
     match &import.range {
         Some(range) => format!("{} {}", import.name.value, range.value),
         None => format!("local path {}", import.name.value),

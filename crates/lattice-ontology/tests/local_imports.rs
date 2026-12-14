@@ -127,19 +127,8 @@ fn changed_import_bytes_make_the_lock_stale_until_explicitly_refreshed() {
 }
 
 #[test]
-fn imported_file_checks_reject_transitive_imports_and_name_conflicts() {
-    let dir = folder("transitive");
-    std::fs::write(
-        dir.join("shared/ontology.yaml"),
-        "name: shared\nversion: 1.0.0\nimports:\n  - path: ../../other/ontology.yaml\nclasses:\n  Employee: {}\n",
-    )
-    .expect("shared ontology is changed");
-    let (code, out, err) = run_in(&dir.join("app"), &["lock"]);
-    assert_eq!(code, 1, "{out}{err}");
-    assert!(err.contains("has imports"), "{err}");
-    assert!(!dir.join("app/ontology.lock.json").exists());
-
-    std::fs::write(dir.join("shared/ontology.yaml"), SHARED).expect("shared ontology is restored");
+fn imported_file_checks_reject_name_conflicts() {
+    let dir = folder("conflict");
     lock(&dir);
     let app = dir.join("app/ontology.yaml");
     std::fs::write(
@@ -150,6 +139,158 @@ fn imported_file_checks_reject_transitive_imports_and_name_conflicts() {
     let (code, out, _) = run_in(&dir.join("app"), &["check"]);
     assert_eq!(code, 1, "{out}");
     assert!(out.contains("repeats the term 'Employee'"), "{out}");
+    clean(dir);
+}
+
+/// Writes an ontology that imports another file and declares one class.
+fn write_importer(path: &Path, import: &str, class: &str) {
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(
+        path,
+        format!(
+            "name: {class}\nversion: 0.1.0\nimports:\n  - path: {import}\nclasses:\n  {class}: {{}}\n"
+        ),
+    )
+    .expect("the importing ontology is written");
+}
+
+#[test]
+fn a_two_file_cycle_is_refused_and_named() {
+    let dir = folder("cycle-two");
+    write_importer(&dir.join("a/ontology.yaml"), "../b/ontology.yaml", "A");
+    write_importer(&dir.join("b/ontology.yaml"), "../a/ontology.yaml", "B");
+    std::fs::write(
+        dir.join("app/ontology.yaml"),
+        "name: app\nversion: 0.1.0\nimports:\n  - path: ../a/ontology.yaml\nclasses:\n  App: {}\n",
+    )
+    .unwrap();
+
+    let (code, out, _) = run_in(&dir.join("app"), &["check"]);
+    assert_eq!(code, 1, "{out}");
+    assert!(out.contains("import cycle:"), "{out}");
+    assert!(
+        out.contains("../a/ontology.yaml -> ../b/ontology.yaml -> ../a/ontology.yaml"),
+        "{out}"
+    );
+
+    let (code, _, err) = run_in(&dir.join("app"), &["lock"]);
+    assert_eq!(code, 1, "{err}");
+    assert!(err.contains("import cycle:"), "{err}");
+    assert!(!dir.join("app/ontology.lock.json").exists());
+    clean(dir);
+}
+
+#[test]
+fn a_three_file_cycle_is_refused_and_named() {
+    let dir = folder("cycle-three");
+    write_importer(&dir.join("a/ontology.yaml"), "../b/ontology.yaml", "A");
+    write_importer(&dir.join("b/ontology.yaml"), "../c/ontology.yaml", "B");
+    write_importer(&dir.join("c/ontology.yaml"), "../a/ontology.yaml", "C");
+    std::fs::write(
+        dir.join("app/ontology.yaml"),
+        "name: app\nversion: 0.1.0\nimports:\n  - path: ../a/ontology.yaml\nclasses:\n  App: {}\n",
+    )
+    .unwrap();
+
+    let (code, out, _) = run_in(&dir.join("app"), &["check"]);
+    assert_eq!(code, 1, "{out}");
+    assert!(
+        out.contains(
+            "../a/ontology.yaml -> ../b/ontology.yaml -> ../c/ontology.yaml -> ../a/ontology.yaml"
+        ),
+        "{out}"
+    );
+    clean(dir);
+}
+
+#[test]
+fn a_depth_two_import_is_used_by_the_root_and_locked() {
+    let dir = folder("depth-two");
+    std::fs::create_dir_all(dir.join("level1")).unwrap();
+    std::fs::create_dir_all(dir.join("level2")).unwrap();
+    std::fs::write(
+        dir.join("level2/ontology.yaml"),
+        "name: level2\nversion: 1.0.0\nclasses:\n  Employee:\n    attributes:\n      name: {type: string, required: true}\n",
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("level1/ontology.yaml"),
+        "name: level1\nversion: 1.0.0\nimports:\n  - path: ../level2/ontology.yaml\nclasses:\n  Department: {}\n",
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("app/ontology.yaml"),
+        "name: app\nversion: 0.1.0\nimports:\n  - path: ../level1/ontology.yaml\nclasses:\n  Contractor:\n    is_a: Employee\n",
+    )
+    .unwrap();
+
+    let (code, out, err) = run_in(&dir.join("app"), &["lock"]);
+    assert_eq!(code, 0, "{out}{err}");
+    let lock: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(dir.join("app/ontology.lock.json")).unwrap())
+            .unwrap();
+    assert_eq!(lock["format"], 2);
+    let paths: Vec<&str> = lock["imports"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|entry| entry["path"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        paths,
+        ["../level1/ontology.yaml", "../level2/ontology.yaml"]
+    );
+
+    let (code, out, err) = run_in(&dir.join("app"), &["check"]);
+    assert_eq!(code, 0, "{out}{err}");
+    let project = Project::open(&dir.join("app")).expect("the project opens");
+    assert_eq!(
+        project.classes().unwrap(),
+        ["Contractor", "Department", "Employee"]
+    );
+    clean(dir);
+}
+
+#[test]
+fn a_changed_transitive_import_is_refused_until_lock_is_refreshed() {
+    let dir = folder("transitive-lock");
+    std::fs::create_dir_all(dir.join("level1")).unwrap();
+    std::fs::create_dir_all(dir.join("level2")).unwrap();
+    std::fs::write(
+        dir.join("level2/ontology.yaml"),
+        "name: level2\nversion: 1.0.0\nclasses:\n  Employee: {}\n",
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("level1/ontology.yaml"),
+        "name: level1\nversion: 1.0.0\nimports:\n  - path: ../level2/ontology.yaml\nclasses:\n  Department: {}\n",
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("app/ontology.yaml"),
+        "name: app\nversion: 0.1.0\nimports:\n  - path: ../level1/ontology.yaml\nclasses:\n  Contractor: {}\n",
+    )
+    .unwrap();
+    let (code, out, err) = run_in(&dir.join("app"), &["lock"]);
+    assert_eq!(code, 0, "{out}{err}");
+
+    std::fs::write(
+        dir.join("level2/ontology.yaml"),
+        "name: level2\nversion: 1.0.1\nclasses:\n  Employee: {}\n",
+    )
+    .unwrap();
+    let (code, out, _) = run_in(&dir.join("app"), &["check"]);
+    assert_eq!(code, 1, "{out}");
+    assert!(out.contains("does not match the current imports"), "{out}");
+    assert!(
+        out.contains("content changed for ../level2/ontology.yaml"),
+        "{out}"
+    );
+
+    let (code, out, err) = run_in(&dir.join("app"), &["lock"]);
+    assert_eq!(code, 0, "{out}{err}");
+    let (code, out, err) = run_in(&dir.join("app"), &["check"]);
+    assert_eq!(code, 0, "{out}{err}");
     clean(dir);
 }
 
@@ -442,7 +583,7 @@ fn lock_without_imports_creates_no_lock_file() {
     .expect("the app has no imports");
     let (code, out, err) = run_in(&dir.join("app"), &["lock"]);
     assert_eq!(code, 0, "{out}{err}");
-    assert!(out.contains("No direct local imports found"), "{out}");
+    assert!(out.contains("No imports found"), "{out}");
     assert!(!dir.join("app/ontology.lock.json").exists());
     clean(dir);
 }

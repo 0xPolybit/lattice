@@ -126,6 +126,14 @@ pub fn canonical_text(schema: &Schema) -> String {
         section_break(&mut lines);
         lines.push("imports:".to_string());
         for import in &schema.imports {
+            if let Some(git) = &import.git {
+                lines.push(format!("  - git: {}", text_value(&git.value)));
+                if let Some(rev) = &import.rev {
+                    lines.push(format!("    rev: {}", text_value(&rev.value)));
+                }
+                lines.push(format!("    path: {}", text_value(&import.name.value)));
+                continue;
+            }
             match &import.range {
                 Some(range) => lines.push(format!(
                     "  {}: {}",
@@ -418,9 +426,11 @@ pub fn fingerprint(schema: &Schema) -> String {
     out.push_str(&format!("namespace {:?}\n", text_of(&schema.namespace)));
     for import in &schema.imports {
         out.push_str(&format!(
-            "import {:?} range {:?}\n",
+            "import {:?} range {:?} git {:?} rev {:?}\n",
             import.name.value,
-            text_of(&import.range)
+            text_of(&import.range),
+            text_of(&import.git),
+            text_of(&import.rev)
         ));
     }
     for mapping in &schema.mappings {
