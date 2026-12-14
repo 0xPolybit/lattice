@@ -660,6 +660,42 @@ fn lock_without_imports_creates_no_lock_file() {
 }
 
 #[test]
+fn a_transitive_import_finding_names_the_importing_file_and_line() {
+    let dir = folder("transitive-source");
+    std::fs::create_dir_all(dir.join("middle")).unwrap();
+    std::fs::create_dir_all(dir.join("broken")).unwrap();
+    std::fs::write(
+        dir.join("middle/ontology.yaml"),
+        "name: middle\nversion: 1.0.0\n# The import that fails is on line five.\nimports:\n  - path: ../broken/ontology.yaml\nclasses:\n  Middle: {}\n",
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("broken/ontology.yaml"),
+        "name: broken\nversion: 1.0.0\nclasses:\n  Broken:\n    is_a: Missing\n",
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("app/ontology.yaml"),
+        "name: app\nversion: 0.1.0\nimports:\n  - path: ../middle/ontology.yaml\nclasses:\n  App: {}\n",
+    )
+    .unwrap();
+
+    let (code, out, _) = run_in(&dir.join("app"), &["check"]);
+    assert_eq!(code, 1, "{out}");
+    assert!(
+        out.contains("imported ontology ../broken/ontology.yaml has errors")
+            || out.contains("imported ontology ..\\broken\\ontology.yaml has errors"),
+        "{out}"
+    );
+    let expected = format!("middle{}ontology.yaml:5:", std::path::MAIN_SEPARATOR);
+    assert!(
+        out.contains(&expected),
+        "the finding names the importing file and line: {out}"
+    );
+    clean(dir);
+}
+
+#[test]
 fn a_diamond_import_loads_the_shared_file_once_without_a_cycle() {
     let dir = folder("diamond");
     std::fs::create_dir_all(dir.join("base")).unwrap();
