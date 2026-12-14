@@ -11,7 +11,7 @@ Lattice checks the schema before exporting. When a target format cannot express
 a rule, the export reports the limitation and refuses to write an incomplete
 result. JSON Schema, OWL, and SHACL refusals use `LAT-E020`.
 
-A project with direct local imports is exported as the resolved design, so its
+A project with local or pinned Git imports is exported as the resolved design, so its
 imported classes and enums appear alongside its own. OWL and SHACL name every
 term with its explicit IRI when present, falling back to the exporting design's
 namespace for terms without one ([19](19-phase02-implementation.md)).
