@@ -397,6 +397,18 @@ fn name_problems(schema: &Schema, format: Format, found: &mut Vec<Diagnostic>) {
 const ABSTRACT_NOTE: &str = "Abstract: create records of a child class instead.";
 const UNIQUE_NOTE: &str = "Unique: no two records may share a value.";
 
+/// A term's identity and deprecation note, as one comment sentence.
+pub(super) fn term_note(iri: Option<&Text>, deprecated: Option<&Text>) -> Option<String> {
+    let mut notes = Vec::new();
+    if let Some(iri) = iri {
+        notes.push(format!("identity IRI: {}", iri.value));
+    }
+    if let Some(note) = deprecated {
+        notes.push(format!("deprecated: {}", note.value));
+    }
+    (!notes.is_empty()).then(|| notes.join("; "))
+}
+
 /// A description with the notes after it, or `None` when there is neither.
 fn with_notes(description: Option<&str>, notes: &[&str]) -> Option<String> {
     let mut parts: Vec<&str> = description.into_iter().collect();

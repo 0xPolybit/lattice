@@ -134,6 +134,34 @@ fn a_changed_identity_iri_is_reported_as_a_breaking_identity_change() {
 }
 
 #[test]
+fn python_and_typescript_carry_identity_and_deprecation_notes() {
+    let project = Project::from_text(
+        "name: people\nversion: 1.0.0\nenums:\n  Status:\n    iri: https://example.org/terms/status\n    deprecated: Use CurrentStatus.\n    values:\n      - name: old\n        iri: https://example.org/terms/status/old\n        deprecated: Use current.\n      - current\nclasses:\n  Person:\n    description: A person.\n    iri: https://example.org/terms/person\n    deprecated: Use Human.\n    attributes:\n      name:\n        type: string\n        iri: https://example.org/terms/person/name\n        deprecated: Use display_name.\n    relations:\n      friend:\n        to: Person\n        deprecated: Use knows.\n",
+    );
+    let python = project.export(Format::Python).unwrap();
+    assert!(
+        python.contains("identity IRI: https://example.org/terms/status"),
+        "{python}"
+    );
+    assert!(
+        python.contains("deprecated: Use CurrentStatus."),
+        "{python}"
+    );
+
+    let typescript = project.export(Format::TypeScript).unwrap();
+    for note in [
+        "identity IRI: https://example.org/terms/person",
+        "deprecated: Use Human.",
+        "identity IRI: https://example.org/terms/person/name",
+        "deprecated: Use display_name.",
+        "deprecated: Use knows.",
+        "deprecated: Use current.",
+    ] {
+        assert!(typescript.contains(note), "{typescript}");
+    }
+}
+
+#[test]
 fn shacl_carries_deprecation_notes_in_shape_descriptions() {
     let project = Project::from_text(
         "name: people\nversion: 1.0.0\nnamespace: \"https://example.org/people#\"\nclasses:\n  Person:\n    description: A person.\n    deprecated: Use Human.\n    attributes:\n      name:\n        type: string\n        description: The name.\n        deprecated: Use display_name.\n    relations:\n      friend:\n        to: Person\n        deprecated: Use knows.\n",
