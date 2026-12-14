@@ -618,6 +618,7 @@ fn same_enum_reference(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn term_changes(
     out: &mut Vec<Change>,
     location: &str,

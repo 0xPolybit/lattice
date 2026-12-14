@@ -147,21 +147,7 @@ fn attribute_lines(
         out.push_str(&format!("        slot_uri: {}\n", text_value(&iri.value)));
     }
     let range = range.map_or("string", |range| range.value.as_str());
-    let range = if matches!(
-        range,
-        "string" | "integer" | "decimal" | "boolean" | "date" | "datetime"
-    ) {
-        range.to_string()
-    } else if schema.enums.iter().any(|item| item.name.value == range) {
-        range.to_string()
-    } else {
-        schema
-            .classes
-            .iter()
-            .find(|class| class.name.value == range)
-            .map_or_else(|| range.to_string(), |class| class.name.value.clone())
-    };
-    out.push_str(&format!("        range: {}\n", text_value(&range)));
+    out.push_str(&format!("        range: {}\n", text_value(range)));
     if required {
         out.push_str("        required: true\n");
     }

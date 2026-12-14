@@ -335,10 +335,7 @@ pub fn build_mappings(root: Option<&Node>, diags: &mut Vec<Diagnostic>) -> Vec<M
                     );
                     return None;
                 };
-                let Some(value) = text(field, diags) else {
-                    return None;
-                };
-                values.push(value);
+                values.push(text(field, diags)?);
             }
             Some(Mapping {
                 from: values.remove(0),
