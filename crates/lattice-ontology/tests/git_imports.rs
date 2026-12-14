@@ -456,6 +456,56 @@ fn link_folder(target: &Path, link: &Path) {
 }
 
 #[test]
+fn a_git_lock_with_a_missing_extra_or_changed_entry_is_refused() {
+    let dir = folder("git-lock");
+    let (url, sha) = repository(&dir);
+    app(
+        &dir,
+        &format!("git: {url}\n    rev: {sha}\n    path: shared/ontology.yaml"),
+    );
+    let (code, out, err) = run_in(&dir.join("app"), &["lock"]);
+    assert_eq!(code, 0, "{out}{err}");
+    let lock_path = dir.join("app/ontology.lock.json");
+    let original: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&lock_path).unwrap()).unwrap();
+
+    let mut missing = original.clone();
+    missing["imports"] = serde_json::json!([]);
+    std::fs::write(&lock_path, serde_json::to_vec(&missing).unwrap()).unwrap();
+    let (code, out, _) = run_in(&dir.join("app"), &["check"]);
+    assert_eq!(code, 1, "{out}");
+    assert!(out.contains("no entry for git"), "{out}");
+
+    let mut extra = original.clone();
+    extra["imports"]
+        .as_array_mut()
+        .unwrap()
+        .push(serde_json::json!({
+            "git": url,
+            "rev": sha,
+            "path": "other/ontology.yaml",
+            "blake3": "0".repeat(64),
+        }));
+    std::fs::write(&lock_path, serde_json::to_vec(&extra).unwrap()).unwrap();
+    let (code, out, _) = run_in(&dir.join("app"), &["check"]);
+    assert_eq!(code, 1, "{out}");
+    assert!(out.contains("stale entry for git"), "{out}");
+
+    let mut changed = original;
+    changed["imports"][0]["rev"] = serde_json::json!("1".repeat(40));
+    std::fs::write(&lock_path, serde_json::to_vec(&changed).unwrap()).unwrap();
+    let (code, out, _) = run_in(&dir.join("app"), &["check"]);
+    assert_eq!(code, 1, "{out}");
+    assert!(out.contains("content changed for git"), "{out}");
+
+    let (code, out, err) = run_in(&dir.join("app"), &["lock"]);
+    assert_eq!(code, 0, "{out}{err}");
+    let (code, out, err) = run_in(&dir.join("app"), &["check"]);
+    assert_eq!(code, 0, "{out}{err}");
+    clean(dir);
+}
+
+#[test]
 fn a_git_cache_that_resolves_outside_the_project_is_refused() {
     let dir = folder("outside-cache");
     let (url, sha) = repository(&dir);
