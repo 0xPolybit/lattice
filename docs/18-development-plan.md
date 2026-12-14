@@ -68,7 +68,7 @@ The old phase names stay in the docs as the record of what pre-Phase 01 contains
 **Audience:** domain experts and small teams, with developers' help.
 
 **Build**
-- Local imports: relative paths with a content lock, resolved recursively from the root's imports. A cycle is refused and named. Pinned Git imports use a URL, a full commit SHA, and a file path, with the repository cached under the project's `.lattice` folder.
+- Local imports: relative paths with a content lock, resolved recursively from the root's imports. A cycle is refused and named. Pinned Git imports use a supported URL without credentials, a full lowercase commit SHA, and a file path, with the repository cached under the project's `.lattice` folder by `lattice lock` only; other commands read that cache.
 - Stable identity: optional IRIs and deprecation notes on classes, attributes, relations, enums, and enum values; `diff` pairs stable IRIs across renames and treats identity removal as breaking.
 - Explicit mappings: adjacent `mappings.yaml` files with exact, close, broad, or narrow match types and required evidence are checked and exported.
 - One-way LinkML export is implemented and loads in LinkML's own linter (LinkML 1.12.1, no errors).

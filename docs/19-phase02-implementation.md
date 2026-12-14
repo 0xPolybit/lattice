@@ -20,16 +20,28 @@ import other ontologies, so `lattice` resolves the whole graph from the root's i
 files are never rewritten. A cycle is refused with a diagnostic that names the cycle, such as
 `../a/ontology.yaml -> ../b/ontology.yaml -> ../a/ontology.yaml`.
 
-A Git import names the repository URL, a full 40-character commit SHA, and a file path inside the
-repository. A branch, a tag, or a short SHA is refused before any repository is read. Lattice clones
-the repository into `<project>/.lattice/git/<hash of the URL>` on first use and fetches it thereafter,
-checks out the exact commit, and hashes the named file. Git is called with argument arrays, never with
-a shell string. A Git-pinned ontology cannot itself import another ontology yet.
+A Git import names the repository URL, a full lowercase 40-character commit SHA, and a file path
+inside the repository. A branch, a tag, a short SHA, or an uppercase SHA is refused before any
+repository is read. The URL must use `https`, `http`, `ssh`, `git`, or `file`, and it must not carry
+an embedded user name or password, because the URL is written to the lock and printed in diagnostics;
+an SSH login name such as `git@` is accepted. Transport helpers such as `ext::` are refused. Git is
+called with argument arrays, never with a shell string, and `--` precedes user-supplied URLs and paths.
+
+`lattice lock` clones the repository into `<project>/.lattice/git/<hash of the URL>` on first use,
+fetches it thereafter, and checks out the exact commit. Every other command reads the cached
+repository and never clones or fetches: when the cache or the pinned revision is missing, it refuses
+and asks for `lattice lock`. The cache and its folders must be real folders inside the project; a link,
+or a folder that resolves outside the project, is refused. Lattice reads the named file from the
+commit's blob rather than from the working tree, so the hash covers the exact committed bytes. The
+path is relative to the repository root, with no root, prefix, `..`, or `.` component, and it must
+name a regular file: a symbolic link or a submodule is refused. A Git-pinned ontology cannot itself
+import another ontology yet.
 
 Imported classes and enums are available to file-based project operations such as `check`, `show`,
-`export`, `diff`, `fmt`, `review`, and `Project::open`. File-based `add` can refer to imported classes
-and enums while editing local definitions, and it refuses to add a member to an imported class or to
-reuse an imported class's name, because those terms belong to the imported file. Two classes with the
+`export`, `diff`, `fmt`, `review`, and `Project::open`, once `lattice lock` has cached a Git import.
+File-based `add` can refer to imported classes and enums while editing local definitions, and it
+refuses to add a member to an imported class or to reuse an imported class's name, because those terms
+belong to the imported file. Two classes with the
 same name, or two enums with the same name, across local and imported sources are an error; class and
 enum names remain separate as they do in a single schema. Text-only APIs have no source path to resolve
 imports, and `Project::add_text` reports that it needs a file-based project.
@@ -38,7 +50,8 @@ imports, and `Project::add_text` reports that it needs a file-based project.
 
 The project lock file is `ontology.lock.json`; commit it with the project. `lattice lock` writes the
 lock explicitly and records every file in the import graph, not only the root's imports. Its format is
-versioned and each entry records the file's location and a BLAKE3 hash of the exact imported bytes:
+versioned and each entry records the file's location and a BLAKE3 hash of the exact imported bytes: the
+bytes read from disk for a local file, and the blob at the pinned commit for a Git file.
 
 ```json
 {
@@ -56,11 +69,14 @@ versioned and each entry records the file's location and a BLAKE3 hash of the ex
 ```
 
 A local entry's `path` is relative to the root ontology's folder, so a depth-two import such as
-`../base/ontology.yaml` is recorded once even when it is reached through another import. `lattice check`
-requires the lock to match every file in the graph and refuses a changed, missing, added, or stale
-entry anywhere in it. The diagnostic names the file that changed. A lock that lists imports which the
-ontology no longer declares is stale too, and `lattice lock` removes it when no imports remain. A user
-updates it by running `lattice lock` after intentionally changing an import or its contents.
+`../base/ontology.yaml` is recorded once even when it is reached through another import, and its
+`blake3` is the hash of the exact bytes read. Entries are written in traversal order, so the same
+graph writes the same bytes; no entry holds an absolute machine path. A lock that would need one, such
+as a local import that resolves to another volume, is refused. `lattice check` requires the lock to
+match every file in the graph and refuses a changed, missing, added, or stale entry anywhere in it. The
+diagnostic names the file that changed. A lock that lists imports which the ontology no longer declares
+is stale too, and `lattice lock` removes it when no imports remain. A user updates it by running
+`lattice lock` after intentionally changing an import or its contents.
 
 Diagnostics carry the file they point into: a mapping finding names `mappings.yaml` and its line, and a
 transitive import finding names the importing file rather than the root.
