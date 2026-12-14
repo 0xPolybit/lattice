@@ -55,3 +55,30 @@ fn the_shared_classes_follow_each_projects_own_classes() {
     assert_eq!(shop.classes().unwrap(), ["Customer", "Party"]);
     assert_eq!(shop.enums().unwrap()[0].name, "PartyKind");
 }
+
+/// The shop export must load in LinkML's own linter. The linter is named by `LATTICE_LINKML_LINT`, as
+/// the `linkml-lint` executable in an installed LinkML environment. The test is ignored by default.
+#[test]
+#[ignore = "needs LinkML; set LATTICE_LINKML_LINT to linkml-lint"]
+fn the_shop_export_passes_the_linkml_linter() {
+    let linter = std::env::var("LATTICE_LINKML_LINT")
+        .expect("LATTICE_LINKML_LINT names the linkml-lint executable");
+    let shop = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/shop/ontology.yaml");
+    let loaded = lattice_ontology::report::load_file(&shop).expect("the shop is read");
+    let schema = loaded.schema.expect("the shop is valid");
+    let text = export(&schema, Format::LinkML).expect("the shop is written as LinkML");
+    let dir = std::env::temp_dir().join(format!("lattice-linkml-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("the folder is created");
+    let file = dir.join("shop.linkml.yaml");
+    std::fs::write(&file, text).expect("the schema is written");
+    let output = std::process::Command::new(&linter)
+        .arg("--ignore-warnings")
+        .arg(&file)
+        .output()
+        .expect("the LinkML linter runs");
+    let stdout = String::from_utf8_lossy(&output.stdout).into_owned();
+    let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
+    let _ = std::fs::remove_dir_all(&dir);
+    assert!(output.status.success(), "{stdout}{stderr}");
+}
