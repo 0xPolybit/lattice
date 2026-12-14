@@ -405,6 +405,34 @@ fn changing_an_import_path_makes_the_lock_stale() {
 }
 
 #[test]
+fn removing_all_imports_makes_an_existing_lock_stale_and_lock_removes_it() {
+    let dir = folder("stale-empty");
+    lock(&dir);
+    std::fs::write(
+        dir.join("app/ontology.yaml"),
+        "name: app\nversion: 0.1.0\nclasses:\n  Contractor:\n    description: A contractor.\n",
+    )
+    .expect("the app removes its import");
+
+    let loaded = load_file(&dir.join("app/ontology.yaml")).expect("the app is read");
+    assert!(loaded.report.has_errors());
+    assert!(loaded
+        .report
+        .diagnostics
+        .iter()
+        .any(|diagnostic| diagnostic.message.contains("imports nothing")));
+    let (code, out, _) = run_in(&dir.join("app"), &["check"]);
+    assert_eq!(code, 1, "{out}");
+
+    let (code, out, err) = run_in(&dir.join("app"), &["lock"]);
+    assert_eq!(code, 0, "{out}{err}");
+    assert!(!dir.join("app/ontology.lock.json").exists());
+    let (code, out, err) = run_in(&dir.join("app"), &["check"]);
+    assert_eq!(code, 0, "{out}{err}");
+    clean(dir);
+}
+
+#[test]
 fn lock_without_imports_creates_no_lock_file() {
     let dir = folder("no-imports");
     std::fs::write(

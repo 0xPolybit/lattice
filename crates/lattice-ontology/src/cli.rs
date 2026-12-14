@@ -596,7 +596,7 @@ fn update_import_lock(path: &Path, console: &mut Console<'_>) -> u8 {
     };
     match crate::report::write_import_lock(&file) {
         Ok(0) => {
-            console.say_line("No direct local imports found; the lock file was not changed.");
+            console.say_line("No direct local imports found; no lock file is needed.");
             0
         }
         Ok(count) => {
