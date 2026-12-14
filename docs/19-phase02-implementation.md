@@ -60,6 +60,37 @@ The optional `mappings.yaml` sits beside `ontology.yaml`. Each entry has `from`,
 
 The `linkml` export is one-way. It flattens resolved terms, writes available class/slot/enum IRIs and mapping predicates, and emits representable constraints. It does not preserve Lattice's full semantics: deprecation notes become booleans, mapping evidence stays in `mappings.yaml`, and constraints without a LinkML field are omitted. The LinkML CLI and Python module were unavailable in the 2026-12-14 verification environment, so interoperability is not yet verified.
 
+## Verification matrix
+
+The table-driven test in `crates/lattice-ontology/tests/phase02_matrix.rs` runs twenty import and
+identity change cases through `diff --fail-on breaking`. Each row is the expected category of the
+change and the command's outcome. A stale lock stops the comparison before any category is produced.
+
+| # | Change | Expected category | `diff --fail-on breaking` |
+| --- | --- | --- | --- |
+| 1 | class created | additive | exit 0 |
+| 2 | enum created | additive | exit 0 |
+| 3 | attribute created | additive | exit 0 |
+| 4 | class renamed with a stable IRI | cosmetic | exit 0 |
+| 5 | attribute renamed with a stable IRI | cosmetic | exit 0 |
+| 6 | enum value renamed with a stable IRI | cosmetic | exit 0 |
+| 7 | rename that loses the IRI | breaking (removed, then added) | exit 1 |
+| 8 | IRI changed | breaking | exit 1 |
+| 9 | IRI added | additive | exit 0 |
+| 10 | deprecation note added | cosmetic | exit 0 |
+| 11 | deprecation note changed | cosmetic | exit 0 |
+| 12 | deprecation note removed | cosmetic | exit 0 |
+| 13 | mapping added | additive | exit 0 |
+| 14 | mapping removed | breaking | exit 1 |
+| 15 | mapping evidence changed | cosmetic | exit 0 |
+| 16 | mapping match changed | breaking | exit 1 |
+| 17 | import added | additive | exit 0 |
+| 18 | import removed | breaking | exit 1 |
+| 19 | import changed | breaking (removed, then added) | exit 1 |
+| 20 | stale lock | no category; the lock error stops the comparison | exit 1 |
+
+The matrix did not expose a diff rule that needed a change.
+
 ## Implementation order
 
 1. Parse and format the local path-list form while keeping the existing unsupported package form clearly rejected.
