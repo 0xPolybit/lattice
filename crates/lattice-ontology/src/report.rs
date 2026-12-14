@@ -1,6 +1,6 @@
 //! Running the checks on a file, and printing the findings for people.
 
-use std::collections::HashSet;
+use std::collections::HashMap;
 use std::io::Read;
 use std::path::{Component, Path, PathBuf};
 use std::process::{Command, Output};
@@ -450,34 +450,60 @@ fn resolve_imports(
         root_dir,
         git_access,
         report,
-        visited: HashSet::new(),
+        visited: HashMap::new(),
         stack: Vec::new(),
         locked: Vec::new(),
     };
     if let Ok(root) = std::fs::canonicalize(path) {
         state.stack.push(root);
     }
-    state.merge_imports(path, schema);
+    let mut reused = KnownTerms::default();
+    state.merge_imports(path, schema, &mut reused);
     state.locked
+}
+
+/// The classes and enums of files that are already in the resolved view. A second path to a shared
+/// file contributes these terms to the importing file's check without adding them to the view again.
+#[derive(Default)]
+struct KnownTerms {
+    classes: Vec<schema::Class>,
+    enums: Vec<schema::Enum>,
+}
+
+impl KnownTerms {
+    fn extend(&mut self, other: &KnownTerms) {
+        self.classes.extend(other.classes.iter().cloned());
+        self.enums.extend(other.enums.iter().cloned());
+    }
+
+    fn is_empty(&self) -> bool {
+        self.classes.is_empty() && self.enums.is_empty()
+    }
 }
 
 struct ResolveState<'a> {
     root_dir: PathBuf,
     git_access: GitAccess,
     report: &'a mut Report,
-    /// Files whose terms are already in the resolved view.
-    visited: HashSet<PathBuf>,
+    /// Files whose terms are already in the resolved view, with their terms.
+    visited: HashMap<PathBuf, KnownTerms>,
     /// The files on the current import path, which is how a cycle is found.
     stack: Vec<PathBuf>,
     locked: Vec<LockedImport>,
 }
 
 impl ResolveState<'_> {
-    /// Resolves each import of `source_file` into `schema`, in the order the file lists them.
-    fn merge_imports(&mut self, source_file: &Path, schema: &mut schema::Schema) {
+    /// Resolves each import of `source_file` into `schema`, in the order the file lists them. An
+    /// import that is already resolved adds its terms to `reused` instead.
+    fn merge_imports(
+        &mut self,
+        source_file: &Path,
+        schema: &mut schema::Schema,
+        reused: &mut KnownTerms,
+    ) {
         let imports = schema.imports.clone();
         for import in &imports {
-            let Some(imported) = self.load_import(source_file, import) else {
+            let Some(imported) = self.load_import(source_file, import, reused) else {
                 continue;
             };
             if let Some(name) = conflicting_term(schema, &imported) {
@@ -496,17 +522,27 @@ impl ResolveState<'_> {
         }
     }
 
-    fn load_import(&mut self, source_file: &Path, import: &Import) -> Option<schema::Schema> {
+    fn load_import(
+        &mut self,
+        source_file: &Path,
+        import: &Import,
+        reused: &mut KnownTerms,
+    ) -> Option<schema::Schema> {
         if import.range.is_some() || import.name.value.trim().is_empty() {
             return None;
         }
         if import.is_git() {
             return self.load_git_import(source_file, import);
         }
-        self.load_local_import(source_file, import)
+        self.load_local_import(source_file, import, reused)
     }
 
-    fn load_local_import(&mut self, source_file: &Path, import: &Import) -> Option<schema::Schema> {
+    fn load_local_import(
+        &mut self,
+        source_file: &Path,
+        import: &Import,
+        reused: &mut KnownTerms,
+    ) -> Option<schema::Schema> {
         if !schema::is_relative_import_path(&import.name.value) {
             return None;
         }
@@ -532,7 +568,8 @@ impl ResolveState<'_> {
             ));
             return None;
         }
-        if self.visited.contains(&identity) {
+        if let Some(known) = self.visited.get(&identity) {
+            reused.extend(known);
             return None;
         }
         let bytes = match read_contents(&resolved) {
@@ -581,14 +618,27 @@ impl ResolveState<'_> {
             let authored_classes = imported.classes.len();
             let authored_enums = imported.enums.len();
             self.stack.push(identity.clone());
-            self.merge_imports(&resolved, &mut imported);
+            let mut reused_here = KnownTerms::default();
+            self.merge_imports(&resolved, &mut imported, &mut reused_here);
             self.stack.pop();
-            check::check_resolved(
-                &imported,
-                authored_classes,
-                authored_enums,
-                &mut imported_report.diagnostics,
-            );
+            if reused_here.is_empty() {
+                check::check_resolved(
+                    &imported,
+                    authored_classes,
+                    authored_enums,
+                    &mut imported_report.diagnostics,
+                );
+            } else {
+                let mut view = imported.clone();
+                view.classes.extend(reused_here.classes);
+                view.enums.extend(reused_here.enums);
+                check::check_resolved(
+                    &view,
+                    authored_classes,
+                    authored_enums,
+                    &mut imported_report.diagnostics,
+                );
+            }
         } else {
             check::check(&imported, &mut imported_report.diagnostics);
         }
@@ -604,7 +654,13 @@ impl ResolveState<'_> {
             ));
             return None;
         }
-        self.visited.insert(identity);
+        self.visited.insert(
+            identity,
+            KnownTerms {
+                classes: imported.classes.clone(),
+                enums: imported.enums.clone(),
+            },
+        );
         Some(imported)
     }
 

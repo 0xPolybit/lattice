@@ -658,3 +658,62 @@ fn lock_without_imports_creates_no_lock_file() {
     assert!(!dir.join("app/ontology.lock.json").exists());
     clean(dir);
 }
+
+#[test]
+fn a_diamond_import_loads_the_shared_file_once_without_a_cycle() {
+    let dir = folder("diamond");
+    std::fs::create_dir_all(dir.join("base")).unwrap();
+    std::fs::create_dir_all(dir.join("left")).unwrap();
+    std::fs::create_dir_all(dir.join("right")).unwrap();
+    std::fs::write(
+        dir.join("base/ontology.yaml"),
+        "name: base\nversion: 1.0.0\nclasses:\n  Employee: {}\n",
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("left/ontology.yaml"),
+        "name: left\nversion: 1.0.0\nimports:\n  - path: ../base/ontology.yaml\nclasses:\n  Left:\n    is_a: Employee\n",
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("right/ontology.yaml"),
+        "name: right\nversion: 1.0.0\nimports:\n  - path: ../base/ontology.yaml\nclasses:\n  Right:\n    is_a: Employee\n",
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("app/ontology.yaml"),
+        "name: app\nversion: 0.1.0\nimports:\n  - path: ../left/ontology.yaml\n  - path: ../right/ontology.yaml\nclasses:\n  App: {}\n",
+    )
+    .unwrap();
+
+    let (code, out, err) = run_in(&dir.join("app"), &["lock"]);
+    assert_eq!(code, 0, "{out}{err}");
+    assert!(!out.contains("cycle"), "{out}");
+    let lock: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(dir.join("app/ontology.lock.json")).unwrap())
+            .unwrap();
+    let paths: Vec<&str> = lock["imports"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|entry| entry["path"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        paths,
+        [
+            "../left/ontology.yaml",
+            "../base/ontology.yaml",
+            "../right/ontology.yaml"
+        ],
+        "the shared file is recorded once and each path is relative"
+    );
+
+    let (code, out, err) = run_in(&dir.join("app"), &["check"]);
+    assert_eq!(code, 0, "{out}{err}");
+    let project = Project::open(&dir.join("app")).expect("the project opens");
+    assert_eq!(
+        project.classes().unwrap(),
+        ["App", "Left", "Employee", "Right"]
+    );
+    clean(dir);
+}
