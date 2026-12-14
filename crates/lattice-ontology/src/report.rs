@@ -165,6 +165,17 @@ pub fn write_import_lock(path: &Path) -> Result<usize, LockError> {
         )));
     }
     if locked_imports.is_empty() {
+        let lock_path = import_lock_path(path);
+        match std::fs::remove_file(&lock_path) {
+            Ok(()) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => {
+                return Err(LockError::Io(std::io::Error::new(
+                    error.kind(),
+                    format!("cannot remove {}: {error}", lock_path.display()),
+                )))
+            }
+        }
         return Ok(0);
     }
 
@@ -257,6 +268,7 @@ fn load_project_bytes(path: &Path, bytes: &[u8]) -> Loaded {
         let authored_classes = schema.classes.len();
         check::check(&schema, &mut report.diagnostics);
         load_mappings(path, &mut schema, &mut report);
+        verify_no_imports_lock(path, &mut report);
         sort_diagnostics(&mut report);
         return Loaded {
             schema: Some(schema),
@@ -527,6 +539,53 @@ fn verify_import_lock(
             "ontology.lock.json does not match the current imports or their contents",
         ));
     }
+}
+
+/// Rejects a lock that still lists imports when the ontology declares none. A project without
+/// imports needs no lock, and a committed lock that lists removed imports is stale.
+fn verify_no_imports_lock(ontology_path: &Path, report: &mut Report) {
+    let lock_path = import_lock_path(ontology_path);
+    let bytes = match read_contents(&lock_path) {
+        Ok(Contents::Bytes(bytes)) => bytes,
+        Ok(Contents::TooLarge(len)) => {
+            report.diagnostics.push(Diagnostic::new(
+                "LAT-E009",
+                crate::diagnostic::Pos::START,
+                0,
+                format!(
+                    "{} is {len} bytes, over the {} byte limit",
+                    lock_path.display(),
+                    yaml::MAX_BYTES
+                ),
+            ));
+            return;
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return,
+        Err(error) => {
+            report.diagnostics.push(Diagnostic::new(
+                "LAT-E009",
+                crate::diagnostic::Pos::START,
+                0,
+                format!("cannot read {}: {error}", lock_path.display()),
+            ));
+            return;
+        }
+    };
+    let message = match serde_json::from_slice::<ImportLock>(&bytes) {
+        Ok(lock) if lock.format != 1 => {
+            "ontology.lock.json has an unsupported format version".to_string()
+        }
+        Ok(lock) if lock.imports.is_empty() => return,
+        Ok(lock) => format!(
+            "ontology.lock.json lists {} import(s), but the ontology imports nothing",
+            lock.imports.len()
+        ),
+        Err(_) => "ontology.lock.json is invalid".to_string(),
+    };
+    report.diagnostics.push(
+        Diagnostic::new("LAT-E009", crate::diagnostic::Pos::START, 0, message)
+            .with_help("run `lattice lock` to remove the unused lock, or add the import back"),
+    );
 }
 
 /// Checks the raw bytes of a file. A file over the size limit is refused whatever its encoding, and text that is
