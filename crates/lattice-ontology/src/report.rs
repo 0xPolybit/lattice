@@ -742,6 +742,7 @@ impl ResolveState<'_> {
             let output = git_command()
                 .arg("clone")
                 .arg("--quiet")
+                .arg("--")
                 .arg(url)
                 .arg(&repo)
                 .output();
@@ -758,7 +759,7 @@ impl ResolveState<'_> {
             let output = git_command()
                 .arg("-C")
                 .arg(&repo)
-                .args(["fetch", "--quiet", "origin"])
+                .args(["fetch", "--quiet", "--", "origin"])
                 .output();
             if !git_succeeded(
                 output,
@@ -775,7 +776,7 @@ impl ResolveState<'_> {
             let output = git_command()
                 .arg("-C")
                 .arg(&repo)
-                .args(["fetch", "--quiet", "origin", rev])
+                .args(["fetch", "--quiet", "--", "origin", rev])
                 .output();
             if !git_succeeded(
                 output,
@@ -902,7 +903,13 @@ fn git_commit_exists(repo: &Path, rev: &str) -> bool {
     git_command()
         .arg("-C")
         .arg(repo)
-        .args(["rev-parse", "--verify", "--quiet", &commit])
+        .args([
+            "rev-parse",
+            "--verify",
+            "--quiet",
+            "--end-of-options",
+            &commit,
+        ])
         .output()
         .is_ok_and(|output| output.status.success())
 }
