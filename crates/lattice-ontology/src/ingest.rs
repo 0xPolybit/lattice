@@ -355,6 +355,7 @@ fn read_git_documents(repository: &Path, revision: &str) -> Result<Vec<Document>
     }
     let revision_arg = format!("{revision}^{{commit}}");
     let resolved = Command::new("git")
+        .env("GIT_TERMINAL_PROMPT", "0")
         .arg("-C")
         .arg(repository)
         .args(["rev-parse", "--verify", "--end-of-options"])
@@ -379,6 +380,7 @@ fn read_git_documents(repository: &Path, revision: &str) -> Result<Vec<Document>
     }
     let commit = String::from_utf8_lossy(&resolved.stdout).trim().to_owned();
     let archive = Command::new("git")
+        .env("GIT_TERMINAL_PROMPT", "0")
         .arg("-C")
         .arg(repository)
         .args(["archive", "--format=zip"])
