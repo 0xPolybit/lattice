@@ -147,15 +147,10 @@ pub fn write_import_lock(path: &Path) -> Result<usize, LockError> {
             error_details(&report)
         )));
     }
-    if let Some(import) = schema.imports.iter().find(|import| import.range.is_some()) {
-        return Err(LockError::Invalid(format!(
-            "package import '{}' is not supported; choose a local path explicitly",
-            import.name.value
-        )));
-    }
     let authored_classes = schema.classes.len();
     let authored_enums = schema.enums.len();
     let locked_imports = resolve_direct_imports(path, &mut schema, &mut report);
+    load_mappings(path, &mut schema, &mut report);
     check::check_resolved(
         &schema,
         authored_classes,
@@ -201,7 +196,7 @@ pub fn write_import_lock(path: &Path) -> Result<usize, LockError> {
     Ok(lock.imports.len())
 }
 
-/// Why the direct local import lock could not be written.
+/// Why the ontology import lock could not be written.
 #[derive(Debug)]
 pub enum LockError {
     Invalid(String),
@@ -261,6 +256,7 @@ fn load_project_bytes(path: &Path, bytes: &[u8]) -> Loaded {
     if schema.imports.is_empty() {
         let authored_classes = schema.classes.len();
         check::check(&schema, &mut report.diagnostics);
+        load_mappings(path, &mut schema, &mut report);
         sort_diagnostics(&mut report);
         return Loaded {
             schema: Some(schema),
@@ -272,6 +268,7 @@ fn load_project_bytes(path: &Path, bytes: &[u8]) -> Loaded {
     let authored_classes = schema.classes.len();
     let authored_enums = schema.enums.len();
     let locked_imports = resolve_direct_imports(path, &mut schema, &mut report);
+    load_mappings(path, &mut schema, &mut report);
     if !locked_imports.is_empty() {
         verify_import_lock(path, &schema.imports, &locked_imports, &mut report);
     }
@@ -287,6 +284,65 @@ fn load_project_bytes(path: &Path, bytes: &[u8]) -> Loaded {
         report,
         text,
         authored_classes,
+    }
+}
+
+/// Reads and validates the optional mappings file beside the root ontology.
+fn load_mappings(path: &Path, schema: &mut schema::Schema, report: &mut Report) {
+    let mapping_path = path
+        .parent()
+        .unwrap_or_else(|| Path::new("."))
+        .join("mappings.yaml");
+    let bytes = match read_contents(&mapping_path) {
+        Ok(Contents::Bytes(bytes)) => bytes,
+        Ok(Contents::TooLarge(len)) => {
+            report.diagnostics.push(Diagnostic::new(
+                "LAT-E011",
+                crate::diagnostic::Pos::START,
+                0,
+                format!(
+                    "mappings.yaml is {len} bytes, over the {} byte limit",
+                    yaml::MAX_BYTES
+                ),
+            ));
+            return;
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return,
+        Err(error) => {
+            report.diagnostics.push(Diagnostic::new(
+                "LAT-E009",
+                crate::diagnostic::Pos::START,
+                0,
+                format!("cannot read {}: {error}", mapping_path.display()),
+            ));
+            return;
+        }
+    };
+    let text = match std::str::from_utf8(&bytes) {
+        Ok(text) => text,
+        Err(error) => {
+            report.diagnostics.push(Diagnostic::new(
+                "LAT-E010",
+                crate::diagnostic::Pos::START,
+                1,
+                format!("{} is not valid UTF-8 text", mapping_path.display()),
+            ));
+            let _ = error;
+            return;
+        }
+    };
+    match yaml::read(text) {
+        Ok(root) => {
+            schema.mappings.extend(schema::build_mappings(
+                root.as_ref(),
+                &mut report.diagnostics,
+            ));
+            check::check_mappings(schema, &mut report.diagnostics);
+        }
+        Err(mut diagnostic) => {
+            diagnostic.message = format!("{}: {}", mapping_path.display(), diagnostic.message);
+            report.diagnostics.push(diagnostic);
+        }
     }
 }
 

@@ -136,7 +136,13 @@ fn enum_block(enum_def: &Enum) -> String {
         lines.push(String::new());
     }
     for value in &enum_def.values {
-        lines.push(format!("    {} = {}", value.value, py_string(&value.value)));
+        let note = term_note(value.iri.as_ref(), value.deprecated.as_ref());
+        let comment = note.map_or(String::new(), |note| format!("  # {note}"));
+        lines.push(format!(
+            "    {} = {}{comment}",
+            value.name.value,
+            py_string(&value.name.value)
+        ));
     }
     lines.join("\n")
 }
@@ -149,15 +155,17 @@ fn class_block(class: &Class) -> String {
         .map_or(String::new(), |parent| format!("({})", parent.value));
     let mut lines = vec!["@dataclass(kw_only=True)".to_string()];
     lines.push(format!("class {}{base}:", class.name.value));
-    let note: &[&str] = if flag(class.is_abstract.as_ref()) {
-        &[ABSTRACT_NOTE]
-    } else {
-        &[]
-    };
+    let mut notes = Vec::new();
+    if flag(class.is_abstract.as_ref()) {
+        notes.push(ABSTRACT_NOTE.to_string());
+    }
+    if let Some(note) = term_note(class.iri.as_ref(), class.deprecated.as_ref()) {
+        notes.push(note);
+    }
     let mut body: Vec<String> = Vec::new();
     if let Some(description) = with_notes(
         class.description.as_ref().map(|text| text.value.as_str()),
-        note,
+        &notes.iter().map(String::as_str).collect::<Vec<_>>(),
     ) {
         body.push(format!("    {}", py_string(&description)));
     }
@@ -183,17 +191,19 @@ fn class_block(class: &Class) -> String {
 fn attribute_lines(attribute: &Attribute) -> Vec<String> {
     let ty = attribute.ty.as_ref().map_or("", |ty| ty.value.as_str());
     let base = python_scalar(ty).unwrap_or(ty);
-    let note: &[&str] = if flag(attribute.unique.as_ref()) {
-        &[UNIQUE_NOTE]
-    } else {
-        &[]
-    };
+    let mut notes = Vec::new();
+    if flag(attribute.unique.as_ref()) {
+        notes.push(UNIQUE_NOTE.to_string());
+    }
+    if let Some(note) = term_note(attribute.iri.as_ref(), attribute.deprecated.as_ref()) {
+        notes.push(note);
+    }
     let mut lines = comment_lines(with_notes(
         attribute
             .description
             .as_ref()
             .map(|text| text.value.as_str()),
-        note,
+        &notes.iter().map(String::as_str).collect::<Vec<_>>(),
     ));
     lines.push(field_line(
         &attribute.name.value,
@@ -211,6 +221,10 @@ fn relation_lines(relation: &Relation) -> Vec<String> {
         || format!("The identifier of a {target} record."),
         |text| text.value.clone(),
     );
+    let mut description = description;
+    if let Some(note) = term_note(relation.iri.as_ref(), relation.deprecated.as_ref()) {
+        description.push_str(&format!(" {note}"));
+    }
     let mut lines = comment_lines(Some(description));
     lines.push(field_line(
         &relation.name.value,
@@ -219,6 +233,20 @@ fn relation_lines(relation: &Relation) -> Vec<String> {
         flag(relation.required.as_ref()),
     ));
     lines
+}
+
+fn term_note(
+    iri: Option<&crate::schema::Text>,
+    deprecated: Option<&crate::schema::Text>,
+) -> Option<String> {
+    let mut notes = Vec::new();
+    if let Some(iri) = iri {
+        notes.push(format!("identity IRI: {}", iri.value));
+    }
+    if let Some(note) = deprecated {
+        notes.push(format!("deprecated: {}", note.value));
+    }
+    (!notes.is_empty()).then(|| notes.join("; "))
 }
 
 /// One field: a required value has no default, an optional one is `None`, and a list of values is empty.

@@ -52,8 +52,18 @@ pub struct Counts {
 #[napi(object, use_nullable = true)]
 pub struct EnumInfo {
     pub name: String,
+    pub iri: Option<String>,
+    pub deprecated: Option<String>,
     pub description: Option<String>,
     pub values: Vec<String>,
+    pub value_details: Vec<EnumValueInfo>,
+}
+
+#[napi(object, use_nullable = true)]
+pub struct EnumValueInfo {
+    pub name: String,
+    pub iri: Option<String>,
+    pub deprecated: Option<String>,
 }
 
 /// An attribute with the rules that the file states. `owner` is the class that declares it. The numbers are the
@@ -61,6 +71,8 @@ pub struct EnumInfo {
 #[napi(object, use_nullable = true)]
 pub struct AttributeInfo {
     pub name: String,
+    pub iri: Option<String>,
+    pub deprecated: Option<String>,
     pub owner: String,
     #[napi(js_name = "type")]
     pub ty: String,
@@ -80,6 +92,8 @@ pub struct AttributeInfo {
 #[napi(object, use_nullable = true)]
 pub struct RelationInfo {
     pub name: String,
+    pub iri: Option<String>,
+    pub deprecated: Option<String>,
     pub owner: String,
     pub target: String,
     pub required: bool,
@@ -92,6 +106,8 @@ pub struct RelationInfo {
 #[napi(object, use_nullable = true)]
 pub struct ClassInfo {
     pub name: String,
+    pub iri: Option<String>,
+    pub deprecated: Option<String>,
     pub description: Option<String>,
     /// The parent class, which the file names with `is_a`.
     pub parent: Option<String>,
@@ -471,14 +487,27 @@ fn findings(diagnostics: &[CoreDiagnostic]) -> Vec<Diagnostic> {
 fn enum_js(info: CoreEnum) -> EnumInfo {
     EnumInfo {
         name: info.name,
+        iri: info.iri,
+        deprecated: info.deprecated,
         description: info.description,
         values: info.values,
+        value_details: info
+            .value_details
+            .into_iter()
+            .map(|value| EnumValueInfo {
+                name: value.name,
+                iri: value.iri,
+                deprecated: value.deprecated,
+            })
+            .collect(),
     }
 }
 
 fn attribute_js(info: CoreAttribute) -> AttributeInfo {
     AttributeInfo {
         name: info.name,
+        iri: info.iri,
+        deprecated: info.deprecated,
         owner: info.owner,
         ty: info.ty,
         required: info.required,
@@ -497,6 +526,8 @@ fn attribute_js(info: CoreAttribute) -> AttributeInfo {
 fn relation_js(info: CoreRelation) -> RelationInfo {
     RelationInfo {
         name: info.name,
+        iri: info.iri,
+        deprecated: info.deprecated,
         owner: info.owner,
         target: info.target,
         required: info.required,
@@ -545,6 +576,8 @@ fn followed_record_js(record: CoreFollowedRecord) -> FollowedQueryResult {
 fn class_js(info: CoreClass) -> ClassInfo {
     ClassInfo {
         name: info.name,
+        iri: info.iri,
+        deprecated: info.deprecated,
         description: info.description,
         parent: info.parent,
         is_abstract: info.is_abstract,

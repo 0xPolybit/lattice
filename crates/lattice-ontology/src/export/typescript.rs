@@ -115,7 +115,7 @@ fn enum_block(enum_def: &Enum) -> String {
     let last = enum_def.values.len().saturating_sub(1);
     for (index, value) in enum_def.values.iter().enumerate() {
         let end = if index == last { ";" } else { "" };
-        lines.push(format!("  | {}{end}", quote(&value.value)));
+        lines.push(format!("  | {}{end}", quote(&value.name.value)));
     }
     lines.join("\n")
 }

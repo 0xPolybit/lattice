@@ -8,7 +8,7 @@ The core from the earlier phases is implemented. Phase 01 is proving its example
 
 | Area | Built | Still open |
 |---|---|---|
-| Schema, checks, exports, bindings (old Phase 0) | `init`, `check`, `show`, `fmt`, `add`, `diff`, `export` (six formats); Rust, Python and Node bindings; local verification | Registry publication and install checks remain owner-gated; two first-time-user tutorial sessions were replaced by the accepted AI proxy decision; no human times are claimed |
+| Schema, checks, exports, bindings (old Phase 0) | `init`, `check`, `show`, `fmt`, `add`, `diff`, `export` (seven formats); Rust, Python and Node bindings; local verification | Registry publication and install checks remain owner-gated; two first-time-user tutorial sessions were replaced by the accepted AI proxy decision; no human times are claimed |
 | Records (old Phase 1) | JSONL add, link, unlink, delete; `check-data`; CSV and JSON import; indexed `query` with filters, `--follow` and `--as-of`; `forget`; one-million-operation benchmark | Warm selective query target met: `0.446 s` median; first index build `6.723 s`. Four AI usability judgments were accepted by the owner as proxies; no human completion time is measured |
 | Drafting and review (old Phase 2) | `ingest`; heuristic, Ollama and OpenAI-compatible `draft`; grounded quotes; hosted consent; `review`; three-domain proxy evaluation; AI walkthrough in [phase1-ai-proxy-evaluation.md](phase1-ai-proxy-evaluation.md) | A model-provider comparison and independent or human review measurements remain unrun. Consent and verified-quote test mapping is in [08](08-ai-drafting.md) |
 | Phase 01 competency questions | Five shop and five clinic questions with expected answers run by `scripts/test_local.py`; all ten pass locally and CI passed on commit `c0a8cc8` (run `48969578697`) | Repeat after changes |
@@ -68,15 +68,15 @@ The old phase names stay in the docs as the record of what pre-Phase 01 contains
 **Audience:** domain experts and small teams, with developers' help.
 
 **Build**
-- Pinned imports: an `imports` list in `ontology.yaml`, naming a local path or a git revision. A lock file records the resolved revision and a content hash. `check` refuses a stale lock.
-- Stable identity: an optional `iri` on each class, attribute, relation and enum value, and a `deprecated` note that names the replacement. A rename that keeps the IRI is a change that `diff` can classify.
-- Explicit mappings: a `mappings.yaml` file. Each mapping names two terms, a match type (exact, close, broad or narrow) and the evidence for it. A mapping without evidence fails `check`.
-- A one-way LinkML export, with a conformance test.
+- Local imports: direct relative paths with a content lock are implemented; recursive imports and pinned Git revisions remain open.
+- Stable identity: optional IRIs and deprecation notes on classes, attributes, relations, enums, and enum values; `diff` pairs stable IRIs across renames and treats identity removal as breaking.
+- Explicit mappings: adjacent `mappings.yaml` files with exact, close, broad, or narrow match types and required evidence are checked and exported.
+- One-way LinkML export is implemented. Its own-tool conformance check remains open because LinkML was unavailable in the verification environment.
 
 The implementation order and the initial local-import contract are in [19](19-phase02-implementation.md).
 
 **Modify**
-- The reader, checker, `fmt`, exporters and `diff` learn imports, IRIs and mappings. `fmt` keeps the order of imports and mappings.
+- The reader, checker, `fmt`, exporters, diff, Rust API, and Python and Node query APIs carry identity metadata. Canonical formatting preserves identity fields and enum-value metadata; the adjacent `mappings.yaml` is read in order and projected, but is not rewritten by `fmt`.
 - [04](04-schema-language.md) and [07](07-commands-and-api.md) describe the new fields.
 
 **Delete**
@@ -94,6 +94,8 @@ The implementation order and the initial local-import contract are in [19](19-ph
 3. `diff --fail-on breaking` passes on twenty import and identity change cases, with the expected categories recorded.
 4. The LinkML export of the shop loads in LinkML's own tools.
 5. Two example projects import one shared ontology at pinned revisions. Rust, Python and Node produce the same golden output.
+
+**Current status (2026-12-14):** identity metadata, identity-aware diff, evidence-checked mappings, LinkML output, and the corresponding Rust/Python/Node query fields have focused regression coverage. Direct local imports remain limited to one level. The 20-case matrix, LinkML own-tool check, pinned Git and recursive-import scenarios, and cross-language shared-import golden fixtures have not been completed; Phase 02 remains in progress.
 
 ## 5 · Phase 03 · Narrow integrations on evidence
 

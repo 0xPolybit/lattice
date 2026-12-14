@@ -91,6 +91,8 @@ fn refused_with_errors<T: std::fmt::Debug>(result: Result<T, ProjectError>) {
 fn attribute(name: &str, owner: &str, ty: &str) -> AttributeInfo {
     AttributeInfo {
         name: name.to_string(),
+        iri: None,
+        deprecated: None,
         owner: owner.to_string(),
         ty: ty.to_string(),
         required: false,
@@ -109,6 +111,8 @@ fn attribute(name: &str, owner: &str, ty: &str) -> AttributeInfo {
 fn relation(name: &str, owner: &str, target: &str) -> RelationInfo {
     RelationInfo {
         name: name.to_string(),
+        iri: None,
+        deprecated: None,
         owner: owner.to_string(),
         target: target.to_string(),
         required: false,
@@ -194,6 +198,8 @@ fn a_class_lists_its_own_members_and_the_members_it_inherits_under_their_owner()
         project.class("Customer").unwrap(),
         ClassInfo {
             name: "Customer".to_string(),
+            iri: None,
+            deprecated: None,
             description: Some("A buyer.".to_string()),
             parent: Some("Party".to_string()),
             is_abstract: false,
@@ -221,6 +227,8 @@ fn a_class_lists_its_own_members_and_the_members_it_inherits_under_their_owner()
         project.class("Party").unwrap(),
         ClassInfo {
             name: "Party".to_string(),
+            iri: None,
+            deprecated: None,
             description: Some("A person or organisation.".to_string()),
             parent: None,
             is_abstract: true,
@@ -245,9 +253,18 @@ fn enums_are_listed_with_their_values_in_file_order() {
         project.enums().unwrap(),
         vec![EnumInfo {
             name: "OrderStatus".to_string(),
+            iri: None,
+            deprecated: None,
             description: None,
             values: ["pending", "paid", "shipped", "cancelled"]
                 .map(String::from)
+                .to_vec(),
+            value_details: ["pending", "paid", "shipped", "cancelled"]
+                .map(|name| lattice_ontology::query::EnumValueInfo {
+                    name: name.to_string(),
+                    iri: None,
+                    deprecated: None,
+                })
                 .to_vec(),
         }]
     );

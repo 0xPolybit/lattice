@@ -5,6 +5,7 @@
 //! problem is a diagnostic, LAT-E020, with its place in the file, and nothing is written.
 
 pub mod jsonschema;
+pub mod linkml;
 pub mod markdown;
 pub mod owl;
 pub mod python;
@@ -24,17 +25,19 @@ pub enum Format {
     Python,
     TypeScript,
     Markdown,
+    LinkML,
 }
 
 impl Format {
     /// Every format, in the order docs/07 lists them.
-    pub const ALL: [Format; 6] = [
+    pub const ALL: [Format; 7] = [
         Format::Owl,
         Format::Shacl,
         Format::JsonSchema,
         Format::Python,
         Format::TypeScript,
         Format::Markdown,
+        Format::LinkML,
     ];
 
     /// The name used on the command line.
@@ -46,6 +49,7 @@ impl Format {
             Format::Python => "python",
             Format::TypeScript => "typescript",
             Format::Markdown => "markdown",
+            Format::LinkML => "linkml",
         }
     }
 
@@ -58,6 +62,7 @@ impl Format {
             Format::Python => "Python",
             Format::TypeScript => "TypeScript",
             Format::Markdown => "Markdown",
+            Format::LinkML => "LinkML",
         }
     }
 
@@ -85,6 +90,7 @@ pub fn export(schema: &Schema, format: Format) -> Result<String, ExportError> {
         Format::Python => python::write,
         Format::TypeScript => typescript::write,
         Format::Markdown => markdown::write,
+        Format::LinkML => linkml::write,
     };
     let problems = problems(schema, format);
     if problems.is_empty() {
@@ -225,7 +231,7 @@ fn python_name_problems(schema: &Schema, found: &mut Vec<Diagnostic>) {
     }
     for enum_def in &schema.enums {
         for value in &enum_def.values {
-            let text = value.value.as_str();
+            let text = value.name.value.as_str();
             let usable = is_identifier(text)
                 && !python::KEYWORDS.contains(&text)
                 && !text.starts_with('_')
@@ -236,8 +242,8 @@ fn python_name_problems(schema: &Schema, found: &mut Vec<Diagnostic>) {
                 found.push(
                     Diagnostic::new(
                         "LAT-E020",
-                        value.pos,
-                        value.len,
+                        value.name.pos,
+                        value.name.len,
                         format!(
                             "the value '{text}' of '{}' cannot be a member name in Python",
                             enum_def.name.value

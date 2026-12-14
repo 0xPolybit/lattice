@@ -362,6 +362,8 @@ classes:
   const design = Project.fromText(catalogue);
   assert.deepStrictEqual(design.classInfo('Product'), {
     name: 'Product',
+    iri: null,
+    deprecated: null,
     description: 'A product in the catalogue.',
     parent: 'Item',
     isAbstract: false,
@@ -369,32 +371,39 @@ classes:
     examples: [],
     attributes: [
       {
-        name: 'sku', owner: 'Product', type: 'string', required: true, unique: true, many: false,
+        name: 'sku', iri: null, deprecated: null, owner: 'Product', type: 'string', required: true, unique: true, many: false,
         pattern: '^[A-Z]{3}$', min: null, max: null, unit: null, description: 'The stock code.',
         synonyms: ['code'], examples: ['ABC'],
       },
       {
-        name: 'price', owner: 'Product', type: 'decimal', required: true, unique: false, many: false,
+        name: 'price', iri: null, deprecated: null, owner: 'Product', type: 'decimal', required: true, unique: false, many: false,
         pattern: null, min: '0', max: '1000', unit: 'EUR', description: null, synonyms: [], examples: [],
       },
       {
-        name: 'tags', owner: 'Product', type: 'string', required: false, unique: false, many: true,
+        name: 'tags', iri: null, deprecated: null, owner: 'Product', type: 'string', required: false, unique: false, many: true,
         pattern: null, min: null, max: null, unit: null, description: null, synonyms: [], examples: [],
       },
       {
-        name: 'colour', owner: 'Product', type: 'Colour', required: false, unique: false, many: false,
+        name: 'colour', iri: null, deprecated: null, owner: 'Product', type: 'Colour', required: false, unique: false, many: false,
         pattern: null, min: null, max: null, unit: null, description: null, synonyms: [], examples: [],
       },
     ],
     relations: [
       {
-        name: 'supplier', owner: 'Product', target: 'Supplier', required: true, many: false,
+        name: 'supplier', iri: null, deprecated: null, owner: 'Product', target: 'Supplier', required: true, many: false,
         inverse: 'supplies', description: 'Who makes it.',
       },
     ],
   });
   assert.deepStrictEqual(design.enums(), [
-    { name: 'Colour', description: 'The colours a product comes in.', values: ['red', 'green_blue'] },
+    {
+      name: 'Colour', iri: null, deprecated: null, description: 'The colours a product comes in.',
+      values: ['red', 'green_blue'],
+      valueDetails: [
+        { name: 'red', iri: null, deprecated: null },
+        { name: 'green_blue', iri: null, deprecated: null },
+      ],
+    },
   ]);
 });
 

@@ -198,7 +198,7 @@ lattice diff --fail-on breaking ../ontology-before.yaml ../ontology-breaking.yam
 
 ## 7 · Export
 
-`export` writes the design in a format that other tools read, to standard output. The formats are `owl`, `shacl`, `jsonschema`, `python`, `typescript`, and `markdown`:
+`export` writes the design in a format that other tools read, to standard output. The formats are `owl`, `shacl`, `jsonschema`, `python`, `typescript`, `markdown`, and `linkml`:
 
 ```bash
 lattice export owl > shop.ttl
