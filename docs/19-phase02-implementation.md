@@ -32,12 +32,40 @@ The project lock file is `ontology.lock.json`; commit it with the project. `latt
 
 Imported classes and enums are available to file-based project operations such as `check`, `show`, `export`, `diff`, `fmt`, `review`, and `Project::open`. File-based `add` can refer to imported classes and enums while editing local definitions, and it refuses to add a member to an imported class or to reuse an imported class's name, because those terms belong to the imported file. Importing never rewrites the source files. Two classes with the same name, or two enums with the same name, across local and imported sources are an error; class and enum names remain separate as they do in a single schema. An imported ontology must pass its own checks and cannot itself import another ontology in this first slice. Text-only APIs have no source path to resolve local imports, and `Project::add_text` reports that it needs a file-based project.
 
+## Identity, mappings, and LinkML slice
+
+**Status:** the identity and projection slice is implemented and has focused Rust tests plus Python and Node query-shape coverage. This does not finish Phase 02; the remaining exit checks are listed in [18](18-development-plan.md).
+
+Terms may carry an optional IRI and a free-text deprecation note. Classes, attributes, relations, enums, and enum values accept these fields. Enum values may remain plain scalars or use a mapping when metadata is needed:
+
+```yaml
+classes:
+  Person:
+    iri: https://example.org/people/Person
+    deprecated: Use Human instead.
+    description: A person.
+```
+
+```yaml
+enums:
+  Status:
+    values:
+      - name: old
+        iri: https://example.org/status/old
+        deprecated: Use current instead.
+      - current
+```
+
+The optional `mappings.yaml` sits beside `ontology.yaml`. Each entry has `from`, `to`, `match` (`exact`, `close`, `broad`, or `narrow`), and non-empty `evidence` fields. Endpoints may identify schema terms by name or IRI. Lattice checks references and evidence, preserves authored order when loading, and projects the mappings into LinkML. `fmt` does not rewrite this sidecar file.
+
+The `linkml` export is one-way. It flattens resolved terms, writes available class/slot/enum IRIs and mapping predicates, and emits representable constraints. It does not preserve Lattice's full semantics: deprecation notes become booleans, mapping evidence stays in `mappings.yaml`, and constraints without a LinkML field are omitted. The LinkML CLI and Python module were unavailable in the 2026-12-14 verification environment, so interoperability is not yet verified.
+
 ## Implementation order
 
 1. Parse and format the local path-list form while keeping the existing unsupported package form clearly rejected.
 2. Add the lock-file writer and shared file-based loader. Prove a root ontology can use an imported class, and that changing an imported file makes `check` refuse the stale lock.
-3. Add recursive local and pinned Git imports, cycle detection, stable term IRIs, deprecation replacements, and evidence-backed mappings. Keep source ontologies separate from the resolved view.
-4. Update `diff` to match terms by IRI and classify IRI removal as breaking; update consumers, formatters, and existing exports to use the resolved view without flattening authored files.
-5. Add LinkML export and cross-language parity fixtures, then complete the Phase 02 guide and verification matrix in [18](18-development-plan.md).
+3. Remaining: add recursive local and pinned Git imports with cycle detection. Keep source ontologies separate from the resolved view.
+4. Implemented for local projects: `diff` matches terms by IRI and classifies IRI removal as breaking; consumers, query APIs, formatters, and existing exports carry identity metadata.
+5. Implemented: add LinkML output and focused metadata tests. Remaining: validate it with LinkML's own tools, add cross-language shared-import parity fixtures, complete the 20-case verification matrix, and finish the Phase 02 guide in [18](18-development-plan.md).
 
 The first slice does not add package commands, a network resolver, or an embedded reasoner. The remaining design choices are handled when their implementation step begins, rather than adding compatibility paths before a supported source format needs them.

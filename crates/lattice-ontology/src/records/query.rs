@@ -503,7 +503,7 @@ fn parse_filter_value(
                 .enums
                 .iter()
                 .find(|item| item.name.value == enum_name)
-                .is_some_and(|item| item.values.iter().any(|value| value.value == raw));
+                .is_some_and(|item| item.values.iter().any(|value| value.name.value == raw));
             if valid {
                 Ok(Value::String(raw.to_string()))
             } else {

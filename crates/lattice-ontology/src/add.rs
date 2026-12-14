@@ -404,6 +404,8 @@ fn expected_design(
                 authored_classes,
                 Class {
                     name: spanned_text(name),
+                    iri: None,
+                    deprecated: None,
                     description: None,
                     synonyms: Vec::new(),
                     examples: Vec::new(),
@@ -426,6 +428,8 @@ fn expected_design(
             }
             next.classes[index].attributes.push(Attribute {
                 name: spanned_text(&spec.name),
+                iri: None,
+                deprecated: None,
                 ty: Some(spanned_text(&spec.ty)),
                 required: flag(spec.required),
                 unique: flag(spec.unique),
@@ -461,6 +465,8 @@ fn expected_design(
             }
             next.classes[index].relations.push(Relation {
                 name: spanned_text(&spec.name),
+                iri: None,
+                deprecated: None,
                 to: Some(spanned_text(&spec.target)),
                 many: flag(spec.many),
                 required: flag(spec.required),

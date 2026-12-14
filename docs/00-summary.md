@@ -42,7 +42,7 @@ The Phase 1 record commands `add record`, `link`, `unlink`, `delete`, `check-dat
 
 - **A schema language** with classes, attributes, relations, enums, inheritance, and simple constraints (`required`, `unique`, `pattern`, `min`, `max`, `many`).
 - **Friendly checks**, with "did you mean" hints.
-- **Exports** to OWL (Turtle), SHACL shapes, JSON Schema, Python dataclasses, TypeScript interfaces, and Markdown documentation.
+- **Exports** to OWL (Turtle), SHACL shapes, JSON Schema, Python dataclasses, TypeScript interfaces, Markdown documentation, and a one-way LinkML projection. LinkML interoperability remains to be checked in its own tools.
 - **Records** stored as plain JSON Lines files in your project, so git can track them. Validated writes, `check-data`, CSV/JSON import, queries, and forget are implemented. Local files, ChatGPT/Slack JSON exports, Git revisions, and PDF text can be ingested as JSON Lines for drafting.
 - **Packages (planned for Phase 3).** An ontology will be an ordinary PyPI, npm, or crates package. Other packages will depend on it by name. Lattice will resolve it from what is installed, or from a folder or a git repository.
 - **Diff.** Classifies changes as breaking, additive, or cosmetic, and can fail a build on a breaking change.
@@ -65,14 +65,14 @@ A Rust core does the parsing, checking, exporting, and querying, so it is fast a
 On 2026-11-28 the project owner agreed with each recommendation. The full records are in [14](14-decisions.md).
 
 1. **Name.** The project is Lattice. The packages are `lattice-ontology`, and the command is `lattice`. A trademark search comes before launch.
-2. **Schema language.** Lattice has its own simple YAML language. A LinkML export is planned for Phase 4.
+2. **Schema language.** Lattice has its own simple YAML language. The initial plan placed LinkML export in Phase 4; a one-way projection is now part of Phase 02 work, with own-tool verification still open.
 3. **First audience.** App developers first, then domain experts, then small teams. Enterprise is deferred.
 4. **Licence.** The project keeps the MIT licence.
 5. **AI drafting.** Off by default. Local models come first. A hosted model needs consent on every run.
 
 ## Status
 
-The Phase 0 feature implementation is complete. Run `python scripts/test_local.py` for the local Rust suite and shop CLI/golden-export smoke check; it needs Python's standard library and a stable Rust toolchain, without the Python or Node binding setup. The [roadmap status](13-roadmap-and-decisions.md#current-phase-0-status) separates implementation from CI, release, and user-validation work.
+The Phase 0 feature implementation is complete. Run `python scripts/test_local.py` for the local Rust suite and shop CLI/golden-export smoke check; it needs Python's standard library and a stable Rust toolchain, without the Python or Node binding setup. The [roadmap status](13-roadmap-and-decisions.md#current-phase-0-status) separates implementation from CI, release, and user-validation work. The current Phase 02 identity and mapping work, with its remaining conformance checks, is tracked in [18](18-development-plan.md#4--phase-02--ontology-reuse).
 
 - **Implemented:** the parser was selected by a spike (ADR-011 in [14](14-decisions.md)); the schema reader, checker, all Phase 0 commands, six exporters, and Rust, Python, and Node APIs are present. The error corpus currently exercises all 20 error codes and requires every error diagnostic to have a non-empty hint. The CI workflow builds from source on Linux, macOS, and Windows.
 - **Still open:** the CI workflow must be confirmed green on GitHub; two new users still need to try the tutorial; and the packages remain unpublished. The OWL export has been opened in Protégé 5.6.9 on Windows. Details and status are in [13](13-roadmap-and-decisions.md#current-phase-0-status).

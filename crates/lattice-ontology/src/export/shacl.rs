@@ -60,7 +60,13 @@ impl Turtle<'_> {
         };
         let mut statements: Vec<(&'static str, Vec<String>)> = vec![
             ("a", vec!["sh:NodeShape".to_string()]),
-            ("sh:targetClass", vec![self.term(&class.name.value)]),
+            (
+                "sh:targetClass",
+                vec![self.identity_term(
+                    &class.name.value,
+                    class.iri.as_ref().map(|iri| iri.value.as_str()),
+                )],
+            ),
         ];
         push_description(&mut statements, class.description.as_ref(), note);
         // The class's own properties come first, then those of its ancestors, each in its declared order.
@@ -72,7 +78,7 @@ impl Turtle<'_> {
                 properties.push(self.attribute_shape(&owner.name.value, attribute, schema));
             }
             for relation in &owner.relations {
-                properties.push(self.relation_shape(&owner.name.value, relation));
+                properties.push(self.relation_shape(&owner.name.value, relation, schema));
             }
         }
         if !properties.is_empty() {
@@ -87,7 +93,10 @@ impl Turtle<'_> {
         let ty = attribute.ty.as_ref().map_or("", |ty| ty.value.as_str());
         let mut statements: Vec<(&'static str, Vec<String>)> = vec![(
             "sh:path",
-            vec![self.term(&format!("{owner}.{}", attribute.name.value))],
+            vec![self.identity_term(
+                &format!("{owner}.{}", attribute.name.value),
+                attribute.iri.as_ref().map(|iri| iri.value.as_str()),
+            )],
         )];
         match schema
             .enums
@@ -98,7 +107,13 @@ impl Turtle<'_> {
                 let members: Vec<String> = enum_def
                     .values
                     .iter()
-                    .map(|value| self.individual(ty, &value.value))
+                    .map(|value| {
+                        self.individual_with_iri(
+                            ty,
+                            &value.name.value,
+                            value.iri.as_ref().map(|iri| iri.value.as_str()),
+                        )
+                    })
                     .collect();
                 statements.push(("sh:in", vec![format!("( {} )", members.join(" "))]));
             }
@@ -128,14 +143,23 @@ impl Turtle<'_> {
     }
 
     /// The property shape of a relation, as a blank node. The value must be an instance of the target.
-    fn relation_shape(&self, owner: &str, relation: &Relation) -> String {
+    fn relation_shape(&self, owner: &str, relation: &Relation, schema: &Schema) -> String {
         let target = relation.to.as_ref().map_or("", |to| to.value.as_str());
+        let target_iri = schema
+            .classes
+            .iter()
+            .find(|class| class.name.value == target)
+            .and_then(|class| class.iri.as_ref())
+            .map(|iri| iri.value.as_str());
         let mut statements: Vec<(&'static str, Vec<String>)> = vec![
             (
                 "sh:path",
-                vec![self.term(&format!("{owner}.{}", relation.name.value))],
+                vec![self.identity_term(
+                    &format!("{owner}.{}", relation.name.value),
+                    relation.iri.as_ref().map(|iri| iri.value.as_str()),
+                )],
             ),
-            ("sh:class", vec![self.term(target)]),
+            ("sh:class", vec![self.identity_term(target, target_iri)]),
         ];
         push_counts(
             &mut statements,

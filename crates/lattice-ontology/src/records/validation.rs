@@ -373,7 +373,7 @@ fn validate_scalar(
                 .enums
                 .iter()
                 .find(|item| item.name.value == enum_name)
-                .filter(|item| item.values.iter().any(|member| member.value == text))
+                .filter(|item| item.values.iter().any(|member| member.name.value == text))
                 .is_none()
                 .then(|| format!("is not a valid value of enum '{enum_name}'")),
         },

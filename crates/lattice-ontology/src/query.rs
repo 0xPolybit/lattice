@@ -9,6 +9,8 @@ use crate::show::{ancestors, is_set, ShowError};
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ClassInfo {
     pub name: String,
+    pub iri: Option<String>,
+    pub deprecated: Option<String>,
     pub description: Option<String>,
     /// The parent class, which the file names with `is_a`.
     pub parent: Option<String>,
@@ -27,6 +29,8 @@ pub struct ClassInfo {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AttributeInfo {
     pub name: String,
+    pub iri: Option<String>,
+    pub deprecated: Option<String>,
     pub owner: String,
     pub ty: String,
     pub required: bool,
@@ -45,6 +49,8 @@ pub struct AttributeInfo {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RelationInfo {
     pub name: String,
+    pub iri: Option<String>,
+    pub deprecated: Option<String>,
     pub owner: String,
     pub target: String,
     pub required: bool,
@@ -57,8 +63,19 @@ pub struct RelationInfo {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EnumInfo {
     pub name: String,
+    pub iri: Option<String>,
+    pub deprecated: Option<String>,
     pub description: Option<String>,
     pub values: Vec<String>,
+    pub value_details: Vec<EnumValueInfo>,
+}
+
+/// Stable identity and deprecation note for an enum value.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EnumValueInfo {
+    pub name: String,
+    pub iri: Option<String>,
+    pub deprecated: Option<String>,
 }
 
 /// The names of the classes, in the order the file lists them.
@@ -91,6 +108,8 @@ pub fn class(schema: &Schema, name: &str) -> Result<ClassInfo, ShowError> {
     };
     let mut info = ClassInfo {
         name: target.name.value.clone(),
+        iri: optional_text(&target.iri),
+        deprecated: optional_text(&target.deprecated),
         description: target.description.as_ref().map(|text| text.value.clone()),
         parent: target.is_a.as_ref().map(|text| text.value.clone()),
         is_abstract: is_set(target.is_abstract.as_ref()),
@@ -121,14 +140,31 @@ pub fn class(schema: &Schema, name: &str) -> Result<ClassInfo, ShowError> {
 fn enum_info(enum_def: &Enum) -> EnumInfo {
     EnumInfo {
         name: enum_def.name.value.clone(),
+        iri: optional_text(&enum_def.iri),
+        deprecated: optional_text(&enum_def.deprecated),
         description: enum_def.description.as_ref().map(|text| text.value.clone()),
-        values: texts(&enum_def.values),
+        values: enum_def
+            .values
+            .iter()
+            .map(|value| value.name.value.clone())
+            .collect(),
+        value_details: enum_def
+            .values
+            .iter()
+            .map(|value| EnumValueInfo {
+                name: value.name.value.clone(),
+                iri: optional_text(&value.iri),
+                deprecated: optional_text(&value.deprecated),
+            })
+            .collect(),
     }
 }
 
 fn attribute_info(attribute: &Attribute, owner: &str) -> AttributeInfo {
     AttributeInfo {
         name: attribute.name.value.clone(),
+        iri: optional_text(&attribute.iri),
+        deprecated: optional_text(&attribute.deprecated),
         owner: owner.to_string(),
         ty: attribute
             .ty
@@ -153,6 +189,8 @@ fn attribute_info(attribute: &Attribute, owner: &str) -> AttributeInfo {
 fn relation_info(relation: &Relation, owner: &str) -> RelationInfo {
     RelationInfo {
         name: relation.name.value.clone(),
+        iri: optional_text(&relation.iri),
+        deprecated: optional_text(&relation.deprecated),
         owner: owner.to_string(),
         target: relation
             .to
@@ -167,4 +205,8 @@ fn relation_info(relation: &Relation, owner: &str) -> RelationInfo {
 
 fn texts(items: &[Text]) -> Vec<String> {
     items.iter().map(|item| item.value.clone()).collect()
+}
+
+fn optional_text(item: &Option<Text>) -> Option<String> {
+    item.as_ref().map(|text| text.value.clone())
 }

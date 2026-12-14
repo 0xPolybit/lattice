@@ -30,6 +30,9 @@ pub fn write(schema: &Schema) -> String {
     if !schema.imports.is_empty() {
         out.push_str(&imports_section(&schema.imports));
     }
+    if !schema.mappings.is_empty() {
+        out.push_str(&mappings_section(&schema.mappings));
+    }
     if !schema.enums.is_empty() {
         out.push_str("## Enums\n\n");
         for enum_def in &schema.enums {
@@ -67,12 +70,33 @@ fn enum_section(enum_def: &Enum) -> String {
     if let Some(description) = &enum_def.description {
         section.push_str(&format!("{}\n\n", escape(&description.value)));
     }
+    append_metadata(
+        &mut section,
+        enum_def.iri.as_ref(),
+        enum_def.deprecated.as_ref(),
+    );
     let values: Vec<String> = enum_def
         .values
         .iter()
-        .map(|value| code(&value.value))
+        .map(|value| code(&value.name.value))
         .collect();
     section.push_str(&format!("Values: {}.\n\n", values.join(", ")));
+    for value in &enum_def.values {
+        if value.iri.is_some() || value.deprecated.is_some() {
+            section.push_str(&format!(
+                "- {}{}\n",
+                code(&value.name.value),
+                metadata(value.iri.as_ref(), value.deprecated.as_ref())
+            ));
+        }
+    }
+    if enum_def
+        .values
+        .iter()
+        .any(|value| value.iri.is_some() || value.deprecated.is_some())
+    {
+        section.push('\n');
+    }
     section
 }
 
@@ -81,6 +105,7 @@ fn class_section(class: &Class) -> String {
     if let Some(description) = &class.description {
         section.push_str(&format!("{}\n\n", escape(&description.value)));
     }
+    append_metadata(&mut section, class.iri.as_ref(), class.deprecated.as_ref());
     let mut bullets: Vec<String> = Vec::new();
     if let Some(parent) = &class.is_a {
         bullets.push(format!("Extends {}.", code(&parent.value)));
@@ -157,6 +182,12 @@ fn constraints(attribute: &Attribute) -> String {
     if !attribute.examples.is_empty() {
         parts.push(format!("examples {}", texts(&attribute.examples)));
     }
+    if let Some(iri) = &attribute.iri {
+        parts.push(format!("IRI {}", code(&iri.value)));
+    }
+    if let Some(note) = &attribute.deprecated {
+        parts.push(format!("deprecated: {}", escape(&note.value)));
+    }
     parts.join("; ")
 }
 
@@ -169,10 +200,14 @@ fn relation_table(relations: &[Relation]) -> String {
             .inverse
             .as_ref()
             .map_or(String::new(), |inverse| table_code(&inverse.value));
-        let description = relation
+        let mut description = relation
             .description
             .as_ref()
             .map_or(String::new(), |text| escape(&text.value));
+        description.push_str(&metadata(
+            relation.iri.as_ref(),
+            relation.deprecated.as_ref(),
+        ));
         table.push_str(&format!(
             "| {} | {} | {} | {} | {} | {} |\n",
             table_code(&relation.name.value),
@@ -192,6 +227,43 @@ fn yes_no(value: bool) -> &'static str {
         "yes"
     } else {
         "no"
+    }
+}
+
+fn mappings_section(mappings: &[crate::schema::Mapping]) -> String {
+    let mut section = String::from("## Mappings\n\n");
+    for mapping in mappings {
+        section.push_str(&format!(
+            "- {} **{}** {} — {}\n",
+            code(&mapping.from.value),
+            escape(&mapping.match_type.value),
+            code(&mapping.to.value),
+            escape(&mapping.evidence.value),
+        ));
+    }
+    section.push('\n');
+    section
+}
+
+fn append_metadata(section: &mut String, iri: Option<&Text>, deprecated: Option<&Text>) {
+    let notes = metadata(iri, deprecated);
+    if !notes.is_empty() {
+        section.push_str(&format!("{notes}\n\n"));
+    }
+}
+
+fn metadata(iri: Option<&Text>, deprecated: Option<&Text>) -> String {
+    let mut parts = Vec::new();
+    if let Some(iri) = iri {
+        parts.push(format!("IRI {}", code(&iri.value)));
+    }
+    if let Some(note) = deprecated {
+        parts.push(format!("Deprecated: {}", escape(&note.value)));
+    }
+    if parts.is_empty() {
+        String::new()
+    } else {
+        format!(" ({})", parts.join("; "))
     }
 }
 

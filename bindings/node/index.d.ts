@@ -79,6 +79,8 @@ export declare class Project {
  */
 export interface AttributeInfo {
   name: string
+  iri: string | null
+  deprecated: string | null
   owner: string
   type: string
   required: boolean
@@ -96,6 +98,8 @@ export interface AttributeInfo {
 /** A class, with its own members and the members that it inherits. */
 export interface ClassInfo {
   name: string
+  iri: string | null
+  deprecated: string | null
   description: string | null
   /** The parent class, which the file names with `is_a`. */
   parent: string | null
@@ -139,8 +143,17 @@ export interface Diagnostic {
 /** An enum and its values, in the order the file lists them. */
 export interface EnumInfo {
   name: string
+  iri: string | null
+  deprecated: string | null
   description: string | null
   values: Array<string>
+  valueDetails: Array<EnumValueInfo>
+}
+
+export interface EnumValueInfo {
+  name: string
+  iri: string | null
+  deprecated: string | null
 }
 
 /** A one-level relation target included in a query result. */
@@ -179,6 +192,8 @@ export interface RecordQueryResult {
 /** A relation. `owner` is the class that declares it, and `target` is the class it points to. */
 export interface RelationInfo {
   name: string
+  iri: string | null
+  deprecated: string | null
   owner: string
   target: string
   required: boolean

@@ -198,6 +198,7 @@ fn check_imports(schema: &Schema, diags: &mut Vec<Diagnostic>, imports_resolved:
 
 fn check_enum(enum_def: &Enum, diags: &mut Vec<Diagnostic>) {
     let name = &enum_def.name;
+    check_term_metadata(name, &enum_def.iri, &enum_def.deprecated, diags);
     if BUILT_IN_TYPES.contains(&name.value.as_str()) {
         diags.push(
             Diagnostic::new(
@@ -233,23 +234,24 @@ fn check_enum(enum_def: &Enum, diags: &mut Vec<Diagnostic>) {
     }
     let mut seen: HashSet<&str> = HashSet::new();
     for value in &enum_def.values {
-        if !is_snake_case(&value.value) {
+        check_term_metadata(&value.name, &value.iri, &value.deprecated, diags);
+        if !is_snake_case(&value.name.value) {
             diags.push(name_warning(
-                value,
+                &value.name,
                 "value",
                 "snake_case",
-                to_snake_case(&value.value),
+                to_snake_case(&value.name.value),
             ));
         }
-        if !seen.insert(value.value.as_str()) {
+        if !seen.insert(value.name.value.as_str()) {
             diags.push(
                 Diagnostic::new(
                     "LAT-E005",
-                    value.pos,
-                    value.len,
+                    value.name.pos,
+                    value.name.len,
                     format!(
                         "the value '{}' is listed twice in enum '{}'",
-                        value.value, name.value
+                        value.name.value, name.value
                     ),
                 )
                 .with_help("remove the repeated value"),
@@ -260,6 +262,7 @@ fn check_enum(enum_def: &Enum, diags: &mut Vec<Diagnostic>) {
 
 fn check_class(class: &Class, index: &Index<'_>, diags: &mut Vec<Diagnostic>) {
     let name = &class.name;
+    check_term_metadata(name, &class.iri, &class.deprecated, diags);
     if !is_camel_case(&name.value) {
         diags.push(name_warning(
             name,
@@ -366,6 +369,7 @@ fn check_class_reference(
 
 fn check_attribute(attribute: &Attribute, index: &Index<'_>, diags: &mut Vec<Diagnostic>) {
     let name = &attribute.name;
+    check_term_metadata(name, &attribute.iri, &attribute.deprecated, diags);
     if !is_snake_case(&name.value) {
         diags.push(name_warning(
             name,
@@ -480,6 +484,7 @@ fn check_relation(
     diags: &mut Vec<Diagnostic>,
 ) {
     let name = &relation.name;
+    check_term_metadata(name, &relation.iri, &relation.deprecated, diags);
     if !is_snake_case(&name.value) {
         diags.push(name_warning(
             name,
@@ -535,6 +540,124 @@ fn unknown_type(ty: &Text, attribute: &Text, index: &Index<'_>) -> Diagnostic {
         None => diagnostic.with_help(
             "use one of: string, integer, decimal, boolean, date, datetime, or the name of an enum",
         ),
+    }
+}
+
+/// Checks the mappings loaded from `mappings.yaml` against the resolved ontology.
+pub fn check_mappings(schema: &Schema, diags: &mut Vec<Diagnostic>) {
+    let mut terms = HashSet::new();
+    for enum_def in &schema.enums {
+        terms.insert(enum_def.name.value.clone());
+        if let Some(iri) = &enum_def.iri {
+            terms.insert(iri.value.clone());
+        }
+        for value in &enum_def.values {
+            terms.insert(value.name.value.clone());
+            if let Some(iri) = &value.iri {
+                terms.insert(iri.value.clone());
+            }
+            let qualified = format!("{}.{}", enum_def.name.value, value.name.value);
+            terms.insert(qualified);
+        }
+    }
+    for class in &schema.classes {
+        terms.insert(class.name.value.clone());
+        if let Some(iri) = &class.iri {
+            terms.insert(iri.value.clone());
+        }
+        for (name, iri) in class
+            .attributes
+            .iter()
+            .map(|term| (&term.name, &term.iri))
+            .chain(class.relations.iter().map(|term| (&term.name, &term.iri)))
+        {
+            let qualified = format!("{}.{}", class.name.value, name.value);
+            terms.insert(qualified);
+            if let Some(iri) = iri {
+                terms.insert(iri.value.clone());
+            }
+        }
+    }
+    for mapping in &schema.mappings {
+        for (term, side) in [(&mapping.from, "from"), (&mapping.to, "to")] {
+            if term.value.trim().is_empty() || !terms.contains(&term.value) {
+                diags.push(
+                    Diagnostic::new(
+                        "LAT-E022",
+                        term.pos,
+                        term.len,
+                        format!("mapping {side} term '{}' does not exist", term.value),
+                    )
+                    .with_help(
+                        "name an ontology term or its IRI, such as Customer or Customer.email",
+                    ),
+                );
+            }
+        }
+        if !matches!(
+            mapping.match_type.value.as_str(),
+            "exact" | "close" | "broad" | "narrow"
+        ) {
+            diags.push(
+                Diagnostic::new(
+                    "LAT-E022",
+                    mapping.match_type.pos,
+                    mapping.match_type.len,
+                    format!(
+                        "mapping match type '{}' is not supported",
+                        mapping.match_type.value
+                    ),
+                )
+                .with_help("choose exact, close, broad, or narrow"),
+            );
+        }
+        if mapping.evidence.value.trim().is_empty() {
+            diags.push(
+                Diagnostic::new(
+                    "LAT-E022",
+                    mapping.evidence.pos,
+                    mapping.evidence.len,
+                    "a mapping needs non-empty evidence",
+                )
+                .with_help(
+                    "state the source, definition, or observation that supports the mapping",
+                ),
+            );
+        }
+    }
+}
+
+fn check_term_metadata(
+    name: &Text,
+    iri: &Option<Text>,
+    deprecated: &Option<Text>,
+    diags: &mut Vec<Diagnostic>,
+) {
+    if let Some(iri) = iri {
+        if oxiri::Iri::parse(iri.value.as_str()).is_err() {
+            diags.push(
+                Diagnostic::new(
+                    "LAT-E021",
+                    iri.pos,
+                    iri.len,
+                    format!("the identity IRI '{}' is not an absolute IRI", iri.value),
+                )
+                .with_help("use a stable absolute IRI, such as https://example.org/terms/customer"),
+            );
+        }
+    }
+    if let Some(note) = deprecated {
+        if note.value.trim().is_empty() {
+            diags.push(
+                Diagnostic::new(
+                    "LAT-E021",
+                    note.pos,
+                    note.len,
+                    format!("the deprecation note for '{}' is empty", name.value),
+                )
+                .with_help("name the replacement term in the note, such as 'use Customer'"),
+            );
+        }
     }
 }
 

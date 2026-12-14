@@ -19,7 +19,7 @@ The methods throw an `Error` whose `code` says what refused the call:
 - `LATTICE_VALIDATION`: the design has errors. The `diagnostics` array lists each finding, with its `code`, `severity`, `message`, `line`, `column`, `length`, and `hint`.
 - `LATTICE_EXPORT`: the design is valid, but the format cannot express it. The `diagnostics` array lists each problem.
 - `LATTICE_ERROR`: any other refusal, such as an unknown class or a change that the file does not allow.
-- `ERR_INVALID_ARG_VALUE`: the format name is not one of the six formats.
+- `ERR_INVALID_ARG_VALUE`: the format name is not one of the seven formats.
 - A file that cannot be found, read, or created throws `ENOENT`, `EACCES`, or `EEXIST`, the codes that Node uses for those failures. A name that is not a valid path throws `ERR_INVALID_ARG_VALUE`. Any other file failure, such as a full disk, throws `LATTICE_ERROR`.
 
 `Project.fromText` checks text that is already in memory. The `add*` methods return the new text unless `{ write: true }` is given, which changes the file as the command does. A number is returned as the text it was written as, such as `'1.0'` or `'1e3'`, because a JavaScript number cannot keep every digit. The properties of a class use JavaScript names, such as `isAbstract`.

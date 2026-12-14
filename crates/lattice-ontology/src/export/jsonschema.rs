@@ -10,6 +10,7 @@ enum Json {
     Object(Vec<(String, Json)>),
     Array(Vec<Json>),
     Str(String),
+    Bool(bool),
     /// A number, already written as JSON text.
     Raw(String),
 }
@@ -29,6 +30,25 @@ pub fn write(schema: &Schema) -> String {
     if let Some(description) = &schema.description {
         root.push(("description".to_string(), text(&description.value)));
     }
+    if !schema.mappings.is_empty() {
+        root.push((
+            "x-lattice-mappings".to_string(),
+            Json::Array(
+                schema
+                    .mappings
+                    .iter()
+                    .map(|mapping| {
+                        Json::Object(vec![
+                            ("from".to_string(), text(&mapping.from.value)),
+                            ("to".to_string(), text(&mapping.to.value)),
+                            ("match".to_string(), text(&mapping.match_type.value)),
+                            ("evidence".to_string(), text(&mapping.evidence.value)),
+                        ])
+                    })
+                    .collect(),
+            ),
+        ));
+    }
     let mut defs: Vec<(String, Json)> = Vec::new();
     for enum_def in &schema.enums {
         defs.push((enum_def.name.value.clone(), enum_schema(enum_def)));
@@ -47,19 +67,62 @@ fn text(value: &str) -> Json {
     Json::Str(value.to_string())
 }
 
+fn term_metadata(
+    iri: &Option<crate::schema::Text>,
+    deprecated: &Option<crate::schema::Text>,
+) -> Vec<(String, Json)> {
+    let mut fields = Vec::new();
+    if let Some(iri) = iri {
+        fields.push(("x-lattice-iri".to_string(), text(&iri.value)));
+    }
+    if let Some(note) = deprecated {
+        fields.push(("deprecated".to_string(), Json::Bool(true)));
+        fields.push(("x-lattice-deprecation-note".to_string(), text(&note.value)));
+    }
+    fields
+}
+
 fn enum_schema(enum_def: &Enum) -> Json {
     let mut fields = vec![(
         "enum".to_string(),
-        Json::Array(enum_def.values.iter().map(|v| text(&v.value)).collect()),
+        Json::Array(
+            enum_def
+                .values
+                .iter()
+                .map(|v| text(&v.name.value))
+                .collect(),
+        ),
     )];
     if let Some(description) = &enum_def.description {
         fields.push(("description".to_string(), text(&description.value)));
+    }
+    fields.extend(term_metadata(&enum_def.iri, &enum_def.deprecated));
+    if enum_def
+        .values
+        .iter()
+        .any(|value| value.iri.is_some() || value.deprecated.is_some())
+    {
+        fields.push((
+            "x-lattice-values".to_string(),
+            Json::Array(
+                enum_def
+                    .values
+                    .iter()
+                    .map(|value| {
+                        let mut fields = vec![("name".to_string(), text(&value.name.value))];
+                        fields.extend(term_metadata(&value.iri, &value.deprecated));
+                        Json::Object(fields)
+                    })
+                    .collect(),
+            ),
+        ));
     }
     Json::Object(fields)
 }
 
 fn class_schema(class: &Class) -> Json {
     let mut fields = Vec::new();
+    fields.extend(term_metadata(&class.iri, &class.deprecated));
     if let Some(description) = description_of(class) {
         fields.push(("description".to_string(), text(&description)));
     }
@@ -133,6 +196,7 @@ fn attribute_schema(attribute: &Attribute) -> Json {
     if let Some(description) = &attribute.description {
         item.push(("description".to_string(), text(&description.value)));
     }
+    item.extend(term_metadata(&attribute.iri, &attribute.deprecated));
     if flag(attribute.many.as_ref()) {
         many_schema(Json::Object(item), flag(attribute.required.as_ref()))
     } else {
@@ -147,10 +211,12 @@ fn relation_schema(relation: &Relation) -> Json {
         || format!("The identifier of a {target} record."),
         |description| description.value.clone(),
     );
-    let identifier = Json::Object(vec![
+    let mut identifier = vec![
         ("type".to_string(), text("string")),
         ("description".to_string(), text(&description)),
-    ]);
+    ];
+    identifier.extend(term_metadata(&relation.iri, &relation.deprecated));
+    let identifier = Json::Object(identifier);
     if flag(relation.many.as_ref()) {
         many_schema(identifier, flag(relation.required.as_ref()))
     } else {
@@ -224,6 +290,7 @@ pub fn json_number(text: &str) -> String {
 fn write_value(value: &Json, depth: usize, out: &mut String) {
     match value {
         Json::Str(text) => out.push_str(&quote(text)),
+        Json::Bool(value) => out.push_str(if *value { "true" } else { "false" }),
         Json::Raw(text) => out.push_str(text),
         Json::Array(items) if items.is_empty() => out.push_str("[]"),
         Json::Array(items) => {
