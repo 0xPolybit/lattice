@@ -675,10 +675,13 @@ fn mapping_changes(old: &Schema, new: &Schema, out: &mut Vec<Change>) {
         .or(old.name.as_ref())
         .map_or("(package)", |name| name.value.as_str());
     for after in &new.mappings {
-        if !old.mappings.iter().any(|before| {
-            before.from.value == after.from.value && before.to.value == after.to.value
-        }) {
-            push(
+        let key = mapping_key(new, after);
+        match old
+            .mappings
+            .iter()
+            .find(|before| mapping_key(old, before) == key)
+        {
+            None => push(
                 out,
                 Category::Additive,
                 location,
@@ -686,28 +689,39 @@ fn mapping_changes(old: &Schema, new: &Schema, out: &mut Vec<Change>) {
                     "mapping added: {} {} {}",
                     after.from.value, after.match_type.value, after.to.value
                 ),
-            );
-        } else if old.mappings.iter().any(|before| {
-            before.from.value == after.from.value
-                && before.to.value == after.to.value
-                && before.match_type.value != after.match_type.value
-        }) {
-            push(
-                out,
-                Category::Breaking,
-                location,
-                format!(
-                    "mapping match changed: {} -> {}",
-                    after.from.value, after.to.value
-                ),
-            );
+            ),
+            Some(before) => {
+                if before.match_type.value != after.match_type.value {
+                    push(
+                        out,
+                        Category::Breaking,
+                        location,
+                        format!(
+                            "mapping match changed: {} -> {}",
+                            after.from.value, after.to.value
+                        ),
+                    );
+                }
+                if before.evidence.value != after.evidence.value {
+                    push(
+                        out,
+                        Category::Cosmetic,
+                        location,
+                        format!(
+                            "mapping evidence changed: {} -> {}",
+                            after.from.value, after.to.value
+                        ),
+                    );
+                }
+            }
         }
     }
     for before in &old.mappings {
+        let key = mapping_key(old, before);
         if !new
             .mappings
             .iter()
-            .any(|after| before.from.value == after.from.value && before.to.value == after.to.value)
+            .any(|after| mapping_key(new, after) == key)
         {
             push(
                 out,
@@ -719,6 +733,101 @@ fn mapping_changes(old: &Schema, new: &Schema, out: &mut Vec<Change>) {
                 ),
             );
         }
+    }
+}
+
+/// The identity of a mapping: its two endpoints' identities. Comparing identities rather than the
+/// authored names keeps a mapping across a rename that preserves the terms' IRIs.
+fn mapping_key(schema: &Schema, mapping: &crate::schema::Mapping) -> (String, String) {
+    (
+        mapping_identity(schema, &mapping.from.value),
+        mapping_identity(schema, &mapping.to.value),
+    )
+}
+
+/// A term's identity: its IRI, or its name when it has none.
+fn term_identity(name: &str, iri: &Option<Text>) -> String {
+    iri.as_ref().map_or_else(
+        || format!("name:{name}"),
+        |iri| format!("iri:{}", iri.value),
+    )
+}
+
+/// A class member's identity: its own IRI, or its owner's identity and its name.
+fn member_identity(owner: &Class, name: &str, iri: &Option<Text>) -> String {
+    iri.as_ref().map_or_else(
+        || {
+            format!(
+                "member:{}:{name}",
+                term_identity(&owner.name.value, &owner.iri)
+            )
+        },
+        |iri| format!("iri:{}", iri.value),
+    )
+}
+
+/// The identity of a mapping endpoint, which may name a class, an enum, a `Class.member`, an
+/// `Enum.value`, or any of their IRIs.
+fn mapping_identity(schema: &Schema, reference: &str) -> String {
+    for class in &schema.classes {
+        if class.name.value == reference {
+            return term_identity(&class.name.value, &class.iri);
+        }
+        for attribute in &class.attributes {
+            if format!("{}.{}", class.name.value, attribute.name.value) == reference {
+                return member_identity(class, &attribute.name.value, &attribute.iri);
+            }
+        }
+        for relation in &class.relations {
+            if format!("{}.{}", class.name.value, relation.name.value) == reference {
+                return member_identity(class, &relation.name.value, &relation.iri);
+            }
+        }
+    }
+    for enum_def in &schema.enums {
+        if enum_def.name.value == reference {
+            return term_identity(&enum_def.name.value, &enum_def.iri);
+        }
+        for value in &enum_def.values {
+            if format!("{}.{}", enum_def.name.value, value.name.value) == reference {
+                return value.iri.as_ref().map_or_else(
+                    || {
+                        format!(
+                            "value:{}:{}",
+                            term_identity(&enum_def.name.value, &enum_def.iri),
+                            value.name.value
+                        )
+                    },
+                    |iri| format!("iri:{}", iri.value),
+                );
+            }
+        }
+    }
+    // An endpoint may be written as a term's IRI instead of its name.
+    let matches_iri = schema.classes.iter().any(|class| {
+        class.iri.as_ref().is_some_and(|iri| iri.value == reference)
+            || class
+                .attributes
+                .iter()
+                .any(|item| item.iri.as_ref().is_some_and(|iri| iri.value == reference))
+            || class
+                .relations
+                .iter()
+                .any(|item| item.iri.as_ref().is_some_and(|iri| iri.value == reference))
+    }) || schema.enums.iter().any(|enum_def| {
+        enum_def
+            .iri
+            .as_ref()
+            .is_some_and(|iri| iri.value == reference)
+            || enum_def
+                .values
+                .iter()
+                .any(|item| item.iri.as_ref().is_some_and(|iri| iri.value == reference))
+    });
+    if matches_iri {
+        format!("iri:{reference}")
+    } else {
+        format!("name:{reference}")
     }
 }
 

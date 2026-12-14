@@ -134,6 +134,75 @@ fn a_changed_identity_iri_is_reported_as_a_breaking_identity_change() {
 }
 
 #[test]
+fn a_rename_with_a_stable_iri_keeps_its_mappings() {
+    let folder = folder("mapping-rename");
+    let write = |name: &str, class: &str, from: &str| {
+        std::fs::write(
+            folder.join(format!("{name}/ontology.yaml")),
+            format!(
+                "name: people\nversion: 1.0.0\nclasses:\n  {class}:\n    description: A person.\n    iri: https://example.org/terms/person\n  Human:\n    description: A human.\n    iri: https://example.org/terms/human\n"
+            ),
+        )
+        .unwrap();
+        std::fs::write(
+            folder.join(format!("{name}/mappings.yaml")),
+            format!(
+                "mappings:\n  - from: {from}\n    to: Human\n    match: close\n    evidence: Both describe people.\n"
+            ),
+        )
+        .unwrap();
+    };
+    std::fs::create_dir_all(folder.join("old")).unwrap();
+    std::fs::create_dir_all(folder.join("new")).unwrap();
+    write("old", "Person", "Person");
+    write("new", "Human2", "Human2");
+
+    let old = Project::open(&folder.join("old")).unwrap();
+    let new = Project::open(&folder.join("new")).unwrap();
+    assert!(!old.report().has_errors(), "{:?}", old.report());
+    assert!(!new.report().has_errors(), "{:?}", new.report());
+    let changes = old.diff(&new).unwrap();
+    assert_eq!(changes.len(), 1, "{changes:?}");
+    assert_eq!(changes[0].category, Category::Cosmetic);
+    assert!(changes[0].message.contains("renamed from Person to Human2"));
+    let _ = std::fs::remove_dir_all(folder);
+}
+
+#[test]
+fn a_mapping_evidence_change_is_cosmetic() {
+    let folder = folder("mapping-evidence");
+    let write = |name: &str, evidence: &str| {
+        std::fs::write(
+            folder.join(format!("{name}/ontology.yaml")),
+            "name: people\nversion: 1.0.0\nclasses:\n  Person:\n    description: A person.\n  Human:\n    description: A human.\n",
+        )
+        .unwrap();
+        std::fs::write(
+            folder.join(format!("{name}/mappings.yaml")),
+            format!(
+                "mappings:\n  - from: Person\n    to: Human\n    match: close\n    evidence: {evidence}\n"
+            ),
+        )
+        .unwrap();
+    };
+    std::fs::create_dir_all(folder.join("old")).unwrap();
+    std::fs::create_dir_all(folder.join("new")).unwrap();
+    write("old", "Shared definitions.");
+    write("new", "Shared examples.");
+
+    let old = Project::open(&folder.join("old")).unwrap();
+    let new = Project::open(&folder.join("new")).unwrap();
+    let changes = old.diff(&new).unwrap();
+    assert_eq!(changes.len(), 1, "{changes:?}");
+    assert_eq!(changes[0].category, Category::Cosmetic);
+    assert_eq!(
+        changes[0].message,
+        "mapping evidence changed: Person -> Human"
+    );
+    let _ = std::fs::remove_dir_all(folder);
+}
+
+#[test]
 fn mappings_need_existing_terms_and_evidence_and_linkml_projects_them() {
     let folder = folder("mappings");
     std::fs::write(
