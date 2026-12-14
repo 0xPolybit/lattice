@@ -52,6 +52,16 @@ pub fn write(schema: &Schema) -> String {
 fn imports_section(imports: &[Import]) -> String {
     let mut section = String::from("## Imports\n\n");
     for import in imports {
+        if let Some(git) = &import.git {
+            let rev = import.rev.as_ref().map_or("", |rev| rev.value.as_str());
+            section.push_str(&format!(
+                "- git ontology {} at {}, path {}.\n",
+                code(&git.value),
+                code(rev),
+                code(&import.name.value)
+            ));
+            continue;
+        }
         match &import.range {
             Some(range) => section.push_str(&format!(
                 "- {}, range {}.\n",

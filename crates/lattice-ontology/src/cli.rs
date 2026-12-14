@@ -587,7 +587,7 @@ fn check(path: &Path, console: &mut Console<'_>) -> u8 {
     }
 }
 
-/// Explicitly refreshes the content hashes for direct local ontology imports.
+/// Explicitly refreshes the content hashes for the ontology import graph.
 fn update_import_lock(path: &Path, console: &mut Console<'_>) -> u8 {
     let file = if path.is_dir() {
         path.join("ontology.yaml")
@@ -596,12 +596,12 @@ fn update_import_lock(path: &Path, console: &mut Console<'_>) -> u8 {
     };
     match crate::report::write_import_lock(&file) {
         Ok(0) => {
-            console.say_line("No direct local imports found; no lock file is needed.");
+            console.say_line("No imports found; no lock file is needed.");
             0
         }
         Ok(count) => {
             console.say_line(format!(
-                "Updated ontology.lock.json with {count} direct local import(s)."
+                "Updated ontology.lock.json with {count} import(s)."
             ));
             0
         }
