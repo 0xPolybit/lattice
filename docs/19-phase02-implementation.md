@@ -1,42 +1,75 @@
 # 19 · Phase 02 implementation notes
 
-This page records the Phase 02 implementation order from [18](18-development-plan.md), including the contract for the first local-import slice.
+This page records the Phase 02 implementation from [18](18-development-plan.md). All Phase 02 exit
+checks are implemented and verified; package resolution stays in Phase 03.
 
-## First slice · Local imports
+## Imports
 
-**First-slice status:** direct local imports, the explicit `lock` command, file-based resolution and lock validation, and focused regression and integration tests are implemented. The later steps below remain planned.
-
-The current schema accepts a package-name/version-range mapping under `imports`, but package resolution is not implemented. Phase 02 replaces that unsupported form with a list of local ontology paths. Existing mapping-form imports remain invalid and get a migration diagnostic; Lattice will not guess whether an old value means a path or a package version.
-
-An importing project uses:
+An importing project uses a local path or a pinned Git file:
 
 ```yaml
 imports:
   - path: ../shared/ontology.yaml
+  - git: https://example.org/team/shared.git
+    rev: 0123456789abcdef0123456789abcdef01234567
+    path: ontologies/customer.yaml
 ```
 
-Paths are relative to the file that names them. They must be relative paths. This first slice supports direct local imports only; Git sources and imports inside an imported ontology follow in later steps.
+Local paths are relative to the file that names them. They must be relative. An imported ontology may
+import other ontologies, so `lattice` resolves the whole graph from the root's imports. The authored
+files are never rewritten. A cycle is refused with a diagnostic that names the cycle, such as
+`../a/ontology.yaml -> ../b/ontology.yaml -> ../a/ontology.yaml`.
 
-The project lock file is `ontology.lock.json`; commit it with the project. `lattice lock` writes the lock explicitly. Its format is versioned and each entry records the authored path and a BLAKE3 hash of the exact imported file bytes:
+A Git import names the repository URL, a full 40-character commit SHA, and a file path inside the
+repository. A branch, a tag, or a short SHA is refused before any repository is read. Lattice clones
+the repository into `<project>/.lattice/git/<hash of the URL>` on first use and fetches it thereafter,
+checks out the exact commit, and hashes the named file. Git is called with argument arrays, never with
+a shell string. A Git-pinned ontology cannot itself import another ontology yet.
+
+Imported classes and enums are available to file-based project operations such as `check`, `show`,
+`export`, `diff`, `fmt`, `review`, and `Project::open`. File-based `add` can refer to imported classes
+and enums while editing local definitions, and it refuses to add a member to an imported class or to
+reuse an imported class's name, because those terms belong to the imported file. Two classes with the
+same name, or two enums with the same name, across local and imported sources are an error; class and
+enum names remain separate as they do in a single schema. Text-only APIs have no source path to resolve
+imports, and `Project::add_text` reports that it needs a file-based project.
+
+## The lock file
+
+The project lock file is `ontology.lock.json`; commit it with the project. `lattice lock` writes the
+lock explicitly and records every file in the import graph, not only the root's imports. Its format is
+versioned and each entry records the file's location and a BLAKE3 hash of the exact imported bytes:
 
 ```json
 {
-  "format": 1,
+  "format": 2,
   "imports": [
-    { "path": "../shared/ontology.yaml", "blake3": "<64 hex digits>" }
+    { "path": "../shared/ontology.yaml", "blake3": "<64 hex digits>" },
+    {
+      "git": "https://example.org/team/shared.git",
+      "rev": "0123456789abcdef0123456789abcdef01234567",
+      "path": "ontologies/customer.yaml",
+      "blake3": "<64 hex digits>"
+    }
   ]
 }
 ```
 
-`lattice check` requires the lock to match every direct import and rejects missing, added, or changed imports. A lock that lists imports which the ontology no longer declares is stale too, and `lattice lock` removes it when no imports remain. A user updates it by running `lattice lock` after intentionally changing an import or its contents.
+A local entry's `path` is relative to the root ontology's folder, so a depth-two import such as
+`../base/ontology.yaml` is recorded once even when it is reached through another import. `lattice check`
+requires the lock to match every file in the graph and refuses a changed, missing, added, or stale
+entry anywhere in it. The diagnostic names the file that changed. A lock that lists imports which the
+ontology no longer declares is stale too, and `lattice lock` removes it when no imports remain. A user
+updates it by running `lattice lock` after intentionally changing an import or its contents.
 
-Imported classes and enums are available to file-based project operations such as `check`, `show`, `export`, `diff`, `fmt`, `review`, and `Project::open`. File-based `add` can refer to imported classes and enums while editing local definitions, and it refuses to add a member to an imported class or to reuse an imported class's name, because those terms belong to the imported file. Importing never rewrites the source files. Two classes with the same name, or two enums with the same name, across local and imported sources are an error; class and enum names remain separate as they do in a single schema. An imported ontology must pass its own checks and cannot itself import another ontology in this first slice. Text-only APIs have no source path to resolve local imports, and `Project::add_text` reports that it needs a file-based project.
+Diagnostics carry the file they point into: a mapping finding names `mappings.yaml` and its line, and a
+transitive import finding names the importing file rather than the root.
 
-## Identity, mappings, and LinkML slice
+## Identity, mappings, and LinkML
 
-**Status:** the identity and projection slice is implemented and has focused Rust tests plus Python and Node query-shape coverage. This does not finish Phase 02; the remaining exit checks are listed in [18](18-development-plan.md).
-
-Terms may carry an optional IRI and a free-text deprecation note. Classes, attributes, relations, enums, and enum values accept these fields. Enum values may remain plain scalars or use a mapping when metadata is needed:
+Terms may carry an optional IRI and a free-text deprecation note. Classes, attributes, relations, enums,
+and enum values accept these fields. Enum values may remain plain scalars or use a mapping when metadata
+is needed:
 
 ```yaml
 classes:
@@ -56,9 +89,18 @@ enums:
       - current
 ```
 
-The optional `mappings.yaml` sits beside `ontology.yaml`. Each entry has `from`, `to`, `match` (`exact`, `close`, `broad`, or `narrow`), and non-empty `evidence` fields. Endpoints may identify schema terms by name or IRI. Lattice checks references and evidence, preserves authored order when loading, and projects the mappings into LinkML. `fmt` does not rewrite this sidecar file.
+The optional `mappings.yaml` sits beside `ontology.yaml`. Each entry has `from`, `to`, `match` (`exact`,
+`close`, `broad`, or `narrow`), and non-empty `evidence` fields. Endpoints may identify schema terms by
+name or IRI. Lattice checks references and evidence, preserves authored order when loading, and projects
+the mappings into LinkML. `fmt` does not rewrite this sidecar file.
 
-The `linkml` export is one-way. It flattens resolved terms, writes available class/slot/enum IRIs and mapping predicates, and emits representable constraints. It does not preserve Lattice's full semantics: deprecation notes become booleans, mapping evidence stays in `mappings.yaml`, and constraints without a LinkML field are omitted. The LinkML CLI and Python module were unavailable in the 2026-12-14 verification environment, so interoperability is not yet verified.
+The `linkml` export is one-way. It flattens resolved terms, writes available class/slot/enum IRIs and
+mapping predicates, and emits representable constraints. It does not preserve Lattice's full semantics:
+deprecation notes become booleans, mapping evidence stays in `mappings.yaml`, and constraints without a
+LinkML field are omitted. The export declares the `linkml` prefix and imports `linkml:types`. On
+2026-12-14, LinkML 1.12.1's `linkml-lint` loaded the shop export with no errors; its remaining
+recommendation warnings are not conformance failures. The ignored Rust test
+`the_shop_export_passes_the_linkml_linter` reruns this check when `LATTICE_LINKML_LINT` names the linter.
 
 ## Verification matrix
 
@@ -91,12 +133,14 @@ change and the command's outcome. A stale lock stops the comparison before any c
 
 The matrix did not expose a diff rule that needed a change.
 
-## Implementation order
+## Cross-language parity
 
-1. Parse and format the local path-list form while keeping the existing unsupported package form clearly rejected.
-2. Add the lock-file writer and shared file-based loader. Prove a root ontology can use an imported class, and that changing an imported file makes `check` refuse the stale lock.
-3. Remaining: add recursive local and pinned Git imports with cycle detection. Keep source ontologies separate from the resolved view.
-4. Implemented for local projects: `diff` matches terms by IRI and classifies IRI removal as breaking; consumers, query APIs, formatters, and existing exports carry identity metadata.
-5. Implemented: add LinkML output and focused metadata tests. Remaining: validate it with LinkML's own tools, add cross-language shared-import parity fixtures, complete the 20-case verification matrix, and finish the Phase 02 guide in [18](18-development-plan.md).
+`examples/shared-imports/` holds one shared ontology and two projects that import it with committed
+locks. The Rust, Python, and Node tests open both projects and compare their `show` and LinkML output
+with the same golden files in `examples/shared-imports/expected/`.
 
-The first slice does not add package commands, a network resolver, or an embedded reasoner. The remaining design choices are handled when their implementation step begins, rather than adding compatibility paths before a supported source format needs them.
+## Remaining
+
+None of the Phase 02 exit criteria remain. Package commands and a package lock stay in Phase 03; the
+external-reasoner workflow and JSON-LD/PROV-O design note remain documentation work outside these exit
+checks.

@@ -68,16 +68,17 @@ The old phase names stay in the docs as the record of what pre-Phase 01 contains
 **Audience:** domain experts and small teams, with developers' help.
 
 **Build**
-- Local imports: direct relative paths with a content lock are implemented; recursive imports and pinned Git revisions remain open.
+- Local imports: relative paths with a content lock, resolved recursively from the root's imports. A cycle is refused and named. Pinned Git imports use a URL, a full commit SHA, and a file path, with the repository cached under the project's `.lattice` folder.
 - Stable identity: optional IRIs and deprecation notes on classes, attributes, relations, enums, and enum values; `diff` pairs stable IRIs across renames and treats identity removal as breaking.
 - Explicit mappings: adjacent `mappings.yaml` files with exact, close, broad, or narrow match types and required evidence are checked and exported.
-- One-way LinkML export is implemented. Its own-tool conformance check remains open because LinkML was unavailable in the verification environment.
+- One-way LinkML export is implemented and loads in LinkML's own linter (LinkML 1.12.1, no errors).
 
-The implementation order and the initial local-import contract are in [19](19-phase02-implementation.md).
+The implementation order, the import and lock contract, and the verification matrix are in [19](19-phase02-implementation.md).
 
 **Modify**
-- The reader, checker, `fmt`, exporters, diff, Rust API, and Python and Node query APIs carry identity metadata. Canonical formatting preserves identity fields and enum-value metadata; the adjacent `mappings.yaml` is read in order and projected, but is not rewritten by `fmt`.
-- [04](04-schema-language.md) and [07](07-commands-and-api.md) describe the new fields.
+- The reader, checker, `fmt`, exporters, diff, Rust API, and Python and Node query APIs carry identity metadata. Canonical formatting preserves identity fields, enum-value metadata, and both import forms; the adjacent `mappings.yaml` is read in order and projected, but is not rewritten by `fmt`.
+- Import diagnostics, mapping diagnostics, and lock diagnostics name the file and line they point into.
+- [04](04-schema-language.md) and [07](07-commands-and-api.md) describe the new fields and commands.
 
 **Delete**
 - The `graph` command leaves the plan. Nothing needs it yet.
@@ -89,13 +90,13 @@ The implementation order and the initial local-import contract are in [19](19-ph
 - A design note for JSON-LD and PROV-O, stating their loss and provenance contracts, before any code.
 
 **Verify (exit)**
-1. Import tests: a cycle is refused; a changed import without a lock update is refused; a missing file is refused.
-2. Identity tests: a rename that keeps its IRI is classified as additive or cosmetic; removing an IRI is breaking.
-3. `diff --fail-on breaking` passes on twenty import and identity change cases, with the expected categories recorded.
-4. The LinkML export of the shop loads in LinkML's own tools.
-5. Two example projects import one shared ontology at pinned revisions. Rust, Python and Node produce the same golden output.
+1. Import tests: a two-file and a three-file cycle are refused; a changed transitive import and a missing file are refused; a lock refresh accepts the new contents.
+2. Identity tests: a rename that keeps its IRI is classified as cosmetic; removing or changing an IRI is breaking.
+3. `diff --fail-on breaking` passes on twenty import and identity change cases, with the expected categories recorded in [19](19-phase02-implementation.md).
+4. The LinkML export of the shop loads in LinkML's own tools: `linkml-lint` 1.12.1 reports no errors.
+5. Two example projects import one shared ontology at a pinned revision. Rust, Python and Node produce the same golden output.
 
-**Current status (2026-12-14):** identity metadata, identity-aware diff, evidence-checked mappings, LinkML output, and the corresponding Rust/Python/Node query fields have focused regression coverage. Direct local imports remain limited to one level. The 20-case matrix, LinkML own-tool check, pinned Git and recursive-import scenarios, and cross-language shared-import golden fixtures have not been completed; Phase 02 remains in progress.
+**Current status (2026-12-14):** the Phase 02 build and all five exit checks are complete. Recursive local imports, pinned Git imports, identity-aware diff, evidence-checked mappings, LinkML own-tool validation, the 20-case matrix, and cross-language shared-import parity are implemented and tested. The optional external-reasoner workflow and the JSON-LD/PROV-O design note from the Document list are not part of these exit checks and remain unwritten. Package commands remain in Phase 03.
 
 ## 5 · Phase 03 · Narrow integrations on evidence
 
