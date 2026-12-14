@@ -8,7 +8,7 @@
 
 use std::cmp::Ordering;
 
-use crate::schema::{Attribute, Class, Number, Relation, Schema, Spanned, Text};
+use crate::schema::{Attribute, Class, Mapping, Number, Relation, Schema, Spanned, Text};
 
 /// How a change affects the people and programs that use the design.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -738,7 +738,7 @@ fn mapping_changes(old: &Schema, new: &Schema, out: &mut Vec<Change>) {
 
 /// The identity of a mapping: its two endpoints' identities. Comparing identities rather than the
 /// authored names keeps a mapping across a rename that preserves the terms' IRIs.
-fn mapping_key(schema: &Schema, mapping: &crate::schema::Mapping) -> (String, String) {
+fn mapping_key(schema: &Schema, mapping: &Mapping) -> (String, String) {
     (
         mapping_identity(schema, &mapping.from.value),
         mapping_identity(schema, &mapping.to.value),

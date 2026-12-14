@@ -28,7 +28,7 @@ The project lock file is `ontology.lock.json`; commit it with the project. `latt
 }
 ```
 
-`lattice check` requires the lock to match every direct import and rejects missing, added, or changed imports. A user updates it by running `lattice lock` after intentionally changing an import or its contents.
+`lattice check` requires the lock to match every direct import and rejects missing, added, or changed imports. A lock that lists imports which the ontology no longer declares is stale too, and `lattice lock` removes it when no imports remain. A user updates it by running `lattice lock` after intentionally changing an import or its contents.
 
 Imported classes and enums are available to file-based project operations such as `check`, `show`, `export`, `diff`, `fmt`, `review`, and `Project::open`. File-based `add` can refer to imported classes and enums while editing local definitions, and it refuses to add a member to an imported class or to reuse an imported class's name, because those terms belong to the imported file. Importing never rewrites the source files. Two classes with the same name, or two enums with the same name, across local and imported sources are an error; class and enum names remain separate as they do in a single schema. An imported ontology must pass its own checks and cannot itself import another ontology in this first slice. Text-only APIs have no source path to resolve local imports, and `Project::add_text` reports that it needs a file-based project.
 
