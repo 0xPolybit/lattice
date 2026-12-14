@@ -1,6 +1,8 @@
 //! A diagnostic is one finding about a file: a code, a message, a position, and, where
 //! possible, a hint that says how to fix it.
 
+use std::path::PathBuf;
+
 /// A position in a file: a 1-based line and a 1-based column, counted in characters.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
 pub struct Pos {
@@ -42,6 +44,8 @@ pub struct Diagnostic {
     /// How many characters to underline, starting at `pos`. Zero means no underline.
     pub len: usize,
     pub help: Option<String>,
+    /// The file that `pos` points into, when it is not the file being checked.
+    pub file: Option<PathBuf>,
 }
 
 impl Diagnostic {
@@ -52,11 +56,18 @@ impl Diagnostic {
             pos,
             len,
             help: None,
+            file: None,
         }
     }
 
     pub fn with_help(mut self, help: impl Into<String>) -> Self {
         self.help = Some(help.into());
+        self
+    }
+
+    /// Names the file that the finding points into, when it is not the checked file.
+    pub fn with_file(mut self, file: impl Into<PathBuf>) -> Self {
+        self.file = Some(file.into());
         self
     }
 

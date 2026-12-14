@@ -290,10 +290,24 @@ fn import_lock_path(ontology_path: &Path) -> std::path::PathBuf {
     folder.join("ontology.lock.json")
 }
 
-fn import_diagnostic(import: &Import, message: impl Into<String>) -> Diagnostic {
-    Diagnostic::new("LAT-E009", import.name.pos, import.name.len, message).with_help(
-        "fix the import path or the imported ontology, then run `lattice lock` to record the current contents",
-    )
+fn import_diagnostic(
+    import: &Import,
+    source_file: &Path,
+    message: impl Into<String>,
+) -> Diagnostic {
+    Diagnostic::new("LAT-E009", import.name.pos, import.name.len, message)
+        .with_help(
+            "fix the import path or the imported ontology, then run `lattice lock` to record the current contents",
+        )
+        .with_file(source_file)
+}
+
+fn lock_diagnostic(
+    import: &Import,
+    ontology_path: &Path,
+    message: impl Into<String>,
+) -> Diagnostic {
+    import_diagnostic(import, ontology_path, message)
 }
 
 /// Resolves and checks direct local imports for file-based operations.
@@ -343,13 +357,23 @@ fn load_project_bytes(path: &Path, bytes: &[u8]) -> Loaded {
     }
 }
 
-/// Reads and validates the optional mappings file beside the root ontology.
+/// Reads and validates the optional mappings file beside the root ontology. Each finding points into
+/// `mappings.yaml`, not into the ontology file that it was checked against.
 fn load_mappings(path: &Path, schema: &mut schema::Schema, report: &mut Report) {
-    let mapping_path = path
+    let folder = path
         .parent()
-        .unwrap_or_else(|| Path::new("."))
-        .join("mappings.yaml");
-    let bytes = match read_contents(&mapping_path) {
+        .filter(|parent| !parent.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    let mapping_path = folder.join("mappings.yaml");
+    let start = report.diagnostics.len();
+    load_mappings_file(&mapping_path, schema, report);
+    for diagnostic in &mut report.diagnostics[start..] {
+        diagnostic.file = Some(mapping_path.clone());
+    }
+}
+
+fn load_mappings_file(mapping_path: &Path, schema: &mut schema::Schema, report: &mut Report) {
+    let bytes = match read_contents(mapping_path) {
         Ok(Contents::Bytes(bytes)) => bytes,
         Ok(Contents::TooLarge(len)) => {
             report.diagnostics.push(Diagnostic::new(
@@ -448,6 +472,7 @@ impl ResolveState<'_> {
             if let Some(name) = conflicting_term(schema, &imported) {
                 self.report.diagnostics.push(import_diagnostic(
                     import,
+                    source_file,
                     format!(
                         "imported ontology {} repeats the term '{name}'",
                         self.describe_source(source_file)
@@ -465,7 +490,7 @@ impl ResolveState<'_> {
             return None;
         }
         if import.is_git() {
-            return self.load_git_import(import);
+            return self.load_git_import(source_file, import);
         }
         self.load_local_import(source_file, import)
     }
@@ -489,9 +514,11 @@ impl ResolveState<'_> {
                 .map(|path| self.lock_name(path))
                 .collect::<Vec<_>>()
                 .join(" -> ");
-            self.report
-                .diagnostics
-                .push(import_diagnostic(import, format!("import cycle: {cycle}")));
+            self.report.diagnostics.push(import_diagnostic(
+                import,
+                source_file,
+                format!("import cycle: {cycle}"),
+            ));
             return None;
         }
         if self.visited.contains(&identity) {
@@ -502,6 +529,7 @@ impl ResolveState<'_> {
             Ok(Contents::TooLarge(len)) => {
                 self.report.diagnostics.push(import_diagnostic(
                     import,
+                    source_file,
                     format!(
                         "imported ontology is {len} bytes, over the {} byte limit",
                         yaml::MAX_BYTES
@@ -512,6 +540,7 @@ impl ResolveState<'_> {
             Err(error) => {
                 self.report.diagnostics.push(import_diagnostic(
                     import,
+                    source_file,
                     format!(
                         "cannot read imported ontology {}: {error}",
                         resolved.display()
@@ -528,6 +557,7 @@ impl ResolveState<'_> {
         let Some(mut imported) = imported.take() else {
             self.report.diagnostics.push(import_diagnostic(
                 import,
+                source_file,
                 format!(
                     "imported ontology {} cannot be read: {}",
                     resolved.display(),
@@ -554,6 +584,7 @@ impl ResolveState<'_> {
         if imported_report.has_errors() {
             self.report.diagnostics.push(import_diagnostic(
                 import,
+                source_file,
                 format!(
                     "imported ontology {} has errors: {}",
                     resolved.display(),
@@ -566,7 +597,7 @@ impl ResolveState<'_> {
         Some(imported)
     }
 
-    fn load_git_import(&mut self, import: &Import) -> Option<schema::Schema> {
+    fn load_git_import(&mut self, source_file: &Path, import: &Import) -> Option<schema::Schema> {
         let git = import.git.as_ref()?;
         let rev = import.rev.as_ref()?;
         if url::Url::parse(git.value.as_str()).is_err()
@@ -576,7 +607,7 @@ impl ResolveState<'_> {
             return None;
         }
         let rev = rev.value.to_ascii_lowercase();
-        let repo = self.git_checkout(&git.value, &rev, import)?;
+        let repo = self.git_checkout(source_file, &git.value, &rev, import)?;
         let canonical_repo = std::fs::canonicalize(&repo).unwrap_or_else(|_| repo.clone());
         let file = repo.join(&import.name.value);
         let canonical_file = match std::fs::canonicalize(&file) {
@@ -584,6 +615,7 @@ impl ResolveState<'_> {
             Err(error) => {
                 self.report.diagnostics.push(import_diagnostic(
                     import,
+                    source_file,
                     format!("cannot read the pinned file {}: {error}", import.name.value),
                 ));
                 return None;
@@ -592,6 +624,7 @@ impl ResolveState<'_> {
         if !canonical_file.starts_with(&canonical_repo) {
             self.report.diagnostics.push(import_diagnostic(
                 import,
+                source_file,
                 format!(
                     "the pinned path {} points outside the repository",
                     import.name.value
@@ -604,6 +637,7 @@ impl ResolveState<'_> {
             Ok(Contents::TooLarge(len)) => {
                 self.report.diagnostics.push(import_diagnostic(
                     import,
+                    source_file,
                     format!(
                         "the pinned file is {len} bytes, over the {} byte limit",
                         yaml::MAX_BYTES
@@ -614,6 +648,7 @@ impl ResolveState<'_> {
             Err(error) => {
                 self.report.diagnostics.push(import_diagnostic(
                     import,
+                    source_file,
                     format!("cannot read the pinned file: {error}"),
                 ));
                 return None;
@@ -629,6 +664,7 @@ impl ResolveState<'_> {
         let Some(imported) = imported else {
             self.report.diagnostics.push(import_diagnostic(
                 import,
+                source_file,
                 format!(
                     "the pinned ontology cannot be read: {}",
                     error_details(&imported_report)
@@ -639,6 +675,7 @@ impl ResolveState<'_> {
         if !imported.imports.is_empty() {
             self.report.diagnostics.push(import_diagnostic(
                 import,
+                source_file,
                 "a pinned Git ontology cannot have imports of its own yet",
             ));
             return None;
@@ -647,6 +684,7 @@ impl ResolveState<'_> {
         if imported_report.has_errors() {
             self.report.diagnostics.push(import_diagnostic(
                 import,
+                source_file,
                 format!(
                     "the pinned ontology has errors: {}",
                     first_error(&imported_report)
@@ -659,13 +697,20 @@ impl ResolveState<'_> {
 
     /// Clones or fetches the repository into the project's `.lattice` cache, checks out the exact
     /// commit, and returns the cache path. Every Git call receives its arguments as an array.
-    fn git_checkout(&mut self, url: &str, rev: &str, import: &Import) -> Option<PathBuf> {
+    fn git_checkout(
+        &mut self,
+        source_file: &Path,
+        url: &str,
+        rev: &str,
+        import: &Import,
+    ) -> Option<PathBuf> {
         let lattice = self.root_dir.join(".lattice");
         let cache = lattice.join("git");
         for folder in [&lattice, &cache] {
             if let Err(error) = ensure_real_directory(folder) {
                 self.report.diagnostics.push(import_diagnostic(
                     import,
+                    source_file,
                     format!("cannot create the Git cache {}: {error}", folder.display()),
                 ));
                 return None;
@@ -678,6 +723,7 @@ impl ResolveState<'_> {
             Ok(_) => {
                 self.report.diagnostics.push(import_diagnostic(
                     import,
+                    source_file,
                     format!("the Git cache {} is not a real folder", repo.display()),
                 ));
                 return None;
@@ -686,6 +732,7 @@ impl ResolveState<'_> {
             Err(error) => {
                 self.report.diagnostics.push(import_diagnostic(
                     import,
+                    source_file,
                     format!("cannot inspect the Git cache {}: {error}", repo.display()),
                 ));
                 return None;
@@ -698,7 +745,13 @@ impl ResolveState<'_> {
                 .arg(url)
                 .arg(&repo)
                 .output();
-            if !git_succeeded(output, import, "clone the repository", self.report) {
+            if !git_succeeded(
+                output,
+                import,
+                source_file,
+                "clone the repository",
+                self.report,
+            ) {
                 return None;
             }
         } else {
@@ -707,7 +760,13 @@ impl ResolveState<'_> {
                 .arg(&repo)
                 .args(["fetch", "--quiet", "origin"])
                 .output();
-            if !git_succeeded(output, import, "fetch the repository", self.report) {
+            if !git_succeeded(
+                output,
+                import,
+                source_file,
+                "fetch the repository",
+                self.report,
+            ) {
                 return None;
             }
         }
@@ -718,7 +777,13 @@ impl ResolveState<'_> {
                 .arg(&repo)
                 .args(["fetch", "--quiet", "origin", rev])
                 .output();
-            if !git_succeeded(output, import, "fetch the pinned revision", self.report) {
+            if !git_succeeded(
+                output,
+                import,
+                source_file,
+                "fetch the pinned revision",
+                self.report,
+            ) {
                 return None;
             }
             found = git_commit_exists(&repo, rev);
@@ -726,6 +791,7 @@ impl ResolveState<'_> {
         if !found {
             self.report.diagnostics.push(import_diagnostic(
                 import,
+                source_file,
                 format!("the pinned revision {rev} is not in the repository"),
             ));
             return None;
@@ -743,7 +809,13 @@ impl ResolveState<'_> {
                 rev,
             ])
             .output();
-        if !git_succeeded(output, import, "check out the pinned revision", self.report) {
+        if !git_succeeded(
+            output,
+            import,
+            source_file,
+            "check out the pinned revision",
+            self.report,
+        ) {
             return None;
         }
         let head = git_command()
@@ -757,6 +829,7 @@ impl ResolveState<'_> {
                 if !actual.eq_ignore_ascii_case(rev) {
                     self.report.diagnostics.push(import_diagnostic(
                         import,
+                        source_file,
                         format!("the checked-out revision is {actual}, not {rev}"),
                     ));
                     return None;
@@ -766,6 +839,7 @@ impl ResolveState<'_> {
                 let detail = git_detail(&output);
                 self.report.diagnostics.push(import_diagnostic(
                     import,
+                    source_file,
                     format!("cannot read the checked-out revision: {detail}"),
                 ));
                 return None;
@@ -773,6 +847,7 @@ impl ResolveState<'_> {
             Err(error) => {
                 self.report.diagnostics.push(import_diagnostic(
                     import,
+                    source_file,
                     format!("cannot run git: {error}"),
                 ));
                 return None;
@@ -836,6 +911,7 @@ fn git_commit_exists(repo: &Path, rev: &str) -> bool {
 fn git_succeeded(
     output: std::io::Result<Output>,
     import: &Import,
+    source_file: &Path,
     action: &str,
     report: &mut Report,
 ) -> bool {
@@ -844,6 +920,7 @@ fn git_succeeded(
         Ok(output) => {
             report.diagnostics.push(import_diagnostic(
                 import,
+                source_file,
                 format!("cannot {action}: {}", git_detail(&output)),
             ));
             false
@@ -851,6 +928,7 @@ fn git_succeeded(
         Err(error) => {
             report.diagnostics.push(import_diagnostic(
                 import,
+                source_file,
                 format!("cannot run git to {action}: {error}"),
             ));
             false
@@ -922,8 +1000,9 @@ fn verify_import_lock(
     let bytes = match read_contents(&lock_path) {
         Ok(Contents::Bytes(bytes)) => bytes,
         Ok(Contents::TooLarge(len)) => {
-            report.diagnostics.push(import_diagnostic(
+            report.diagnostics.push(lock_diagnostic(
                 first,
+                ontology_path,
                 format!(
                     "{} is {len} bytes, over the {} byte limit",
                     lock_path.display(),
@@ -933,14 +1012,17 @@ fn verify_import_lock(
             return;
         }
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-            report
-                .diagnostics
-                .push(import_diagnostic(first, "ontology.lock.json is missing"));
+            report.diagnostics.push(lock_diagnostic(
+                first,
+                ontology_path,
+                "ontology.lock.json is missing",
+            ));
             return;
         }
         Err(error) => {
-            report.diagnostics.push(import_diagnostic(
+            report.diagnostics.push(lock_diagnostic(
                 first,
+                ontology_path,
                 format!("cannot read {}: {error}", lock_path.display()),
             ));
             return;
@@ -949,15 +1031,17 @@ fn verify_import_lock(
     let lock = match serde_json::from_slice::<ImportLock>(&bytes) {
         Ok(lock) if lock.format == LOCK_FORMAT => lock,
         Ok(_) => {
-            report.diagnostics.push(import_diagnostic(
+            report.diagnostics.push(lock_diagnostic(
                 first,
+                ontology_path,
                 "ontology.lock.json has an unsupported format version",
             ));
             return;
         }
         Err(error) => {
-            report.diagnostics.push(import_diagnostic(
+            report.diagnostics.push(lock_diagnostic(
                 first,
+                ontology_path,
                 format!("ontology.lock.json is invalid: {error}"),
             ));
             return;
@@ -966,8 +1050,9 @@ fn verify_import_lock(
     if lock.imports.as_slice() != actual {
         let detail = lock_difference(&lock.imports, actual)
             .map_or_else(String::new, |detail| format!(" ({detail})"));
-        report.diagnostics.push(import_diagnostic(
+        report.diagnostics.push(lock_diagnostic(
             first,
+            ontology_path,
             format!(
                 "ontology.lock.json does not match the current imports or their contents{detail}"
             ),
@@ -1001,26 +1086,32 @@ fn verify_no_imports_lock(ontology_path: &Path, report: &mut Report) {
     let bytes = match read_contents(&lock_path) {
         Ok(Contents::Bytes(bytes)) => bytes,
         Ok(Contents::TooLarge(len)) => {
-            report.diagnostics.push(Diagnostic::new(
-                "LAT-E009",
-                crate::diagnostic::Pos::START,
-                0,
-                format!(
-                    "{} is {len} bytes, over the {} byte limit",
-                    lock_path.display(),
-                    yaml::MAX_BYTES
-                ),
-            ));
+            report.diagnostics.push(
+                Diagnostic::new(
+                    "LAT-E009",
+                    crate::diagnostic::Pos::START,
+                    0,
+                    format!(
+                        "{} is {len} bytes, over the {} byte limit",
+                        lock_path.display(),
+                        yaml::MAX_BYTES
+                    ),
+                )
+                .with_file(lock_path.clone()),
+            );
             return;
         }
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return,
         Err(error) => {
-            report.diagnostics.push(Diagnostic::new(
-                "LAT-E009",
-                crate::diagnostic::Pos::START,
-                0,
-                format!("cannot read {}: {error}", lock_path.display()),
-            ));
+            report.diagnostics.push(
+                Diagnostic::new(
+                    "LAT-E009",
+                    crate::diagnostic::Pos::START,
+                    0,
+                    format!("cannot read {}: {error}", lock_path.display()),
+                )
+                .with_file(lock_path.clone()),
+            );
             return;
         }
     };
@@ -1037,7 +1128,8 @@ fn verify_no_imports_lock(ontology_path: &Path, report: &mut Report) {
     };
     report.diagnostics.push(
         Diagnostic::new("LAT-E009", crate::diagnostic::Pos::START, 0, message)
-            .with_help("run `lattice lock` to remove the unused lock, or add the import back"),
+            .with_help("run `lattice lock` to remove the unused lock, or add the import back")
+            .with_file(lock_path),
     );
 }
 
@@ -1101,9 +1193,13 @@ pub fn load_text(text: &str) -> (Option<schema::Schema>, Report) {
 }
 
 fn sort_diagnostics(report: &mut Report) {
-    report
-        .diagnostics
-        .sort_by_key(|diagnostic| (diagnostic.pos.line, diagnostic.pos.col));
+    report.diagnostics.sort_by_key(|diagnostic| {
+        (
+            diagnostic.file.clone(),
+            diagnostic.pos.line,
+            diagnostic.pos.col,
+        )
+    });
 }
 
 fn error_details(report: &Report) -> String {
@@ -1179,6 +1275,10 @@ pub fn render(report: &Report, file: &str, text: &str) -> String {
     let mut chars: Vec<char> = Vec::new();
     for d in &report.diagnostics {
         let width = d.pos.line.to_string().len();
+        let source_file = d
+            .file
+            .as_ref()
+            .map_or_else(|| file.to_string(), |path| path.display().to_string());
         out.push_str(&format!(
             "{}[{}]: {}\n",
             d.severity().label(),
@@ -1186,20 +1286,23 @@ pub fn render(report: &Report, file: &str, text: &str) -> String {
             d.message
         ));
         out.push_str(&format!(
-            "{:width$}--> {file}:{}:{}\n",
+            "{:width$}--> {source_file}:{}:{}\n",
             "", d.pos.line, d.pos.col
         ));
         out.push_str(&format!("{:width$} |\n", ""));
-        if let Some(source) = d.pos.line.checked_sub(1).and_then(|i| lines.get(i)) {
-            if split_line != d.pos.line {
-                chars = source.chars().collect();
-                split_line = d.pos.line;
-            }
-            let (shown, offset, carets) = snippet(&chars, d.pos.col, d.len);
-            out.push_str(&format!("{:>width$} | {shown}\n", d.pos.line));
-            if carets > 0 {
-                let spaces = " ".repeat(offset);
-                out.push_str(&format!("{:width$} | {spaces}{}\n", "", "^".repeat(carets)));
+        // A finding from another file has no source text here; its path and position still name it.
+        if d.file.is_none() {
+            if let Some(source) = d.pos.line.checked_sub(1).and_then(|i| lines.get(i)) {
+                if split_line != d.pos.line {
+                    chars = source.chars().collect();
+                    split_line = d.pos.line;
+                }
+                let (shown, offset, carets) = snippet(&chars, d.pos.col, d.len);
+                out.push_str(&format!("{:>width$} | {shown}\n", d.pos.line));
+                if carets > 0 {
+                    let spaces = " ".repeat(offset);
+                    out.push_str(&format!("{:width$} | {spaces}{}\n", "", "^".repeat(carets)));
+                }
             }
         }
         if let Some(help) = &d.help {
