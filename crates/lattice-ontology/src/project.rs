@@ -83,6 +83,9 @@ impl Project {
 
     /// The schema, when the design has no errors. Otherwise this is `None`, even when the reader
     /// could read the text.
+    ///
+    /// For a file with direct local imports, this is the resolved design: the imported classes and
+    /// enums follow the file's own, and changes to them belong in the imported file.
     pub fn schema(&self) -> Option<&Schema> {
         if self.report.has_errors() {
             None

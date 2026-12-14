@@ -55,7 +55,7 @@ classes:
 | `version` | yes | A semantic version, such as `0.1.0` ([06](06-packages-and-networks.md)). |
 | `description` | no | One or two sentences. |
 | `namespace` | for exports | The base address for names in OWL and JSON-LD. It is an IRI (RFC 3987) with a scheme that ends in `#` or `/` and has no other `#`, such as `https://example.org/shop#`, so that a name can be joined to it. |
-| `imports` | no | Relative paths to shared local ontologies. See [Phase 02 imports](19-phase02-implementation.md). Package imports are planned for Phase 03. |
+| `imports` | no | A list of relative paths to shared local ontologies, such as `- path: ../shared/ontology.yaml`. `lattice lock` records each file's content hash. See [Phase 02 imports](19-phase02-implementation.md). Package imports are planned for Phase 03. |
 | `enums` | no | Named lists of allowed values. |
 | `classes` | yes | At least one class. |
 
@@ -66,7 +66,7 @@ classes:
 | `description` | Recommended. Used in exports and in drafting. |
 | `synonyms` | Other names for the class. Used when matching drafts and documents. |
 | `examples` | Example instances, in plain text. |
-| `is_a` | The parent class. One parent only in version 1. May name an imported class as `package:Class`. |
+| `is_a` | The parent class. One parent only in version 1. May name a class from a local import by its plain name, such as `Employee`. A package-qualified name is not supported yet. |
 | `abstract` | `true` means no records of this class can be created directly. Used for base classes. |
 | `attributes` | Scalar values, such as text, numbers, and dates. |
 | `relations` | Links to other classes. |
@@ -75,7 +75,7 @@ classes:
 
 | Key | Meaning |
 |---|---|
-| `type` | Required. One of `string`, `integer`, `decimal`, `boolean`, `date`, `datetime`, or the name of an enum. |
+| `type` | Required. One of `string`, `integer`, `decimal`, `boolean`, `date`, `datetime`, or the name of an enum, local or imported. |
 | `required` | `true` means every record must have a value. Default `false`. |
 | `unique` | `true` means no two records in the declaring class or descendants that inherit this declaration may share a value. Not allowed with `many`; see [05 · Data and storage](05-data-and-storage.md#what-is-checked-and-when). |
 | `many` | `true` means the attribute holds a list of values. Default `false`. |
@@ -88,7 +88,7 @@ classes:
 
 | Key | Meaning |
 |---|---|
-| `to` | Required. The target class, local or `package:Class`. |
+| `to` | Required. The target class, local or imported by plain name. |
 | `many` | `false` means at most one target. `true` means any number. |
 | `required` | `true` means at least one target. |
 | `inverse` | An optional name for the reverse link, such as `orders` on `Customer`. |
@@ -143,7 +143,7 @@ Other checks in version 1:
 | LAT-E006 | `pattern` is not a valid regular expression | error |
 | LAT-E007 | `min` is greater than `max` | error |
 | LAT-E008 | `unique` combined with `many` | error |
-| LAT-E009 | Unknown imported package | error |
+| LAT-E009 | An import or package reference that cannot be used: the old package form, a path that is not relative or is repeated, a missing or stale `ontology.lock.json`, an imported ontology with errors, or a package-qualified class name | error |
 | LAT-W001 | Name does not follow the convention | warning |
 | LAT-W002 | Class has no description | warning |
 | LAT-W003 | `unit` used on a non-numeric type | warning |
@@ -169,7 +169,7 @@ The reader and the shape checks add codes that the table above does not list. Ea
 | LAT-E019 | A reserved name (`id`, `op`, `at`, `source`, `class`) is used for an attribute or relation | error |
 | LAT-E020 | A design cannot be written in an export format: a pattern uses a construct that the format reads differently (such as `\d`, `\b`, `\u{...}`, a dot, flags, named groups, a class inside a class, a set operation, or a quantifier that follows another quantifier, `^`, `$`, or nothing, in JSON Schema and SHACL; SHACL also refuses `\x41`, `\f`, `\s`, `\w`, and `(?:`, which XPath 2.0 reads differently or not at all), a name is not allowed by the format's rules, or a namespace is missing, or is not an IRI that ends in `#` or `/` with no other `#`, for OWL and SHACL | error |
 
-Three more rules apply in version 1. Imports are not supported yet, so each one produces LAT-E009, and so does any reference to a package, such as `schema-core:Party`. A `pattern` must be a valid regular expression in Rust's syntax (LAT-E006). The exports may need a simpler pattern, and that check comes with the exporters.
+Four rules apply in version 1. `imports` accepts direct local paths only, and the lock file must match them: the old package form, a path that is not relative, a repeated path, and a package-qualified class name such as `schema-core:Party` each produce LAT-E009. A `pattern` must be a valid regular expression in Rust's syntax (LAT-E006). A parent or relation target may name a class from a local import, and an attribute type may name an enum from one, by plain name ([19](19-phase02-implementation.md)). The exports may need a simpler pattern, and that check comes with the exporters.
 
 ## How each concept maps to other formats
 

@@ -98,9 +98,12 @@ pub struct Schema {
     pub classes: Vec<Class>,
 }
 
+/// An entry under `imports`: a direct local path, or the older package form with a version range.
 #[derive(Debug, Clone)]
 pub struct Import {
+    /// The path, or the package name in the older form.
     pub name: Text,
+    /// The version range of the older package form. A local path import has none.
     pub range: Option<Text>,
 }
 

@@ -56,7 +56,7 @@ lattice pkg add acme-hr-ontology      # records the package in lattice.toml and 
 lattice check                         # resolves names, checks versions, and reports problems
 ```
 
-Classes from an imported package are named with the package prefix, for example `acme-hr-ontology:Employee`, and can be used as a parent or as a relation target.
+Classes from an imported package are named with the package prefix, for example `acme-hr-ontology:Employee`, and can be used as a parent or as a relation target. Classes from a direct local import use their plain name instead ([19](19-phase02-implementation.md)).
 
 ## Resolution rules
 
@@ -68,7 +68,7 @@ Classes from an imported package are named with the package prefix, for example 
 
 ## The lock file
 
-`lattice.lock` is written by the tool and should be committed.
+`lattice.lock` is written by the tool and should be committed. This is the package lock, planned for Phase 03. Direct local imports use the separate, implemented `ontology.lock.json` ([19](19-phase02-implementation.md)).
 
 ```toml
 version = 1
