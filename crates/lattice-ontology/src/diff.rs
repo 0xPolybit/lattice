@@ -577,6 +577,9 @@ fn relation_pair(
     );
 }
 
+/// Whether two versions name the same term. A shared IRI keeps a term's identity across a rename.
+/// Terms whose IRIs differ, or where only one has an IRI, are paired by name, so that adding,
+/// dropping, or changing an identity is reported as a change to that term.
 fn same_term(
     old_name: &Text,
     old_iri: &Option<Text>,
@@ -584,7 +587,7 @@ fn same_term(
     new_iri: &Option<Text>,
 ) -> bool {
     match (old_iri, new_iri) {
-        (Some(old), Some(new)) => old.value == new.value,
+        (Some(old), Some(new)) if old.value == new.value => true,
         _ => old_name.value == new_name.value,
     }
 }
