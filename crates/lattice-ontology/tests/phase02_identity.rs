@@ -134,6 +134,23 @@ fn a_changed_identity_iri_is_reported_as_a_breaking_identity_change() {
 }
 
 #[test]
+fn shacl_carries_deprecation_notes_in_shape_descriptions() {
+    let project = Project::from_text(
+        "name: people\nversion: 1.0.0\nnamespace: \"https://example.org/people#\"\nclasses:\n  Person:\n    description: A person.\n    deprecated: Use Human.\n    attributes:\n      name:\n        type: string\n        description: The name.\n        deprecated: Use display_name.\n    relations:\n      friend:\n        to: Person\n        deprecated: Use knows.\n",
+    );
+    let shacl = project.export(Format::Shacl).unwrap();
+    assert!(
+        shacl.contains("A person. Deprecated: Use Human."),
+        "{shacl}"
+    );
+    assert!(
+        shacl.contains("The name. Deprecated: Use display_name."),
+        "{shacl}"
+    );
+    assert!(shacl.contains("Deprecated: Use knows."), "{shacl}");
+}
+
+#[test]
 fn linkml_projects_mappings_on_attributes_and_relations() {
     let folder = folder("linkml-slot-mappings");
     std::fs::write(
