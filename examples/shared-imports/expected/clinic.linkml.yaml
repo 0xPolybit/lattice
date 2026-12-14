@@ -3,7 +3,10 @@ name: imported-clinic
 default_prefix: lattice
 default_range: string
 prefixes:
+  linkml: https://w3id.org/linkml/
   lattice: "https://example.org/imported-clinic#"
+imports:
+  - linkml:types
 
 description: A clinic that reuses the shared party ontology.
 

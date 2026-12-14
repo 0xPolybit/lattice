@@ -17,7 +17,7 @@ pub fn write(schema: &Schema) -> String {
         |namespace| namespace.value.clone(),
     );
     let mut out = format!(
-        "id: {}\nname: {}\ndefault_prefix: {prefix}\ndefault_range: string\nprefixes:\n  {prefix}: {}\n\n",
+        "id: {}\nname: {}\ndefault_prefix: {prefix}\ndefault_range: string\nprefixes:\n  linkml: https://w3id.org/linkml/\n  {prefix}: {}\nimports:\n  - linkml:types\n\n",
         text_value(&base),
         text_value(name),
         text_value(&base),
