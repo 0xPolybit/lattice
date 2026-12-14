@@ -32,18 +32,44 @@ enum Resolved {
 /// Runs the rules that need the whole schema. Hints are added only when there are no errors,
 /// because an error, such as a misspelled class, can make a class look unused.
 pub fn check(schema: &Schema, diags: &mut Vec<Diagnostic>) {
+    check_with_import_context(
+        schema,
+        schema.classes.len(),
+        schema.enums.len(),
+        diags,
+        false,
+    );
+}
+
+/// Checks authored terms against a view that also contains already-checked imported terms.
+pub(crate) fn check_resolved(
+    schema: &Schema,
+    authored_classes: usize,
+    authored_enums: usize,
+    diags: &mut Vec<Diagnostic>,
+) {
+    check_with_import_context(schema, authored_classes, authored_enums, diags, true);
+}
+
+fn check_with_import_context(
+    schema: &Schema,
+    authored_classes: usize,
+    authored_enums: usize,
+    diags: &mut Vec<Diagnostic>,
+    imports_resolved: bool,
+) {
     check_top_level(schema, diags);
-    check_imports(schema, diags);
+    check_imports(schema, diags, imports_resolved);
     let index = Index::new(schema);
-    for enum_def in &schema.enums {
+    for enum_def in schema.enums.iter().take(authored_enums) {
         check_enum(enum_def, diags);
     }
-    for class in &schema.classes {
+    for class in schema.classes.iter().take(authored_classes) {
         check_class(class, &index, diags);
     }
     check_inheritance(schema, &index, diags);
     if !diags.iter().any(|d| d.severity() == Severity::Error) {
-        check_unused(schema, diags);
+        check_unused(schema, authored_classes, authored_enums, diags);
     }
 }
 
@@ -120,21 +146,52 @@ fn is_semver(version: &str) -> bool {
         .is_match(version)
 }
 
-/// Imports need packages, which this version cannot read yet. Each one is reported, so that
-/// nothing is silently accepted.
-fn check_imports(schema: &Schema, diags: &mut Vec<Diagnostic>) {
+/// Checks import syntax and whether the caller has enough context to resolve each source.
+fn check_imports(schema: &Schema, diags: &mut Vec<Diagnostic>, imports_resolved: bool) {
+    let mut seen = HashSet::new();
     for import in &schema.imports {
+        let message = if import.range.is_some() {
+            Some(format!(
+                "the package import '{}' is not supported; rewrite it as a local path import",
+                import.name.value
+            ))
+        } else if import.name.value.trim().is_empty() {
+            Some("an import path must not be empty".to_string())
+        } else if !crate::schema::is_relative_import_path(&import.name.value) {
+            Some(format!(
+                "the import path '{}' must be relative",
+                import.name.value
+            ))
+        } else if !seen.insert(import.name.value.as_str()) {
+            Some(format!(
+                "the import path '{}' is repeated",
+                import.name.value
+            ))
+        } else if !imports_resolved {
+            Some(format!(
+                "the local import '{}' cannot be resolved without its ontology file",
+                import.name.value
+            ))
+        } else {
+            None
+        };
+        let Some(message) = message else {
+            continue;
+        };
         diags.push(
             Diagnostic::new(
                 "LAT-E009",
                 import.name.pos,
                 import.name.len,
-                format!(
-                    "the import '{}' cannot be checked: packages are not supported in this version",
-                    import.name.value
-                ),
+                message,
             )
-            .with_help("remove the import for now"),
+            .with_help(if import.range.is_some() {
+                "choose a local ontology path explicitly; Lattice does not infer a path from the package name"
+            } else if !imports_resolved {
+                "text-only checks cannot resolve local imports; use a file-based operation with the importing ontology's path"
+            } else {
+                "use one relative path per imported ontology"
+            }),
         );
     }
 }
@@ -591,15 +648,21 @@ fn report_cycle(
 }
 
 /// Hints about things that are declared but never used. Only run when there are no errors.
-fn check_unused(schema: &Schema, diags: &mut Vec<Diagnostic>) {
-    let used_types: HashSet<&str> = schema
-        .classes
+fn check_unused(
+    schema: &Schema,
+    authored_classes: usize,
+    authored_enums: usize,
+    diags: &mut Vec<Diagnostic>,
+) {
+    let classes = &schema.classes[..authored_classes];
+    let enums = &schema.enums[..authored_enums];
+    let used_types: HashSet<&str> = classes
         .iter()
         .flat_map(|c| c.attributes.iter())
         .filter_map(|a| a.ty.as_ref())
         .map(|t| t.value.as_str())
         .collect();
-    for enum_def in &schema.enums {
+    for enum_def in enums {
         if !used_types.contains(enum_def.name.value.as_str()) {
             diags.push(
                 Diagnostic::new(
@@ -613,18 +676,17 @@ fn check_unused(schema: &Schema, diags: &mut Vec<Diagnostic>) {
         }
     }
     // With one class there is nothing to link it to, so the hint would be noise.
-    if schema.classes.len() < 2 {
+    if classes.len() < 2 {
         return;
     }
-    let targets: HashSet<&str> = schema
-        .classes
+    let targets: HashSet<&str> = classes
         .iter()
         .flat_map(|c| c.relations.iter())
         .filter_map(|r| r.to.as_ref())
-        .chain(schema.classes.iter().filter_map(|c| c.is_a.as_ref()))
+        .chain(classes.iter().filter_map(|c| c.is_a.as_ref()))
         .map(|t| t.value.as_str())
         .collect();
-    for class in &schema.classes {
+    for class in classes {
         let linked = !class.relations.is_empty()
             || class.is_a.is_some()
             || targets.contains(class.name.value.as_str());

@@ -1,11 +1,16 @@
 //! Running the checks on a file, and printing the findings for people.
 
+use std::collections::HashSet;
 use std::io::Read;
 use std::path::Path;
 
+use serde::{Deserialize, Serialize};
+
 use crate::check;
 use crate::diagnostic::{Diagnostic, Severity};
+use crate::files::write_file_atomic_bytes;
 use crate::schema;
+use crate::schema::Import;
 use crate::yaml;
 
 /// Every finding about one file, in the order they appear in the file.
@@ -88,15 +93,369 @@ pub fn load_file(path: &Path) -> std::io::Result<Loaded> {
             report: too_large_report(len),
             text: String::new(),
         },
-        Contents::Bytes(bytes) => {
-            let (schema, report) = load_bytes(&bytes);
-            Loaded {
-                schema,
-                report,
-                text: String::from_utf8_lossy(&bytes).into_owned(),
-            }
-        }
+        Contents::Bytes(bytes) => load_file_bytes(path, &bytes),
     })
+}
+
+/// Checks file contents with the path needed to resolve local imports.
+pub(crate) fn load_file_bytes(path: &Path, bytes: &[u8]) -> Loaded {
+    if bytes.len() > yaml::MAX_BYTES {
+        return Loaded {
+            schema: None,
+            report: too_large_report(bytes.len() as u64),
+            text: String::new(),
+        };
+    }
+    load_project_bytes(path, bytes)
+}
+
+/// Creates or refreshes the explicit lock for a project's direct local imports.
+pub fn write_import_lock(path: &Path) -> Result<usize, LockError> {
+    let bytes = match read_contents(path).map_err(|error| {
+        LockError::Io(std::io::Error::new(
+            error.kind(),
+            format!("cannot read ontology file {}: {error}", path.display()),
+        ))
+    })? {
+        Contents::Bytes(bytes) => bytes,
+        Contents::TooLarge(len) => {
+            return Err(LockError::Invalid(format!(
+                "the ontology file is {len} bytes, over the {} byte limit",
+                yaml::MAX_BYTES
+            )))
+        }
+    };
+    let (schema, mut report) = parse_bytes(&bytes);
+    let Some(mut schema) = schema else {
+        return Err(LockError::Invalid(format!(
+            "the ontology file cannot be read as YAML ({}): {}",
+            summary(&report),
+            error_details(&report)
+        )));
+    };
+    if report.has_errors() {
+        return Err(LockError::Invalid(format!(
+            "the ontology file has errors ({}): {}",
+            summary(&report),
+            error_details(&report)
+        )));
+    }
+    if let Some(import) = schema.imports.iter().find(|import| import.range.is_some()) {
+        return Err(LockError::Invalid(format!(
+            "package import '{}' is not supported; choose a local path explicitly",
+            import.name.value
+        )));
+    }
+    let authored_classes = schema.classes.len();
+    let authored_enums = schema.enums.len();
+    let locked_imports = resolve_direct_imports(path, &mut schema, &mut report);
+    check::check_resolved(
+        &schema,
+        authored_classes,
+        authored_enums,
+        &mut report.diagnostics,
+    );
+    if report.has_errors() {
+        return Err(LockError::Invalid(format!(
+            "the ontology or one of its imports has errors ({}): {}",
+            summary(&report),
+            error_details(&report)
+        )));
+    }
+    if locked_imports.is_empty() {
+        return Ok(0);
+    }
+
+    let lock = ImportLock {
+        format: 1,
+        imports: locked_imports,
+    };
+    let mut lock_bytes = serde_json::to_vec_pretty(&lock).map_err(|error| {
+        LockError::Io(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            format!("cannot encode ontology.lock.json: {error}"),
+        ))
+    })?;
+    lock_bytes.push(b'\n');
+    if lock_bytes.len() > yaml::MAX_BYTES {
+        return Err(LockError::Invalid(format!(
+            "ontology.lock.json is {} bytes, over the {} byte limit",
+            lock_bytes.len(),
+            yaml::MAX_BYTES
+        )));
+    }
+    let lock_path = import_lock_path(path);
+    write_file_atomic_bytes(&lock_path, &lock_bytes).map_err(|error| {
+        LockError::Io(std::io::Error::new(
+            error.kind(),
+            format!("cannot write {}: {error}", lock_path.display()),
+        ))
+    })?;
+    Ok(lock.imports.len())
+}
+
+/// Why the direct local import lock could not be written.
+#[derive(Debug)]
+pub enum LockError {
+    Invalid(String),
+    Io(std::io::Error),
+}
+
+impl std::fmt::Display for LockError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            LockError::Invalid(message) => f.write_str(message),
+            LockError::Io(error) => write!(f, "{error}"),
+        }
+    }
+}
+
+impl std::error::Error for LockError {}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ImportLock {
+    format: u8,
+    imports: Vec<LockedImport>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct LockedImport {
+    path: String,
+    blake3: String,
+}
+
+fn import_lock_path(ontology_path: &Path) -> std::path::PathBuf {
+    ontology_path
+        .parent()
+        .unwrap_or_else(|| Path::new("."))
+        .join("ontology.lock.json")
+}
+
+fn import_diagnostic(import: &Import, message: impl Into<String>) -> Diagnostic {
+    Diagnostic::new("LAT-E009", import.name.pos, import.name.len, message)
+        .with_help("fix the path or source, run `lattice lock`, then check the ontology again")
+}
+
+/// Resolves and checks direct local imports for file-based operations.
+fn load_project_bytes(path: &Path, bytes: &[u8]) -> Loaded {
+    let text = String::from_utf8_lossy(bytes).into_owned();
+    let (mut schema, mut report) = parse_bytes(bytes);
+    let Some(mut schema) = schema.take() else {
+        return Loaded {
+            schema,
+            report,
+            text,
+        };
+    };
+    if schema.imports.is_empty() {
+        check::check(&schema, &mut report.diagnostics);
+        sort_diagnostics(&mut report);
+        return Loaded {
+            schema: Some(schema),
+            report,
+            text,
+        };
+    }
+    let authored_classes = schema.classes.len();
+    let authored_enums = schema.enums.len();
+    let locked_imports = resolve_direct_imports(path, &mut schema, &mut report);
+    if !locked_imports.is_empty() {
+        verify_import_lock(path, &schema.imports, &locked_imports, &mut report);
+    }
+    check::check_resolved(
+        &schema,
+        authored_classes,
+        authored_enums,
+        &mut report.diagnostics,
+    );
+    sort_diagnostics(&mut report);
+    Loaded {
+        schema: Some(schema),
+        report,
+        text,
+    }
+}
+
+/// Resolves, validates, and adds direct local imports to the in-memory view.
+fn resolve_direct_imports(
+    path: &Path,
+    schema: &mut schema::Schema,
+    report: &mut Report,
+) -> Vec<LockedImport> {
+    let mut locked_imports = Vec::with_capacity(schema.imports.len());
+    let mut seen_paths = HashSet::new();
+    for import in &schema.imports {
+        if import.range.is_some()
+            || import.name.value.trim().is_empty()
+            || !seen_paths.insert(import.name.value.as_str())
+        {
+            continue;
+        }
+        if !schema::is_relative_import_path(&import.name.value) {
+            continue;
+        }
+        let import_path = Path::new(&import.name.value);
+        let resolved = path
+            .parent()
+            .unwrap_or_else(|| Path::new("."))
+            .join(import_path);
+        let import_bytes = match read_contents(&resolved) {
+            Ok(Contents::Bytes(bytes)) => bytes,
+            Ok(Contents::TooLarge(len)) => {
+                report.diagnostics.push(import_diagnostic(
+                    import,
+                    format!(
+                        "imported ontology is {len} bytes, over the {} byte limit",
+                        yaml::MAX_BYTES
+                    ),
+                ));
+                continue;
+            }
+            Err(error) => {
+                report.diagnostics.push(import_diagnostic(
+                    import,
+                    format!(
+                        "cannot read imported ontology {}: {error}",
+                        resolved.display()
+                    ),
+                ));
+                continue;
+            }
+        };
+        locked_imports.push(LockedImport {
+            path: import.name.value.clone(),
+            blake3: blake3::hash(&import_bytes).to_hex().to_string(),
+        });
+        let (imported, mut imported_report) = parse_bytes(&import_bytes);
+        let Some(imported) = imported else {
+            report.diagnostics.push(import_diagnostic(
+                import,
+                format!(
+                    "imported ontology {} cannot be read as YAML ({})",
+                    resolved.display(),
+                    summary(&imported_report)
+                ),
+            ));
+            continue;
+        };
+        if !imported.imports.is_empty() {
+            report.diagnostics.push(import_diagnostic(
+                import,
+                format!(
+                    "imported ontology {} has imports, which are not supported yet",
+                    resolved.display()
+                ),
+            ));
+            continue;
+        }
+        check::check(&imported, &mut imported_report.diagnostics);
+        if imported_report.has_errors() {
+            report.diagnostics.push(import_diagnostic(
+                import,
+                format!(
+                    "imported ontology {} has errors ({})",
+                    resolved.display(),
+                    summary(&imported_report)
+                ),
+            ));
+            continue;
+        }
+        let conflict = imported
+            .classes
+            .iter()
+            .map(|class| class.name.value.as_str())
+            .find(|name| schema.classes.iter().any(|class| class.name.value == *name))
+            .or_else(|| {
+                imported
+                    .enums
+                    .iter()
+                    .map(|enum_def| enum_def.name.value.as_str())
+                    .find(|name| {
+                        schema
+                            .enums
+                            .iter()
+                            .any(|enum_def| enum_def.name.value == *name)
+                    })
+            });
+        if let Some(name) = conflict {
+            report.diagnostics.push(import_diagnostic(
+                import,
+                format!(
+                    "imported ontology {} repeats the term '{name}'",
+                    resolved.display()
+                ),
+            ));
+            continue;
+        }
+        schema.enums.extend(imported.enums);
+        schema.classes.extend(imported.classes);
+    }
+    locked_imports
+}
+
+fn verify_import_lock(
+    ontology_path: &Path,
+    imports: &[Import],
+    actual: &[LockedImport],
+    report: &mut Report,
+) {
+    let lock_path = import_lock_path(ontology_path);
+    let first = imports
+        .iter()
+        .find(|import| import.range.is_none())
+        .expect("a lock is only needed for local imports");
+    let bytes = match read_contents(&lock_path) {
+        Ok(Contents::Bytes(bytes)) => bytes,
+        Ok(Contents::TooLarge(len)) => {
+            report.diagnostics.push(import_diagnostic(
+                first,
+                format!(
+                    "{} is {len} bytes, over the {} byte limit",
+                    lock_path.display(),
+                    yaml::MAX_BYTES
+                ),
+            ));
+            return;
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            report
+                .diagnostics
+                .push(import_diagnostic(first, "ontology.lock.json is missing"));
+            return;
+        }
+        Err(error) => {
+            report.diagnostics.push(import_diagnostic(
+                first,
+                format!("cannot read {}: {error}", lock_path.display()),
+            ));
+            return;
+        }
+    };
+    let lock = match serde_json::from_slice::<ImportLock>(&bytes) {
+        Ok(lock) if lock.format == 1 => lock,
+        Ok(_) => {
+            report.diagnostics.push(import_diagnostic(
+                first,
+                "ontology.lock.json has an unsupported format version",
+            ));
+            return;
+        }
+        Err(error) => {
+            report.diagnostics.push(import_diagnostic(
+                first,
+                format!("ontology.lock.json is invalid: {error}"),
+            ));
+            return;
+        }
+    };
+    if lock.imports.as_slice() != actual {
+        report.diagnostics.push(import_diagnostic(
+            first,
+            "ontology.lock.json does not match the current imports or their contents",
+        ));
+    }
 }
 
 /// Checks the raw bytes of a file. A file over the size limit is refused whatever its encoding, and text that is
@@ -109,11 +468,21 @@ pub fn check_bytes(bytes: &[u8]) -> Report {
 /// is refused first, so that its encoding is never examined. Text that is not UTF-8 is reported with its position,
 /// and no schema is returned for it.
 pub fn load_bytes(bytes: &[u8]) -> (Option<schema::Schema>, Report) {
+    let (schema, mut report) = parse_bytes(bytes);
+    if let Some(schema) = &schema {
+        check::check(schema, &mut report.diagnostics);
+    }
+    sort_diagnostics(&mut report);
+    (schema, report)
+}
+
+/// Reads and builds a file without running whole-schema checks.
+fn parse_bytes(bytes: &[u8]) -> (Option<schema::Schema>, Report) {
     if bytes.len() > yaml::MAX_BYTES {
         return (None, too_large_report(bytes.len() as u64));
     }
     match std::str::from_utf8(bytes) {
-        Ok(text) => load_text(text),
+        Ok(text) => parse_text(text),
         Err(error) => {
             // The position is counted in the text as render shows it, which has no byte-order mark.
             let valid = yaml::strip_bom(
@@ -140,6 +509,32 @@ pub fn check_text(text: &str) -> Report {
 /// whenever the reader could read the text, even when the checks found errors. It is `None` only
 /// when the reader refused the text.
 pub fn load_text(text: &str) -> (Option<schema::Schema>, Report) {
+    let (schema, mut report) = parse_text(text);
+    if let Some(schema) = &schema {
+        check::check(schema, &mut report.diagnostics);
+    }
+    sort_diagnostics(&mut report);
+    (schema, report)
+}
+
+fn sort_diagnostics(report: &mut Report) {
+    report
+        .diagnostics
+        .sort_by_key(|diagnostic| (diagnostic.pos.line, diagnostic.pos.col));
+}
+
+fn error_details(report: &Report) -> String {
+    report
+        .diagnostics
+        .iter()
+        .filter(|diagnostic| diagnostic.severity() == Severity::Error)
+        .map(|diagnostic| diagnostic.message.as_str())
+        .collect::<Vec<_>>()
+        .join("; ")
+}
+
+/// Reads and builds a design without running whole-schema checks.
+pub(crate) fn parse_text(text: &str) -> (Option<schema::Schema>, Report) {
     let mut diagnostics = Vec::new();
     let schema = match yaml::read(text) {
         Err(diagnostic) => {
@@ -148,7 +543,6 @@ pub fn load_text(text: &str) -> (Option<schema::Schema>, Report) {
         }
         Ok(root) => {
             let schema = schema::build(root.as_ref(), &mut diagnostics);
-            check::check(&schema, &mut diagnostics);
             Some(schema)
         }
     };

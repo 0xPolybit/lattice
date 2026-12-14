@@ -45,15 +45,18 @@ pub fn write(schema: &Schema) -> String {
     text
 }
 
-/// The imports of the design, each with its range when it has one. A checked design has no imports, because
-/// packages are not supported in this version, but every import is written all the same.
+/// The imports of the design. Local imports have a path; the old package form has a version range.
 fn imports_section(imports: &[Import]) -> String {
     let mut section = String::from("## Imports\n\n");
     for import in imports {
-        let range = import.range.as_ref().map_or(String::new(), |range| {
-            format!(", range {}", code(&range.value))
-        });
-        section.push_str(&format!("- {}{range}.\n", code(&import.name.value)));
+        match &import.range {
+            Some(range) => section.push_str(&format!(
+                "- {}, range {}.\n",
+                code(&import.name.value),
+                code(&range.value)
+            )),
+            None => section.push_str(&format!("- local ontology {}.\n", code(&import.name.value))),
+        }
     }
     section.push('\n');
     section

@@ -11,7 +11,8 @@ Usage: `lattice <command> [options]`
 | Command | What it does | Example | Phase |
 |---|---|---|---|
 | `init` | Creates a project, optionally from a template | `lattice init shop --template shop` | 0 |
-| `check` | Validates the schema | `lattice check` | 0 |
+| `check` | Validates the schema and locked direct local imports | `lattice check` | 0 / 02 |
+| `lock` | Writes or refreshes content hashes for direct local ontology imports | `lattice lock` | 02 |
 | `check-data` | Validates live records against the schema and their links | `lattice check-data` | 1 · implemented |
 | `show` | Prints the classes, attributes, and relations | `lattice show Order` | 0 |
 | `graph` | Prints packages and mappings | `lattice graph --format dot` | 3 |
@@ -33,6 +34,8 @@ Exports are: `owl` (Turtle), `shacl`, `jsonschema`, `python`, `typescript`, and 
 `import` accepts `--as CLASS`, `--id-column COLUMN`, repeatable `--map COLUMN=ATTRIBUTE`, and `--on-error fail|skip`. It validates each row and its relation links together, then publishes accepted rows as one class-log update. See [05 · Data and storage](05-data-and-storage.md#importing) for type conversion, relation fields, source metadata, and failure behavior.
 
 `forget` lists the class log it will replace and asks for confirmation. Use `--yes` (or `-y`) to skip the prompt in scripts. It removes the selected record's operations from that class log only; it does not edit Git history or remove references in other class logs.
+
+`lock [PATH]` writes `ontology.lock.json` beside the ontology file for direct local imports; commit this file with the project. Run it after intentionally changing an imported file or its path. `check [PATH]` then verifies each recorded content hash and makes imported classes and enums available to file-based project operations. `fmt` and file-based `add` validate imports and keep the imported definitions out of the root file. Text-only library checks and `Project::add_text` cannot resolve imports because they have no project path. This first slice accepts relative local paths only; package imports, Git sources, and imports within imported files are not yet supported.
 
 `ingest` replaces `.lattice/ingest/documents.jsonl` after it has read the full source successfully. Local files include Markdown, text, CSV, JSON, and JSONL; folders are read recursively, skipping `.git`, `.lattice`, `draft`, `node_modules`, `target`, and `.lattice-draft-tmp-*`, without following symbolic links. ChatGPT and Slack inputs are ZIP exports. `--git --rev REVISION` reads supported text files tracked at that commit and requires Git. `--as pdf` extracts text from a PDF file or folder with `pdftotext` from Poppler. An input with no supported documents is an error and leaves the previous ingest file intact. Folder inputs use paths relative to the selected folder; a single file uses its file name.
 

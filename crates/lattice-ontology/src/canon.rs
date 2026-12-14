@@ -11,7 +11,7 @@ use std::sync::OnceLock;
 
 use regex::Regex;
 
-use crate::report::{load_bytes, load_text, Report};
+use crate::report::{load_bytes, load_text, parse_text, Report};
 use crate::schema::{Attribute, Class, Number, Relation, Schema, Spanned, Text};
 use crate::yaml;
 
@@ -45,19 +45,41 @@ pub fn format_text(text: &str) -> Result<String, FormatError> {
         Some(schema) if !report.has_errors() => schema,
         _ => return Err(FormatError::Invalid(report)),
     };
+    format_authored_schema(text, &schema, false)
+}
+
+/// Formats the authored schema after a file-based loader has checked its imports.
+///
+/// The resulting text keeps the root file's import declarations and never writes imported terms into it.
+pub(crate) fn format_authored_text(text: &str) -> Result<String, FormatError> {
+    let (schema, report) = parse_text(text);
+    let schema = match schema {
+        Some(schema) if !report.has_errors() => schema,
+        _ => return Err(FormatError::Invalid(report)),
+    };
+    format_authored_schema(text, &schema, true)
+}
+
+fn format_authored_schema(
+    text: &str,
+    schema: &Schema,
+    parse_only: bool,
+) -> Result<String, FormatError> {
     if let Some(line) = first_comment_line(text) {
         return Err(FormatError::Comment { line });
     }
-    let layout = canonical_text(&schema);
+    let layout = canonical_text(schema);
     // The layout must not contain a comment either, or the next run would refuse it.
     if first_comment_line(&layout).is_some() {
         return Err(FormatError::NotSafe);
     }
-    let (again, again_report) = load_text(&layout);
+    let (again, again_report) = if parse_only {
+        parse_text(&layout)
+    } else {
+        load_text(&layout)
+    };
     match again {
-        Some(again)
-            if !again_report.has_errors() && fingerprint(&again) == fingerprint(&schema) =>
-        {
+        Some(again) if !again_report.has_errors() && fingerprint(&again) == fingerprint(schema) => {
             Ok(layout)
         }
         _ => Err(FormatError::NotSafe),
@@ -102,11 +124,14 @@ pub fn canonical_text(schema: &Schema) -> String {
         section_break(&mut lines);
         lines.push("imports:".to_string());
         for import in &schema.imports {
-            let range = match &import.range {
-                Some(range) => text_value(&range.value),
-                None => quoted(""),
-            };
-            lines.push(format!("  {}: {range}", text_value(&import.name.value)));
+            match &import.range {
+                Some(range) => lines.push(format!(
+                    "  {}: {}",
+                    text_value(&import.name.value),
+                    text_value(&range.value)
+                )),
+                None => lines.push(format!("  - path: {}", text_value(&import.name.value))),
+            }
         }
     }
     if !schema.enums.is_empty() {

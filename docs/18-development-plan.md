@@ -73,6 +73,8 @@ The old phase names stay in the docs as the record of what pre-Phase 01 contains
 - Explicit mappings: a `mappings.yaml` file. Each mapping names two terms, a match type (exact, close, broad or narrow) and the evidence for it. A mapping without evidence fails `check`.
 - A one-way LinkML export, with a conformance test.
 
+The implementation order and the initial local-import contract are in [19](19-phase02-implementation.md).
+
 **Modify**
 - The reader, checker, `fmt`, exporters and `diff` learn imports, IRIs and mappings. `fmt` keeps the order of imports and mappings.
 - [04](04-schema-language.md) and [07](07-commands-and-api.md) describe the new fields.

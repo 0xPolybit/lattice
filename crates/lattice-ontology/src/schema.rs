@@ -4,6 +4,7 @@
 //! and values of the wrong kind, such as text where a true or false is expected. What the
 //! values mean, such as whether a named class exists, is checked later, in `check.rs`.
 
+use std::path::{Component, Path};
 use std::sync::OnceLock;
 
 use regex::Regex;
@@ -101,6 +102,12 @@ pub struct Schema {
 pub struct Import {
     pub name: Text,
     pub range: Option<Text>,
+}
+
+/// Whether an import path has no platform-specific root or drive prefix.
+pub(crate) fn is_relative_import_path(value: &str) -> bool {
+    let path = Path::new(value);
+    !path.has_root() && !matches!(path.components().next(), Some(Component::Prefix(_)))
 }
 
 #[derive(Debug, Clone)]
@@ -230,16 +237,52 @@ pub fn build(root: Option<&Node>, diags: &mut Vec<Diagnostic>) -> Schema {
 }
 
 fn imports(entry: &Entry, diags: &mut Vec<Diagnostic>) -> Vec<Import> {
-    let Some(entries) = mapping(&entry.value, "'imports'", diags) else {
-        return Vec::new();
-    };
-    entries
-        .iter()
-        .map(|e| Import {
-            name: key_text(e),
-            range: text(e, diags),
-        })
-        .collect()
+    match &entry.value.value {
+        // Keep reading the old package-range form so it can receive a useful migration error.
+        Value::Map(entries) => entries
+            .iter()
+            .map(|e| Import {
+                name: key_text(e),
+                range: text(e, diags),
+            })
+            .collect(),
+        Value::Seq(items) => items
+            .iter()
+            .filter_map(|item| {
+                let fields = mapping(item, "an import", diags)?;
+                check_keys(fields, &["path"], "an import", diags);
+                let Some(path) = fields.iter().find(|field| field.key == "path") else {
+                    diags.push(
+                        Diagnostic::new(
+                            "LAT-E015",
+                            item.pos,
+                            item.len,
+                            "an import is missing the required key 'path'",
+                        )
+                        .with_help("add a relative path, such as: path: ../shared/ontology.yaml"),
+                    );
+                    return None;
+                };
+                text(path, diags).map(|name| Import { name, range: None })
+            })
+            .collect(),
+        Value::Scalar(value) if value.text.is_empty() && !value.quoted => Vec::new(),
+        other => {
+            diags.push(
+                Diagnostic::new(
+                    "LAT-E016",
+                    entry.value.pos,
+                    entry.value.len,
+                    format!(
+                        "'imports' should be a list of local paths, not {}",
+                        kind_name(other)
+                    ),
+                )
+                .with_help("write imports as a list, such as: - path: ../shared/ontology.yaml"),
+            );
+            Vec::new()
+        }
+    }
 }
 
 fn enums(entry: &Entry, diags: &mut Vec<Diagnostic>) -> Vec<Enum> {
