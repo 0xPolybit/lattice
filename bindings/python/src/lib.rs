@@ -121,7 +121,7 @@ impl PyProject {
             .map_err(|error| project_error(py, error))
     }
 
-    /// The design in one format: `owl`, `shacl`, `jsonschema`, `python`, `typescript`, or `markdown`.
+    /// The design in one format: `owl`, `shacl`, `jsonschema`, `python`, `typescript`, `markdown`, or `linkml`.
     /// The text is what `lattice export` writes.
     fn export(&self, py: Python<'_>, format: &str) -> PyResult<String> {
         let Some(chosen) = Format::from_name(format) else {

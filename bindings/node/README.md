@@ -10,7 +10,7 @@ project.isValid();                             // true when the design has no er
 project.classes();                             // ['Customer', 'Product', 'Order']
 project.classInfo('Order');                    // the class, with the members it inherits
 project.queryRecords('Order', { filters: ['status=pending'], follow: ['customer'] });
-console.log(project.export('owl'));            // owl, shacl, jsonschema, python, typescript, markdown
+console.log(project.export('owl'));            // owl, shacl, jsonschema, python, typescript, markdown, linkml
 project.addAttribute('Order', 'total:decimal:required', { write: true }); // changes ontology.yaml
 ```
 
