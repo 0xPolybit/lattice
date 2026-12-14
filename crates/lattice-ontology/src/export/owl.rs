@@ -13,7 +13,7 @@
 
 use super::turtle::{literal, xsd_type, Turtle};
 use super::{flag, with_notes, ABSTRACT_NOTE, UNIQUE_NOTE};
-use crate::schema::{Attribute, Class, Enum, Relation, Schema, Text};
+use crate::schema::{Attribute, Class, Enum, Mapping, Relation, Schema, Text};
 
 const OWL: &str = "http://www.w3.org/2002/07/owl#";
 const RDFS: &str = "http://www.w3.org/2000/01/rdf-schema#";
@@ -33,6 +33,9 @@ pub fn write(schema: &Schema) -> String {
     }
     for class in &schema.classes {
         turtle.class(class, schema);
+    }
+    for mapping in &schema.mappings {
+        turtle.mapping(mapping, schema);
     }
     turtle.into_text()
 }
@@ -60,15 +63,22 @@ impl Turtle<'_> {
     }
 
     fn enum_def(&mut self, enum_def: &Enum) {
-        let class = self.term(&enum_def.name.value);
+        let class = self.identity_term(&enum_def.name.value, text_value(&enum_def.iri));
         let members: Vec<String> = enum_def
             .values
             .iter()
-            .map(|value| self.individual(&enum_def.name.value, &value.value))
+            .map(|value| {
+                self.individual_with_iri(
+                    &enum_def.name.value,
+                    &value.name.value,
+                    text_value(&value.iri),
+                )
+            })
             .collect();
         let mut statements: Vec<(&'static str, Vec<String>)> =
             vec![("a", vec!["owl:Class".to_string()])];
         push_comment(&mut statements, enum_def.description.as_ref(), &[]);
+        push_deprecated(&mut statements, enum_def.deprecated.as_ref());
         statements.push((
             "owl:equivalentClass",
             vec![format!(
@@ -83,6 +93,17 @@ impl Turtle<'_> {
                 &[("a", vec!["owl:NamedIndividual".to_string(), class.clone()])],
             );
         }
+        for (value, member) in enum_def.values.iter().zip(members) {
+            if let Some(note) = &value.deprecated {
+                self.block(
+                    &member,
+                    &[
+                        ("owl:deprecated", vec!["true".to_string()]),
+                        ("rdfs:comment", vec![literal(&note.value)]),
+                    ],
+                );
+            }
+        }
     }
 
     fn class(&mut self, class: &Class, schema: &Schema) {
@@ -94,17 +115,21 @@ impl Turtle<'_> {
         let mut statements: Vec<(&'static str, Vec<String>)> =
             vec![("a", vec!["owl:Class".to_string()])];
         if let Some(parent) = &class.is_a {
-            statements.push(("rdfs:subClassOf", vec![self.term(&parent.value)]));
+            statements.push((
+                "rdfs:subClassOf",
+                vec![self.class_term(schema, &parent.value)],
+            ));
         }
         push_comment(&mut statements, class.description.as_ref(), note);
         push_synonyms(&mut statements, &class.synonyms);
-        let subject = self.term(&class.name.value);
+        push_deprecated(&mut statements, class.deprecated.as_ref());
+        let subject = self.identity_term(&class.name.value, text_value(&class.iri));
         self.block(&subject, &statements);
         for attribute in &class.attributes {
             self.attribute(&class.name.value, attribute, schema);
         }
         for relation in &class.relations {
-            self.relation(&class.name.value, relation);
+            self.relation(&class.name.value, relation, schema);
         }
     }
 
@@ -115,7 +140,7 @@ impl Turtle<'_> {
             .iter()
             .any(|enum_def| enum_def.name.value == ty);
         let (kind, range) = if is_enum {
-            ("owl:ObjectProperty", self.term(ty))
+            ("owl:ObjectProperty", self.enum_term(schema, ty))
         } else {
             ("owl:DatatypeProperty", xsd_type(ty).to_string())
         };
@@ -126,25 +151,118 @@ impl Turtle<'_> {
         };
         let mut statements: Vec<(&'static str, Vec<String>)> =
             vec![("a", types(kind, !flag(attribute.many.as_ref())))];
-        statements.push(("rdfs:domain", vec![self.term(class)]));
+        statements.push(("rdfs:domain", vec![self.class_term(schema, class)]));
         statements.push(("rdfs:range", vec![range]));
         push_comment(&mut statements, attribute.description.as_ref(), note);
         push_synonyms(&mut statements, &attribute.synonyms);
-        let subject = self.term(&format!("{class}.{}", attribute.name.value));
+        push_deprecated(&mut statements, attribute.deprecated.as_ref());
+        let subject = self.identity_term(
+            &format!("{class}.{}", attribute.name.value),
+            text_value(&attribute.iri),
+        );
         self.block(&subject, &statements);
     }
 
-    fn relation(&mut self, class: &str, relation: &Relation) {
+    fn relation(&mut self, class: &str, relation: &Relation, schema: &Schema) {
         let target = relation.to.as_ref().map_or("", |to| to.value.as_str());
         let mut statements: Vec<(&'static str, Vec<String>)> = vec![(
             "a",
             types("owl:ObjectProperty", !flag(relation.many.as_ref())),
         )];
-        statements.push(("rdfs:domain", vec![self.term(class)]));
-        statements.push(("rdfs:range", vec![self.term(target)]));
+        statements.push(("rdfs:domain", vec![self.class_term(schema, class)]));
+        statements.push(("rdfs:range", vec![self.class_term(schema, target)]));
         push_comment(&mut statements, relation.description.as_ref(), &[]);
-        let subject = self.term(&format!("{class}.{}", relation.name.value));
+        push_deprecated(&mut statements, relation.deprecated.as_ref());
+        let subject = self.identity_term(
+            &format!("{class}.{}", relation.name.value),
+            text_value(&relation.iri),
+        );
         self.block(&subject, &statements);
+    }
+
+    fn class_term(&self, schema: &Schema, name: &str) -> String {
+        schema
+            .classes
+            .iter()
+            .find(|class| class.name.value == name)
+            .map_or_else(
+                || self.term(name),
+                |class| self.identity_term(&class.name.value, text_value(&class.iri)),
+            )
+    }
+
+    fn enum_term(&self, schema: &Schema, name: &str) -> String {
+        schema
+            .enums
+            .iter()
+            .find(|item| item.name.value == name)
+            .map_or_else(
+                || self.term(name),
+                |item| self.identity_term(&item.name.value, text_value(&item.iri)),
+            )
+    }
+
+    fn mapping(&mut self, mapping: &Mapping, schema: &Schema) {
+        let predicate = match mapping.match_type.value.as_str() {
+            "exact" => "skos:exactMatch",
+            "close" => "skos:closeMatch",
+            "broad" => "skos:broadMatch",
+            "narrow" => "skos:narrowMatch",
+            _ => return,
+        };
+        let from = self.mapping_term(schema, &mapping.from.value);
+        let to = self.mapping_term(schema, &mapping.to.value);
+        self.block(
+            &from,
+            &[
+                (predicate, vec![to]),
+                ("rdfs:comment", vec![literal(&mapping.evidence.value)]),
+            ],
+        );
+    }
+
+    fn mapping_term(&self, schema: &Schema, reference: &str) -> String {
+        for class in &schema.classes {
+            if class.name.value == reference {
+                return self.identity_term(&class.name.value, text_value(&class.iri));
+            }
+            for attribute in &class.attributes {
+                if format!("{}.{}", class.name.value, attribute.name.value) == reference {
+                    return self.identity_term(reference, text_value(&attribute.iri));
+                }
+            }
+            for relation in &class.relations {
+                if format!("{}.{}", class.name.value, relation.name.value) == reference {
+                    return self.identity_term(reference, text_value(&relation.iri));
+                }
+            }
+        }
+        for enumeration in &schema.enums {
+            if enumeration.name.value == reference {
+                return self.identity_term(&enumeration.name.value, text_value(&enumeration.iri));
+            }
+            for value in &enumeration.values {
+                if format!("{}.{}", enumeration.name.value, value.name.value) == reference {
+                    return self.individual_with_iri(
+                        &enumeration.name.value,
+                        &value.name.value,
+                        text_value(&value.iri),
+                    );
+                }
+            }
+        }
+        self.term(reference)
+    }
+}
+
+fn text_value(text: &Option<Text>) -> Option<&str> {
+    text.as_ref().map(|text| text.value.as_str())
+}
+
+fn push_deprecated(statements: &mut Vec<(&'static str, Vec<String>)>, note: Option<&Text>) {
+    if let Some(note) = note {
+        statements.push(("owl:deprecated", vec!["true".to_string()]));
+        statements.push(("rdfs:comment", vec![literal(&note.value)]));
     }
 }
 

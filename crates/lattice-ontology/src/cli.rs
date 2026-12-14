@@ -11,11 +11,11 @@ use std::path::{Path, PathBuf};
 use clap::{Arg, ArgAction, ArgMatches, Command};
 
 use crate::add::{add_to_file, AddError, AttributeSpec, Change, RelationSpec};
-use crate::canon::{format_bytes, FormatError};
+use crate::canon::{format_authored_text, FormatError};
 use crate::diff::{compare, render as render_changes, Category};
 use crate::export::{export, ExportError, Format};
 use crate::files::{link_problem, write_file_atomic};
-use crate::report::{load_file, read_contents, too_large_report, Contents};
+use crate::report::load_file;
 use crate::schema::Schema;
 use crate::{init, render, show, summary};
 
@@ -130,6 +130,10 @@ where
             let path = PathBuf::from(sub.get_one::<String>("path").map_or(".", String::as_str));
             check(&path, console)
         }
+        Some(("lock", sub)) => {
+            let path = PathBuf::from(sub.get_one::<String>("path").map_or(".", String::as_str));
+            update_import_lock(&path, console)
+        }
         Some(("show", sub)) => {
             let name = sub.get_one::<String>("name").map(String::as_str);
             show_design(name, console)
@@ -196,6 +200,16 @@ fn command() -> Command {
                         .value_name("PATH")
                         .default_value(".")
                         .help("A folder that contains ontology.yaml, or the file itself"),
+                ),
+        )
+        .subcommand(
+            Command::new("lock")
+                .about("Write or refresh ontology.lock.json for local imports")
+                .arg(
+                    Arg::new("path")
+                        .value_name("PATH")
+                        .default_value(".")
+                        .help("A project folder or the ontology.yaml file"),
                 ),
         )
         .subcommand(
@@ -297,7 +311,7 @@ fn command() -> Command {
                         .value_name("FORMAT")
                         .required(true)
                         .value_parser(clap::builder::PossibleValuesParser::new(Format::ALL.map(Format::name)))
-                        .help("The format: owl, shacl, jsonschema, python, typescript, or markdown"),
+                        .help("The format: owl, shacl, jsonschema, python, typescript, markdown, or linkml"),
                 ),
         )
         .subcommand(records::relation_command(
@@ -573,6 +587,35 @@ fn check(path: &Path, console: &mut Console<'_>) -> u8 {
     }
 }
 
+/// Explicitly refreshes the content hashes for the ontology import graph.
+fn update_import_lock(path: &Path, console: &mut Console<'_>) -> u8 {
+    let file = if path.is_dir() {
+        path.join("ontology.yaml")
+    } else {
+        path.to_path_buf()
+    };
+    match crate::report::write_import_lock(&file) {
+        Ok(0) => {
+            console.say_line("No imports found; no lock file is needed.");
+            0
+        }
+        Ok(count) => {
+            console.say_line(format!(
+                "Updated ontology.lock.json with {count} import(s)."
+            ));
+            0
+        }
+        Err(crate::report::LockError::Invalid(message)) => {
+            console.warn_line(format!("lattice: {message}. No lock file was changed."));
+            1
+        }
+        Err(crate::report::LockError::Io(error)) => {
+            console.warn_line(format!("lattice: {error}"));
+            2
+        }
+    }
+}
+
 /// Prints the design in ontology.yaml, or one class from it. The file must pass the checks with no errors
 /// first, so that a view is never drawn from a broken design.
 fn show_design(name: Option<&str>, console: &mut Console<'_>) -> u8 {
@@ -617,25 +660,23 @@ fn format_file(check_only: bool, console: &mut Console<'_>) -> u8 {
         console.warn_line(format!("lattice: {problem} The file was not changed."));
         return 2;
     }
-    let bytes = match read_contents(file) {
-        Ok(Contents::Bytes(bytes)) => bytes,
-        Ok(Contents::TooLarge(len)) => {
-            let report = too_large_report(len);
-            console.say(render(&report, "ontology.yaml", ""));
-            console.say_line(format!("ontology.yaml: {}", summary(&report)));
-            console.say_line("lattice fmt did not change the file.");
-            return 1;
-        }
+    let loaded = match load_file(file) {
+        Ok(loaded) => loaded,
         Err(error) => {
             console.warn_line(format!("lattice: cannot read {}: {error}", file.display()));
             return 2;
         }
     };
-    let layout = match format_bytes(&bytes) {
+    if loaded.report.has_errors() {
+        console.say(render(&loaded.report, "ontology.yaml", &loaded.text));
+        console.say_line(format!("ontology.yaml: {}", summary(&loaded.report)));
+        console.say_line("lattice fmt did not change the file.");
+        return 1;
+    }
+    let layout = match format_authored_text(&loaded.text) {
         Ok(layout) => layout,
         Err(FormatError::Invalid(report)) => {
-            let text = String::from_utf8_lossy(&bytes);
-            console.say(render(&report, "ontology.yaml", &text));
+            console.say(render(&report, "ontology.yaml", &loaded.text));
             console.say_line(format!("ontology.yaml: {}", summary(&report)));
             console.say_line("lattice fmt did not change the file.");
             return 1;
@@ -655,7 +696,7 @@ fn format_file(check_only: bool, console: &mut Console<'_>) -> u8 {
             return 2;
         }
     };
-    if layout.as_bytes() == bytes.as_slice() {
+    if layout == loaded.text {
         console.say_line("ontology.yaml is already formatted.");
         return 0;
     }

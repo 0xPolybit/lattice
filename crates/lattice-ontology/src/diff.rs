@@ -3,12 +3,12 @@
 //!
 //! A breaking change can make a record, or a program that uses the old design, fail. An additive
 //! change only adds something that old records and programs can ignore. A cosmetic change alters
-//! words, not meaning. Renames are not detected: a renamed class or attribute is a removal and an
-//! addition, so it counts as breaking.
+//! words, not meaning. Terms with stable IRIs are paired across renames; dropping or changing an
+//! identity is breaking.
 
 use std::cmp::Ordering;
 
-use crate::schema::{Attribute, Class, Number, Relation, Schema, Spanned, Text};
+use crate::schema::{Attribute, Class, Mapping, Number, Relation, Schema, Spanned, Text};
 
 /// How a change affects the people and programs that use the design.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -45,6 +45,7 @@ pub fn compare(old: &Schema, new: &Schema) -> Vec<Change> {
     package_changes(old, new, &mut changes);
     enum_changes(old, new, &mut changes);
     class_changes(old, new, &mut changes);
+    mapping_changes(old, new, &mut changes);
     changes
 }
 
@@ -137,49 +138,38 @@ fn package_changes(old: &Schema, new: &Schema, out: &mut Vec<Change>) {
     );
 }
 
-/// Imports name the packages that a design depends on, with the range of versions it accepts. A
-/// removed import is breaking. A changed range is breaking too, because comparing two version
-/// ranges is not done yet, so every change is treated as the stricter case.
+/// Imports name a local ontology path, a pinned Git file, or a package and version range. A removed
+/// import is breaking; changing a package range or a Git revision is breaking because compatibility
+/// is not calculated here.
 fn import_changes(old: &Schema, new: &Schema, location: &str, out: &mut Vec<Change>) {
     for after in &new.imports {
-        match old
-            .imports
-            .iter()
-            .find(|i| i.name.value == after.name.value)
-        {
-            None => push(
-                out,
-                Category::Additive,
-                location,
-                format!(
-                    "import added: {} {}",
-                    after.name.value,
-                    text(&after.range).unwrap_or("(any version)")
-                ),
-            ),
+        let key = import_key(after);
+        match old.imports.iter().find(|i| import_key(i) == key) {
+            None => {
+                let description = format!("import added: {}", import_description(after));
+                push(out, Category::Additive, location, description);
+            }
             Some(before) => {
-                if text(&before.range) != text(&after.range) {
-                    push(
-                        out,
-                        Category::Breaking,
-                        location,
-                        format!(
+                if before.range != after.range || before.rev != after.rev {
+                    let description = match (&before.range, &after.range) {
+                        (Some(old), Some(new)) => format!(
                             "import {} range changed from {} to {}",
-                            after.name.value,
-                            text(&before.range).unwrap_or("(any version)"),
-                            text(&after.range).unwrap_or("(any version)")
+                            after.name.value, old.value, new.value
                         ),
-                    );
+                        _ => format!(
+                            "import dependency changed: {} -> {}",
+                            import_description(before),
+                            import_description(after)
+                        ),
+                    };
+                    push(out, Category::Breaking, location, description);
                 }
             }
         }
     }
     for before in &old.imports {
-        if !new
-            .imports
-            .iter()
-            .any(|i| i.name.value == before.name.value)
-        {
+        let key = import_key(before);
+        if !new.imports.iter().any(|i| import_key(i) == key) {
             push(
                 out,
                 Category::Breaking,
@@ -190,29 +180,81 @@ fn import_changes(old: &Schema, new: &Schema, location: &str, out: &mut Vec<Chan
     }
 }
 
+/// How two imports name the same dependency: a local path, a repository file, or a package.
+fn import_key(import: &crate::schema::Import) -> String {
+    if let Some(git) = &import.git {
+        format!("git:{}:{}", git.value, import.name.value)
+    } else if import.range.is_some() {
+        format!("package:{}", import.name.value)
+    } else {
+        format!("local:{}", import.name.value)
+    }
+}
+
+fn import_description(import: &crate::schema::Import) -> String {
+    if let Some(git) = &import.git {
+        let rev = import.rev.as_ref().map_or("", |rev| rev.value.as_str());
+        return format!("git {} at {} path {}", git.value, rev, import.name.value);
+    }
+    match &import.range {
+        Some(range) => format!("{} {}", import.name.value, range.value),
+        None => format!("local path {}", import.name.value),
+    }
+}
+
 fn enum_changes(old: &Schema, new: &Schema, out: &mut Vec<Change>) {
     for after in &new.enums {
         let location = after.name.value.as_str();
-        match old.enums.iter().find(|e| e.name.value == after.name.value) {
+        match old
+            .enums
+            .iter()
+            .find(|before| same_term(&before.name, &before.iri, &after.name, &after.iri))
+        {
             None => push(out, Category::Additive, location, "enum added"),
             Some(before) => {
+                term_changes(
+                    out,
+                    location,
+                    &before.name,
+                    &after.name,
+                    &before.iri,
+                    &after.iri,
+                    &before.deprecated,
+                    &after.deprecated,
+                );
                 for value in &after.values {
-                    if !before.values.iter().any(|v| v.value == value.value) {
-                        push(
+                    match before.values.iter().find(|previous| {
+                        same_term(&previous.name, &previous.iri, &value.name, &value.iri)
+                    }) {
+                        None => push(
                             out,
                             Category::Additive,
                             location,
-                            format!("value added: {}", value.value),
-                        );
+                            format!("value added: {}", value.name.value),
+                        ),
+                        Some(previous) => term_changes(
+                            out,
+                            location,
+                            &previous.name,
+                            &value.name,
+                            &previous.iri,
+                            &value.iri,
+                            &previous.deprecated,
+                            &value.deprecated,
+                        ),
                     }
                 }
                 for value in &before.values {
-                    if !after.values.iter().any(|v| v.value == value.value) {
+                    if !after
+                        .values
+                        .iter()
+                        .any(|next| same_term(&value.name, &value.iri, &next.name, &next.iri))
+                    {
                         push(
                             out,
                             Category::Breaking,
                             location,
-                            format!("value removed: {}", value.value),
+                            format!("value removed: {}", value.name.value),
                         );
                     }
                 }
@@ -227,7 +269,11 @@ fn enum_changes(old: &Schema, new: &Schema, out: &mut Vec<Change>) {
         }
     }
     for before in &old.enums {
-        if !new.enums.iter().any(|e| e.name.value == before.name.value) {
+        if !new
+            .enums
+            .iter()
+            .any(|after| same_term(&before.name, &before.iri, &after.name, &after.iri))
+        {
             push(out, Category::Breaking, &before.name.value, "enum removed");
         }
     }
@@ -238,24 +284,30 @@ fn class_changes(old: &Schema, new: &Schema, out: &mut Vec<Change>) {
         match old
             .classes
             .iter()
-            .find(|c| c.name.value == after.name.value)
+            .find(|before| same_term(&before.name, &before.iri, &after.name, &after.iri))
         {
             None => push(out, Category::Additive, &after.name.value, "class added"),
-            Some(before) => class_pair(before, after, out),
+            Some(before) => class_pair(old, new, before, after, out),
         }
     }
     for before in &old.classes {
         if !new
             .classes
             .iter()
-            .any(|c| c.name.value == before.name.value)
+            .any(|after| same_term(&before.name, &before.iri, &after.name, &after.iri))
         {
             push(out, Category::Breaking, &before.name.value, "class removed");
         }
     }
 }
 
-fn class_pair(old: &Class, new: &Class, out: &mut Vec<Change>) {
+fn class_pair(
+    old_schema: &Schema,
+    new_schema: &Schema,
+    old: &Class,
+    new: &Class,
+    out: &mut Vec<Change>,
+) {
     let location = new.name.value.as_str();
     match (&old.is_a, &new.is_a) {
         (None, Some(parent)) => push(
@@ -270,14 +322,28 @@ fn class_pair(old: &Class, new: &Class, out: &mut Vec<Change>) {
             location,
             format!("no longer inherits from {}", parent.value),
         ),
-        (Some(before), Some(after)) if before.value != after.value => push(
-            out,
-            Category::Breaking,
-            location,
-            format!("parent changed from {} to {}", before.value, after.value),
-        ),
+        (Some(before), Some(after))
+            if !same_class_reference(old_schema, new_schema, &before.value, &after.value) =>
+        {
+            push(
+                out,
+                Category::Breaking,
+                location,
+                format!("parent changed from {} to {}", before.value, after.value),
+            )
+        }
         _ => {}
     }
+    term_changes(
+        out,
+        location,
+        &old.name,
+        &new.name,
+        &old.iri,
+        &new.iri,
+        &old.deprecated,
+        &new.deprecated,
+    );
     let was_abstract = flag(old.is_abstract.as_ref());
     let is_abstract = flag(new.is_abstract.as_ref());
     if was_abstract != is_abstract {
@@ -307,20 +373,20 @@ fn class_pair(old: &Class, new: &Class, out: &mut Vec<Change>) {
         match old
             .attributes
             .iter()
-            .find(|a| a.name.value == after.name.value)
+            .find(|before| same_term(&before.name, &before.iri, &after.name, &after.iri))
         {
             None if flag(after.required.as_ref()) => {
                 push(out, Category::Breaking, &member, "required attribute added")
             }
             None => push(out, Category::Additive, &member, "optional attribute added"),
-            Some(before) => attribute_pair(before, after, &member, out),
+            Some(before) => attribute_pair(old_schema, new_schema, before, after, &member, out),
         }
     }
     for before in &old.attributes {
         if !new
             .attributes
             .iter()
-            .any(|a| a.name.value == before.name.value)
+            .any(|after| same_term(&before.name, &before.iri, &after.name, &after.iri))
         {
             let member = format!("{}.{}", location, before.name.value);
             push(out, Category::Breaking, &member, "attribute removed");
@@ -331,20 +397,20 @@ fn class_pair(old: &Class, new: &Class, out: &mut Vec<Change>) {
         match old
             .relations
             .iter()
-            .find(|r| r.name.value == after.name.value)
+            .find(|before| same_term(&before.name, &before.iri, &after.name, &after.iri))
         {
             None if flag(after.required.as_ref()) => {
                 push(out, Category::Breaking, &member, "required relation added")
             }
             None => push(out, Category::Additive, &member, "optional relation added"),
-            Some(before) => relation_pair(before, after, &member, out),
+            Some(before) => relation_pair(old_schema, new_schema, before, after, &member, out),
         }
     }
     for before in &old.relations {
         if !new
             .relations
             .iter()
-            .any(|r| r.name.value == before.name.value)
+            .any(|after| same_term(&before.name, &before.iri, &after.name, &after.iri))
         {
             let member = format!("{}.{}", location, before.name.value);
             push(out, Category::Breaking, &member, "relation removed");
@@ -352,9 +418,16 @@ fn class_pair(old: &Class, new: &Class, out: &mut Vec<Change>) {
     }
 }
 
-fn attribute_pair(old: &Attribute, new: &Attribute, member: &str, out: &mut Vec<Change>) {
+fn attribute_pair(
+    old_schema: &Schema,
+    new_schema: &Schema,
+    old: &Attribute,
+    new: &Attribute,
+    member: &str,
+    out: &mut Vec<Change>,
+) {
     let (before, after) = (text(&old.ty), text(&new.ty));
-    if before != after {
+    if !same_enum_reference(old_schema, new_schema, before, after) {
         push(
             out,
             Category::Breaking,
@@ -408,6 +481,16 @@ fn attribute_pair(old: &Attribute, new: &Attribute, member: &str, out: &mut Vec<
         false,
     );
     unit_change(out, member, old.unit.as_ref(), new.unit.as_ref());
+    term_changes(
+        out,
+        member,
+        &old.name,
+        &new.name,
+        &old.iri,
+        &new.iri,
+        &old.deprecated,
+        &new.deprecated,
+    );
     cosmetic_text(
         out,
         member,
@@ -419,9 +502,21 @@ fn attribute_pair(old: &Attribute, new: &Attribute, member: &str, out: &mut Vec<
     cosmetic_list(out, member, "examples", &old.examples, &new.examples);
 }
 
-fn relation_pair(old: &Relation, new: &Relation, member: &str, out: &mut Vec<Change>) {
+fn relation_pair(
+    old_schema: &Schema,
+    new_schema: &Schema,
+    old: &Relation,
+    new: &Relation,
+    member: &str,
+    out: &mut Vec<Change>,
+) {
     let (before, after) = (text(&old.to), text(&new.to));
-    if before != after {
+    if !same_class_reference(
+        old_schema,
+        new_schema,
+        before.unwrap_or(""),
+        after.unwrap_or(""),
+    ) {
         push(
             out,
             Category::Breaking,
@@ -473,6 +568,16 @@ fn relation_pair(old: &Relation, new: &Relation, member: &str, out: &mut Vec<Cha
         ),
         _ => {}
     }
+    term_changes(
+        out,
+        member,
+        &old.name,
+        &new.name,
+        &old.iri,
+        &new.iri,
+        &old.deprecated,
+        &new.deprecated,
+    );
     cosmetic_text(
         out,
         member,
@@ -480,6 +585,260 @@ fn relation_pair(old: &Relation, new: &Relation, member: &str, out: &mut Vec<Cha
         old.description.as_ref(),
         new.description.as_ref(),
     );
+}
+
+/// Whether two versions name the same term. A shared IRI keeps a term's identity across a rename.
+/// Terms whose IRIs differ, or where only one has an IRI, are paired by name, so that adding,
+/// dropping, or changing an identity is reported as a change to that term.
+fn same_term(
+    old_name: &Text,
+    old_iri: &Option<Text>,
+    new_name: &Text,
+    new_iri: &Option<Text>,
+) -> bool {
+    match (old_iri, new_iri) {
+        (Some(old), Some(new)) if old.value == new.value => true,
+        _ => old_name.value == new_name.value,
+    }
+}
+
+fn same_class_reference(old: &Schema, new: &Schema, before: &str, after: &str) -> bool {
+    match (
+        old.classes.iter().find(|class| class.name.value == before),
+        new.classes.iter().find(|class| class.name.value == after),
+    ) {
+        (Some(old), Some(new)) => same_term(&old.name, &old.iri, &new.name, &new.iri),
+        _ => before == after,
+    }
+}
+
+fn same_enum_reference(
+    old: &Schema,
+    new: &Schema,
+    before: Option<&str>,
+    after: Option<&str>,
+) -> bool {
+    match (before, after) {
+        (Some(before), Some(after)) => match (
+            old.enums.iter().find(|item| item.name.value == before),
+            new.enums.iter().find(|item| item.name.value == after),
+        ) {
+            (Some(old), Some(new)) => same_term(&old.name, &old.iri, &new.name, &new.iri),
+            _ => before == after,
+        },
+        (None, None) => true,
+        _ => false,
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn term_changes(
+    out: &mut Vec<Change>,
+    location: &str,
+    old_name: &Text,
+    new_name: &Text,
+    old_iri: &Option<Text>,
+    new_iri: &Option<Text>,
+    old_deprecated: &Option<Text>,
+    new_deprecated: &Option<Text>,
+) {
+    if old_name.value != new_name.value {
+        push(
+            out,
+            Category::Cosmetic,
+            location,
+            format!(
+                "renamed from {} to {} with the same IRI",
+                old_name.value, new_name.value
+            ),
+        );
+    }
+    match (text(old_iri), text(new_iri)) {
+        (Some(_), None) => push(out, Category::Breaking, location, "identity IRI removed"),
+        (None, Some(after)) => push(
+            out,
+            Category::Additive,
+            location,
+            format!("identity IRI added: {after}"),
+        ),
+        (Some(before), Some(after)) if before != after => push(
+            out,
+            Category::Breaking,
+            location,
+            format!("identity IRI changed from {before} to {after}"),
+        ),
+        _ => {}
+    }
+    cosmetic_text(
+        out,
+        location,
+        "deprecation note",
+        old_deprecated.as_ref(),
+        new_deprecated.as_ref(),
+    );
+}
+
+fn mapping_changes(old: &Schema, new: &Schema, out: &mut Vec<Change>) {
+    let location = new
+        .name
+        .as_ref()
+        .or(old.name.as_ref())
+        .map_or("(package)", |name| name.value.as_str());
+    for after in &new.mappings {
+        let key = mapping_key(new, after);
+        match old
+            .mappings
+            .iter()
+            .find(|before| mapping_key(old, before) == key)
+        {
+            None => push(
+                out,
+                Category::Additive,
+                location,
+                format!(
+                    "mapping added: {} {} {}",
+                    after.from.value, after.match_type.value, after.to.value
+                ),
+            ),
+            Some(before) => {
+                if before.match_type.value != after.match_type.value {
+                    push(
+                        out,
+                        Category::Breaking,
+                        location,
+                        format!(
+                            "mapping match changed: {} -> {}",
+                            after.from.value, after.to.value
+                        ),
+                    );
+                }
+                if before.evidence.value != after.evidence.value {
+                    push(
+                        out,
+                        Category::Cosmetic,
+                        location,
+                        format!(
+                            "mapping evidence changed: {} -> {}",
+                            after.from.value, after.to.value
+                        ),
+                    );
+                }
+            }
+        }
+    }
+    for before in &old.mappings {
+        let key = mapping_key(old, before);
+        if !new
+            .mappings
+            .iter()
+            .any(|after| mapping_key(new, after) == key)
+        {
+            push(
+                out,
+                Category::Breaking,
+                location,
+                format!(
+                    "mapping removed: {} -> {}",
+                    before.from.value, before.to.value
+                ),
+            );
+        }
+    }
+}
+
+/// The identity of a mapping: its two endpoints' identities. Comparing identities rather than the
+/// authored names keeps a mapping across a rename that preserves the terms' IRIs.
+fn mapping_key(schema: &Schema, mapping: &Mapping) -> (String, String) {
+    (
+        mapping_identity(schema, &mapping.from.value),
+        mapping_identity(schema, &mapping.to.value),
+    )
+}
+
+/// A term's identity: its IRI, or its name when it has none.
+fn term_identity(name: &str, iri: &Option<Text>) -> String {
+    iri.as_ref().map_or_else(
+        || format!("name:{name}"),
+        |iri| format!("iri:{}", iri.value),
+    )
+}
+
+/// A class member's identity: its own IRI, or its owner's identity and its name.
+fn member_identity(owner: &Class, name: &str, iri: &Option<Text>) -> String {
+    iri.as_ref().map_or_else(
+        || {
+            format!(
+                "member:{}:{name}",
+                term_identity(&owner.name.value, &owner.iri)
+            )
+        },
+        |iri| format!("iri:{}", iri.value),
+    )
+}
+
+/// The identity of a mapping endpoint, which may name a class, an enum, a `Class.member`, an
+/// `Enum.value`, or any of their IRIs.
+fn mapping_identity(schema: &Schema, reference: &str) -> String {
+    for class in &schema.classes {
+        if class.name.value == reference {
+            return term_identity(&class.name.value, &class.iri);
+        }
+        for attribute in &class.attributes {
+            if format!("{}.{}", class.name.value, attribute.name.value) == reference {
+                return member_identity(class, &attribute.name.value, &attribute.iri);
+            }
+        }
+        for relation in &class.relations {
+            if format!("{}.{}", class.name.value, relation.name.value) == reference {
+                return member_identity(class, &relation.name.value, &relation.iri);
+            }
+        }
+    }
+    for enum_def in &schema.enums {
+        if enum_def.name.value == reference {
+            return term_identity(&enum_def.name.value, &enum_def.iri);
+        }
+        for value in &enum_def.values {
+            if format!("{}.{}", enum_def.name.value, value.name.value) == reference {
+                return value.iri.as_ref().map_or_else(
+                    || {
+                        format!(
+                            "value:{}:{}",
+                            term_identity(&enum_def.name.value, &enum_def.iri),
+                            value.name.value
+                        )
+                    },
+                    |iri| format!("iri:{}", iri.value),
+                );
+            }
+        }
+    }
+    // An endpoint may be written as a term's IRI instead of its name.
+    let matches_iri = schema.classes.iter().any(|class| {
+        class.iri.as_ref().is_some_and(|iri| iri.value == reference)
+            || class
+                .attributes
+                .iter()
+                .any(|item| item.iri.as_ref().is_some_and(|iri| iri.value == reference))
+            || class
+                .relations
+                .iter()
+                .any(|item| item.iri.as_ref().is_some_and(|iri| iri.value == reference))
+    }) || schema.enums.iter().any(|enum_def| {
+        enum_def
+            .iri
+            .as_ref()
+            .is_some_and(|iri| iri.value == reference)
+            || enum_def
+                .values
+                .iter()
+                .any(|item| item.iri.as_ref().is_some_and(|iri| iri.value == reference))
+    });
+    if matches_iri {
+        format!("iri:{reference}")
+    } else {
+        format!("name:{reference}")
+    }
 }
 
 /// A change to a flag. When the flag turns on, the first message and its category apply. When it

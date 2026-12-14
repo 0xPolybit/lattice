@@ -1,0 +1,12 @@
+name: imported-clinic
+version: 0.1.0
+description: A clinic that reuses the shared party ontology.
+namespace: https://example.org/imported-clinic#
+imports:
+  - path: ../shared/ontology.yaml
+classes:
+  Patient:
+    description: A party who receives care.
+    is_a: Party
+    attributes:
+      record_number: {type: string, required: true}

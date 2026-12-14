@@ -62,17 +62,17 @@ fn output_result(output: std::process::Output) -> (i32, String, String) {
 }
 
 fn project_with_draft() -> (Scratch, PathBuf) {
+    project_with_documents("Customer has an email. Customer places Order.")
+}
+
+fn project_with_documents(text: &str) -> (Scratch, PathBuf) {
     let scratch = Scratch::new();
     let (code, stdout, stderr) = run(&scratch.0, &["init", "bookshop", "--template", "blank"]);
     assert_eq!(code, 0, "{stdout}{stderr}");
     let project = scratch.0.join("bookshop");
     let source = project.join("policies");
     std::fs::create_dir_all(&source).unwrap();
-    std::fs::write(
-        source.join("shop.md"),
-        "Customer has an email. Customer places Order.",
-    )
-    .unwrap();
+    std::fs::write(source.join("shop.md"), text).unwrap();
     let (code, stdout, stderr) = run(&project, &["ingest", "policies"]);
     assert_eq!(code, 0, "{stdout}{stderr}");
     let (code, stdout, stderr) = run(
@@ -81,6 +81,29 @@ fn project_with_draft() -> (Scratch, PathBuf) {
     );
     assert_eq!(code, 0, "{stdout}{stderr}");
     (scratch, project)
+}
+
+/// Adds a shared ontology beside the project and imports it.
+fn import_shared_employee(scratch: &Scratch, project: &Path) {
+    std::fs::create_dir_all(scratch.0.join("shared")).unwrap();
+    std::fs::write(
+        scratch.0.join("shared/ontology.yaml"),
+        "name: shared\nversion: 1.0.0\nclasses:\n  Employee:\n    description: An employee.\n",
+    )
+    .unwrap();
+    let ontology = project.join("ontology.yaml");
+    let text = std::fs::read_to_string(&ontology).unwrap();
+    let with_import = text.replace(
+        "classes:",
+        "imports:\n  - path: ../shared/ontology.yaml\n\nclasses:",
+    );
+    assert_ne!(
+        text, with_import,
+        "the blank template has a classes section"
+    );
+    std::fs::write(&ontology, with_import).unwrap();
+    let (code, stdout, stderr) = run(project, &["lock"]);
+    assert_eq!(code, 0, "{stdout}{stderr}");
 }
 
 #[test]
@@ -105,6 +128,49 @@ fn review_applies_accepted_proposals_and_checks_before_writing() {
     assert!(ontology.contains("Customer:"), "{ontology}");
     assert!(ontology.contains("email: {type: string}"), "{ontology}");
     assert!(!ontology.contains("places: {to: Order}"), "{ontology}");
+    let (code, stdout, stderr) = run(&project, &["check"]);
+    assert_eq!(code, 0, "{stdout}{stderr}");
+}
+
+#[test]
+fn review_adds_proposals_to_a_project_with_a_local_import() {
+    let (scratch, project) = project_with_draft();
+    import_shared_employee(&scratch, &project);
+    let (code, stdout, stderr) =
+        run_with_input(&project, &["review", "draft/", "--accept-all"], "y\n");
+    assert_eq!(code, 0, "{stdout}{stderr}");
+    assert!(stdout.contains("Added 4 reviewed proposal(s)"), "{stdout}");
+
+    let ontology = std::fs::read_to_string(project.join("ontology.yaml")).unwrap();
+    assert!(ontology.contains("imports:"), "{ontology}");
+    assert!(ontology.contains("Customer:"), "{ontology}");
+    assert!(!ontology.contains("Employee:"), "{ontology}");
+    let (code, stdout, stderr) = run(&project, &["check"]);
+    assert_eq!(code, 0, "{stdout}{stderr}");
+}
+
+#[test]
+fn review_skips_members_of_an_imported_class() {
+    let (scratch, project) =
+        project_with_documents("Employee has a badge. Employee works at Site.");
+    import_shared_employee(&scratch, &project);
+    let (code, stdout, stderr) =
+        run_with_input(&project, &["review", "draft/", "--accept-all"], "y\n");
+    assert_eq!(code, 0, "{stdout}{stderr}");
+    assert!(
+        stdout.contains("Using imported class 'Employee' for this draft."),
+        "{stdout}"
+    );
+    assert!(
+        stdout.contains("class 'Employee' is defined in an imported ontology"),
+        "{stdout}"
+    );
+    assert!(stdout.contains("Added 1 reviewed proposal(s)"), "{stdout}");
+
+    let ontology = std::fs::read_to_string(project.join("ontology.yaml")).unwrap();
+    assert!(ontology.contains("Site:"), "{ontology}");
+    assert!(!ontology.contains("Employee:"), "{ontology}");
+    assert!(!ontology.contains("badge"), "{ontology}");
     let (code, stdout, stderr) = run(&project, &["check"]);
     assert_eq!(code, 0, "{stdout}{stderr}");
 }

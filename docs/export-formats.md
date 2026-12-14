@@ -11,6 +11,11 @@ Lattice checks the schema before exporting. When a target format cannot express
 a rule, the export reports the limitation and refuses to write an incomplete
 result. JSON Schema, OWL, and SHACL refusals use `LAT-E020`.
 
+A project with local or pinned Git imports is exported as the resolved design, so its
+imported classes and enums appear alongside its own. OWL and SHACL name every
+term with its explicit IRI when present, falling back to the exporting design's
+namespace for terms without one ([19](19-phase02-implementation.md)).
+
 | Format | Output | Useful for |
 |---|---|---|
 | `jsonschema` | JSON Schema draft 2020-12 | Validating JSON in applications |
@@ -19,6 +24,7 @@ result. JSON Schema, OWL, and SHACL refusals use `LAT-E020`.
 | `python` | Python dataclasses | Python type hints |
 | `typescript` | TypeScript types | Type checking in Node and web projects |
 | `markdown` | A readable schema reference | People and project docs |
+| `linkml` | LinkML YAML schema | LinkML validators and generators |
 
 ## JSON Schema
 
@@ -111,3 +117,17 @@ class lists its own members; inheritance is shown by naming its parent. Names
 and patterns use code spans; descriptions and table values are escaped so
 punctuation is displayed as text. This export states every field in a valid
 schema and does not refuse schemas that check successfully.
+
+## LinkML
+
+`linkml` writes a one-way projection of the checked schema. It maps class,
+attribute, enum, and value IRIs to LinkML URI fields; maps exact, close, broad,
+and narrow correspondences to LinkML mapping fields; and projects descriptions,
+inheritance, supported ranges, cardinality, patterns, and numeric bounds.
+Imported terms are flattened into the output.
+
+Some Lattice information is not represented. Deprecation notes become a
+boolean, mapping evidence remains in the adjacent `mappings.yaml`, and
+`unique`, `unit`, `inverse`, `synonyms`, and `examples` are omitted. The LinkML
+CLI and Python module were not installed during the current verification, so
+the output has not yet been loaded by LinkML's own tools.

@@ -1,0 +1,16 @@
+imported-clinic 0.1.0
+A clinic that reuses the shared party ontology.
+
+Enums
+  PartyKind  person, organization
+
+Patient (child of Party)
+  A party who receives care.
+  attributes
+    record_number  string  required
+
+Party
+  A person or an organization.
+  attributes
+    name  string     required
+    kind  PartyKind  required

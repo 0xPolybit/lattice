@@ -94,13 +94,25 @@ Choose [a]ccept, [r]eject, or [q]uit: a
 
 Lattice checks each accepted item as it is added to a working copy, then asks for confirmation before writing `ontology.yaml`. Run `lattice check` afterward to review the complete project. The draft report names the provider and prompt version, so the draft can be reproduced later.
 
-## 3 · Build on someone else's ontology package
+## 3 · Build on a shared local ontology
 
-A team needs to extend an existing human-resources ontology published by another team. The package is fictional.
+A team keeps a small shared human-resources ontology beside its project and extends it. The example files are fictional.
 
-```bash
-pip install acme-hr-ontology
-lattice pkg add acme-hr-ontology
+```text
+workspace/
+├── shared/ontology.yaml
+└── my-hr/ontology.yaml
+```
+
+`shared/ontology.yaml` defines the class that the project extends:
+
+```yaml
+name: shared-hr
+version: 1.0.0
+classes:
+  Employee:
+    attributes:
+      name: {type: string, required: true}
 ```
 
 The team's `ontology.yaml` now depends on it:
@@ -110,28 +122,21 @@ name: my-hr
 version: 0.1.0
 namespace: https://example.org/my-hr#
 imports:
-  acme-hr-ontology: "^2.1"
+  - path: ../shared/ontology.yaml
 
 classes:
   Contractor:
-    is_a: acme-hr-ontology:Employee
+    is_a: Employee
     attributes:
       agency: {type: string, required: true}
 ```
 
 ```bash
-lattice check        # resolves the import, checks the version range, checks the new class
-lattice graph        # shows my-hr depending on acme-hr-ontology 2.1.0, from pypi
+lattice lock my-hr/ontology.yaml   # record the shared ontology's content hash
+lattice check my-hr/ontology.yaml  # check the import and the new class
 ```
 
-A JavaScript team installs the same package from npm, and `lattice pkg add` finds it in `node_modules`:
-
-```bash
-npm install acme-hr-ontology
-lattice pkg add acme-hr-ontology
-```
-
-Both teams work from the same published version. The lock file records which one.
+The committed `ontology.lock.json` makes a later change to the shared file visible: `lattice check` refuses the stale lock until the team runs `lattice lock` to accept the new content.
 
 ## 4 · Fail the build on a breaking change
 

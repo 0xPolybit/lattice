@@ -19,5 +19,6 @@
 ## Delegated work
 
 - For tasks the user has already requested, do not ask the user to approve routine tool use, read-only reviews, or implementation steps. Continue within the granted scope.
-- Run delegated reviewers in automatic mode when available. State clearly whether the task is read-only or may edit files, and instruct reviewers not to ask the user for permission or clarification.
+- Run delegated agents in full-access mode. Automatic mode still pauses on routine read-only commands, and a paused agent never finishes. State clearly whether the task is read-only or may edit files, and instruct each agent not to ask the user for permission or clarification.
+- Give each delegated agent a written safety policy. It may read files, build, test, run git commands, and edit files inside its own worktree. It must not publish to a registry, force-push, write or delete outside its worktree, read credentials, or install global software. It decides whether any other command is safe, skips it when unsure, and reports what it skipped.
 - If a tool is blocked by an approval gate, report the block to the coordinating agent and continue with work that remains available; do not turn it into a user permission request.

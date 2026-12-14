@@ -229,6 +229,8 @@ class QueryTests(unittest.TestCase):
             [
                 {
                     "name": "owns",
+                    "iri": None,
+                    "deprecated": None,
                     "owner": "Party",
                     "target": "Asset",
                     "required": False,
@@ -284,8 +286,14 @@ class QueryTests(unittest.TestCase):
             [
                 {
                     "name": "OrderStatus",
+                    "iri": None,
+                    "deprecated": None,
                     "description": None,
                     "values": ["pending", "paid", "shipped", "cancelled"],
+                    "value_details": [
+                        {"name": name, "iri": None, "deprecated": None}
+                        for name in ["pending", "paid", "shipped", "cancelled"]
+                    ],
                 }
             ],
         )

@@ -11,7 +11,7 @@ use crate::names::{
     closest, is_camel_case, is_package_name, is_reserved, is_snake_case, to_camel_case,
     to_snake_case,
 };
-use crate::schema::{Attribute, Class, Enum, Relation, Schema, Text};
+use crate::schema::{Attribute, Class, Enum, Import, Relation, Schema, Text};
 
 /// The built-in attribute types. Any other type must be the name of an enum.
 pub static BUILT_IN_TYPES: [&str; 6] = [
@@ -32,18 +32,44 @@ enum Resolved {
 /// Runs the rules that need the whole schema. Hints are added only when there are no errors,
 /// because an error, such as a misspelled class, can make a class look unused.
 pub fn check(schema: &Schema, diags: &mut Vec<Diagnostic>) {
+    check_with_import_context(
+        schema,
+        schema.classes.len(),
+        schema.enums.len(),
+        diags,
+        false,
+    );
+}
+
+/// Checks authored terms against a view that also contains already-checked imported terms.
+pub(crate) fn check_resolved(
+    schema: &Schema,
+    authored_classes: usize,
+    authored_enums: usize,
+    diags: &mut Vec<Diagnostic>,
+) {
+    check_with_import_context(schema, authored_classes, authored_enums, diags, true);
+}
+
+fn check_with_import_context(
+    schema: &Schema,
+    authored_classes: usize,
+    authored_enums: usize,
+    diags: &mut Vec<Diagnostic>,
+    imports_resolved: bool,
+) {
     check_top_level(schema, diags);
-    check_imports(schema, diags);
+    check_imports(schema, diags, imports_resolved);
     let index = Index::new(schema);
-    for enum_def in &schema.enums {
+    for enum_def in schema.enums.iter().take(authored_enums) {
         check_enum(enum_def, diags);
     }
-    for class in &schema.classes {
+    for class in schema.classes.iter().take(authored_classes) {
         check_class(class, &index, diags);
     }
     check_inheritance(schema, &index, diags);
     if !diags.iter().any(|d| d.severity() == Severity::Error) {
-        check_unused(schema, diags);
+        check_unused(schema, authored_classes, authored_enums, diags);
     }
 }
 
@@ -120,27 +146,136 @@ fn is_semver(version: &str) -> bool {
         .is_match(version)
 }
 
-/// Imports need packages, which this version cannot read yet. Each one is reported, so that
-/// nothing is silently accepted.
-fn check_imports(schema: &Schema, diags: &mut Vec<Diagnostic>) {
+/// Checks import syntax and whether the caller has enough context to resolve each source.
+fn check_imports(schema: &Schema, diags: &mut Vec<Diagnostic>, imports_resolved: bool) {
+    let mut seen = HashSet::new();
     for import in &schema.imports {
+        let (message, help) = match import_source(import, &mut seen, imports_resolved) {
+            Ok(()) => continue,
+            Err((message, help)) => (message, help),
+        };
         diags.push(
-            Diagnostic::new(
-                "LAT-E009",
-                import.name.pos,
-                import.name.len,
-                format!(
-                    "the import '{}' cannot be checked: packages are not supported in this version",
-                    import.name.value
-                ),
-            )
-            .with_help("remove the import for now"),
+            Diagnostic::new("LAT-E009", import.name.pos, import.name.len, message).with_help(help),
         );
     }
 }
 
+/// The problem with one import, if any. The key of a repeated import is its source and its path, so
+/// two files from one repository are allowed.
+fn import_source(
+    import: &Import,
+    seen: &mut HashSet<String>,
+    imports_resolved: bool,
+) -> Result<(), (String, &'static str)> {
+    if import.range.is_some() {
+        return Err((
+            format!(
+                "the package import '{}' is not supported; rewrite it as a local path import",
+                import.name.value
+            ),
+            "choose a local ontology path explicitly; Lattice does not infer a path from the package name",
+        ));
+    }
+    if import.name.value.trim().is_empty() {
+        return Err((
+            "an import path must not be empty".to_string(),
+            "use one relative path per imported ontology",
+        ));
+    }
+    if let Some(git) = &import.git {
+        if url::Url::parse(git.value.as_str()).is_err() {
+            return Err((
+                format!(
+                    "the import repository '{}' is not an absolute URL",
+                    git.value
+                ),
+                "use a URL such as https://example.org/shared.git or file:///srv/shared.git",
+            ));
+        }
+        if !crate::schema::is_allowed_git_url(&git.value) {
+            return Err(if crate::schema::git_url_has_userinfo(&git.value) {
+                (
+                    "the import repository URL contains embedded credentials".to_string(),
+                    "remove the user name and password from the URL, and configure credentials \
+                     with Git itself",
+                )
+            } else {
+                (
+                    "the import repository URL uses an unsupported transport".to_string(),
+                    "use an https, http, ssh, git, or file URL; transport helpers such as ext:: \
+                     are refused",
+                )
+            });
+        }
+        let Some(rev) = &import.rev else {
+            return Err((
+                "a Git import is missing 'rev'".to_string(),
+                "add the full 40-character commit SHA, not a branch or a tag",
+            ));
+        };
+        if !crate::schema::is_full_commit_sha(&rev.value) {
+            return Err((
+                format!(
+                    "the Git import revision '{}' is not a full lowercase 40-character commit SHA",
+                    rev.value
+                ),
+                "use the full lowercase commit SHA; branches, tags, short SHAs, and uppercase \
+                 letters are not accepted",
+            ));
+        }
+        if !crate::schema::is_repository_path(&import.name.value) {
+            return Err((
+                format!(
+                    "the Git import path '{}' must be a relative file path inside the repository",
+                    import.name.value
+                ),
+                "use a path such as shared/ontology.yaml",
+            ));
+        }
+        if !seen.insert(format!("git:{}:{}", git.value, import.name.value)) {
+            return Err((
+                format!("the Git import '{}' is repeated", import.name.value),
+                "use one entry per repository file and revision",
+            ));
+        }
+        if !imports_resolved {
+            return Err((
+                format!(
+                    "the Git import '{}' cannot be resolved without a project folder",
+                    import.name.value
+                ),
+                "text-only checks cannot fetch Git imports; use a file-based operation with the importing ontology's path",
+            ));
+        }
+        return Ok(());
+    }
+    if !crate::schema::is_relative_import_path(&import.name.value) {
+        return Err((
+            format!("the import path '{}' must be relative", import.name.value),
+            "use one relative path per imported ontology",
+        ));
+    }
+    if !seen.insert(format!("local:{}", import.name.value)) {
+        return Err((
+            format!("the import path '{}' is repeated", import.name.value),
+            "use one relative path per imported ontology",
+        ));
+    }
+    if !imports_resolved {
+        return Err((
+            format!(
+                "the local import '{}' cannot be resolved without its ontology file",
+                import.name.value
+            ),
+            "text-only checks cannot resolve local imports; use a file-based operation with the importing ontology's path",
+        ));
+    }
+    Ok(())
+}
+
 fn check_enum(enum_def: &Enum, diags: &mut Vec<Diagnostic>) {
     let name = &enum_def.name;
+    check_term_metadata(name, &enum_def.iri, &enum_def.deprecated, diags);
     if BUILT_IN_TYPES.contains(&name.value.as_str()) {
         diags.push(
             Diagnostic::new(
@@ -176,23 +311,24 @@ fn check_enum(enum_def: &Enum, diags: &mut Vec<Diagnostic>) {
     }
     let mut seen: HashSet<&str> = HashSet::new();
     for value in &enum_def.values {
-        if !is_snake_case(&value.value) {
+        check_term_metadata(&value.name, &value.iri, &value.deprecated, diags);
+        if !is_snake_case(&value.name.value) {
             diags.push(name_warning(
-                value,
+                &value.name,
                 "value",
                 "snake_case",
-                to_snake_case(&value.value),
+                to_snake_case(&value.name.value),
             ));
         }
-        if !seen.insert(value.value.as_str()) {
+        if !seen.insert(value.name.value.as_str()) {
             diags.push(
                 Diagnostic::new(
                     "LAT-E005",
-                    value.pos,
-                    value.len,
+                    value.name.pos,
+                    value.name.len,
                     format!(
                         "the value '{}' is listed twice in enum '{}'",
-                        value.value, name.value
+                        value.name.value, name.value
                     ),
                 )
                 .with_help("remove the repeated value"),
@@ -203,6 +339,7 @@ fn check_enum(enum_def: &Enum, diags: &mut Vec<Diagnostic>) {
 
 fn check_class(class: &Class, index: &Index<'_>, diags: &mut Vec<Diagnostic>) {
     let name = &class.name;
+    check_term_metadata(name, &class.iri, &class.deprecated, diags);
     if !is_camel_case(&name.value) {
         diags.push(name_warning(
             name,
@@ -262,8 +399,8 @@ fn check_class(class: &Class, index: &Index<'_>, diags: &mut Vec<Diagnostic>) {
     }
 }
 
-/// `to` and `is_a` name a class in this file. A name with a colon names a package, which this
-/// version cannot read.
+/// `to` and `is_a` name a class in this file or in one of its local imports. A name with a colon
+/// names a package, which this version cannot read.
 fn check_class_reference(
     target: &Text,
     index: &Index<'_>,
@@ -281,7 +418,10 @@ fn check_class_reference(
                     target.value
                 ),
             )
-            .with_help("point it at a class in this file for now"),
+            .with_help(
+                "remove the package prefix and use the class name; classes from local imports are \
+                 available by name",
+            ),
         );
         return;
     }
@@ -306,6 +446,7 @@ fn check_class_reference(
 
 fn check_attribute(attribute: &Attribute, index: &Index<'_>, diags: &mut Vec<Diagnostic>) {
     let name = &attribute.name;
+    check_term_metadata(name, &attribute.iri, &attribute.deprecated, diags);
     if !is_snake_case(&name.value) {
         diags.push(name_warning(
             name,
@@ -420,6 +561,7 @@ fn check_relation(
     diags: &mut Vec<Diagnostic>,
 ) {
     let name = &relation.name;
+    check_term_metadata(name, &relation.iri, &relation.deprecated, diags);
     if !is_snake_case(&name.value) {
         diags.push(name_warning(
             name,
@@ -475,6 +617,124 @@ fn unknown_type(ty: &Text, attribute: &Text, index: &Index<'_>) -> Diagnostic {
         None => diagnostic.with_help(
             "use one of: string, integer, decimal, boolean, date, datetime, or the name of an enum",
         ),
+    }
+}
+
+/// Checks the mappings loaded from `mappings.yaml` against the resolved ontology.
+pub fn check_mappings(schema: &Schema, diags: &mut Vec<Diagnostic>) {
+    let mut terms = HashSet::new();
+    for enum_def in &schema.enums {
+        terms.insert(enum_def.name.value.clone());
+        if let Some(iri) = &enum_def.iri {
+            terms.insert(iri.value.clone());
+        }
+        for value in &enum_def.values {
+            terms.insert(value.name.value.clone());
+            if let Some(iri) = &value.iri {
+                terms.insert(iri.value.clone());
+            }
+            let qualified = format!("{}.{}", enum_def.name.value, value.name.value);
+            terms.insert(qualified);
+        }
+    }
+    for class in &schema.classes {
+        terms.insert(class.name.value.clone());
+        if let Some(iri) = &class.iri {
+            terms.insert(iri.value.clone());
+        }
+        for (name, iri) in class
+            .attributes
+            .iter()
+            .map(|term| (&term.name, &term.iri))
+            .chain(class.relations.iter().map(|term| (&term.name, &term.iri)))
+        {
+            let qualified = format!("{}.{}", class.name.value, name.value);
+            terms.insert(qualified);
+            if let Some(iri) = iri {
+                terms.insert(iri.value.clone());
+            }
+        }
+    }
+    for mapping in &schema.mappings {
+        for (term, side) in [(&mapping.from, "from"), (&mapping.to, "to")] {
+            if term.value.trim().is_empty() || !terms.contains(&term.value) {
+                diags.push(
+                    Diagnostic::new(
+                        "LAT-E022",
+                        term.pos,
+                        term.len,
+                        format!("mapping {side} term '{}' does not exist", term.value),
+                    )
+                    .with_help(
+                        "name an ontology term or its IRI, such as Customer or Customer.email",
+                    ),
+                );
+            }
+        }
+        if !matches!(
+            mapping.match_type.value.as_str(),
+            "exact" | "close" | "broad" | "narrow"
+        ) {
+            diags.push(
+                Diagnostic::new(
+                    "LAT-E022",
+                    mapping.match_type.pos,
+                    mapping.match_type.len,
+                    format!(
+                        "mapping match type '{}' is not supported",
+                        mapping.match_type.value
+                    ),
+                )
+                .with_help("choose exact, close, broad, or narrow"),
+            );
+        }
+        if mapping.evidence.value.trim().is_empty() {
+            diags.push(
+                Diagnostic::new(
+                    "LAT-E022",
+                    mapping.evidence.pos,
+                    mapping.evidence.len,
+                    "a mapping needs non-empty evidence",
+                )
+                .with_help(
+                    "state the source, definition, or observation that supports the mapping",
+                ),
+            );
+        }
+    }
+}
+
+fn check_term_metadata(
+    name: &Text,
+    iri: &Option<Text>,
+    deprecated: &Option<Text>,
+    diags: &mut Vec<Diagnostic>,
+) {
+    if let Some(iri) = iri {
+        if oxiri::Iri::parse(iri.value.as_str()).is_err() {
+            diags.push(
+                Diagnostic::new(
+                    "LAT-E021",
+                    iri.pos,
+                    iri.len,
+                    format!("the identity IRI '{}' is not an absolute IRI", iri.value),
+                )
+                .with_help("use a stable absolute IRI, such as https://example.org/terms/customer"),
+            );
+        }
+    }
+    if let Some(note) = deprecated {
+        if note.value.trim().is_empty() {
+            diags.push(
+                Diagnostic::new(
+                    "LAT-E021",
+                    note.pos,
+                    note.len,
+                    format!("the deprecation note for '{}' is empty", name.value),
+                )
+                .with_help("name the replacement term in the note, such as 'use Customer'"),
+            );
+        }
     }
 }
 
@@ -591,15 +851,21 @@ fn report_cycle(
 }
 
 /// Hints about things that are declared but never used. Only run when there are no errors.
-fn check_unused(schema: &Schema, diags: &mut Vec<Diagnostic>) {
-    let used_types: HashSet<&str> = schema
-        .classes
+fn check_unused(
+    schema: &Schema,
+    authored_classes: usize,
+    authored_enums: usize,
+    diags: &mut Vec<Diagnostic>,
+) {
+    let classes = &schema.classes[..authored_classes];
+    let enums = &schema.enums[..authored_enums];
+    let used_types: HashSet<&str> = classes
         .iter()
         .flat_map(|c| c.attributes.iter())
         .filter_map(|a| a.ty.as_ref())
         .map(|t| t.value.as_str())
         .collect();
-    for enum_def in &schema.enums {
+    for enum_def in enums {
         if !used_types.contains(enum_def.name.value.as_str()) {
             diags.push(
                 Diagnostic::new(
@@ -613,18 +879,17 @@ fn check_unused(schema: &Schema, diags: &mut Vec<Diagnostic>) {
         }
     }
     // With one class there is nothing to link it to, so the hint would be noise.
-    if schema.classes.len() < 2 {
+    if classes.len() < 2 {
         return;
     }
-    let targets: HashSet<&str> = schema
-        .classes
+    let targets: HashSet<&str> = classes
         .iter()
         .flat_map(|c| c.relations.iter())
         .filter_map(|r| r.to.as_ref())
-        .chain(schema.classes.iter().filter_map(|c| c.is_a.as_ref()))
+        .chain(classes.iter().filter_map(|c| c.is_a.as_ref()))
         .map(|t| t.value.as_str())
         .collect();
-    for class in &schema.classes {
+    for class in classes {
         let linked = !class.relations.is_empty()
             || class.is_a.is_some()
             || targets.contains(class.name.value.as_str());

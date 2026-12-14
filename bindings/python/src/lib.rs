@@ -121,7 +121,7 @@ impl PyProject {
             .map_err(|error| project_error(py, error))
     }
 
-    /// The design in one format: `owl`, `shacl`, `jsonschema`, `python`, `typescript`, or `markdown`.
+    /// The design in one format: `owl`, `shacl`, `jsonschema`, `python`, `typescript`, `markdown`, or `linkml`.
     /// The text is what `lattice export` writes.
     fn export(&self, py: Python<'_>, format: &str) -> PyResult<String> {
         let Some(chosen) = Format::from_name(format) else {
@@ -380,14 +380,27 @@ fn optional_number<'py>(py: Python<'py>, number: Option<&Number>) -> PyResult<Bo
 fn enum_dict<'py>(py: Python<'py>, info: &EnumInfo) -> PyResult<Bound<'py, PyDict>> {
     let dict = PyDict::new(py);
     dict.set_item("name", info.name.as_str())?;
+    dict.set_item("iri", info.iri.as_deref())?;
+    dict.set_item("deprecated", info.deprecated.as_deref())?;
     dict.set_item("description", info.description.as_deref())?;
     dict.set_item("values", info.values.clone())?;
+    let value_details = PyList::empty(py);
+    for value in &info.value_details {
+        let item = PyDict::new(py);
+        item.set_item("name", value.name.as_str())?;
+        item.set_item("iri", value.iri.as_deref())?;
+        item.set_item("deprecated", value.deprecated.as_deref())?;
+        value_details.append(item)?;
+    }
+    dict.set_item("value_details", value_details)?;
     Ok(dict)
 }
 
 fn class_dict<'py>(py: Python<'py>, info: &ClassInfo) -> PyResult<Bound<'py, PyDict>> {
     let dict = PyDict::new(py);
     dict.set_item("name", info.name.as_str())?;
+    dict.set_item("iri", info.iri.as_deref())?;
+    dict.set_item("deprecated", info.deprecated.as_deref())?;
     dict.set_item("description", info.description.as_deref())?;
     dict.set_item("parent", info.parent.as_deref())?;
     dict.set_item("abstract", info.is_abstract)?;
@@ -409,6 +422,8 @@ fn class_dict<'py>(py: Python<'py>, info: &ClassInfo) -> PyResult<Bound<'py, PyD
 fn attribute_dict<'py>(py: Python<'py>, info: &AttributeInfo) -> PyResult<Bound<'py, PyDict>> {
     let dict = PyDict::new(py);
     dict.set_item("name", info.name.as_str())?;
+    dict.set_item("iri", info.iri.as_deref())?;
+    dict.set_item("deprecated", info.deprecated.as_deref())?;
     dict.set_item("owner", info.owner.as_str())?;
     dict.set_item("type", info.ty.as_str())?;
     dict.set_item("required", info.required)?;
@@ -427,6 +442,8 @@ fn attribute_dict<'py>(py: Python<'py>, info: &AttributeInfo) -> PyResult<Bound<
 fn relation_dict<'py>(py: Python<'py>, info: &RelationInfo) -> PyResult<Bound<'py, PyDict>> {
     let dict = PyDict::new(py);
     dict.set_item("name", info.name.as_str())?;
+    dict.set_item("iri", info.iri.as_deref())?;
+    dict.set_item("deprecated", info.deprecated.as_deref())?;
     dict.set_item("owner", info.owner.as_str())?;
     dict.set_item("target", info.target.as_str())?;
     dict.set_item("required", info.required)?;

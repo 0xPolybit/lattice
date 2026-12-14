@@ -1,3 +1,7 @@
 # Build output (cargo)
 target/
 /.lattice/
+# Local verification tools
+/.tools/
+/.venv-linkml/
+/.venv-python/

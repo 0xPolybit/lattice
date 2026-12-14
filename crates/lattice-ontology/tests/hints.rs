@@ -165,7 +165,7 @@ const CASES: &[(&str, &str, &str, Option<&str>)] = &[
     (
         "errors/E009-unknown-import.yaml",
         "LAT-E009",
-        "the import 'schema-core' cannot be checked",
+        "the package import 'schema-core' is not supported",
         None,
     ),
     (

@@ -1064,6 +1064,8 @@ mod tests {
             min: None,
             max: None,
             unit: None,
+            iri: None,
+            deprecated: None,
             description: None,
             synonyms: Vec::new(),
             examples: Vec::new(),

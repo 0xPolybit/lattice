@@ -11,7 +11,7 @@ use std::sync::OnceLock;
 
 use regex::Regex;
 
-use crate::report::{load_bytes, load_text, Report};
+use crate::report::{load_bytes, load_text, parse_text, Report};
 use crate::schema::{Attribute, Class, Number, Relation, Schema, Spanned, Text};
 use crate::yaml;
 
@@ -45,19 +45,41 @@ pub fn format_text(text: &str) -> Result<String, FormatError> {
         Some(schema) if !report.has_errors() => schema,
         _ => return Err(FormatError::Invalid(report)),
     };
+    format_authored_schema(text, &schema, false)
+}
+
+/// Formats the authored schema after a file-based loader has checked its imports.
+///
+/// The resulting text keeps the root file's import declarations and never writes imported terms into it.
+pub(crate) fn format_authored_text(text: &str) -> Result<String, FormatError> {
+    let (schema, report) = parse_text(text);
+    let schema = match schema {
+        Some(schema) if !report.has_errors() => schema,
+        _ => return Err(FormatError::Invalid(report)),
+    };
+    format_authored_schema(text, &schema, true)
+}
+
+fn format_authored_schema(
+    text: &str,
+    schema: &Schema,
+    parse_only: bool,
+) -> Result<String, FormatError> {
     if let Some(line) = first_comment_line(text) {
         return Err(FormatError::Comment { line });
     }
-    let layout = canonical_text(&schema);
+    let layout = canonical_text(schema);
     // The layout must not contain a comment either, or the next run would refuse it.
     if first_comment_line(&layout).is_some() {
         return Err(FormatError::NotSafe);
     }
-    let (again, again_report) = load_text(&layout);
+    let (again, again_report) = if parse_only {
+        parse_text(&layout)
+    } else {
+        load_text(&layout)
+    };
     match again {
-        Some(again)
-            if !again_report.has_errors() && fingerprint(&again) == fingerprint(&schema) =>
-        {
+        Some(again) if !again_report.has_errors() && fingerprint(&again) == fingerprint(schema) => {
             Ok(layout)
         }
         _ => Err(FormatError::NotSafe),
@@ -84,7 +106,9 @@ pub fn first_comment_line(text: &str) -> Option<usize> {
         })
 }
 
-/// Writes a design in the canonical layout.
+/// Writes a design in the canonical layout. Every class and enum that `schema` holds is written, so
+/// pass one file's own schema: the schema a file loader resolves from local imports would write the
+/// imported terms into the file too.
 pub fn canonical_text(schema: &Schema) -> String {
     let mut lines: Vec<String> = Vec::new();
     let top = [
@@ -102,11 +126,22 @@ pub fn canonical_text(schema: &Schema) -> String {
         section_break(&mut lines);
         lines.push("imports:".to_string());
         for import in &schema.imports {
-            let range = match &import.range {
-                Some(range) => text_value(&range.value),
-                None => quoted(""),
-            };
-            lines.push(format!("  {}: {range}", text_value(&import.name.value)));
+            if let Some(git) = &import.git {
+                lines.push(format!("  - git: {}", text_value(&git.value)));
+                if let Some(rev) = &import.rev {
+                    lines.push(format!("    rev: {}", text_value(&rev.value)));
+                }
+                lines.push(format!("    path: {}", text_value(&import.name.value)));
+                continue;
+            }
+            match &import.range {
+                Some(range) => lines.push(format!(
+                    "  {}: {}",
+                    text_value(&import.name.value),
+                    text_value(&range.value)
+                )),
+                None => lines.push(format!("  - path: {}", text_value(&import.name.value))),
+            }
         }
     }
     if !schema.enums.is_empty() {
@@ -117,13 +152,19 @@ pub fn canonical_text(schema: &Schema) -> String {
                 lines.push(String::new());
             }
             lines.push(format!("  {}:", text_value(&enum_def.name.value)));
-            list_line(4, "values", &enum_def.values, &mut lines);
+            enum_values_lines(enum_def, &mut lines);
             if let Some(description) = &enum_def.description {
                 lines.push(format!(
                     "    description: {}",
                     text_value(&description.value)
                 ));
             }
+            term_metadata_lines(
+                4,
+                enum_def.iri.as_ref(),
+                enum_def.deprecated.as_ref(),
+                &mut lines,
+            );
         }
     }
     if !schema.classes.is_empty() {
@@ -153,6 +194,8 @@ fn class_lines(class: &Class, lines: &mut Vec<String>) {
         && class.examples.is_empty()
         && class.is_a.is_none()
         && class.is_abstract.is_none()
+        && class.iri.is_none()
+        && class.deprecated.is_none()
         && class.attributes.is_empty()
         && class.relations.is_empty();
     if empty {
@@ -169,6 +212,7 @@ fn class_lines(class: &Class, lines: &mut Vec<String>) {
     }
     list_line(4, "synonyms", &class.synonyms, lines);
     list_line(4, "examples", &class.examples, lines);
+    term_metadata_lines(4, class.iri.as_ref(), class.deprecated.as_ref(), lines);
     if let Some(parent) = &class.is_a {
         lines.push(format!("    is_a: {}", text_value(&parent.value)));
     }
@@ -215,6 +259,12 @@ fn attribute_lines(attribute: &Attribute, lines: &mut Vec<String>) {
     }
     list_line(8, "synonyms", &attribute.synonyms, lines);
     list_line(8, "examples", &attribute.examples, lines);
+    term_metadata_lines(
+        8,
+        attribute.iri.as_ref(),
+        attribute.deprecated.as_ref(),
+        lines,
+    );
 }
 
 fn relation_lines(relation: &Relation, lines: &mut Vec<String>) {
@@ -231,6 +281,60 @@ fn relation_lines(relation: &Relation, lines: &mut Vec<String>) {
         lines.push(format!(
             "        description: {}",
             text_value(&description.value)
+        ));
+    }
+    term_metadata_lines(
+        8,
+        relation.iri.as_ref(),
+        relation.deprecated.as_ref(),
+        lines,
+    );
+}
+
+fn enum_values_lines(enum_def: &crate::schema::Enum, lines: &mut Vec<String>) {
+    if enum_def
+        .values
+        .iter()
+        .all(|value| value.iri.is_none() && value.deprecated.is_none())
+    {
+        let names: Vec<Text> = enum_def
+            .values
+            .iter()
+            .map(|value| value.name.clone())
+            .collect();
+        list_line(4, "values", &names, lines);
+        return;
+    }
+    lines.push("    values:".to_string());
+    for value in &enum_def.values {
+        lines.push(format!("      - name: {}", text_value(&value.name.value)));
+        if let Some(iri) = &value.iri {
+            lines.push(format!("        iri: {}", text_value(&iri.value)));
+        }
+        if let Some(note) = &value.deprecated {
+            lines.push(format!("        deprecated: {}", text_value(&note.value)));
+        }
+    }
+}
+
+fn term_metadata_lines(
+    indent: usize,
+    iri: Option<&Text>,
+    deprecated: Option<&Text>,
+    lines: &mut Vec<String>,
+) {
+    if let Some(iri) = iri {
+        lines.push(format!(
+            "{}iri: {}",
+            " ".repeat(indent),
+            text_value(&iri.value)
+        ));
+    }
+    if let Some(note) = deprecated {
+        lines.push(format!(
+            "{}deprecated: {}",
+            " ".repeat(indent),
+            text_value(&note.value)
         ));
     }
 }
@@ -322,23 +426,43 @@ pub fn fingerprint(schema: &Schema) -> String {
     out.push_str(&format!("namespace {:?}\n", text_of(&schema.namespace)));
     for import in &schema.imports {
         out.push_str(&format!(
-            "import {:?} range {:?}\n",
+            "import {:?} range {:?} git {:?} rev {:?}\n",
             import.name.value,
-            text_of(&import.range)
+            text_of(&import.range),
+            text_of(&import.git),
+            text_of(&import.rev)
+        ));
+    }
+    for mapping in &schema.mappings {
+        out.push_str(&format!(
+            "mapping {:?} -> {:?} {:?} evidence {:?}\n",
+            mapping.from.value, mapping.to.value, mapping.match_type.value, mapping.evidence.value,
         ));
     }
     for enum_def in &schema.enums {
         out.push_str(&format!(
-            "enum {:?} values {:?} description {:?}\n",
+            "enum {:?} iri {:?} deprecated {:?} values {:?} description {:?}\n",
             enum_def.name.value,
-            texts_of(&enum_def.values),
+            text_of(&enum_def.iri),
+            text_of(&enum_def.deprecated),
+            enum_def
+                .values
+                .iter()
+                .map(|value| (
+                    value.name.value.as_str(),
+                    text_of(&value.iri),
+                    text_of(&value.deprecated),
+                ))
+                .collect::<Vec<_>>(),
             text_of(&enum_def.description),
         ));
     }
     for class in &schema.classes {
         out.push_str(&format!(
-            "class {:?} description {:?} synonyms {:?} examples {:?} is_a {:?} abstract {:?}\n",
+            "class {:?} iri {:?} deprecated {:?} description {:?} synonyms {:?} examples {:?} is_a {:?} abstract {:?}\n",
             class.name.value,
+            text_of(&class.iri),
+            text_of(&class.deprecated),
             text_of(&class.description),
             texts_of(&class.synonyms),
             texts_of(&class.examples),
@@ -347,11 +471,13 @@ pub fn fingerprint(schema: &Schema) -> String {
         ));
         for attribute in &class.attributes {
             out.push_str(&format!(
-                "attribute {:?} of {:?} type {:?} required {:?} unique {:?} many {:?} \
+                "attribute {:?} of {:?} iri {:?} deprecated {:?} type {:?} required {:?} unique {:?} many {:?} \
                  pattern {:?} min {:?} max {:?} unit {:?} description {:?} synonyms {:?} \
                  examples {:?}\n",
                 attribute.name.value,
                 class.name.value,
+                text_of(&attribute.iri),
+                text_of(&attribute.deprecated),
                 text_of(&attribute.ty),
                 flag_of(attribute.required.as_ref()),
                 flag_of(attribute.unique.as_ref()),
@@ -367,10 +493,12 @@ pub fn fingerprint(schema: &Schema) -> String {
         }
         for relation in &class.relations {
             out.push_str(&format!(
-                "relation {:?} of {:?} to {:?} many {:?} required {:?} inverse {:?} \
+                "relation {:?} of {:?} iri {:?} deprecated {:?} to {:?} many {:?} required {:?} inverse {:?} \
                  description {:?}\n",
                 relation.name.value,
                 class.name.value,
+                text_of(&relation.iri),
+                text_of(&relation.deprecated),
                 text_of(&relation.to),
                 flag_of(relation.many.as_ref()),
                 flag_of(relation.required.as_ref()),

@@ -1,0 +1,13 @@
+name: shared-party
+version: 1.0.0
+description: Parties that other designs reuse.
+namespace: https://example.org/shared-party#
+enums:
+  PartyKind:
+    values: [person, organization]
+classes:
+  Party:
+    description: A person or an organization.
+    attributes:
+      name: {type: string, required: true}
+      kind: {type: PartyKind, required: true}

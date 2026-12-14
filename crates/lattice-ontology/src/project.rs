@@ -83,6 +83,9 @@ impl Project {
 
     /// The schema, when the design has no errors. Otherwise this is `None`, even when the reader
     /// could read the text.
+    ///
+    /// For a file with direct local imports, this is the resolved design: the imported classes and
+    /// enums follow the file's own, and changes to them belong in the imported file.
     pub fn schema(&self) -> Option<&Schema> {
         if self.report.has_errors() {
             None
@@ -106,7 +109,7 @@ impl Project {
     /// that `fmt` makes before it replaces a file therefore does not apply.
     pub fn canonical_text(&self) -> Result<String, ProjectError> {
         self.checked()?;
-        canon::format_text(&self.text).map_err(ProjectError::Format)
+        canon::format_authored_text(&self.text).map_err(ProjectError::Format)
     }
 
     /// The design in one format, as the `export` command writes it.
@@ -124,7 +127,9 @@ impl Project {
     /// The text of the design with the item added, as the `add` command writes it. The design is not
     /// changed.
     pub fn add_text(&self, change: &Change) -> Result<String, ProjectError> {
-        self.checked()?;
+        if !self.checked()?.imports.is_empty() {
+            return Err(ProjectError::TextAddWithImports);
+        }
         add::add_to_text(&self.text, change).map_err(ProjectError::Add)
     }
 
@@ -135,7 +140,17 @@ impl Project {
     pub fn add_to_file(&mut self, change: &Change) -> Result<(), ProjectError> {
         let path = self.path.clone().ok_or(ProjectError::NoFile)?;
         let written = add::add_to_file(&path, change).map_err(|error| refusal(&path, error))?;
-        *self = Project::with_path(Some(path), written);
+        let loaded = load_file(&path).map_err(|error| ProjectError::File {
+            file: path.clone(),
+            error,
+        })?;
+        *self = Project {
+            path: Some(path),
+            text: loaded.text,
+            schema: loaded.schema,
+            report: loaded.report,
+        };
+        debug_assert_eq!(self.text, written);
         Ok(())
     }
 
@@ -196,6 +211,8 @@ pub enum ProjectError {
     NoFile,
     /// The design was created from text, so it has no directory containing record logs.
     NoProjectDirectory,
+    /// A text-only add cannot resolve the file imports of an otherwise valid project.
+    TextAddWithImports,
     /// No class has the name that was asked for.
     Class(ShowError),
     /// The layout cannot be written, for example because the file has a comment.
@@ -226,6 +243,10 @@ impl fmt::Display for ProjectError {
             ProjectError::NoProjectDirectory => write!(
                 f,
                 "the design was created from text, so no project directory is available for this operation"
+            ),
+            ProjectError::TextAddWithImports => write!(
+                f,
+                "text-based add cannot resolve local imports; use add_to_file on the importing ontology"
             ),
             ProjectError::Class(error) => write!(f, "{error}"),
             ProjectError::Format(FormatError::Invalid(report)) => {

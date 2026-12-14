@@ -1,6 +1,6 @@
 # 06 · Packages and networks
 
-> **Status:** draft v1 (2026-11-28) · blueprint only · decisions: ADR-004, ADR-015
+> **Status:** draft v1 (2026-11-28) · package resolution and commands are planned for Phase 03 · decisions: ADR-004, ADR-015
 
 An ontology can be shared like any other software. It travels in an ordinary package: a PyPI package, an npm package, a Cargo crate, a git repository, or a folder. Other ontologies can depend on it by name and version. The network of ontologies is the graph of those dependencies, plus the mappings between them.
 
@@ -46,6 +46,8 @@ imports:
   acme-hr-ontology: "^2.1"
 ```
 
+This is the planned package-import form for Phase 03. The current Phase 02 implementation accepts a list of relative local paths and pinned Git files; see [04](04-schema-language.md) and [19](19-phase02-implementation.md).
+
 Then:
 
 ```bash
@@ -54,7 +56,7 @@ lattice pkg add acme-hr-ontology      # records the package in lattice.toml and 
 lattice check                         # resolves names, checks versions, and reports problems
 ```
 
-Classes from an imported package are named with the package prefix, for example `acme-hr-ontology:Employee`, and can be used as a parent or as a relation target.
+Classes from an imported package are named with the package prefix, for example `acme-hr-ontology:Employee`, and can be used as a parent or as a relation target. Classes from a local or pinned Git import use their plain name instead ([19](19-phase02-implementation.md)).
 
 ## Resolution rules
 
@@ -66,7 +68,7 @@ Classes from an imported package are named with the package prefix, for example 
 
 ## The lock file
 
-`lattice.lock` is written by the tool and should be committed.
+`lattice.lock` is written by the tool and should be committed. This is the package lock, planned for Phase 03. Direct local imports use the separate, implemented `ontology.lock.json` ([19](19-phase02-implementation.md)).
 
 ```toml
 version = 1

@@ -131,4 +131,5 @@ The packages are not published yet.
 Local files, ChatGPT and Slack exports, Git revisions, and PDF text can be
 ingested with `lattice ingest`. Heuristic and model-assisted drafting and
 evidence-backed proposal review are available through `lattice draft` and
-`lattice review`. Ontology package imports remain planned.
+`lattice review`. Direct local ontology imports are supported with `lattice
+lock`; package imports remain planned.
