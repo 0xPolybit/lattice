@@ -193,12 +193,13 @@ fn a_pinned_git_file_is_locked_hashed_and_used() {
 }
 
 #[test]
-fn a_branch_a_tag_and_a_short_sha_are_refused() {
+fn a_branch_a_tag_a_short_sha_and_an_uppercase_sha_are_refused() {
     let dir = folder("revisions");
     let (url, sha) = repository(&dir);
     git(&dir.join("repository"), &["tag", "v1"]);
     let short = &sha[..12];
-    for rev in ["main", "v1", short] {
+    let uppercase = sha.to_uppercase();
+    for rev in ["main", "v1", short, uppercase.as_str()] {
         let project = dir.join(format!("app-{rev}"));
         std::fs::create_dir_all(&project).unwrap();
         std::fs::write(
@@ -211,7 +212,7 @@ fn a_branch_a_tag_and_a_short_sha_are_refused() {
         let (code, out, _) = run_in(&project, &["check"]);
         assert_eq!(code, 1, "{rev}: {out}");
         assert!(
-            out.contains("is not a full 40-character commit SHA"),
+            out.contains("is not a full lowercase 40-character commit SHA"),
             "{rev}: {out}"
         );
         assert!(!project.join("ontology.lock.json").exists());
