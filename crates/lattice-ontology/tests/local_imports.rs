@@ -155,6 +155,57 @@ fn write_importer(path: &Path, import: &str, class: &str) {
 }
 
 #[test]
+fn a_missing_import_file_is_refused() {
+    let dir = folder("missing-file");
+    std::fs::remove_file(dir.join("shared/ontology.yaml")).unwrap();
+    std::fs::write(
+        dir.join("app/ontology.yaml"),
+        "name: app\nversion: 0.1.0\nimports:\n  - path: ../shared/ontology.yaml\nclasses:\n  Contractor: {}\n",
+    )
+    .unwrap();
+    let (code, out, err) = run_in(&dir.join("app"), &["check"]);
+    assert_eq!(code, 1, "{out}{err}");
+    assert!(out.contains("cannot read imported ontology"), "{out}");
+    clean(dir);
+}
+
+#[test]
+fn a_missing_or_extra_lock_entry_is_refused() {
+    let dir = folder("lock-entries");
+    lock(&dir);
+    let lock_path = dir.join("app/ontology.lock.json");
+    let original: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&lock_path).unwrap()).unwrap();
+
+    let mut missing = original.clone();
+    missing["imports"] = serde_json::json!([]);
+    std::fs::write(&lock_path, serde_json::to_vec(&missing).unwrap()).unwrap();
+    let (code, out, _) = run_in(&dir.join("app"), &["check"]);
+    assert_eq!(code, 1, "{out}");
+    assert!(
+        out.contains("no entry for ../shared/ontology.yaml"),
+        "{out}"
+    );
+
+    let mut extra = original;
+    extra["imports"]
+        .as_array_mut()
+        .unwrap()
+        .push(serde_json::json!({
+            "path": "../ghost/ontology.yaml",
+            "blake3": "0".repeat(64),
+        }));
+    std::fs::write(&lock_path, serde_json::to_vec(&extra).unwrap()).unwrap();
+    let (code, out, _) = run_in(&dir.join("app"), &["check"]);
+    assert_eq!(code, 1, "{out}");
+    assert!(
+        out.contains("stale entry for ../ghost/ontology.yaml"),
+        "{out}"
+    );
+    clean(dir);
+}
+
+#[test]
 fn a_mapping_diagnostic_names_mappings_yaml_and_its_line() {
     let dir = folder("mapping-source");
     lock(&dir);
