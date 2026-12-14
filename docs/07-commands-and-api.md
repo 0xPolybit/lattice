@@ -29,7 +29,7 @@ Usage: `lattice <command> [options]`
 | `review` | Reviews evidence-backed proposals and adds confirmed items to `ontology.yaml` | `lattice review draft/` | 2 · implemented |
 | `pkg add`, `pkg check`, `pkg update` | Manages ontology packages and their version ranges | `lattice pkg add acme-hr-ontology` | 3 |
 
-Exports are: `owl` (Turtle), `shacl`, `jsonschema`, `python`, `typescript`, and `markdown`.
+Exports are: `owl` (Turtle), `shacl`, `jsonschema`, `python`, `typescript`, `markdown`, and `linkml`.
 
 `import` accepts `--as CLASS`, `--id-column COLUMN`, repeatable `--map COLUMN=ATTRIBUTE`, and `--on-error fail|skip`. It validates each row and its relation links together, then publishes accepted rows as one class-log update. See [05 · Data and storage](05-data-and-storage.md#importing) for type conversion, relation fields, source metadata, and failure behavior.
 
