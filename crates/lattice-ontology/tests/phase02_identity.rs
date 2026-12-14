@@ -117,6 +117,23 @@ fn a_rename_that_keeps_its_iri_is_cosmetic_and_dropping_an_iri_is_breaking() {
 }
 
 #[test]
+fn a_changed_identity_iri_is_reported_as_a_breaking_identity_change() {
+    let old = Project::from_text(
+        "name: people\nversion: 1.0.0\nclasses:\n  Person:\n    description: A person.\n    iri: https://example.org/terms/person\n",
+    );
+    let new = Project::from_text(
+        "name: people\nversion: 1.0.0\nclasses:\n  Person:\n    description: A person.\n    iri: https://example.org/terms/human\n",
+    );
+    let changes = old.diff(&new).unwrap();
+    assert_eq!(changes.len(), 1, "{changes:?}");
+    assert_eq!(changes[0].category, Category::Breaking);
+    assert_eq!(
+        changes[0].message,
+        "identity IRI changed from https://example.org/terms/person to https://example.org/terms/human"
+    );
+}
+
+#[test]
 fn mappings_need_existing_terms_and_evidence_and_linkml_projects_them() {
     let folder = folder("mappings");
     std::fs::write(
