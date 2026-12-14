@@ -551,7 +551,23 @@ impl ResolveState<'_> {
             .filter(|parent| !parent.as_os_str().is_empty())
             .unwrap_or_else(|| Path::new("."));
         let resolved = normalize_path(&folder.join(&import.name.value));
-        let identity = std::fs::canonicalize(&resolved).unwrap_or_else(|_| resolved.clone());
+        let identity = match std::fs::canonicalize(&resolved) {
+            Ok(path) => {
+                if relative_path(&self.root_dir, &path).is_none() {
+                    self.report.diagnostics.push(import_diagnostic(
+                        import,
+                        source_file,
+                        format!(
+                            "the imported ontology {} is on another volume, so the lock cannot record it relative to the project",
+                            resolved.display()
+                        ),
+                    ));
+                    return None;
+                }
+                path
+            }
+            Err(_) => resolved.clone(),
+        };
         if let Some(index) = self.stack.iter().position(|path| path == &identity) {
             let cycle = self
                 .stack
