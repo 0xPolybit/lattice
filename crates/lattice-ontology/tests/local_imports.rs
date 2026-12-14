@@ -155,6 +155,26 @@ fn write_importer(path: &Path, import: &str, class: &str) {
 }
 
 #[test]
+fn a_mapping_diagnostic_names_mappings_yaml_and_its_line() {
+    let dir = folder("mapping-source");
+    lock(&dir);
+    std::fs::write(
+        dir.join("app/mappings.yaml"),
+        "mappings:\n  - from: Contractor\n    to: Employee\n    match: near\n    evidence: \"the team glossary\"\n",
+    )
+    .unwrap();
+    let (code, out, _) = run_in(&dir.join("app"), &["check"]);
+    assert_eq!(code, 1, "{out}");
+    assert!(
+        out.contains("mapping match type 'near' is not supported"),
+        "{out}"
+    );
+    assert!(out.contains("mappings.yaml:4:"), "{out}");
+    assert!(!out.contains("ontology.yaml:4:"), "{out}");
+    clean(dir);
+}
+
+#[test]
 fn a_two_file_cycle_is_refused_and_named() {
     let dir = folder("cycle-two");
     write_importer(&dir.join("a/ontology.yaml"), "../b/ontology.yaml", "A");
