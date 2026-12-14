@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use lattice_ontology::add::{Change, RelationSpec};
+use lattice_ontology::add::{AddError, AttributeSpec, Change, RelationSpec};
 use lattice_ontology::project::{Project, ProjectError};
 use lattice_ontology::report::{check_text, load_file, write_import_lock};
 
@@ -276,5 +276,145 @@ fn fmt_and_file_add_preserve_imports_and_use_imported_terms() {
     assert_eq!(code, 0, "{out}{err}");
     let (code, out, err) = run_in(&dir.join("app"), &["check"]);
     assert_eq!(code, 0, "{out}{err}");
+    clean(dir);
+}
+
+#[test]
+fn file_add_class_keeps_imported_terms_after_the_new_class() {
+    let dir = folder("add-class");
+    lock(&dir);
+    let mut project = Project::open(&dir.join("app")).expect("the project opens");
+    project
+        .add_to_file(&Change::Class {
+            name: "Vendor".to_string(),
+        })
+        .expect("a class can be added beside an import");
+    assert_eq!(
+        project.classes().unwrap(),
+        ["Contractor", "Vendor", "Employee"]
+    );
+    let root = std::fs::read_to_string(dir.join("app/ontology.yaml")).unwrap();
+    assert!(root.contains("Vendor: {}"), "{root}");
+    assert!(!root.contains("Employee:"), "{root}");
+    let (code, out, err) = run_in(&dir.join("app"), &["check"]);
+    assert_eq!(code, 0, "{out}{err}");
+    clean(dir);
+}
+
+#[test]
+fn add_refuses_to_change_a_class_from_an_import() {
+    let dir = folder("imported-class");
+    lock(&dir);
+    let app = dir.join("app/ontology.yaml");
+    let before = std::fs::read_to_string(&app).unwrap();
+    let mut project = Project::open(&dir.join("app")).expect("the project opens");
+    let attribute = Change::Attribute {
+        class: "Employee".to_string(),
+        spec: AttributeSpec::parse("badge:string").unwrap(),
+    };
+    assert!(matches!(
+        project.add_to_file(&attribute),
+        Err(ProjectError::Add(AddError::ImportedClass(name))) if name == "Employee"
+    ));
+    assert!(matches!(
+        project.add_to_file(&Change::Class {
+            name: "Employee".to_string()
+        }),
+        Err(ProjectError::Add(AddError::ImportedClass(name))) if name == "Employee"
+    ));
+    assert_eq!(std::fs::read_to_string(&app).unwrap(), before);
+
+    let (code, out, err) = run_in(
+        &dir.join("app"),
+        &["add", "attr", "Employee", "badge:string"],
+    );
+    assert_eq!(code, 2, "{out}{err}");
+    assert!(
+        err.contains("the class 'Employee' is defined in an imported ontology"),
+        "{err}"
+    );
+    assert!(err.contains("change the imported ontology"), "{err}");
+    assert_eq!(std::fs::read_to_string(&app).unwrap(), before);
+    clean(dir);
+}
+
+#[test]
+fn a_broken_lock_is_reported_and_lock_repairs_it() {
+    let dir = folder("broken-lock");
+    lock(&dir);
+    let lock_path = dir.join("app/ontology.lock.json");
+    std::fs::write(
+        &lock_path,
+        "{\"format\": 1, \"imports\": [], \"extra\": true}",
+    )
+    .expect("the lock is replaced with an invalid one");
+    let loaded = load_file(&dir.join("app/ontology.yaml")).expect("the app is read");
+    assert!(loaded.report.has_errors());
+    assert!(loaded
+        .report
+        .diagnostics
+        .iter()
+        .any(|diagnostic| diagnostic.message.contains("ontology.lock.json is invalid")));
+
+    let (code, out, err) = run_in(&dir.join("app"), &["lock"]);
+    assert_eq!(code, 0, "{out}{err}");
+    let (code, out, err) = run_in(&dir.join("app"), &["check"]);
+    assert_eq!(code, 0, "{out}{err}");
+    clean(dir);
+}
+
+#[test]
+fn a_repeated_import_path_is_an_error() {
+    let dir = folder("repeated");
+    let app = dir.join("app/ontology.yaml");
+    std::fs::write(
+        &app,
+        "name: app\nversion: 0.1.0\nimports:\n  - path: ../shared/ontology.yaml\n  - path: ../shared/ontology.yaml\nclasses:\n  Contractor:\n    description: A contractor.\n",
+    )
+    .expect("the app repeats an import");
+    let (code, out, _) = run_in(&dir.join("app"), &["check"]);
+    assert_eq!(code, 1, "{out}");
+    assert!(out.contains("is repeated"), "{out}");
+    let (code, _, _) = run_in(&dir.join("app"), &["lock"]);
+    assert_eq!(code, 1);
+    assert!(!dir.join("app/ontology.lock.json").exists());
+    clean(dir);
+}
+
+#[test]
+fn changing_an_import_path_makes_the_lock_stale() {
+    let dir = folder("path-change");
+    lock(&dir);
+    std::fs::create_dir_all(dir.join("shared2")).unwrap();
+    std::fs::write(dir.join("shared2/ontology.yaml"), SHARED).expect("the shared copy is written");
+    std::fs::write(
+        dir.join("app/ontology.yaml"),
+        "name: app\nversion: 0.1.0\nimports:\n  - path: ../shared2/ontology.yaml\nclasses:\n  Contractor:\n    description: A contractor.\n",
+    )
+    .expect("the app points at the copy");
+    let loaded = load_file(&dir.join("app/ontology.yaml")).expect("the app is read");
+    assert!(loaded.report.has_errors());
+    assert!(loaded.report.diagnostics.iter().any(|diagnostic| diagnostic
+        .message
+        .contains("does not match the current imports or their contents")));
+    let (code, out, err) = run_in(&dir.join("app"), &["lock"]);
+    assert_eq!(code, 0, "{out}{err}");
+    let (code, out, err) = run_in(&dir.join("app"), &["check"]);
+    assert_eq!(code, 0, "{out}{err}");
+    clean(dir);
+}
+
+#[test]
+fn lock_without_imports_creates_no_lock_file() {
+    let dir = folder("no-imports");
+    std::fs::write(
+        dir.join("app/ontology.yaml"),
+        "name: app\nversion: 0.1.0\nclasses:\n  Contractor:\n    description: A contractor.\n",
+    )
+    .expect("the app has no imports");
+    let (code, out, err) = run_in(&dir.join("app"), &["lock"]);
+    assert_eq!(code, 0, "{out}{err}");
+    assert!(out.contains("No direct local imports found"), "{out}");
+    assert!(!dir.join("app/ontology.lock.json").exists());
     clean(dir);
 }

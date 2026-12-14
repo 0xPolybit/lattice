@@ -78,11 +78,16 @@ pub fn too_large_report(len: u64) -> Report {
 
 /// A design file as the commands use it: its schema, if the reader could read it, its findings, and the text that
 /// the findings point into. A file over the size limit is not read, so it has no text.
+///
+/// The schema of a file-based design also holds the classes and enums of its direct local imports, which follow the
+/// file's own terms. `authored_classes` says how many of the schema's classes the file itself declares, so a caller
+/// can tell its own terms from imported ones.
 #[derive(Debug, Clone)]
 pub struct Loaded {
     pub schema: Option<schema::Schema>,
     pub report: Report,
     pub text: String,
+    pub authored_classes: usize,
 }
 
 /// Reads a design file and checks it. The size limit applies before the file is read.
@@ -92,6 +97,7 @@ pub fn load_file(path: &Path) -> std::io::Result<Loaded> {
             schema: None,
             report: too_large_report(len),
             text: String::new(),
+            authored_classes: 0,
         },
         Contents::Bytes(bytes) => load_file_bytes(path, &bytes),
     })
@@ -104,6 +110,7 @@ pub(crate) fn load_file_bytes(path: &Path, bytes: &[u8]) -> Loaded {
             schema: None,
             report: too_large_report(bytes.len() as u64),
             text: String::new(),
+            authored_classes: 0,
         };
     }
     load_project_bytes(path, bytes)
@@ -234,8 +241,9 @@ fn import_lock_path(ontology_path: &Path) -> std::path::PathBuf {
 }
 
 fn import_diagnostic(import: &Import, message: impl Into<String>) -> Diagnostic {
-    Diagnostic::new("LAT-E009", import.name.pos, import.name.len, message)
-        .with_help("fix the path or source, run `lattice lock`, then check the ontology again")
+    Diagnostic::new("LAT-E009", import.name.pos, import.name.len, message).with_help(
+        "fix the import path or the imported ontology, then run `lattice lock` to record the current contents",
+    )
 }
 
 /// Resolves and checks direct local imports for file-based operations.
@@ -247,15 +255,18 @@ fn load_project_bytes(path: &Path, bytes: &[u8]) -> Loaded {
             schema,
             report,
             text,
+            authored_classes: 0,
         };
     };
     if schema.imports.is_empty() {
+        let authored_classes = schema.classes.len();
         check::check(&schema, &mut report.diagnostics);
         sort_diagnostics(&mut report);
         return Loaded {
             schema: Some(schema),
             report,
             text,
+            authored_classes,
         };
     }
     let authored_classes = schema.classes.len();
@@ -275,6 +286,7 @@ fn load_project_bytes(path: &Path, bytes: &[u8]) -> Loaded {
         schema: Some(schema),
         report,
         text,
+        authored_classes,
     }
 }
 
@@ -333,9 +345,9 @@ fn resolve_direct_imports(
             report.diagnostics.push(import_diagnostic(
                 import,
                 format!(
-                    "imported ontology {} cannot be read as YAML ({})",
+                    "imported ontology {} cannot be read: {}",
                     resolved.display(),
-                    summary(&imported_report)
+                    error_details(&imported_report)
                 ),
             ));
             continue;
@@ -344,7 +356,7 @@ fn resolve_direct_imports(
             report.diagnostics.push(import_diagnostic(
                 import,
                 format!(
-                    "imported ontology {} has imports, which are not supported yet",
+                    "imported ontology {} has imports of its own, which are not supported yet",
                     resolved.display()
                 ),
             ));
@@ -355,9 +367,9 @@ fn resolve_direct_imports(
             report.diagnostics.push(import_diagnostic(
                 import,
                 format!(
-                    "imported ontology {} has errors ({})",
+                    "imported ontology {} has errors: {}",
                     resolved.display(),
-                    summary(&imported_report)
+                    first_error(&imported_report)
                 ),
             ));
             continue;
@@ -402,10 +414,13 @@ fn verify_import_lock(
     report: &mut Report,
 ) {
     let lock_path = import_lock_path(ontology_path);
-    let first = imports
-        .iter()
-        .find(|import| import.range.is_none())
-        .expect("a lock is only needed for local imports");
+    let Some(first) = actual.first().and_then(|locked| {
+        imports
+            .iter()
+            .find(|import| import.name.value == locked.path)
+    }) else {
+        return;
+    };
     let bytes = match read_contents(&lock_path) {
         Ok(Contents::Bytes(bytes)) => bytes,
         Ok(Contents::TooLarge(len)) => {
@@ -531,6 +546,15 @@ fn error_details(report: &Report) -> String {
         .map(|diagnostic| diagnostic.message.as_str())
         .collect::<Vec<_>>()
         .join("; ")
+}
+
+/// The message of the first error, or the count line when the report has none.
+fn first_error(report: &Report) -> String {
+    report
+        .diagnostics
+        .iter()
+        .find(|diagnostic| diagnostic.severity() == Severity::Error)
+        .map_or_else(|| summary(report), |diagnostic| diagnostic.message.clone())
 }
 
 /// Reads and builds a design without running whole-schema checks.

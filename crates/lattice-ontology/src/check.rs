@@ -319,8 +319,8 @@ fn check_class(class: &Class, index: &Index<'_>, diags: &mut Vec<Diagnostic>) {
     }
 }
 
-/// `to` and `is_a` name a class in this file. A name with a colon names a package, which this
-/// version cannot read.
+/// `to` and `is_a` name a class in this file or in one of its local imports. A name with a colon
+/// names a package, which this version cannot read.
 fn check_class_reference(
     target: &Text,
     index: &Index<'_>,
@@ -338,7 +338,10 @@ fn check_class_reference(
                     target.value
                 ),
             )
-            .with_help("point it at a class in this file for now"),
+            .with_help(
+                "remove the package prefix and use the class name; classes from local imports are \
+                 available by name",
+            ),
         );
         return;
     }

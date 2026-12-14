@@ -106,7 +106,9 @@ pub fn first_comment_line(text: &str) -> Option<usize> {
         })
 }
 
-/// Writes a design in the canonical layout.
+/// Writes a design in the canonical layout. Every class and enum that `schema` holds is written, so
+/// pass one file's own schema: the schema a file loader resolves from local imports would write the
+/// imported terms into the file too.
 pub fn canonical_text(schema: &Schema) -> String {
     let mut lines: Vec<String> = Vec::new();
     let top = [
