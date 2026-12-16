@@ -1,0 +1,9 @@
+PREFIX : <https://example.org/shop#>
+
+SELECT ?class ?comment
+WHERE {
+  ?class a <http://www.w3.org/2002/07/owl#Class> .
+  FILTER(isIRI(?class))
+  OPTIONAL { ?class <http://www.w3.org/2000/01/rdf-schema#comment> ?comment }
+}
+ORDER BY STR(?class)

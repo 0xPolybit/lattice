@@ -1,0 +1,7 @@
+PREFIX : <https://example.org/shop#>
+
+ASK {
+  :Order.status <http://www.w3.org/2000/01/rdf-schema#range> :OrderStatus .
+  :OrderStatus.pending a :OrderStatus .
+  :Order.customer <http://www.w3.org/2000/01/rdf-schema#range> :Customer .
+}

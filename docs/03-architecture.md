@@ -1,6 +1,6 @@
 # 03 · Architecture
 
-> **Status:** blueprint v1 (2026-11-28) · updated 2026-12-17 for the owner-directed optional off-by-default SQLite derived accelerator (ADR-021) and explicit opt-in source plugins with one separate reference package (ADR-022), alongside the single lock file, package resolution, MCP server, and untriggered SPARQL status
+> **Status:** blueprint v1 (2026-11-28) · updated 2026-12-17 for the owner-directed optional off-by-default SQLite derived accelerator (ADR-021), explicit opt-in source plugins with one separate reference package (ADR-022), and the owner-directed optional off-by-default local read-only SPARQL feature over the OWL export projection only (ADR-023), alongside the single lock file, package resolution, and MCP server
 
 ## The idea in one picture
 
@@ -23,7 +23,8 @@ There is one core. Every interface is a thin layer over it, so a rule that holds
 | **Model** | The in-memory form of a checked schema | Classes, attributes, relations, enums, and imports |
 | **Record store** | Reads and writes the JSON Lines files, and builds an in-memory index | JSONL stays authoritative; the optional `sqlite` feature adds an off-by-default derived query accelerator selected only by `query --accelerator sqlite` ([05](05-data-and-storage.md), ADR-021) |
 | **Validator** | Checks records against the schema | Types, required values, uniqueness, enums, and relation targets |
-| **Query engine** | Filters records and follows relations | No SPARQL code exists; SPARQL is deferred unless asked ([18](18-development-plan.md)) |
+| **Query engine** | Filters records and follows relations | JSONL record queries; the optional `sparql` feature adds a separate read-only SPARQL surface over the OWL export projection only (ADR-023), not record queries |
+| **SPARQL (optional)** | Runs read-only `SELECT` and `ASK` queries over the in-memory OWL/Turtle export projection and returns SPARQL 1.1 Query Results JSON | Off-by-default Cargo feature `sparql` (`lattice sparql --query <FILE|->` in feature-on builds); reuses `export(Format::Owl)`, asserted triples only, no records/reasoner/network/update; query 64 KiB, 5 s deadline, 1,000 rows, 1 MiB output; not in default builds, bindings, config, or MCP (ADR-023) |
 | **Exporters** | Writes OWL, SHACL, JSON Schema, Python, TypeScript, Markdown, and LinkML | Each exporter has golden-file tests; LinkML also has an own-tool check ([19](19-phase02-implementation.md)) |
 | **Diff** | Compares two versions of a schema and classifies the changes | Used by the command line and in continuous integration |
 | **Package resolver** | Finds installed PyPI and npm ontology packages and records the whole import graph in `ontology.lock.json` | Reads installed metadata offline; no package-manager calls, registry, or package code ([06](06-packages-and-networks.md), [21](21-packages.md)) |
@@ -84,7 +85,7 @@ The selected libraries and licences are listed in [15](15-references.md); implem
 | Local record store (optional) | `rusqlite` 0.37.0 with bundled SQLite (`libsqlite3-sys` 0.35.0) | MIT | Optional, off-by-default Cargo feature `sqlite` for the derived query accelerator only; not compiled by default or in bindings; JSONL stays authoritative (ADR-021) |
 | Source plugins (optional) | Separate executable packages; reference `plugins/local-wiki/` uses Python standard library | Own package licence (reference package MIT) | No core dependency, crate membership, or lockfile entry; explicit `--plugin` protocol v1 only, unsandboxed with per-run consent; not in bindings or MCP (ADR-022) |
 | Turtle reader in the tests | `oxttl` 0.2.x, with `oxrdf` 0.3.x | MIT or Apache-2.0 | Reads the OWL export back, so the golden file is checked by a second parser. The writer is hand-written, because oxttl's serializer cannot write RDF lists (`owl:oneOf`). |
-| SPARQL (optional) | Oxigraph | Apache-2.0 or MIT | Not a dependency; no SPARQL code exists |
+| SPARQL (optional) | `oxigraph` `0.5.13` with `default-features = false`, plus `spargebra` `0.4.8` for pre-execution AST validation | Apache-2.0 or MIT | Optional, off-by-default Cargo feature `sparql`; no RocksDB or HTTP client feature; local in-memory query over the OWL export projection only, no reasoner/federation/update; not compiled by default or in bindings (ADR-023). Transitive licences are recorded in [14](14-decisions.md) ADR-023 and [27](27-phase04-sparql-verification.md). |
 | Python binding | PyO3 with maturin | Apache-2.0 | abi3 wheels, one wheel per platform |
 | Node binding | napi-rs | MIT | Prebuilt binaries per platform |
 
