@@ -41,7 +41,7 @@ The project has entered Phase 01. The sections below record the earlier product 
 **Exit criteria.**
 
 - The shop example checks and exports the same way in Rust, Python, and Node, confirmed by golden files.
-- `pip install`, `npm install`, and `cargo install` work on Linux, macOS, and Windows, in continuous integration.
+- `pip install`, `npm install`, and `cargo install` work on Linux, macOS, and Windows, in continuous integration (the current CI gate runs on Windows only; Linux and macOS CI checks are deferred to be added later).
 - The SHACL export passes pySHACL on the sample models, and the OWL export opens in Protégé.
 - Tests with known YAML bomb files pass.
 - At least 90% of the error cases in the test set carry a hint.
@@ -50,6 +50,8 @@ The project has entered Phase 01. The sections below record the earlier product 
 ### Current Phase 0 status
 
 Reviewed against the repository on 2026-12-12. The full GitHub Actions matrix, including competency questions in the clean-install core run, passed in [run 48960987162](https://github.com/0xPolybit/lattice/actions/runs/48960987162).
+
+The matrix results recorded in this section are historical. The current CI workflow runs on Windows only (`windows-latest`); Linux and macOS CI checks are deferred to be added later.
 
 | Requirement | Repository status | Remaining work |
 |---|---|---|

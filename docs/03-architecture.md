@@ -99,5 +99,5 @@ The selected libraries and licences are listed in [15](15-references.md); implem
 
 - **Golden files** for every exporter. A change to an output shows up as a reviewable diff.
 - **Property tests** for diff and validation, which generate random schemas and check the invariants.
-- **Install tests** for source builds and local installs on Linux, macOS, and Windows in continuous integration; registry install checks follow publication.
+- **Install tests** for source builds and local installs on Windows in continuous integration (the current CI gate; Linux and macOS CI checks are deferred to be added later); registry install checks follow publication.
 - **Cross-language tests** that run the same examples in Rust, Python, and Node.

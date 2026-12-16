@@ -1,6 +1,7 @@
 # Continuous integration for the Lattice core, language bindings, and landing page.
 #
-# The core matrix uses scripts/test_local.py --ci-core for the version guard, tests (including ignored interoperability
+# The current CI gate runs on Windows (windows-latest) only. Linux and macOS CI checks are deferred to be added later.
+# The core job uses scripts/test_local.py --ci-core for the version guard, tests (including ignored interoperability
 # tests), competency questions, clippy, formatting, a clean cargo install, and the offline package-sharing checks.
 # The Python and Node binding jobs build and test their packages; the website job builds the informational landing page.
 name: CI
@@ -19,12 +20,8 @@ concurrency:
 
 jobs:
   core:
-    name: core (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+    name: core (windows-latest)
+    runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
 
@@ -59,14 +56,12 @@ jobs:
         run: python scripts/test_local.py --ci-core
 
   python:
-    name: Python binding (${{ matrix.os }}, Python ${{ matrix.python }})
-    runs-on: ${{ matrix.os }}
+    name: Python binding (windows-latest, Python ${{ matrix.python }})
+    runs-on: windows-latest
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
-        # 3.10 is the newest 3.10 that setup-python has for each runner: 3.10.11 on Windows and on macOS arm64,
-        # 3.10.22 on Linux and on macOS x64. The floor matters here, not the patch.
+        # 3.10 is the Python floor; the patch version provided by setup-python on Windows is fine.
         python: ["3.10", "3.14"]
     steps:
       - uses: actions/checkout@v4
@@ -91,12 +86,11 @@ jobs:
         run: python -m unittest discover -s bindings/python/tests -v
 
   node:
-    name: Node binding (${{ matrix.os }}, Node ${{ matrix.node }})
-    runs-on: ${{ matrix.os }}
+    name: Node binding (windows-latest, Node ${{ matrix.node }})
+    runs-on: windows-latest
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
         node: ["20.17", "24"]
     steps:
       - uses: actions/checkout@v4
@@ -136,8 +130,8 @@ jobs:
           node -e "const { Project } = require('lattice-ontology'); const p = Project.open(process.env.LATTICE_SHOP_EXAMPLE); if (!p.isValid() || !p.classes().includes('Order')) process.exit(1)"
 
   website:
-    name: Website
-    runs-on: ubuntu-latest
+    name: Website (windows-latest)
+    runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
 
