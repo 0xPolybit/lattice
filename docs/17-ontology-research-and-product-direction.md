@@ -75,7 +75,7 @@ The checkout implements:
 - local/export/Git/PDF ingestion and heuristic/Ollama/OpenAI-compatible drafting with exact quote verification and review;
 - one Rust core with Python and Node bindings.
 
-Packages are unpublished. Package resolution, plugins, SQLite, SPARQL and LinkML remain later work. Phase 01 has recorded a three-domain heuristic proxy evaluation and AI walkthroughs; no model-provider comparison or human usability evidence is claimed.
+Packages are unpublished. Installed npm/PyPI package imports, the package commands, package-sharing fixtures, the LinkML export, and the read-only MCP server are implemented ([20](20-mcp-server.md), [21](21-packages.md)); the optional external-reasoner workflow is documented only in [22](22-external-reasoner.md) with no execution integration or dependency. Plugins, SQLite, SPARQL, and declarative metrics/actions remain untriggered or deferred. Phase 01 has recorded a three-domain heuristic proxy evaluation and AI walkthroughs; no model-provider comparison or human usability evidence is claimed.
 
 Each export is a **projection**, not a lossless round trip. OWL carries the supported logical subset; SHACL and Lattice carry validation rules; JSON Schema/code exports use identifiers for relations. Lattice checks uniqueness itself because SHACL Core cannot express it. Unsupported constructs must continue to fail explicitly rather than silently change meaning.
 
@@ -110,7 +110,7 @@ Each export is a **projection**, not a lossless round trip. OWL carries the supp
 - Implement pinned imports, stable IRI/deprecation policy and explicit mappings.
 - Add LinkML export with interoperability tests.
 - Consider JSON-LD and PROV-O only after their loss and provenance contracts are tested.
-- Document an external-reasoner workflow without making Open Ontologies a mandatory dependency.
+- Document an external-reasoner workflow without making Open Ontologies a mandatory dependency. Documented in [22](22-external-reasoner.md).
 
 ### 3. Add narrow integrations only on evidence
 

@@ -74,7 +74,7 @@ Notifications without an `id` receive no response, including notification errors
 
 ## Excluded operations
 
-`lattice mcp` is the read-only MCP integration; the CLI package commands are separate and documented in [06](06-packages-and-networks.md). MCP does not expose package add, check, or update, external reasoner steps, declarative metrics or actions, plugins, SPARQL, SQLite, HTTP or authenticated MCP, write tools, record writes, review, or hosted/model-provider access. Those items remain untriggered or out of scope for MCP.
+`lattice mcp` is the read-only MCP integration; the CLI package commands are separate and documented in [06](06-packages-and-networks.md). MCP does not expose package add, check, or update, external-reasoner execution (the manual workflow is documented separately in [22](22-external-reasoner.md)), declarative metrics or actions, plugins, SPARQL, SQLite, HTTP or authenticated MCP, write tools, record writes, review, or hosted/model-provider access. Those items remain untriggered or out of scope for MCP.
 
 ## Limits
 

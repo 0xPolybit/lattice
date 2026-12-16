@@ -1,8 +1,8 @@
 # 09 · Sources and plugins
 
-> **Status:** draft v1 (2026-12-05) · local files, ChatGPT and Slack export ZIPs, Git revisions, and PDF text ingestion are implemented; plugins remain planned · decisions: ADR-009
+> **Status:** draft v1 (2026-12-05; updated 2026-12-16) · local files, ChatGPT and Slack export ZIPs, Git revisions, and PDF text ingestion are implemented; plugins are not implemented and are deferred unless a user asks ([18](18-development-plan.md)) · decisions: ADR-009
 
-A source is anywhere documents or records come from. Version 1 reads common files and exports directly. Everything else is a plugin: a separate program, written in any language, installed through any package manager.
+A source is anywhere documents or records come from. Lattice reads common files and exports directly. No plugin loader or `--plugin` flag is implemented; the deferred plugin design is recorded below as a possible future extension, not current behavior.
 
 ## Built-in sources (version 1)
 
@@ -34,43 +34,17 @@ Sources write documents as JSON Lines, one document per line. The file is kept i
 
 Drafting and imports read this format, so any source that writes it works with them.
 
-## Plugins
+## Plugins (deferred, not implemented)
 
-A plugin is an executable named `lattice-source-<name>`, found on the `PATH`. It can come from PyPI, npm, or a binary release, and it can be written in any language.
+No plugin code exists in the repository, and there is no `lattice ingest --plugin` option. Lattice does not search `PATH` for `lattice-source-*` executables or run them. The plugin protocol leaves the roadmap unless a user asks (Phase 04 in [18](18-development-plan.md)).
 
-```bash
-lattice ingest --plugin jira --project-key PAY
-```
+The original blueprint design was for a future separate executable named `lattice-source-<name>`, found on `PATH` and written in any language. It would emit documents as JSON Lines on standard output, progress and errors on standard error, and describe itself with `--describe`. A future implementation would show that description and ask for confirmation before first use; plugins would run with the user's permissions and would not be sandboxed, and the documentation would say so.
 
-Lattice runs the plugin with the arguments given. The plugin writes documents as JSON Lines to standard output. Progress messages and errors go to standard error. A zero exit code means success.
-
-Each plugin describes itself when asked:
-
-```bash
-lattice-source-jira --describe
-```
-
-```json
-{"name":"jira","version":"0.3.0","network":true,"reads":["Jira issues and comments"],"writes":"none"}
-```
-
-Lattice shows that description before the first run of a plugin, and asks for confirmation.
-
-### Trust
-
-Plugins run with the user's permissions. Version 1 does not sandbox them. Lattice says so in the documentation and in the `--describe` output. A user should install only plugins they trust, just as with any other package.
-
-### Plugins that could exist
-
-These are not part of version 1. Each would be a separate package.
-
-- Issue trackers, such as Jira, GitHub Issues, and Linear.
-- Wikis, such as Confluence and Notion.
-- Live database schemas, read-only.
-- Meeting-notes services.
+The original candidate list was also not built; each would be a separate package: issue trackers such as Jira, GitHub Issues, and Linear; wikis such as Confluence and Notion; live database schemas (read-only); and meeting-notes services.
 
 ## Limits in version 1
 
+- No plugin loading. Only the built-in readers above are available.
 - No live connections. Sources are read on request, from files or exports.
 - No scheduling. Re-running an ingest is the user's job, or a job the user sets up in their own system.
 - No automatic removal of personal data from documents. See [11](11-security-and-privacy.md).
