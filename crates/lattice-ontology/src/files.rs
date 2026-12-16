@@ -161,6 +161,61 @@ pub(crate) fn write_file_atomic_bytes(path: &Path, bytes: &[u8]) -> std::io::Res
     write_atomic_bytes(path, bytes, permissions, security)
 }
 
+/// Replaces several files as one staged operation. Every target is checked before any write, then
+/// each file is replaced atomically; if a later write fails, the files already written are restored
+/// to their prior bytes (or removed when they did not exist). Callers need distinct paths.
+pub(crate) fn write_files_atomic(files: &[(&Path, &[u8])]) -> std::io::Result<()> {
+    let mut originals = Vec::with_capacity(files.len());
+    for &(path, _) in files {
+        if let Some(problem) = link_problem(path) {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::PermissionDenied,
+                problem,
+            ));
+        }
+        match std::fs::symlink_metadata(path) {
+            Ok(metadata) if metadata.file_type().is_symlink() => {
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::InvalidInput,
+                    "refusing to replace a symbolic link",
+                ));
+            }
+            Ok(metadata) if !metadata.is_file() => {
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::InvalidInput,
+                    "refusing to replace a non-file",
+                ));
+            }
+            Ok(metadata) if metadata.permissions().readonly() => {
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::PermissionDenied,
+                    "refusing to replace a read-only file",
+                ));
+            }
+            Ok(_) => originals.push(Some(std::fs::read(path)?)),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => originals.push(None),
+            Err(error) => return Err(error),
+        }
+    }
+    for (index, &(path, bytes)) in files.iter().enumerate() {
+        if let Err(error) = write_file_atomic_bytes(path, bytes) {
+            for done in 0..index {
+                let done_path = files[done].0;
+                match &originals[done] {
+                    Some(original) => {
+                        let _ = write_file_atomic_bytes(done_path, original);
+                    }
+                    None => {
+                        let _ = std::fs::remove_file(done_path);
+                    }
+                }
+            }
+            return Err(error);
+        }
+    }
+    Ok(())
+}
+
 fn write_atomic_bytes(
     path: &Path,
     bytes: &[u8],

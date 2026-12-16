@@ -1,0 +1,9 @@
+mappings:
+  - from: Person
+    to: Party
+    match: narrow
+    evidence: "The Acme people glossary defines every person as a party."
+  - from: Organization
+    to: https://example.org/acme/people/Party
+    match: narrow
+    evidence: "The Acme people glossary defines every organization as a party."

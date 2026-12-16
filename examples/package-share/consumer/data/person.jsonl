@@ -1,0 +1,1 @@
+{"op":"put","class":"Person","id":"person-ada","attrs":{"name":"Ada Lovelace","kind":"person","email":"ada@example.test"},"at":"2026-12-01T09:00:00Z","source":"example:package-share"}

@@ -71,13 +71,18 @@ struct Filter {
     operator: Operator,
 }
 
-/// Run a deterministic query against one consistent project snapshot.
-pub(crate) fn query_records(
-    project_dir: &std::path::Path,
+struct PreparedQuery {
+    candidate_classes: Vec<(String, crate::query::ClassInfo)>,
+    filters: Vec<Filter>,
+    follow: Vec<String>,
+    as_of: Option<OffsetDateTime>,
+}
+
+fn prepare_query(
     schema: &Schema,
     class_name: &str,
     options: &QueryOptions,
-) -> Result<Vec<QueryRecord>, RecordError> {
+) -> Result<PreparedQuery, RecordError> {
     query::class(schema, class_name).map_err(|error| RecordError::at(0, error.to_string()))?;
     let candidate_classes = schema
         .classes
@@ -148,28 +153,23 @@ pub(crate) fn query_records(
             })
         })
         .transpose()?;
-    if as_of.is_none()
-        && filters
-            .iter()
-            .any(|filter| filter.operator == Operator::Equal)
-    {
-        let (index, _index_lock) = RecordIndex::load_or_build(project_dir, schema)?;
-        if let Some(candidates) = indexed_candidates(&index, &candidate_classes, &filters, schema) {
-            return query_from_index(
-                project_dir,
-                schema,
-                &candidate_classes,
-                &filters,
-                &options.follow,
-                &index,
-                candidates,
-            );
-        }
-    }
-    let snapshot = load_snapshot(project_dir, schema, as_of)?;
-    let mut results = Vec::new();
+    Ok(PreparedQuery {
+        candidate_classes,
+        filters,
+        follow: options.follow.clone(),
+        as_of,
+    })
+}
 
-    for (candidate_class, class_info) in &candidate_classes {
+fn query_from_snapshot(
+    snapshot: &BTreeMap<String, Replay>,
+    schema: &Schema,
+    candidate_classes: &[(String, crate::query::ClassInfo)],
+    filters: &[Filter],
+    follow_relations: &[String],
+) -> Vec<QueryRecord> {
+    let mut results = Vec::new();
+    for (candidate_class, class_info) in candidate_classes {
         let Some(state) = snapshot.get(candidate_class) else {
             continue;
         };
@@ -181,7 +181,7 @@ pub(crate) fn query_records(
                 continue;
             }
             let mut followed = BTreeMap::new();
-            for relation_name in &options.follow {
+            for relation_name in follow_relations {
                 let relation = class_info
                     .relations
                     .iter()
@@ -194,9 +194,7 @@ pub(crate) fn query_records(
                             .get(relation_name)
                             .into_iter()
                             .flatten()
-                            .flat_map(|id| {
-                                matching_targets(&snapshot, schema, &relation.target, id)
-                            })
+                            .flat_map(|id| matching_targets(snapshot, schema, &relation.target, id))
                     })
                     .map(followed_record)
                     .collect();
@@ -205,7 +203,68 @@ pub(crate) fn query_records(
             results.push(query_record(record, followed));
         }
     }
-    Ok(results)
+    results
+}
+
+/// Run a deterministic query against one consistent project snapshot.
+pub(crate) fn query_records(
+    project_dir: &std::path::Path,
+    schema: &Schema,
+    class_name: &str,
+    options: &QueryOptions,
+) -> Result<Vec<QueryRecord>, RecordError> {
+    let prepared = prepare_query(schema, class_name, options)?;
+    if prepared.as_of.is_none()
+        && prepared
+            .filters
+            .iter()
+            .any(|filter| filter.operator == Operator::Equal)
+    {
+        let (index, _index_lock) = RecordIndex::load_or_build(project_dir, schema)?;
+        if let Some(candidates) = indexed_candidates(
+            &index,
+            &prepared.candidate_classes,
+            &prepared.filters,
+            schema,
+        ) {
+            return query_from_index(
+                project_dir,
+                schema,
+                &prepared.candidate_classes,
+                &prepared.filters,
+                &prepared.follow,
+                &index,
+                candidates,
+            );
+        }
+    }
+    let snapshot = load_snapshot(project_dir, schema, prepared.as_of)?;
+    Ok(query_from_snapshot(
+        &snapshot,
+        schema,
+        &prepared.candidate_classes,
+        &prepared.filters,
+        &prepared.follow,
+    ))
+}
+
+/// Run the same query against the JSONL logs without taking the project lock or reading or writing
+/// the rebuildable index. Used by read-only callers such as the MCP server.
+pub(crate) fn query_records_read_only(
+    project_dir: &std::path::Path,
+    schema: &Schema,
+    class_name: &str,
+    options: &QueryOptions,
+) -> Result<Vec<QueryRecord>, RecordError> {
+    let prepared = prepare_query(schema, class_name, options)?;
+    let snapshot = super::load_project_records(project_dir, schema, prepared.as_of)?;
+    Ok(query_from_snapshot(
+        &snapshot,
+        schema,
+        &prepared.candidate_classes,
+        &prepared.filters,
+        &prepared.follow,
+    ))
 }
 
 fn indexed_candidates(

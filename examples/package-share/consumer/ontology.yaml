@@ -1,0 +1,25 @@
+name: acme-hr-consumer
+version: 0.1.0
+description: A fictional HR onboarding project that reuses the shared Acme ontology packages.
+namespace: https://example.org/acme/hr#
+imports:
+  - package: acme-people-ontology
+    ecosystem: pypi
+    version: "^1.2.0"
+  - package: acme-workforce-ontology
+    ecosystem: npm
+    version: "^0.4.0"
+
+enums:
+  OnboardingStatus:
+    values: [scheduled, active, completed]
+
+classes:
+  Onboarding:
+    description: A planned or active onboarding for an employment.
+    attributes:
+      start_date: {type: date, required: true}
+      status: {type: OnboardingStatus, required: true}
+    relations:
+      employment: {to: Employment, required: true}
+      buddy: {to: Person}

@@ -17,6 +17,7 @@ const STOP_WORDS: &[&str] = &[
     "you", "your", "yours",
 ];
 const MODEL_PROMPT_VERSION: &str = "extract-v2";
+const HEURISTIC_PROMPT_VERSION: &str = "heuristic-v1";
 const MODEL_CHUNK_BYTES: usize = 4_800;
 
 pub(crate) struct DraftOptions {
@@ -58,6 +59,45 @@ struct Proposal {
     #[serde(skip_serializing_if = "Option::is_none")]
     ty: Option<String>,
     support: usize,
+}
+
+#[derive(Serialize)]
+pub(crate) struct AcceptedProposal {
+    #[serde(flatten)]
+    proposal: Proposal,
+    evidence: Vec<Evidence>,
+}
+
+#[derive(Serialize)]
+pub(crate) struct DraftCounts {
+    classes: usize,
+    attributes: usize,
+    relations: usize,
+    rejected: usize,
+}
+
+/// Deterministic in-memory result of the heuristic proposal pipeline, used by the read-only MCP
+/// tool. It contains no elapsed time, timestamps, or file paths beyond evidence sources.
+#[derive(Serialize)]
+pub(crate) struct HeuristicOutcome {
+    provider: &'static str,
+    prompt_version: &'static str,
+    documents: usize,
+    min_support: usize,
+    counts: DraftCounts,
+    ontology_yaml: Option<String>,
+    proposals: Vec<AcceptedProposal>,
+    rejected: Vec<Rejected>,
+}
+
+struct Evaluation {
+    class_candidate_count: usize,
+    accepted_proposals: Vec<AcceptedProposal>,
+    rejected: Vec<Rejected>,
+    ontology: Option<String>,
+    classes: usize,
+    attributes: usize,
+    relations: usize,
 }
 
 struct Candidate {
@@ -176,58 +216,44 @@ pub(crate) struct DraftSummary {
     pub ontology_written: bool,
 }
 
-pub(crate) fn draft<R, F>(
-    project_dir: &Path,
-    options: DraftOptions,
-    input: &mut R,
-    mut say: F,
-) -> Result<DraftSummary, DraftError>
-where
-    R: BufRead,
-    F: FnMut(&str),
-{
-    let started = Instant::now();
-    let output_dir = project_dir.join("draft");
+fn load_documents(project_dir: &Path) -> Result<(PathBuf, Vec<Document>), DraftError> {
     let ingest_path = project_dir.join(".lattice/ingest/documents.jsonl");
     let input_text = std::fs::read_to_string(&ingest_path)
         .map_err(|source| error(&ingest_path, format!("cannot read documents: {source}")))?;
     let documents = parse_documents(&ingest_path, &input_text)?;
-    let threshold = options
-        .min_support
-        .unwrap_or(if documents.len() >= 5 { 2 } else { 1 });
+    Ok((ingest_path, documents))
+}
+
+fn resolve_threshold(
+    documents: &[Document],
+    min_support: Option<usize>,
+) -> Result<usize, DraftError> {
+    let threshold = min_support.unwrap_or(if documents.len() >= 5 { 2 } else { 1 });
     if threshold == 0 {
         return Err(error(Path::new("--min-support"), "must be at least 1"));
     }
-    check_output(&output_dir)?;
-    let mut candidates = BTreeMap::new();
-    let client = match options.provider {
-        crate::model::Provider::Heuristic => None,
-        provider => Some(
-            crate::model::Client::new(
-                provider,
-                options.model.as_deref().unwrap_or(""),
-                options.base_url.as_deref(),
-                options.max_tokens,
-            )
-            .map_err(|message| error(&ingest_path, message))?,
-        ),
-    };
-    let mut skipped_chunks = Vec::new();
-    if let Some(client) = &client {
-        if client.is_hosted() {
-            request_hosted_consent(&documents, client, options.consent_hosted, input, &mut say)?;
-        }
-        collect_model_candidates(
-            project_dir,
-            &documents,
-            client,
-            &mut candidates,
-            &mut skipped_chunks,
-        )?;
-    } else {
-        collect_candidates(&documents, &mut candidates)?;
-    }
+    Ok(threshold)
+}
 
+fn no_class_candidates_error(ingest_path: &Path, skipped_chunks: &[String]) -> DraftError {
+    let skipped = if skipped_chunks.is_empty() {
+        String::new()
+    } else {
+        format!(" Skipped model chunks: {}.", skipped_chunks.join("; "))
+    };
+    error(
+        ingest_path,
+        format!("no class candidates were found in the source documents; add explicit class names and run draft again.{skipped}"),
+    )
+}
+
+fn evaluate_candidates(
+    documents: &[Document],
+    candidates: BTreeMap<String, Candidate>,
+    threshold: usize,
+    provider: crate::model::Provider,
+    output_dir: &Path,
+) -> Result<Evaluation, DraftError> {
     let document_text: HashMap<&str, &str> = documents
         .iter()
         .map(|document| (document.id.as_str(), document.text.as_str()))
@@ -270,7 +296,7 @@ where
     let conflicting_members =
         conflicting_members(&candidates, &grounded_by_id, threshold, &accepted_classes);
     let mut accepted = Vec::new();
-    let mut evidence = Vec::new();
+    let mut accepted_proposals = Vec::new();
     let mut rejected = Vec::new();
     for candidate in candidates {
         let grounded = grounded_by_id.remove(&candidate.id).unwrap_or_default();
@@ -283,58 +309,164 @@ where
         );
         let proposal = proposal(&candidate);
         if let Some(reason) = reason {
-            rejected.push(
-                serde_json::to_string(&Rejected {
-                    proposal,
-                    reason,
-                    evidence: grounded,
-                })
-                .map_err(|source| error(&output_dir, source.to_string()))?,
-            );
+            rejected.push(Rejected {
+                proposal,
+                reason,
+                evidence: grounded,
+            });
         } else {
-            for item in grounded {
-                evidence.push(
-                    serde_json::to_string(&item)
-                        .map_err(|source| error(&output_dir, source.to_string()))?,
-                );
-            }
+            accepted_proposals.push(AcceptedProposal {
+                proposal,
+                evidence: grounded,
+            });
             accepted.push(candidate);
         }
     }
-
-    if class_candidate_count == 0 {
-        let skipped = if skipped_chunks.is_empty() {
-            String::new()
-        } else {
-            format!(" Skipped model chunks: {}.", skipped_chunks.join("; "))
-        };
-        return Err(error(
-            &ingest_path,
-            format!("no class candidates were found in the source documents; add explicit class names and run draft again.{skipped}"),
-        ));
-    }
-    let class_count = accepted.iter().filter(|item| item.kind == "class").count();
-    let attribute_count = accepted
+    let classes = accepted.iter().filter(|item| item.kind == "class").count();
+    let attributes = accepted
         .iter()
         .filter(|item| item.kind == "attribute")
         .count();
-    let relation_count = accepted
+    let relations = accepted
         .iter()
         .filter(|item| item.kind == "relation")
         .count();
-    let rejected_count = rejected.len();
-    let ontology = (class_count > 0).then(|| ontology_text(&accepted, options.provider));
+    let ontology = (classes > 0).then(|| ontology_text(&accepted, provider));
     if let Some(ontology) = &ontology {
         let report = crate::report::check_text(ontology);
         if report.has_errors() {
             return Err(error(
-                &output_dir,
+                output_dir,
                 format!(
                     "the generated draft did not pass lattice check:\n{}",
                     crate::report::render(&report, "draft/ontology.yaml", ontology)
                 ),
             ));
         }
+    }
+    Ok(Evaluation {
+        class_candidate_count,
+        accepted_proposals,
+        rejected,
+        ontology,
+        classes,
+        attributes,
+        relations,
+    })
+}
+
+/// The pure, in-memory heuristic pipeline shared with `draft --provider none`. It reads the
+/// ingest file and returns the deterministic proposals without writing a bundle, creating a
+/// client, or touching the model cache.
+pub(crate) fn heuristic_proposals(
+    project_dir: &Path,
+    min_support: Option<usize>,
+) -> Result<HeuristicOutcome, DraftError> {
+    let (ingest_path, documents) = load_documents(project_dir)?;
+    let threshold = resolve_threshold(&documents, min_support)?;
+    let output_dir = project_dir.join("draft");
+    let mut candidates = BTreeMap::new();
+    collect_candidates(&documents, &mut candidates)?;
+    let evaluated = evaluate_candidates(
+        &documents,
+        candidates,
+        threshold,
+        crate::model::Provider::Heuristic,
+        &output_dir,
+    )?;
+    if evaluated.class_candidate_count == 0 {
+        return Err(no_class_candidates_error(&ingest_path, &[]));
+    }
+    Ok(HeuristicOutcome {
+        provider: crate::model::Provider::Heuristic.name(),
+        prompt_version: HEURISTIC_PROMPT_VERSION,
+        documents: documents.len(),
+        min_support: threshold,
+        counts: DraftCounts {
+            classes: evaluated.classes,
+            attributes: evaluated.attributes,
+            relations: evaluated.relations,
+            rejected: evaluated.rejected.len(),
+        },
+        ontology_yaml: evaluated.ontology,
+        proposals: evaluated.accepted_proposals,
+        rejected: evaluated.rejected,
+    })
+}
+
+pub(crate) fn draft<R, F>(
+    project_dir: &Path,
+    options: DraftOptions,
+    input: &mut R,
+    mut say: F,
+) -> Result<DraftSummary, DraftError>
+where
+    R: BufRead,
+    F: FnMut(&str),
+{
+    let started = Instant::now();
+    let output_dir = project_dir.join("draft");
+    let (ingest_path, documents) = load_documents(project_dir)?;
+    let threshold = resolve_threshold(&documents, options.min_support)?;
+    check_output(&output_dir)?;
+    let mut candidates = BTreeMap::new();
+    let client = match options.provider {
+        crate::model::Provider::Heuristic => None,
+        provider => Some(
+            crate::model::Client::new(
+                provider,
+                options.model.as_deref().unwrap_or(""),
+                options.base_url.as_deref(),
+                options.max_tokens,
+            )
+            .map_err(|message| error(&ingest_path, message))?,
+        ),
+    };
+    let mut skipped_chunks = Vec::new();
+    if let Some(client) = &client {
+        if client.is_hosted() {
+            request_hosted_consent(&documents, client, options.consent_hosted, input, &mut say)?;
+        }
+        collect_model_candidates(
+            project_dir,
+            &documents,
+            client,
+            &mut candidates,
+            &mut skipped_chunks,
+        )?;
+    } else {
+        collect_candidates(&documents, &mut candidates)?;
+    }
+
+    let evaluated = evaluate_candidates(
+        &documents,
+        candidates,
+        threshold,
+        options.provider,
+        &output_dir,
+    )?;
+    if evaluated.class_candidate_count == 0 {
+        return Err(no_class_candidates_error(&ingest_path, &skipped_chunks));
+    }
+    let class_count = evaluated.classes;
+    let attribute_count = evaluated.attributes;
+    let relation_count = evaluated.relations;
+    let rejected_count = evaluated.rejected.len();
+    let ontology = evaluated.ontology;
+    let mut evidence = Vec::new();
+    for accepted in &evaluated.accepted_proposals {
+        for item in &accepted.evidence {
+            evidence.push(
+                serde_json::to_string(item)
+                    .map_err(|source| error(&output_dir, source.to_string()))?,
+            );
+        }
+    }
+    let mut rejected = Vec::new();
+    for item in &evaluated.rejected {
+        rejected.push(
+            serde_json::to_string(item).map_err(|source| error(&output_dir, source.to_string()))?,
+        );
     }
     let provider_name = options.provider.name();
     let model_name = if client.is_some() {
@@ -345,7 +477,7 @@ where
     let prompt_version = if client.is_some() {
         MODEL_PROMPT_VERSION
     } else {
-        "heuristic-v1"
+        HEURISTIC_PROMPT_VERSION
     };
     let skipped_report = if skipped_chunks.is_empty() {
         "None".to_string()
@@ -512,7 +644,7 @@ fn conflicting_members(
 }
 
 #[derive(Serialize)]
-struct Rejected {
+pub(crate) struct Rejected {
     #[serde(flatten)]
     proposal: Proposal,
     reason: String,

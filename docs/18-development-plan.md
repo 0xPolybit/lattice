@@ -50,7 +50,7 @@ The old phase names stay in the docs as the record of what pre-Phase 01 contains
 - Completed: fixed synthetic sources and AI-authored references, ran the offline evaluation, and published its results and limitations in [phase2-evaluation.md](phase2-evaluation.md).
 
 **Verify (exit)**
-1. **Completed:** the full GitHub Actions matrix passed on Linux, macOS, and Windows; the run is recorded in [13](13-roadmap-and-decisions.md).
+1. **Completed:** the full GitHub Actions matrix passed on Linux, macOS, and Windows; the run is recorded in [13](13-roadmap-and-decisions.md). This is a historical result: the current CI workflow runs on Windows only, and Linux and macOS CI checks are deferred to be added later.
 2. **AI proxy walkthrough completed:** the shop tutorial's CLI path is recorded in [phase1-ai-proxy-evaluation.md](phase1-ai-proxy-evaluation.md). No human completion time is claimed.
 3. **Verification passed:** all ten competency questions across the shop and clinic appointment examples return their expected answers in `scripts/test_local.py`; CI passed on commit `c0a8cc8` (run `48969578697`).
 4. **Proxy evaluation completed:** the offline heuristic ran on synthetic product catalog, clinic appointment scheduling, and library lending sources. Construct-level scores, field omissions, evidence grounding, and source hashes are in [phase2-evaluation.md](phase2-evaluation.md). AI-authored references are proxies, not independent gold standards. No model condition or human review time was measured.
@@ -96,7 +96,7 @@ The implementation order, the import and lock contract, and the verification mat
 4. The LinkML export of the shop loads in LinkML's own tools: `linkml-lint` 1.12.1 reports no errors.
 5. Two example projects import one shared ontology at a pinned revision. Rust, Python and Node produce the same golden output.
 
-**Current status (2026-12-14):** the Phase 02 build and all five exit checks are complete. Recursive local imports, pinned Git imports, identity-aware diff, evidence-checked mappings, LinkML own-tool validation, the 20-case matrix, and cross-language shared-import parity are implemented and tested. The optional external-reasoner workflow and the JSON-LD/PROV-O design note from the Document list are not part of these exit checks and remain unwritten. Package commands remain in Phase 03.
+**Current status (2026-12-16):** the Phase 02 build and all five exit checks are complete. Recursive local imports, pinned Git imports, identity-aware diff, evidence-checked mappings, LinkML own-tool validation, the 20-case matrix, and cross-language shared-import parity are implemented and tested. The optional external-reasoner workflow from the Document list is documented in [22](22-external-reasoner.md) as a manual external-tool workflow with no execution integration (ADR-019). The JSON-LD/PROV-O design note remains unwritten and is not part of these exit checks. Package commands are implemented in Phase 03 ([21](21-packages.md)).
 
 ## 5 · Phase 03 · Narrow integrations on evidence
 
@@ -104,23 +104,27 @@ The implementation order, the import and lock contract, and the verification mat
 
 Each item starts only when its trigger holds, and the decision is recorded in [14](14-decisions.md).
 
+**Current status (2026-12-16):** Phase 03 implementation and verification are complete. The read-only MCP server is implemented as the first Phase 03 integration; the owner asked to start Phase 03 for read-only agent access, ADR-017 records the trigger and boundary, and [20](20-mcp-server.md) documents the six tools. The offline package core and the CLI commands `pkg add`, `pkg check`, and `pkg update` with the shared `ontology.lock.json` format 3 contract are implemented and documented in [06](06-packages-and-networks.md) and [07](07-commands-and-api.md). The checked-in package-sharing fixtures in `examples/package-share/` and the standard-library offline runner `scripts/test_packages.py` are documented in [21](21-packages.md). Locally, that runner verifies both ecosystems, the package-to-package dependency, changed ontology and mappings detection, and an automated three-clone Git-sharing simulation with a clean CI-style clone; this is an automated local simulation, not a human team study or registry publication. Exit checks 1-4 passed locally and in remote CI on PR [#4](https://github.com/0xPolybit/lattice/pull/4), commit `f680466`, in [GitHub Actions run 49846639557](https://github.com/0xPolybit/lattice/actions/runs/49846639557), with all 17 checks passing on Linux, macOS, and Windows; see [23](23-phase03-verification.md). The current CI workflow gate runs on Windows only (`windows-latest`); Linux and macOS CI checks are deferred to be added later. The external-reasoner workflow is documented only in [22](22-external-reasoner.md), with no embedded reasoner, subprocess execution, new dependency, or claimed reasoner run (ADR-019). Declarative metrics and actions remain untriggered and unimplemented (ADR-020); because no user workflow trigger exists, they are not a blocker to Phase 03 exit.
+
 **Build (each with its trigger)**
 - A read-only MCP server: list, show, check, query and export, plus draft proposals. It writes nothing and accepts no reviews. Trigger: a user asks for agent access.
-- A reasoner step through an external reasoner, after the Phase 02 imports exist. Trigger: a user needs entailment checks on a change.
-- Package commands, `pkg add`, `pkg check` and `pkg update`, for PyPI and npm packages with a lock file. Trigger: two packages exist and a second team uses them.
-- A declarative metric or action, only for a workflow that someone runs today, with no hidden execution.
+- A reasoner step through an external reasoner, after the Phase 02 imports exist. Trigger: a user needs entailment checks on a change. The manual workflow is documented in [22](22-external-reasoner.md) only; no execution integration (ADR-019).
+- Package commands, `pkg add`, `pkg check` and `pkg update`, for PyPI and npm packages with a lock file. Trigger: two packages exist and a second team uses them. Implemented; see [21](21-packages.md).
+- A declarative metric or action, only for a workflow that someone runs today, with no hidden execution. Untriggered and unimplemented; no syntax or runtime (ADR-020).
 
 **Modify:** nothing in the core. Each integration is additive.
 
 **Delete:** the plugin protocol and the SPARQL flag leave the roadmap unless a user asks for them (Phase 04).
 
-**Document:** the MCP safety boundary (read-only, no secrets in responses, hosted-model consent unchanged); the setup for the external reasoner, and what it does not check.
+**Document:** the MCP safety boundary (read-only, no secrets in responses, hosted-model consent unchanged) in [20](20-mcp-server.md); the setup for the external reasoner and what it does not check in [22](22-external-reasoner.md).
 
 **Verify (exit)**
-1. A test lists every MCP tool and fails on any tool that can write.
-2. CI passes with no external reasoner installed.
-3. `pkg check` detects a package that changed since its lock was written.
-4. When team sharing is triggered: three people share a package through git, and `pkg check` runs in CI.
+1. **Complete (2026-12-16):** a test lists every advertised MCP tool and fails if any tool is not read-only; the closed `Tool` enum maps every variant to `ToolAccess::ReadOnly`, and source guards cover `src/mcp/tools.rs`, `src/mcp/view.rs`, and `src/mcp/mod.rs`. See [20](20-mcp-server.md). Verified locally and in the remote CI run on commit `f680466` ([verification record](23-phase03-verification.md)).
+2. **Complete (2026-12-16):** the Rust test suite, formatting check, Clippy, and `python scripts/test_local.py --ci-core` (including a clean Cargo install) pass with no external reasoner installed; the MCP server invokes no reasoner. Verified locally and in the remote CI run on commit `f680466` ([verification record](23-phase03-verification.md)).
+3. **Complete (2026-12-16):** `pkg check` detects a package whose installed ontology or mappings changed since its lock was written, refuses stale/malformed locks, and writes nothing; `pkg add` and `pkg update` preserve the locked contract. `scripts/test_packages.py` exercises the installed Python and npm fixture packages, their package-to-package dependency, and the committed format 3 fixture lock offline. Verified locally and in the remote CI run on commit `f680466` ([verification record](23-phase03-verification.md)).
+4. **Complete as an automated simulation (2026-12-16):** `scripts/test_packages.py` builds local package snapshots, installs them offline into isolated environments, and runs `pkg check` in three separate local Git clones of `examples/package-share/consumer` at a local commit, plus a clean CI-style clone. It requires all three clones to pass, then changes only one clone's installed ontology or mappings with the version unchanged and requires that clone to exit 1 while the other two still pass. This is an automated local simulation, not a human team study or registry publication; the package-sharing checks passed in the remote CI run on commit `f680466` ([verification record](23-phase03-verification.md)), and no human team-use claim is made.
+
+**Closure / deletion review (2026-12-16):** No runtime code exists for `lattice graph`, plugins, or SPARQL; no new features were implemented for Phase 03 closure. Stale references to a planned `lattice.lock`, package-prefix imports, `[sources]` overrides, `load_package`, and the `lattice graph` command were removed or reconciled in Slices 1-3 and this slice where they described current behavior; the plugin protocol and SPARQL flag are left out of the roadmap unless a user asks (Phase 04). Declarative metrics and actions remain untriggered (ADR-020) and are not a blocker to Phase 03 exit because no user workflow trigger exists. Phase 03 implementation and verification are complete: local exit checks passed and remote CI passed on PR [#4](https://github.com/0xPolybit/lattice/pull/4), commit `f680466`, in [run 49846639557](https://github.com/0xPolybit/lattice/actions/runs/49846639557) ([verification record](23-phase03-verification.md)).
 
 ## 6 · Phase 04 · Conditional stores and extensions
 

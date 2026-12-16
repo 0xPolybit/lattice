@@ -1,0 +1,19 @@
+name: acme-workforce-ontology
+version: 0.4.0
+description: Shared employment terms for the fictional Acme HR team.
+namespace: https://example.org/acme/workforce#
+imports:
+  - package: acme-people-ontology
+    ecosystem: pypi
+    version: "^1.2.0"
+
+classes:
+  Employment:
+    description: A person's employment at an organization.
+    iri: https://example.org/acme/workforce/Employment
+    attributes:
+      role: {type: string, required: true}
+      started_on: {type: date}
+    relations:
+      person: {to: Person, required: true}
+      organization: {to: Organization, required: true}

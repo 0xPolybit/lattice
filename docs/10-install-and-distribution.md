@@ -6,7 +6,7 @@ The goal is one command for each way people already install software. The checko
 
 ## Current Phase 0 build coverage
 
-The CI workflow builds from source on Linux, macOS, and Windows. It covers Python 3.10 and 3.14, and Node 20.17 and 24. It does not install packages from registries or publish release artifacts. See the [roadmap status](13-roadmap-and-decisions.md#current-phase-0-status) for the outstanding CI and manual checks.
+The CI workflow currently builds from source on Windows only (`windows-latest`). It covers Python 3.10 and 3.14, and Node 20.17 and 24. Linux and macOS CI checks are deferred to be added later; source support remains cross-platform. The workflow does not install packages from registries or publish release artifacts. See the [roadmap status](13-roadmap-and-decisions.md#current-phase-0-status) for the outstanding CI and manual checks.
 
 ## Install routes
 
@@ -18,7 +18,7 @@ The CI workflow builds from source on Linux, macOS, and Windows. It covers Pytho
 | Source | The commands in the next section | Rust, and Python or Node for the bindings | Available from a clone |
 | Container | Planned for later | Docker | Not planned for version 1 |
 
-Each route installs the same command, `lattice`. The Python and Node packages also install a library for code.
+Each route installs the same command, `lattice`. The Python and Node packages also install a library for code. The same command also runs the read-only stdio MCP server with `lattice mcp` in a project folder; no separate server, package, port, or account is installed. Host configuration is in [20](20-mcp-server.md).
 
 The library packages are named:
 
@@ -50,7 +50,7 @@ The Python and Node builds compile the Rust core, so they need a Rust toolchain.
 
 No registry artifacts are published yet. The Node release plan lists five prebuilt targets in [its release guide](../bindings/node/RELEASING.md): Windows x64 (MSVC), macOS x64 and arm64, and Linux x64 and arm64 (glibc). It does not include musl Linux such as Alpine. The release guide records the remaining build and publishing steps.
 
-The Python CI job validates source builds on the listed OS families with Python 3.10 and 3.14. A published Python wheel matrix and release artifacts have not been produced yet. Node's loader and platform package manifests are in the repository, but real native artifacts for all five targets have not been built and published.
+The Python CI job validates source builds on Windows with Python 3.10 and 3.14; Linux and macOS Python CI checks are deferred to be added later. A published Python wheel matrix and release artifacts have not been produced yet. Node's loader and platform package manifests are in the repository, but real native artifacts for all five targets have not been built and published.
 
 ## Versions
 
@@ -58,7 +58,7 @@ The same version number is used on PyPI, npm, and crates.io. A release is one ev
 
 ## Release pipeline
 
-1. Release automation builds every supported target and runs the tests on each. The current workflow checks source builds on Linux, macOS, and Windows but does not produce all release artifacts.
+1. Release automation builds every supported target and runs the tests on each. The current workflow checks source builds on Windows only (Linux and macOS CI checks are deferred to be added later) and does not produce all release artifacts.
 2. The cross-language example tests run in Rust, Python, and Node, and their outputs must match.
 3. Packages are published with trusted publishing on PyPI, provenance on npm, and a scoped token on crates.io.
 4. Each release attaches checksums and signatures, which users can verify.
