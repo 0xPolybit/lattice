@@ -1,6 +1,6 @@
 # 05 · Data and storage
 
-> **Status:** draft v1 (2026-12-12) · JSONL replay, project loading, validated writes, `check-data`, CSV/JSON import, query, forget, and a rebuildable equality-query index implemented · decisions: ADR-003
+> **Status:** draft v1 (2026-12-16) · JSONL replay, project loading, validated writes, `check-data`, CSV/JSON import, query, forget, a rebuildable equality-query index, and a lock-free read-only MCP query implemented · decisions: ADR-003, ADR-017
 
 Records are the things your design describes: this customer, that order. They are plain text files in your project, so git can track them, diff them, and restore them.
 
@@ -105,6 +105,8 @@ Output formats are table, JSON, and CSV. JSON returns an array of records with `
 The same query function is available in the Rust, Python, and Node libraries for projects opened from disk. A project created from schema text has no record directory and cannot query records. See [07](07-commands-and-api.md).
 
 Current-state queries with a selective equality filter may use a rebuildable index in `.lattice/records-index.bin`. Lattice checks the schema and record-log contents before using it; writes through Lattice invalidate it automatically, and edits to JSONL are detected on the next query. JSONL remains the source of truth. The index keeps record offsets and equality postings, not a second authoritative copy of the data. Queries with `--as-of`, range or substring filters, no useful equality filter, or a broad match use full replay instead. The first query after the logs change rebuilds the index and takes longer; repeated selective queries use it.
+
+The `query_records` MCP tool runs the same validation and returns the same JSON array shape and order, but it reads the JSONL logs directly without the project lock and without reading or writing `.lattice/records-index.bin`. Running it leaves `.lattice/records.lock` and the index untouched ([20](20-mcp-server.md)). Because it takes no lock, a query concurrent with a CLI write can fail on a half-written line or read class logs at slightly different moments; retry after the write finishes.
 
 ## Removing data
 

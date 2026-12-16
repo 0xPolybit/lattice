@@ -1,6 +1,6 @@
 # 14 · Decisions
 
-> **Status:** blueprint v1.1 · owner decisions applied · 16 decisions, including one Phase 0 implementation decision
+> **Status:** blueprint v1.1 · owner decisions applied · 17 decisions, including Phase 0 and Phase 03 implementation decisions
 
 **Status key.** *Owner decision* means the project owner agreed to this on 2026-11-28. *Blueprint default* means this is the blueprint's own choice, which follows from the decisions above it. Blueprint defaults remain open to change through the usual review. *Spike decision* means a Phase 0 test settled it, and the evidence is linked from the ADR. *Implementation decision* records behavior confirmed while bringing the code and blueprint into agreement.
 
@@ -21,6 +21,8 @@
 | ADR-013 | The project keeps MIT; dependencies must be permissive: MIT, Apache-2.0, BSD, ISC, Unicode-3.0, or CDLA-Permissive-2.0 for HTTPS root certificates | Owner decision (amended 2026-11-28; implementation update 2026-12-05) |
 | ADR-014 | The project is Lattice; the packages are `lattice-ontology`, with the Python import `lattice_ontology` | Owner decision |
 | ADR-015 | Ontology packages use semantic versions with fixed diff rules; one version number for Lattice across all registries | Blueprint default |
+| ADR-016 | The Phase 0 Node API is synchronous | Implementation decision (2026-12-02) |
+| ADR-017 | The first Phase 03 integration is a read-only MCP server over stdio | Implementation decision (2026-12-16) |
 
 ---
 
@@ -190,3 +192,13 @@
 **Why.** Phase 0 reads one schema capped at 1 MiB and performs schema checks, queries, edits, and exports. It has no record store or large data operations. A promise wrapper around these bounded synchronous calls would add an API and runtime layer without moving useful I/O off the event loop. Keep the interface direct and consistent across languages for this phase.
 
 **Revisit when.** Phase 1 adds record operations or another Node operation that benefits from non-blocking I/O. A new asynchronous API should be added deliberately, with compatibility for existing synchronous calls considered.
+
+## ADR-017 · A read-only MCP server over stdio
+
+**Trigger (2026-12-16).** The owner asked to start Phase 03 for read-only agent access. This is the only Phase 03 item in scope. Package commands, external reasoner steps, declarative metrics and actions, plugins, SPARQL, SQLite, HTTP MCP, authentication, write tools, reviews, and model-provider access through MCP remain untriggered.
+
+**Decision (implementation, 2026-12-16).** `lattice mcp` serves MCP over standard input and output using newline-delimited JSON-RPC 2.0 and no new dependency. It pins protocol version `2024-11-05` and advertises only the `tools` capability with `listChanged: false`. It exposes one closed registry of six read-only tools: `list_schema`, `show_schema`, `check_schema`, `query_records`, `export_schema`, and `draft_proposals`. The project is always the process working directory, and no tool accepts a project or file path. Every `Tool` variant maps exhaustively to `ToolAccess::ReadOnly`, and handlers receive only a read-only `ProjectView`. `query_records` uses a read-only helper over `load_project_records` that takes no project lock and reads or writes no records index. `draft_proposals` runs only the pure in-memory heuristic pipeline over `.lattice/ingest/documents.jsonl`, with no model client, cache, consent prompt, elapsed-time field, or draft write. No tool writes, renames, or deletes files, uses the network, reviews proposals, or returns secrets; imported projects follow the existing read-only lock and cache rules, and MCP never locks, clones, or fetches. Pinned Git imports run local read-only `git` commands (`rev-parse`, `ls-tree`, `cat-file`) against the existing `.lattice/git` cache, with `GIT_TERMINAL_PROMPT=0` and no fetch or clone.
+
+**Alternatives rejected.** *An HTTP server or authenticated endpoint.* Local stdio is enough for the requested agent access, and those features are not triggered. *Reusing the CLI record query path.* It creates `.lattice/records.lock` and may write `.lattice/records-index.bin`. *Exposing `draft` with model providers.* Hosted consent is interactive and per run, and MCP accepts no consent, provider, or model arguments.
+
+**Revisit when.** Another Phase 03 item is triggered by its own owner request, a host requires a different MCP protocol version, or a read-only tool needs an additive result or query change.

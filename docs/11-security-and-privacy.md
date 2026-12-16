@@ -12,6 +12,7 @@ Lattice is a local tool. Most of its security comes from what it refuses to do: 
 4. **Writes stay inside the project.** Lattice writes to the project folder, the `.lattice` folder inside it, and the explicit output paths the user gives.
 5. **Secrets come from the environment.** They never go into a project file, a log, or a cache.
 6. **The user chooses the network.** Lattice connects only to a model provider or a plugin the user has configured.
+7. **Agent access is read-only.** `lattice mcp` serves a closed set of six read-only tools over local stdio, takes the project from the working directory, writes nothing, and accepts no consent, provider, review, or path arguments ([20](20-mcp-server.md)).
 
 ## Threats and controls
 
@@ -27,6 +28,7 @@ Lattice is a local tool. Most of its security comes from what it refuses to do: 
 | Compromised dependency | A library with a known vulnerability | Lock files pin versions. Adding `cargo audit` and `cargo deny` to CI is planned before the first public release. |
 | Compromised release | A tampered package on a registry | Trusted publishing, provenance, and signed checksums. Users can verify them. |
 | Cache exposure | Quoted source text appears in a cached model response | Cache stays under the Git-ignored `.lattice/` folder; remove `.lattice/cache/model-responses/` to clear it. |
+| Agent access through MCP | A local agent host asks Lattice to edit files, call a remote model, review proposals, or expose secrets | `lattice mcp` is read-only over stdio with one closed registry of six read-only tools. It writes nothing, starts no network or model call, returns no secret or environment value, and has no write or review tool. Reading a cached pinned Git import runs local read-only `git` commands (`rev-parse`, `ls-tree`, `cat-file`) against `.lattice/git`, never fetch or clone. Hosted-model consent remains a CLI-only per-run choice, and MCP accepts no consent, provider, or model arguments. See [20](20-mcp-server.md). |
 
 ## Personal data
 

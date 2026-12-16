@@ -18,7 +18,7 @@ The CI workflow builds from source on Linux, macOS, and Windows. It covers Pytho
 | Source | The commands in the next section | Rust, and Python or Node for the bindings | Available from a clone |
 | Container | Planned for later | Docker | Not planned for version 1 |
 
-Each route installs the same command, `lattice`. The Python and Node packages also install a library for code.
+Each route installs the same command, `lattice`. The Python and Node packages also install a library for code. The same command also runs the read-only stdio MCP server with `lattice mcp` in a project folder; no separate server, package, port, or account is installed. Host configuration is in [20](20-mcp-server.md).
 
 The library packages are named:
 

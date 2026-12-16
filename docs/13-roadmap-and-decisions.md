@@ -1,6 +1,6 @@
 # 13 · Roadmap and decisions
 
-> **Status:** blueprint v1.2 · Phase 01 in progress · the pre-Phase 01 product is described below as Phases 0 to 2 · forward work is in [18](18-development-plan.md)
+> **Status:** blueprint v1.2 · Phase 01 in progress · the first Phase 03 integration (read-only MCP server) is implemented · the pre-Phase 01 product is described below as Phases 0 to 2 · forward work is in [18](18-development-plan.md)
 
 ## 1 · Decisions made
 
@@ -30,7 +30,7 @@ Enterprise features remain deferred ([later/](later/README.md)).
 
 Each phase ends when its exit criteria pass, not when a date arrives. Numbers are targets to test, not promises.
 
-The project has entered Phase 01. The sections below record the earlier product and its phase status. Current work and decisions from Phase 01 onward are in [18 · Development plan](18-development-plan.md), which replaces the Phase 3 and Phase 4 entries here.
+The project has entered Phase 01. The sections below record the earlier product and its phase status. Current work and decisions from Phase 01 onward are in [18 · Development plan](18-development-plan.md), which replaces the Phase 3 and Phase 4 entries here. The first Phase 03 integration, the read-only stdio MCP server (`lattice mcp`), is implemented; its boundary is in ADR-017 and [20](20-mcp-server.md), while the other Phase 03 items remain untriggered.
 
 ### Phase 0 · Language and command line
 
@@ -68,7 +68,7 @@ Phase 0 feature implementation is complete: no missing product feature was ident
 
 ### Scope review of the current implementation
 
-- The command set, schema features, exporters, edit behavior, and `diff` rules match the Phase 0 plan. Phase 1 JSONL record operations, `check-data`, CSV/JSON import, query, and forget are implemented. Rust, Python, and Node expose record queries. Phase 2 local/export ingestion, Git and PDF sources, heuristic and model-assisted drafting, and evidence-backed review are implemented; package resolution, plugins, SQLite, SPARQL, LinkML, and enterprise services remain later work. The informational landing page is a separate Vite site.
+- The command set, schema features, exporters, edit behavior, and `diff` rules match the Phase 0 plan. Phase 1 JSONL record operations, `check-data`, CSV/JSON import, query, and forget are implemented. Rust, Python, and Node expose record queries. Phase 2 local/export ingestion, Git and PDF sources, heuristic and model-assisted drafting, and evidence-backed review are implemented. Phase 03 currently contributes the read-only `lattice mcp` stdio server; package resolution, the external reasoner step, plugins, SQLite, SPARQL, and enterprise services remain later or untriggered work. The informational landing page is a separate Vite site.
 - The reader's file-size and nesting limits, bomb fixtures, complete error corpus, and full hint coverage improve reliability for the specified reader and diagnostics. Keep them.
 - `add` preserving comments and the exporters refusing designs they cannot represent improve the documented editing and interoperability behavior. Keep them.
 - The Node release guard and platform packages add release checks beyond the command-line feature list. They protect Phase 0 distribution by checking the actual npm tarball contents, platform module headers, and included licences. Keep this release support.

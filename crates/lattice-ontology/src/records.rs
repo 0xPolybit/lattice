@@ -14,7 +14,7 @@ mod validation;
 pub(crate) use check::check_data;
 pub(crate) use import::{import_file, ImportMode};
 pub(crate) use index::RecordIndex;
-pub(crate) use query::query_records;
+pub(crate) use query::{query_records, query_records_read_only};
 pub use query::{FollowedRecord, QueryOptions, QueryRecord};
 pub(crate) use store::{
     append_event, append_import_rows, forget_record, load_snapshot, StoreError,

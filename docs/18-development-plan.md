@@ -104,6 +104,8 @@ The implementation order, the import and lock contract, and the verification mat
 
 Each item starts only when its trigger holds, and the decision is recorded in [14](14-decisions.md).
 
+**Current status (2026-12-16):** The read-only MCP server is implemented as the first Phase 03 integration. The owner asked to start Phase 03 for read-only agent access; ADR-017 records the trigger and boundary, and [20](20-mcp-server.md) documents the six tools. No other Phase 03 item is triggered: the external reasoner step, package commands, and declarative metrics or actions remain unstarted.
+
 **Build (each with its trigger)**
 - A read-only MCP server: list, show, check, query and export, plus draft proposals. It writes nothing and accepts no reviews. Trigger: a user asks for agent access.
 - A reasoner step through an external reasoner, after the Phase 02 imports exist. Trigger: a user needs entailment checks on a change.
@@ -117,8 +119,8 @@ Each item starts only when its trigger holds, and the decision is recorded in [1
 **Document:** the MCP safety boundary (read-only, no secrets in responses, hosted-model consent unchanged); the setup for the external reasoner, and what it does not check.
 
 **Verify (exit)**
-1. A test lists every MCP tool and fails on any tool that can write.
-2. CI passes with no external reasoner installed.
+1. **Locally complete (2026-12-16):** a test lists every advertised MCP tool and fails if any tool is not read-only; the closed `Tool` enum maps every variant to `ToolAccess::ReadOnly`, and source guards cover `src/mcp/tools.rs`, `src/mcp/view.rs`, and `src/mcp/mod.rs`. See [20](20-mcp-server.md).
+2. **Locally complete (2026-12-16):** the Rust test suite, formatting check, Clippy, and `python scripts/test_local.py --ci-core` (including a clean Cargo install) pass with no external reasoner installed; the MCP server invokes no reasoner. Remote CI for this change is pending commit and review.
 3. `pkg check` detects a package that changed since its lock was written.
 4. When team sharing is triggered: three people share a package through git, and `pkg check` runs in CI.
 
