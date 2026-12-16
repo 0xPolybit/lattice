@@ -11,6 +11,11 @@ documentation = "https://docs.rs/lattice-ontology"
 # Not published yet. The first release reserves the name (docs/14, ADR-014).
 publish = false
 
+[features]
+default = []
+# ADR-021: optional, off-by-default derived SQLite query accelerator. JSONL stays authoritative.
+sqlite = ["dep:rusqlite"]
+
 [lib]
 path = "src/lib.rs"
 
@@ -39,6 +44,9 @@ serde_json = { version = "1.0.154", features = ["arbitrary_precision", "raw_valu
 time = { version = "0.3", features = ["formatting", "parsing"] }
 # Read compressed export entries without pulling in optional archive codecs.
 zip = { version = "9.9.0", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+# Optional derived query accelerator (ADR-021). Bundled SQLite avoids a system library;
+# the feature is off by default and default builds do not compile this dependency.
+rusqlite = { version = "0.37.0", optional = true, features = ["bundled"] }
 
 [target.'cfg(windows)'.dependencies]
 # Reads how many names a file has on Windows, which the standard library does not offer yet.

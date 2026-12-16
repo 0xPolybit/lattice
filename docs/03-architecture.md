@@ -1,6 +1,6 @@
 # 03 · Architecture
 
-> **Status:** blueprint v1 (2026-11-28) · updated 2026-12-16 for the single lock file, package resolution, MCP server, and untriggered plugin/SPARQL/SQLite status
+> **Status:** blueprint v1 (2026-11-28) · updated 2026-12-17 for the owner-directed optional off-by-default SQLite derived accelerator (ADR-021), alongside the single lock file, package resolution, MCP server, and untriggered plugin/SPARQL status
 
 ## The idea in one picture
 
@@ -21,7 +21,7 @@ There is one core. Every interface is a thin layer over it, so a rule that holds
 | **Schema reader** | Reads `ontology.yaml` and resolves names | Uses a maintained YAML parser ([14](14-decisions.md), ADR-011) |
 | **Checker** | Applies the rules in [04](04-schema-language.md) and writes friendly messages | Errors, warnings, and hints |
 | **Model** | The in-memory form of a checked schema | Classes, attributes, relations, enums, and imports |
-| **Record store** | Reads and writes the JSON Lines files, and builds an in-memory index | SQLite is not implemented; it is conditional on measured need ([05](05-data-and-storage.md), [18](18-development-plan.md)) |
+| **Record store** | Reads and writes the JSON Lines files, and builds an in-memory index | JSONL stays authoritative; the optional `sqlite` feature adds an off-by-default derived query accelerator selected only by `query --accelerator sqlite` ([05](05-data-and-storage.md), ADR-021) |
 | **Validator** | Checks records against the schema | Types, required values, uniqueness, enums, and relation targets |
 | **Query engine** | Filters records and follows relations | No SPARQL code exists; SPARQL is deferred unless asked ([18](18-development-plan.md)) |
 | **Exporters** | Writes OWL, SHACL, JSON Schema, Python, TypeScript, Markdown, and LinkML | Each exporter has golden-file tests; LinkML also has an own-tool check ([19](19-phase02-implementation.md)) |
@@ -80,7 +80,7 @@ The selected libraries and licences are listed in [15](15-references.md); implem
 | JSON | `serde`, `serde_json` | MIT or Apache-2.0 | Standard |
 | AI model calls (optional) | `ureq` 2.12.x | MIT or Apache-2.0 | Blocking HTTP requests, used only when a provider is configured |
 | Provider endpoint parsing | `url` 2.x | MIT or Apache-2.0 | Parses hosts before consent and API-key rules are applied |
-| Local record store (optional) | `rusqlite` 0.43.x | MIT | Not a dependency; SQLite is not implemented |
+| Local record store (optional) | `rusqlite` 0.37.0 with bundled SQLite (`libsqlite3-sys` 0.35.0) | MIT | Optional, off-by-default Cargo feature `sqlite` for the derived query accelerator only; not compiled by default or in bindings; JSONL stays authoritative (ADR-021) |
 | Turtle reader in the tests | `oxttl` 0.2.x, with `oxrdf` 0.3.x | MIT or Apache-2.0 | Reads the OWL export back, so the golden file is checked by a second parser. The writer is hand-written, because oxttl's serializer cannot write RDF lists (`owl:oneOf`). |
 | SPARQL (optional) | Oxigraph | Apache-2.0 or MIT | Not a dependency; no SPARQL code exists |
 | Python binding | PyO3 with maturin | Apache-2.0 | abi3 wheels, one wheel per platform |

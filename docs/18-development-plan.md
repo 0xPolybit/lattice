@@ -130,9 +130,9 @@ Each item starts only when its trigger holds, and the decision is recorded in [1
 
 Only on measured need.
 
-**Plan (2026-12-17):** [24 · Phase 04 conditional extensions plan](24-conditional-extensions-plan.md) is the Phase 04 planning artifact (planning only). **Phase 04 remains conditional and unstarted:** no candidate trigger is met today, and no runtime, dependency, test, CI, or workflow work begins merely because the plan exists. Each candidate needs its verified trigger and a new owner-approved ADR after ADR-020 before implementation.
+**Plan (2026-12-17):** [24 · Phase 04 conditional extensions plan](24-conditional-extensions-plan.md) is the Phase 04 planning artifact. The original plan was planning only and did not start a candidate; the planning text is retained there. **Owner update (2026-12-17):** the owner explicitly directed implementation of Candidate A while the recorded Phase 1 warm median `0.446 s` still meets the one-second target. ADR-021 records that SQLite is implemented only as a strictly opt-in, off-by-default derived accelerator; JSONL remains authoritative. **Plugins and SPARQL remain conditional and unstarted**, and no feature-on SQLite CI, binding/MCP exposure, persistent config, artifact publication, or registry publication is approved.
 
-- **SQLite store:** only if the Phase 01 index cannot meet the query threshold on the benchmark machine, and the owner approves. JSONL stays readable and exportable.
+- **SQLite store (optional derived accelerator):** implemented as the off-by-default Cargo feature `sqlite` (`rusqlite` 0.37.0 with bundled SQLite) behind `lattice query --accelerator sqlite`; cache `.lattice/records-index.sqlite3` is derived and rebuildable from JSONL, `forget` removes it, writes/import/delete invalidate by fingerprint, links are refused, and suspect/unwritable caches fall back to the existing JSONL/index path. Default builds, bindings, and MCP are unchanged and never create or read it (ADR-021). Verification and feature-on benchmark sanity are recorded in [25](25-phase04-sqlite-verification.md); the default index benchmark still meets the target.
 - **Plugins** (issue tracker, wiki): only when a user asks. Each plugin is a separate package. Plugins are not sandboxed, and the documentation says so. Verify: a plugin written by someone outside the project works with no change to Lattice.
 - **SPARQL** behind a feature flag: only when asked.
 
@@ -170,13 +170,13 @@ Only on measured need.
 |---|---|
 | Drafting is weaker than hoped | Publish the results. Keep the heuristic baseline and mandatory review. |
 | Human usability stays unmeasured | The owner accepted clearly labeled AI proxies for Phase 01; keep human timing separate if collected later. |
-| Query speed limits the product | Owner threshold first, a rebuildable index second, SQLite only on evidence. |
+| Query speed limits the product | Owner threshold first, a rebuildable index second, SQLite only on evidence; the 0.446 s target remains met, so SQLite stays an off-by-default opt-in derived accelerator (ADR-021). |
 | LinkML or JSON-LD loses meaning | The projection docs state what is lost. A design note comes before code. |
 | Scope creeps back toward enterprise features | The non-goals in section 7. A change needs a decision record. |
 | The name conflicts with a trademark | The owner's search runs before publishing. |
 
 ## 11 · Owner decisions and remaining external items
 
-Recorded: the under-one-second warm query target; the clinic appointment example; product catalog, clinic scheduling, and library lending as synthetic drafting domains; and AI proxy evaluations in place of human sessions for this phase. The references and proxy scores are labeled accordingly.
+Recorded: the under-one-second warm query target; the clinic appointment example; product catalog, clinic scheduling, and library lending as synthetic drafting domains; and AI proxy evaluations in place of human sessions for this phase. The references and proxy scores are labeled accordingly. Also recorded (2026-12-17): owner direction to implement Candidate A as a strictly opt-in, off-by-default derived SQLite accelerator under ADR-021 while the benchmark target remains met; no migration, binding/MCP/config exposure, feature-on artifact publication, registry publication, or feature-on CI is approved.
 
 Registry publication and install checks remain an external release action. Trademark results and the private reporting contact for `SECURITY.md` are still needed before launch. Human usability evidence may be collected later, but is not required for the owner-approved Phase 01 proxy check.

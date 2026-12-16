@@ -24,7 +24,7 @@ On 2026-11-28 the project owner agreed with the recommendation on each of the fi
 | 3 | Small teams | Share models as packages, and check them in continuous integration. |
 | 4 | Everyone | Plugins, an SQLite option, and the LinkML export. |
 
-Enterprise features remain deferred ([later/](later/README.md)). The LinkML export was implemented in Phase 02; current Phase 04 scope is tracked in [18](18-development-plan.md), where plugins and SPARQL are deferred unless a user asks and SQLite remains conditional on measured need.
+Enterprise features remain deferred ([later/](later/README.md)). The LinkML export was implemented in Phase 02; current Phase 04 scope is tracked in [18](18-development-plan.md), where plugins and SPARQL are deferred unless a user asks and SQLite is an owner-directed, strictly opt-in off-by-default derived accelerator only (ADR-021; the recorded 0.446 s benchmark target remains met).
 
 ## 3 · Phases
 
@@ -70,7 +70,7 @@ Phase 0 feature implementation is complete: no missing product feature was ident
 
 ### Scope review of the current implementation
 
-- The command set, schema features, exporters, edit behavior, and `diff` rules match the Phase 0 plan. Phase 1 JSONL record operations, `check-data`, CSV/JSON import, query, and forget are implemented. Rust, Python, and Node expose record queries. Phase 2 local/export ingestion, Git and PDF sources, heuristic and model-assisted drafting, and evidence-backed review are implemented. Phase 03 contributes the read-only `lattice mcp` stdio server, offline package resolution with the package commands and sharing fixtures, and documentation of an optional external-reasoner workflow ([22](22-external-reasoner.md)) without execution integration; plugins, SQLite, SPARQL, declarative metrics/actions, and enterprise services remain later or untriggered work. The informational landing page is a separate Vite site.
+- The command set, schema features, exporters, edit behavior, and `diff` rules match the Phase 0 plan. Phase 1 JSONL record operations, `check-data`, CSV/JSON import, query, and forget are implemented. Rust, Python, and Node expose record queries. Phase 2 local/export ingestion, Git and PDF sources, heuristic and model-assisted drafting, and evidence-backed review are implemented. Phase 03 contributes the read-only `lattice mcp` stdio server, offline package resolution with the package commands and sharing fixtures, and documentation of an optional external-reasoner workflow ([22](22-external-reasoner.md)) without execution integration; plugins, SPARQL, declarative metrics/actions, and enterprise services remain later or untriggered work. Phase 04 Candidate A adds only an owner-directed, off-by-default optional derived SQLite query accelerator (`sqlite` feature; ADR-021) while JSONL stays authoritative; it is not exposed through MCP or bindings. The informational landing page is a separate Vite site.
 - The reader's file-size and nesting limits, bomb fixtures, complete error corpus, and full hint coverage improve reliability for the specified reader and diagnostics. Keep them.
 - `add` preserving comments and the exporters refusing designs they cannot represent improve the documented editing and interoperability behavior. Keep them.
 - The Node release guard and platform packages add release checks beyond the command-line feature list. They protect Phase 0 distribution by checking the actual npm tarball contents, platform module headers, and included licences. Keep this release support.
