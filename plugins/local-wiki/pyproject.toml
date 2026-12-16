@@ -1,0 +1,11 @@
+[project]
+name = "lattice-plugin-local-wiki"
+version = "0.1.0"
+description = "Local Markdown wiki-folder source plugin for Lattice protocol v1"
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.10"
+dependencies = []
+
+[project.scripts]
+local-wiki = "local_wiki:main"

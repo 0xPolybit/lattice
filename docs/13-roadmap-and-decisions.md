@@ -24,7 +24,7 @@ On 2026-11-28 the project owner agreed with the recommendation on each of the fi
 | 3 | Small teams | Share models as packages, and check them in continuous integration. |
 | 4 | Everyone | Plugins, an SQLite option, and the LinkML export. |
 
-Enterprise features remain deferred ([later/](later/README.md)). The LinkML export was implemented in Phase 02; current Phase 04 scope is tracked in [18](18-development-plan.md), where plugins and SPARQL are deferred unless a user asks and SQLite is an owner-directed, strictly opt-in off-by-default derived accelerator only (ADR-021; the recorded 0.446 s benchmark target remains met).
+Enterprise features remain deferred ([later/](later/README.md)). The LinkML export was implemented in Phase 02; current Phase 04 scope is tracked in [18](18-development-plan.md), where SQLite is an owner-directed, strictly opt-in off-by-default derived accelerator only (ADR-021; the recorded 0.446 s benchmark target remains met), explicit opt-in unsandboxed source plugins and one separate local-wiki reference package are implemented by owner direction (ADR-022; no live service/network dependency), and SPARQL remains deferred unless a user asks.
 
 ## 3 · Phases
 
@@ -70,7 +70,7 @@ Phase 0 feature implementation is complete: no missing product feature was ident
 
 ### Scope review of the current implementation
 
-- The command set, schema features, exporters, edit behavior, and `diff` rules match the Phase 0 plan. Phase 1 JSONL record operations, `check-data`, CSV/JSON import, query, and forget are implemented. Rust, Python, and Node expose record queries. Phase 2 local/export ingestion, Git and PDF sources, heuristic and model-assisted drafting, and evidence-backed review are implemented. Phase 03 contributes the read-only `lattice mcp` stdio server, offline package resolution with the package commands and sharing fixtures, and documentation of an optional external-reasoner workflow ([22](22-external-reasoner.md)) without execution integration; plugins, SPARQL, declarative metrics/actions, and enterprise services remain later or untriggered work. Phase 04 Candidate A adds only an owner-directed, off-by-default optional derived SQLite query accelerator (`sqlite` feature; ADR-021) while JSONL stays authoritative; it is not exposed through MCP or bindings. The informational landing page is a separate Vite site.
+- The command set, schema features, exporters, edit behavior, and `diff` rules match the Phase 0 plan. Phase 1 JSONL record operations, `check-data`, CSV/JSON import, query, and forget are implemented. Rust, Python, and Node expose record queries. Phase 2 local/export ingestion, Git and PDF sources, heuristic and model-assisted drafting, and evidence-backed review are implemented. Phase 03 contributes the read-only `lattice mcp` stdio server, offline package resolution with the package commands and sharing fixtures, and documentation of an optional external-reasoner workflow ([22](22-external-reasoner.md)) without execution integration; SPARQL, declarative metrics/actions, and enterprise services remain later or untriggered work. Phase 04 Candidate A adds only an owner-directed, off-by-default optional derived SQLite query accelerator (`sqlite` feature; ADR-021) while JSONL stays authoritative; it is not exposed through MCP or bindings. Phase 04 Candidate B adds an owner-directed, opt-in CLI source-plugin boundary (`lattice ingest --plugin` protocol v1, confirmation, unsandboxed, no PATH scan/saved consent/MCP/bindings) and one separate offline Markdown wiki reference package `plugins/local-wiki/` (ADR-022). The informational landing page is a separate Vite site.
 - The reader's file-size and nesting limits, bomb fixtures, complete error corpus, and full hint coverage improve reliability for the specified reader and diagnostics. Keep them.
 - `add` preserving comments and the exporters refusing designs they cannot represent improve the documented editing and interoperability behavior. Keep them.
 - The Node release guard and platform packages add release checks beyond the command-line feature list. They protect Phase 0 distribution by checking the actual npm tarball contents, platform module headers, and included licences. Keep this release support.
@@ -129,7 +129,7 @@ Phase 0 feature implementation is complete: no missing product feature was ident
 
 **Audience:** everyone.
 
-**Status note (2026-12-16):** Historical blueprint. The LinkML export is implemented in Phase 02 ([19](19-phase02-implementation.md)); no plugin or SPARQL code exists, and both are deferred unless a user asks ([18](18-development-plan.md)).
+**Status note (2026-12-16; updated 2026-12-17):** Historical blueprint. The LinkML export is implemented in Phase 02 ([19](19-phase02-implementation.md)); no SPARQL code exists, and SPARQL is deferred unless a user asks ([18](18-development-plan.md)). The owner-directed opt-in source-plugin boundary and one separate local-wiki reference package are implemented under ADR-022 (`lattice ingest --plugin`, unsandboxed with confirmation, no MCP/bindings).
 
 **Build.** The plugin protocol, with one issue-tracker plugin and one wiki plugin, each as a separate package. The SQLite store. Optional SPARQL, behind a feature flag. The LinkML export. The informational site in `web/` is already present and remains separate from the core.
 
