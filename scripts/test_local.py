@@ -3,12 +3,14 @@
 
 The default mode needs only Python's standard library and a stable Rust toolchain:
 it runs the ordinary Rust tests, compares the shop CLI's six exports with the
-checked-in golden files, and runs each example's competency questions. The full
-core mode runs those questions against its cleanly installed CLI as well.
+checked-in golden files, runs each example's competency questions, and runs the
+separate reference source plugin's offline tests. The full core mode runs those
+questions against its cleanly installed CLI as well.
 
 --ci-core runs the larger core CI job. It expects LATTICE_PYTHON, LATTICE_NODE,
 and LATTICE_TSC to point to the tools used by the ignored interoperability tests,
-and runs the offline package-sharing checks in scripts/test_packages.py.
+and runs the offline package-sharing checks in scripts/test_packages.py and the
+reference source plugin's offline tests.
 """
 
 from __future__ import annotations
@@ -88,6 +90,19 @@ def matches_expected(actual: object, expected: object) -> bool:
             for actual_item, expected_item in zip(actual, expected)
         )
     return actual == expected
+
+
+def run_reference_plugin_tests() -> None:
+    print("\n== Reference source plugin offline tests ==")
+    run([
+        sys.executable,
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        str(ROOT / "plugins" / "local-wiki" / "tests"),
+        "-v",
+    ])
 
 
 def run_competency_questions(binary: Path) -> None:
@@ -174,6 +189,7 @@ def local_mode() -> None:
         raise SystemExit("lattice show Order did not include the Order class")
 
     run_competency_questions(binary)
+    run_reference_plugin_tests()
 
     golden_dir = ROOT / "crates" / "lattice-ontology" / "tests" / "golden" / "export"
     for export_format, golden_name in GOLDEN_EXPORTS.items():
@@ -258,6 +274,8 @@ def ci_core_mode() -> None:
             "--binary",
             str(binary),
         ])
+
+    run_reference_plugin_tests()
 
     print("\nFull core CI checks passed.")
 

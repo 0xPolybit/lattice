@@ -1,6 +1,6 @@
 # 05 · Data and storage
 
-> **Status:** draft v1 (2026-12-16) · JSONL replay, project loading, validated writes, `check-data`, CSV/JSON import, query, forget, a rebuildable equality-query index, and a lock-free read-only MCP query implemented · decisions: ADR-003, ADR-017
+> **Status:** draft v1 (2026-12-17) · JSONL replay, project loading, validated writes, `check-data`, CSV/JSON import, query, forget, a rebuildable equality-query index, an optional off-by-default SQLite derived accelerator (ADR-021), and a lock-free read-only MCP query implemented · decisions: ADR-003, ADR-017, ADR-021
 
 Records are the things your design describes: this customer, that order. They are plain text files in your project, so git can track them, diff them, and restore them.
 
@@ -106,11 +106,13 @@ The same query function is available in the Rust, Python, and Node libraries for
 
 Current-state queries with a selective equality filter may use a rebuildable index in `.lattice/records-index.bin`. Lattice checks the schema and record-log contents before using it; writes through Lattice invalidate it automatically, and edits to JSONL are detected on the next query. JSONL remains the source of truth. The index keeps record offsets and equality postings, not a second authoritative copy of the data. Queries with `--as-of`, range or substring filters, no useful equality filter, or a broad match use full replay instead. The first query after the logs change rebuilds the index and takes longer; repeated selective queries use it.
 
-The `query_records` MCP tool runs the same validation and returns the same JSON array shape and order, but it reads the JSONL logs directly without the project lock and without reading or writing `.lattice/records-index.bin`. Running it leaves `.lattice/records.lock` and the index untouched ([20](20-mcp-server.md)). Because it takes no lock, a query concurrent with a CLI write can fail on a half-written line or read class logs at slightly different moments; retry after the write finishes.
+In builds compiled with the optional, off-by-default `sqlite` feature, `lattice query ... --accelerator sqlite` selects an additional derived acceleration cache at `.lattice/records-index.sqlite3`. It is strictly opt-in: the default `query` path, feature-off builds, bindings, and MCP never create or use it. JSONL remains authoritative; the cache holds derived current-state index rows only and is rebuilt from JSONL when the shared schema/log fingerprint, magic, format version, or body checksum does not match. It uses the same canonical equality semantics, subclasses, filters, cutoff/fallback, ordering, `follow`, and output shape as `.lattice/records-index.bin`; `--as-of` and non-equality shapes keep full replay. Builds take the project lock, use a temporary file and rename, refuse symlinked or hard-linked cache files and symlinked `.lattice/`, use local-only SQLite with no extension loading and `journal_mode=DELETE`, and fall back to the existing JSONL/index path if the cache cannot be read, verified, or written. Delete `.lattice/records-index.sqlite3*` to reset it (ADR-021). `lattice forget` removes this derived cache and its side files before reporting success, including from feature-off builds, so forgotten operations do not survive in it.
+
+The `query_records` MCP tool runs the same validation and returns the same JSON array shape and order, but it reads the JSONL logs directly without the project lock and without reading or writing `.lattice/records-index.bin` or `.lattice/records-index.sqlite3`. Running it leaves `.lattice/records.lock` and both derived caches untouched, whether or not the `sqlite` feature is compiled in ([20](20-mcp-server.md)). Because it takes no lock, a query concurrent with a CLI write can fail on a half-written line or read class logs at slightly different moments; retry after the write finishes.
 
 ## Removing data
 
-`lattice forget Customer cust-001` removes every operation for one record from its class log. It lists the file it will change and asks for confirmation; `--yes` skips the prompt for scripts. The log is replaced atomically while holding the project lock, so other record operations cannot be lost. Forget does not rewrite Git history or remove relation lines from other class logs. After forgetting a target that other records link to, `lattice check-data` reports those links as missing.
+`lattice forget Customer cust-001` removes every operation for one record from its class log. It lists the file it will change and asks for confirmation; `--yes` skips the prompt for scripts. The log is replaced atomically while holding the project lock, so other record operations cannot be lost. It also removes the derived `.lattice/records-index.sqlite3` cache and side files (including when built without the `sqlite` feature) before reporting success; the binary `.lattice/records-index.bin` index is invalidated by fingerprint and rebuilt on the next eligible query. Forget does not rewrite Git history or remove relation lines from other class logs. After forgetting a target that other records link to, `lattice check-data` reports those links as missing.
 
 Git keeps old copies of any file that was committed. To remove those as well, the history must be rewritten, and the tool says so. A person whose data must be removed completely should be handled through the repository's own history tools. Version 1 does not do this automatically.
 
@@ -118,10 +120,10 @@ Git keeps old copies of any file that was committed. To remove those as well, th
 
 | Backend | When to use it | Status |
 |---|---|---|
-| JSON Lines files (default) | Most projects. Diffable, reviewable, and easy to back up. | Version 1 |
-| SQLite (optional) | Only if the rebuildable query index misses the measured speed target | Conditional later work |
+| JSON Lines files (default) | Most projects. Diffable, reviewable, and easy to back up. | Version 1; authoritative |
+| SQLite (optional derived accelerator) | Explicit evaluation via a feature-on source build and `query --accelerator sqlite`; not the canonical store | Implemented behind off-by-default Cargo feature `sqlite` (ADR-021) |
 
-JSONL remains the default and source of truth. SQLite is not implemented or required. The rebuildable current-state index is stored under `.lattice/` and can be removed; Lattice will recreate it from the logs when needed.
+JSONL remains the default and source of truth; there is no migration, dual write, or required SQLite dependency. The rebuildable current-state index `.lattice/records-index.bin` and the optional derived `.lattice/records-index.sqlite3` cache are stored under `.lattice/` and can be removed; Lattice recreates them from the logs when needed. Default builds, bindings, MCP, and `lattice.toml` expose no SQLite setting. The recorded `0.446 s` warm median still meets the one-second target, so SQLite remains opt-in and off by default; feature-on artifacts are not approved for publication.
 
 ## Performance
 

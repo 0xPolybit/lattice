@@ -249,6 +249,7 @@ fn assert_unchanged_read_only(root: &Path, before: &BTreeMap<String, (bool, Vec<
     );
     assert!(!root.join(".lattice/records.lock").exists());
     assert!(!root.join(".lattice/records-index.bin").exists());
+    assert!(!root.join(".lattice/records-index.sqlite3").exists());
     assert!(!root.join(".lattice/cache").exists());
     assert!(!root.join("draft").exists());
     for path in after.keys() {
@@ -1072,6 +1073,7 @@ fn assert_unchanged_read_only_and_no_draft(
     assert!(!root.join("draft").exists());
     assert!(!root.join(".lattice/records.lock").exists());
     assert!(!root.join(".lattice/records-index.bin").exists());
+    assert!(!root.join(".lattice/records-index.sqlite3").exists());
     assert!(!root.join(".lattice/cache").exists());
 }
 

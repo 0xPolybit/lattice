@@ -1,0 +1,1 @@
+Order has a status. Customer has an email address. Order has a placed_at date.

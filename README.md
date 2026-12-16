@@ -26,10 +26,10 @@ enterprise action runtime; standards tools can consume its exports instead.
 - Import shared ontologies by relative path, pinned Git revision, or installed npm/PyPI package, with a committed lock file.
 - Initialize, inspect, format, edit, and compare schema projects.
 - Export OWL/Turtle, SHACL, JSON Schema, Python dataclasses, TypeScript interfaces, Markdown, and LinkML.
-- Ingest local text, ChatGPT and Slack exports, Git revisions, or PDF text; generate grounded drafts with heuristics, Ollama, or an OpenAI-compatible model.
+- Ingest local text, ChatGPT and Slack exports, Git revisions, PDF text, or an explicit unsandboxed source plugin (`lattice ingest --plugin <path>` with confirmation); generate grounded drafts with heuristics, Ollama, or an OpenAI-compatible model.
 - Run a read-only MCP server over stdio for local agent access with `lattice mcp`.
 
-The current product scope includes schema design and export, JSONL record operations, local text-document ingestion, ChatGPT and Slack exports, Git revisions, PDF text, heuristic and model-assisted drafts, review of evidence-backed proposals, and a read-only MCP server with six tools. Remote model endpoints require consent on every run. Recursive local ontology imports, pinned Git imports, and installed npm and PyPI ontology packages are supported with one `ontology.lock.json`; Lattice never installs or publishes packages itself. The repository also includes a separate informational landing page in `web/`.
+The current product scope includes schema design and export, JSONL record operations, local text-document ingestion, ChatGPT and Slack exports, Git revisions, PDF text, explicit opt-in source plugins (protocol v1, unsandboxed, per-run confirmation; reference package in `plugins/local-wiki/`), heuristic and model-assisted drafts, review of evidence-backed proposals, and a read-only MCP server with six tools. Remote model endpoints require consent on every run. Recursive local ontology imports, pinned Git imports, and installed npm and PyPI ontology packages are supported with one `ontology.lock.json`; Lattice never installs or publishes packages itself. The repository also includes a separate informational landing page in `web/`.
 
 ## Quick start
 
@@ -91,6 +91,21 @@ configuration, protocol version, and limits.
 ## Sharing ontology packages
 
 Ontologies can travel in ordinary installed npm or PyPI packages and be pinned in a format 3 `ontology.lock.json`. `lattice pkg add`, `lattice pkg check`, and `lattice pkg update` discover installed packages offline without running package managers or installed package code. The [package and team-sharing guide](docs/21-packages.md) covers authoring metadata, exact and caret constraints, plain imported names, mappings, the committed lock, CI checks, and the offline verification runner; checked-in fictional fixtures live in [`examples/package-share/`](examples/package-share/).
+
+## Optional source plugins
+
+`lattice ingest <input> --plugin <path>` runs one explicit source plugin executable speaking versioned JSON Lines protocol 1 after showing its path, `--describe` name/description, and an unsandboxed warning; scripts pass per-run `--consent-plugin`. Plugins are not sandboxed, Lattice never searches `PATH`, installs them, saves consent, or runs them through MCP. The single separate reference package [`plugins/local-wiki/`](plugins/local-wiki/README.md) reads a local Markdown wiki folder offline using only the Python standard library. See the [sources and plugins guide](docs/09-sources-and-plugins.md) and ADR-022 in [docs/14-decisions.md](docs/14-decisions.md).
+
+## Optional SPARQL query (feature-gated)
+
+SPARQL is off by default. Build the local source binary with the `sparql` Cargo feature and run one read-only `SELECT` or `ASK` query over the current project's OWL/Turtle export projection:
+
+```sh
+cargo build --locked -p lattice-ontology --bin lattice --features sparql
+lattice sparql --query query.rq
+```
+
+Use `--query -` to read the query from standard input. The command writes only SPARQL 1.1 Query Results JSON to standard output on success. It queries only the asserted schema triples from `lattice export owl` (not JSONL records), adds no OWL/RDFS reasoner or inferred triples, and has no network/federation, update, endpoint, graph-store protocol, MCP tool, binding, or `lattice.toml` setting. Update/`LOAD`, `CONSTRUCT`, `DESCRIBE`, `SERVICE`, `FROM`/`FROM NAMED`, `GRAPH`, and custom extension functions are refused before execution. Default limits are 64 KiB query text, a 5-second deadline, 1,000 rows, and 1 MiB of JSON output, with clear non-zero errors and no partial output. Feature-off builds omit the command and have no Oxigraph dependency. See the [commands guide](docs/07-commands-and-api.md), ADR-023 in [docs/14-decisions.md](docs/14-decisions.md), and the [verification record](docs/27-phase04-sparql-verification.md).
 
 ## Optional external reasoner
 

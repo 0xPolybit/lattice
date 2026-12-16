@@ -7,6 +7,7 @@
 use std::ffi::OsString;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use clap::{Arg, ArgAction, ArgMatches, Command};
 
@@ -21,6 +22,8 @@ use crate::{init, render, show, summary};
 
 mod pkg;
 mod records;
+#[cfg(feature = "sparql")]
+mod sparql;
 
 /// Runs the `lattice` command with the arguments, which start with the program name as they do on the command
 /// line. The command writes to the two streams it is given, which the binary takes from the process and a host
@@ -152,6 +155,8 @@ where
         Some(("draft", sub)) => draft_from_args(sub, console),
         Some(("review", sub)) => review_from_args(sub, console),
         Some(("mcp", _)) => mcp_server(console),
+        #[cfg(feature = "sparql")]
+        Some(("sparql", sub)) => sparql::from_args(sub, console),
         Some(("pkg", sub)) => pkg::pkg_from_args(sub, console),
         Some(("diff", sub)) => {
             let old = PathBuf::from(sub.get_one::<String>("old").map_or("", String::as_str));
@@ -170,7 +175,7 @@ where
 /// The command definitions, which clap reads. The program is named `lattice` in every usage line, whatever the
 /// file it was started from.
 fn command() -> Command {
-    Command::new("lattice")
+    let command = Command::new("lattice")
         .bin_name("lattice")
         .version(env!("CARGO_PKG_VERSION"))
         .about("Design, check, and export ontologies from plain YAML files")
@@ -332,12 +337,12 @@ fn command() -> Command {
         .subcommand(records::forget_command())
         .subcommand(
             Command::new("ingest")
-                .about("Read documents, exports, git revisions, or PDF text into the ingest file")
+                .about("Read documents, exports, git revisions, PDF text, or an explicit source plugin into the ingest file")
                 .arg(
                     Arg::new("input")
                         .value_name("FILE_OR_FOLDER")
                         .required(true)
-                        .help("A file or folder, an export ZIP, or a git repository"),
+                        .help("A file or folder, an export ZIP, a git repository, or a plugin's input location"),
                 )
                 .arg(
                     Arg::new("as")
@@ -360,6 +365,28 @@ fn command() -> Command {
                         .default_value("HEAD")
                         .requires("git")
                         .help("Git commit or revision to read (default: HEAD)"),
+                )
+                .arg(
+                    Arg::new("plugin")
+                        .long("plugin")
+                        .value_name("PATH")
+                        .help("Run an explicit source plugin executable (unsandboxed; asks for confirmation unless --consent-plugin)"),
+                )
+                .arg(
+                    Arg::new("plugin-timeout")
+                        .long("plugin-timeout")
+                        .value_name("SECONDS")
+                        .value_parser(clap::value_parser!(u64).range(1..))
+                        .default_value("60")
+                        .requires("plugin")
+                        .help("Maximum seconds for each plugin run (default: 60)"),
+                )
+                .arg(
+                    Arg::new("consent-plugin")
+                        .long("consent-plugin")
+                        .action(ArgAction::SetTrue)
+                        .requires("plugin")
+                        .help("Explicitly allow this unsandboxed plugin run without an interactive confirmation"),
                 ),
         )
         .subcommand(
@@ -435,7 +462,10 @@ fn command() -> Command {
                         .action(ArgAction::SetTrue)
                         .help("Accept every eligible proposal, then ask before writing"),
                 ),
-        )
+        );
+    #[cfg(feature = "sparql")]
+    let command = command.subcommand(sparql::command());
+    command
 }
 
 fn ingest_from_args(args: &ArgMatches, console: &mut Console<'_>) -> u8 {
@@ -449,12 +479,98 @@ fn ingest_from_args(args: &ArgMatches, console: &mut Console<'_>) -> u8 {
         "pdf" => crate::ingest::SourceFormat::Pdf,
         _ => crate::ingest::SourceFormat::Documents,
     };
+    let git = args.get_flag("git");
+    if let Some(plugin) = args.get_one::<String>("plugin") {
+        if format != crate::ingest::SourceFormat::Documents || git {
+            console.warn_line(
+                "lattice: --plugin cannot be combined with --as or --git. Use --plugin alone with its input location.",
+            );
+            return 2;
+        }
+        return ingest_plugin(
+            Path::new(input),
+            Path::new(plugin),
+            Duration::from_secs(args.get_one::<u64>("plugin-timeout").copied().unwrap_or(60)),
+            args.get_flag("consent-plugin"),
+            console,
+        );
+    }
     let options = crate::ingest::IngestOptions {
         format,
-        git: args.get_flag("git"),
+        git,
         revision: args.get_one::<String>("rev").map_or("HEAD", String::as_str),
     };
     match crate::ingest::ingest(Path::new("."), Path::new(input), options) {
+        Ok(summary) => {
+            console.say_line(format!(
+                "Ingested {} document(s) into .lattice/ingest/documents.jsonl.",
+                summary.documents
+            ));
+            0
+        }
+        Err(error) => {
+            console.warn_line(format!("lattice: {error}"));
+            2
+        }
+    }
+}
+
+/// Runs one explicitly requested source plugin after showing its path,
+/// description, and the unsandboxed warning. Refusal or failure publishes
+/// nothing and leaves the previous ingest file intact.
+fn ingest_plugin(
+    input: &Path,
+    plugin: &Path,
+    timeout: Duration,
+    consent: bool,
+    console: &mut Console<'_>,
+) -> u8 {
+    let resolved = match crate::ingest::plugin::resolve_plugin_path(plugin) {
+        Ok(resolved) => resolved,
+        Err(error) => {
+            console.warn_line(format!("lattice: {error}"));
+            return 2;
+        }
+    };
+    let description = {
+        let mut forward = |chunk: &str| console.warn(chunk);
+        match crate::ingest::plugin::describe(&resolved, timeout, &mut forward) {
+            Ok(description) => description,
+            Err(error) => {
+                console.warn_line(format!("lattice: {error}"));
+                return 2;
+            }
+        }
+    };
+    console.say_line(format!("Plugin executable: {}", resolved.display()));
+    console.say_line(format!("Plugin name: {}", description.name));
+    console.say_line(format!("Description: {}", description.description));
+    console.say_line(
+        "Warning: this plugin runs as a separate process with your user permissions and is not sandboxed (there is no sandbox). Lattice does not restrict its file, environment, or network access. Run only plugins you trust.",
+    );
+    if consent {
+        console.say_line("Using explicit --consent-plugin approval for this run.");
+    } else {
+        console.say("Run this unsandboxed plugin? [y/N]: ");
+        console.flush_stdout();
+        let mut answer = String::new();
+        let confirmed = match io::stdin().read_line(&mut answer) {
+            Ok(_) => matches!(answer.trim().to_ascii_lowercase().as_str(), "y" | "yes"),
+            Err(error) => {
+                console.warn_line(format!("lattice: cannot read confirmation: {error}"));
+                return 2;
+            }
+        };
+        if !confirmed {
+            console.warn_line("lattice: plugin consent was not given; the plugin was not run.");
+            return 2;
+        }
+    }
+    let result = {
+        let mut forward = |chunk: &str| console.warn(chunk);
+        crate::ingest::plugin::ingest(Path::new("."), input, &resolved, timeout, &mut forward)
+    };
+    match result {
         Ok(summary) => {
             console.say_line(format!(
                 "Ingested {} document(s) into .lattice/ingest/documents.jsonl.",

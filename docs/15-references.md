@@ -31,9 +31,11 @@ The enterprise-era references are kept in [later/enterprise-v0.2/15-references.m
 | `regex` | 1.13.2 | MIT OR Apache-2.0 | Maintained | Checks `pattern` values and version strings (docs/04) |
 | `yaml-rust2` | 0.13.2 | MIT OR Apache-2.0 | Updated 2026-11-21 | Not chosen. Fails a required check: a NUL byte silently truncates the file (ADR-011) |
 | `clap` | 4.6.10 | MIT OR Apache-2.0 | Maintained | Command line |
-| `rusqlite` | 0.43.0 | MIT | Maintained | Not a dependency; SQLite is not implemented ([18](18-development-plan.md)) |
+| `rusqlite` | 0.37.0 with bundled `libsqlite3-sys` 0.35.0 (SQLite) | MIT | Maintained; verified in the offline build cache | Optional, off-by-default Cargo feature `sqlite` dependency for the derived query accelerator only (ADR-021); not compiled by default or in bindings; JSONL stays authoritative |
 | `oxttl` | 0.2.5 | MIT OR Apache-2.0 | Maintained | Reads the OWL export back in the tests. The writer is hand-written, because the serializer cannot write RDF lists. |
-| `oxrdf` | 0.3.5 | MIT OR Apache-2.0 | Maintained | Terms and triples for the OWL export tests |
+| `oxrdf` | 0.3.5 | MIT OR Apache-2.0 | Maintained | Terms and triples for the OWL export tests; also the RDF model used by Oxigraph 0.5.13 in the optional `sparql` feature |
+| `oxigraph` | 0.5.13 | MIT OR Apache-2.0 | Maintained; pinned for compatibility with the existing `oxrdf` 0.3.5 tree | Optional, off-by-default Cargo feature `sparql` dependency with `default-features = false` (no RocksDB, no HTTP client) for local in-memory read-only `SELECT`/`ASK` over the OWL/Turtle export projection only (ADR-023); not compiled by default or in bindings |
+| `spargebra` | 0.4.8 | MIT OR Apache-2.0 | Maintained; the parser crate Oxigraph 0.5.13 uses | Optional direct dependency of the `sparql` feature for pre-execution AST refusal of update/network/custom-function forms; already in Oxigraph's transitive tree (ADR-023). All 34 added lockfile crates were audited as permissive in ADR-023 and [27](27-phase04-sparql-verification.md). |
 | `ureq` | 2.12.1 | MIT OR Apache-2.0 | Locked 2026-12-05 | Blocking model-provider requests |
 | `webpki-roots` | 0.26.11 and 1.0.12 | [CDLA-Permissive-2.0](https://cdla.dev/permissive-2-0/) | Locked 2026-12-05 | HTTPS certificate roots used by `ureq`; 1.0.12 is a dependency of 0.26.11 |
 | `url` | 2.5.9 | MIT OR Apache-2.0 | Locked 2026-12-05 | Safely parses model-provider endpoints |
@@ -47,7 +49,7 @@ The enterprise-era references are kept in [later/enterprise-v0.2/15-references.m
 | PyO3 | `PyO3/pyo3` | Apache-2.0 | 16,391 | Python binding |
 | maturin | `PyO3/maturin` | Apache-2.0 | 5,934 | Python packaging |
 | napi-rs | `napi-rs/napi-rs` | MIT (from the LICENSE file; GitHub shows no recognized licence) | 8,072 | Node binding |
-| Oxigraph | `oxigraph/oxigraph` | Apache-2.0 or MIT | 2,069 | Not a dependency; no SPARQL code exists ([18](18-development-plan.md)) |
+| Oxigraph | `oxigraph/oxigraph` | Apache-2.0 or MIT | 2,069 | Optional off-by-default `sparql` feature dependency (`oxigraph` 0.5.13, `default-features = false`) for the local read-only query over the OWL export projection only (ADR-023); not a default dependency ([18](18-development-plan.md)) |
 | cargo-deny | `EmbarkStudios/cargo-deny` | Apache-2.0 | 2,511 | Planned licence and advisory checks before the first public release |
 
 ## Names (checked 2026-11-28)
