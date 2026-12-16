@@ -1104,13 +1104,19 @@ mod tests {
             )
         });
         let started = Instant::now();
-        while !pid_file.exists() {
+        let pid = loop {
+            if let Some(pid) = std::fs::read_to_string(&pid_file)
+                .ok()
+                .and_then(|text| text.trim().parse::<u32>().ok())
+            {
+                break pid;
+            }
             assert!(
                 started.elapsed() < Duration::from_secs(10),
                 "sleeping plugin did not start"
             );
             std::thread::sleep(Duration::from_millis(20));
-        }
+        };
         cancel.store(true, Ordering::SeqCst);
         let result = worker.join().unwrap();
         let message = result.unwrap_err().to_string();
@@ -1119,8 +1125,6 @@ mod tests {
             std::fs::read(project.join(".lattice/ingest/documents.jsonl")).unwrap(),
             previous
         );
-        let pid = std::fs::read_to_string(&pid_file).unwrap();
-        let pid: u32 = pid.trim().parse().unwrap();
         assert!(!process_is_running(pid), "child {pid} is still running");
     }
 
