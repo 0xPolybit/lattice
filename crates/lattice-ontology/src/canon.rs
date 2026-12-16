@@ -134,6 +134,12 @@ pub fn canonical_text(schema: &Schema) -> String {
                 lines.push(format!("    path: {}", text_value(&import.name.value)));
                 continue;
             }
+            if let (Some(ecosystem), Some(version)) = (&import.ecosystem, &import.version) {
+                lines.push(format!("  - package: {}", text_value(&import.name.value)));
+                lines.push(format!("    ecosystem: {}", text_value(&ecosystem.value)));
+                lines.push(format!("    version: {}", text_value(&version.value)));
+                continue;
+            }
             match &import.range {
                 Some(range) => lines.push(format!(
                     "  {}: {}",
@@ -426,11 +432,13 @@ pub fn fingerprint(schema: &Schema) -> String {
     out.push_str(&format!("namespace {:?}\n", text_of(&schema.namespace)));
     for import in &schema.imports {
         out.push_str(&format!(
-            "import {:?} range {:?} git {:?} rev {:?}\n",
+            "import {:?} range {:?} git {:?} rev {:?} ecosystem {:?} version {:?}\n",
             import.name.value,
             text_of(&import.range),
             text_of(&import.git),
-            text_of(&import.rev)
+            text_of(&import.rev),
+            text_of(&import.ecosystem),
+            text_of(&import.version)
         ));
     }
     for mapping in &schema.mappings {

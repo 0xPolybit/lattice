@@ -150,17 +150,27 @@ fn import_changes(old: &Schema, new: &Schema, location: &str, out: &mut Vec<Chan
                 push(out, Category::Additive, location, description);
             }
             Some(before) => {
-                if before.range != after.range || before.rev != after.rev {
-                    let description = match (&before.range, &after.range) {
-                        (Some(old), Some(new)) => format!(
-                            "import {} range changed from {} to {}",
+                let package_version_changed =
+                    text_value_of(&before.version) != text_value_of(&after.version);
+                let range_changed = text_value_of(&before.range) != text_value_of(&after.range);
+                let rev_changed = text_value_of(&before.rev) != text_value_of(&after.rev);
+                if range_changed || package_version_changed || rev_changed {
+                    let description = match (&before.version, &after.version) {
+                        (Some(old), Some(new)) if old.value != new.value => format!(
+                            "import {} version changed from {} to {}",
                             after.name.value, old.value, new.value
                         ),
-                        _ => format!(
-                            "import dependency changed: {} -> {}",
-                            import_description(before),
-                            import_description(after)
-                        ),
+                        _ => match (&before.range, &after.range) {
+                            (Some(old), Some(new)) if old.value != new.value => format!(
+                                "import {} range changed from {} to {}",
+                                after.name.value, old.value, new.value
+                            ),
+                            _ => format!(
+                                "import dependency changed: {} -> {}",
+                                import_description(before),
+                                import_description(after)
+                            ),
+                        },
                     };
                     push(out, Category::Breaking, location, description);
                 }
@@ -180,10 +190,17 @@ fn import_changes(old: &Schema, new: &Schema, location: &str, out: &mut Vec<Chan
     }
 }
 
-/// How two imports name the same dependency: a local path, a repository file, or a package.
+fn text_value_of(text: &Option<Text>) -> Option<&str> {
+    text.as_ref().map(|value| value.value.as_str())
+}
+
+/// How two imports name the same dependency: a local path, a repository file, or a package and its
+/// ecosystem.
 fn import_key(import: &crate::schema::Import) -> String {
     if let Some(git) = &import.git {
         format!("git:{}:{}", git.value, import.name.value)
+    } else if let (Some(ecosystem), Some(_)) = (&import.ecosystem, &import.version) {
+        format!("package:{}:{}", ecosystem.value, import.name.value)
     } else if import.range.is_some() {
         format!("package:{}", import.name.value)
     } else {
@@ -195,6 +212,12 @@ fn import_description(import: &crate::schema::Import) -> String {
     if let Some(git) = &import.git {
         let rev = import.rev.as_ref().map_or("", |rev| rev.value.as_str());
         return format!("git {} at {} path {}", git.value, rev, import.name.value);
+    }
+    if let (Some(ecosystem), Some(version)) = (&import.ecosystem, &import.version) {
+        return format!(
+            "package {} ({}) version {}",
+            import.name.value, ecosystem.value, version.value
+        );
     }
     match &import.range {
         Some(range) => format!("{} {}", import.name.value, range.value),

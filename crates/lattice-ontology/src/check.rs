@@ -176,6 +176,65 @@ fn import_source(
             "choose a local ontology path explicitly; Lattice does not infer a path from the package name",
         ));
     }
+    if import.is_package() {
+        if import.name.value.trim().is_empty() {
+            return Err((
+                "an import package name must not be empty".to_string(),
+                "name the package in its package metadata, such as acme-party",
+            ));
+        }
+        if !is_package_name(&import.name.value) {
+            return Err((
+                format!(
+                    "the import package name '{}' is not valid",
+                    import.name.value
+                ),
+                "use lowercase letters, digits, and hyphens only, such as acme-party",
+            ));
+        }
+        let ecosystem = import
+            .ecosystem
+            .as_ref()
+            .expect("a package import has an ecosystem");
+        if let Err(message) = crate::pkg::Ecosystem::parse(&ecosystem.value) {
+            return Err((
+                format!(
+                    "the package import ecosystem '{}' is not supported: {message}",
+                    ecosystem.value
+                ),
+                "use pypi or npm",
+            ));
+        }
+        let version = import
+            .version
+            .as_ref()
+            .expect("a package import has a version constraint");
+        if let Err(reason) = crate::pkg::VersionReq::parse(&version.value) {
+            return Err((
+                format!(
+                    "the package version constraint '{}' is not supported: {reason}",
+                    version.value
+                ),
+                "use an exact X.Y.Z version or a caret range such as ^2.1.0; prereleases, wildcards, unions, tags, and Git versions are refused",
+            ));
+        }
+        if !seen.insert(format!("package:{}", import.name.value)) {
+            return Err((
+                format!("the package import '{}' is repeated", import.name.value),
+                "use one import per package name in a file",
+            ));
+        }
+        if !imports_resolved {
+            return Err((
+                format!(
+                    "the package import '{}' cannot be resolved without installed package metadata",
+                    import.name.value
+                ),
+                "text-only checks cannot resolve package imports; use a file-based operation with the importing ontology's path",
+            ));
+        }
+        return Ok(());
+    }
     if import.name.value.trim().is_empty() {
         return Err((
             "an import path must not be empty".to_string(),
@@ -458,9 +517,31 @@ fn check_attribute(attribute: &Attribute, index: &Index<'_>, diags: &mut Vec<Dia
     if is_reserved(&name.value) {
         diags.push(reserved_error(name));
     }
-    let ty = attribute.ty.as_ref().map(|t| (t, index.resolve(&t.value)));
+    let ty = attribute.ty.as_ref().map(|t| {
+        if t.value.contains(':') {
+            diags.push(
+                Diagnostic::new(
+                    "LAT-E009",
+                    t.pos,
+                    t.len,
+                    format!(
+                        "'{}' cannot be checked: packages are not supported in this version",
+                        t.value
+                    ),
+                )
+                .with_help(
+                    "remove the package prefix and use the enum name; enums from package imports are available by plain name",
+                ),
+            );
+            (t, Resolved::Unknown)
+        } else {
+            (t, index.resolve(&t.value))
+        }
+    });
     if let Some((t, Resolved::Unknown)) = ty {
-        diags.push(unknown_type(t, name, index));
+        if !t.value.contains(':') {
+            diags.push(unknown_type(t, name, index));
+        }
     }
     // `known` is false when the type is missing or unknown, so that one mistake does not
     // produce a second, guessed error.

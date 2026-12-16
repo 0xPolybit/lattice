@@ -100,24 +100,38 @@ pub struct Schema {
     pub classes: Vec<Class>,
 }
 
-/// An entry under `imports`: a local path, a pinned Git file, or the older package form with a
-/// version range.
+/// An entry under `imports`: a local path, a pinned Git file, a package with an ecosystem and
+/// version constraint, or the older package form with a version range.
 #[derive(Debug, Clone)]
 pub struct Import {
-    /// The local path, the file path inside a Git repository, or the package name in the older form.
+    /// The local path, the file path inside a Git repository, or the package name.
     pub name: Text,
-    /// The version range of the older package form. A path or Git import has none.
+    /// The version range of the older package form. A path, Git import, or package import has none.
     pub range: Option<Text>,
     /// The Git repository URL of a pinned import.
     pub git: Option<Text>,
     /// The full commit SHA of a pinned Git import.
     pub rev: Option<Text>,
+    /// The ecosystem of a package import: `pypi` or `npm`.
+    pub ecosystem: Option<Text>,
+    /// The version constraint of a package import.
+    pub version: Option<Text>,
 }
 
 impl Import {
     /// Whether this import names a file in a Git repository.
     pub fn is_git(&self) -> bool {
         self.git.is_some()
+    }
+
+    /// Whether this import names an installed package with an ecosystem and version constraint.
+    pub fn is_package(&self) -> bool {
+        self.ecosystem.is_some() && self.version.is_some()
+    }
+
+    /// Whether this import uses the older package-range form that receives a migration error.
+    pub fn is_legacy_package(&self) -> bool {
+        self.range.is_some()
     }
 }
 
@@ -405,6 +419,8 @@ fn imports(entry: &Entry, diags: &mut Vec<Diagnostic>) -> Vec<Import> {
                 range: text(e, diags),
                 git: None,
                 rev: None,
+                ecosystem: None,
+                version: None,
             })
             .collect(),
         Value::Seq(items) => items
@@ -430,12 +446,16 @@ fn imports(entry: &Entry, diags: &mut Vec<Diagnostic>) -> Vec<Import> {
     }
 }
 
-/// One entry of the imports list: a local path, or a pinned Git file with `git`, `rev`, and `path`.
+/// One entry of the imports list: a local path, a pinned Git file with `git`, `rev`, and `path`,
+/// or a package with `package`, `ecosystem`, and `version`.
 fn import_entry(item: &Node, diags: &mut Vec<Diagnostic>) -> Option<Import> {
     let fields = mapping(item, "an import", diags)?;
     let is_git = fields
         .iter()
         .any(|field| field.key == "git" || field.key == "rev");
+    let is_package = fields
+        .iter()
+        .any(|field| matches!(field.key.as_str(), "package" | "ecosystem" | "version"));
     if is_git {
         check_keys(fields, &["git", "rev", "path"], "an import", diags);
         let git = import_field(fields, item, "git", diags)?;
@@ -446,6 +466,26 @@ fn import_entry(item: &Node, diags: &mut Vec<Diagnostic>) -> Option<Import> {
             range: None,
             git: Some(git),
             rev: Some(rev),
+            ecosystem: None,
+            version: None,
+        })
+    } else if is_package {
+        check_keys(
+            fields,
+            &["package", "ecosystem", "version"],
+            "an import",
+            diags,
+        );
+        let package = import_field(fields, item, "package", diags)?;
+        let ecosystem = import_field(fields, item, "ecosystem", diags)?;
+        let version = import_field(fields, item, "version", diags)?;
+        Some(Import {
+            name: package,
+            range: None,
+            git: None,
+            rev: None,
+            ecosystem: Some(ecosystem),
+            version: Some(version),
         })
     } else {
         check_keys(fields, &["path"], "an import", diags);
@@ -455,6 +495,8 @@ fn import_entry(item: &Node, diags: &mut Vec<Diagnostic>) -> Option<Import> {
             range: None,
             git: None,
             rev: None,
+            ecosystem: None,
+            version: None,
         })
     }
 }
@@ -476,8 +518,9 @@ fn import_field(
                     format!("an import is missing the required key '{key}'"),
                 )
                 .with_help(
-                    "write a local import as `- path: ../shared/ontology.yaml`, or a pinned import \
-                     with `git`, `rev`, and `path`",
+                    "write a local import as `- path: ../shared/ontology.yaml`, a pinned import \
+                     with `git`, `rev`, and `path`, or a package import with `package`, \
+                     `ecosystem`, and `version`",
                 ),
             );
             None

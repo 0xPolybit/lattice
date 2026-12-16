@@ -1,15 +1,17 @@
 //! Running the checks on a file, and printing the findings for people.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io::Read;
 use std::path::{Component, Path, PathBuf};
 use std::process::{Command, Output};
 
 use serde::{Deserialize, Serialize};
 
+use crate::canon;
 use crate::check;
 use crate::diagnostic::{Diagnostic, Severity};
 use crate::files::{ensure_real_directory, write_file_atomic_bytes};
+use crate::pkg::{self, Ecosystem, LockedPackage, Version, VersionReq};
 use crate::schema;
 use crate::schema::Import;
 use crate::yaml;
@@ -150,7 +152,7 @@ pub fn write_import_lock(path: &Path) -> Result<usize, LockError> {
     }
     let authored_classes = schema.classes.len();
     let authored_enums = schema.enums.len();
-    let locked_imports = resolve_imports(path, &mut schema, &mut report, GitAccess::Network);
+    let resolved = resolve_imports(path, &mut schema, &mut report, GitAccess::Network);
     load_mappings(path, &mut schema, &mut report);
     check::check_resolved(
         &schema,
@@ -165,7 +167,7 @@ pub fn write_import_lock(path: &Path) -> Result<usize, LockError> {
             error_details(&report)
         )));
     }
-    if locked_imports.is_empty() {
+    if resolved.imports.is_empty() && resolved.packages.is_empty() {
         let lock_path = import_lock_path(path);
         match std::fs::remove_file(&lock_path) {
             Ok(()) => {}
@@ -180,9 +182,16 @@ pub fn write_import_lock(path: &Path) -> Result<usize, LockError> {
         return Ok(0);
     }
 
+    let count = resolved.imports.len() + resolved.packages.len();
+    let format = if resolved.packages.is_empty() {
+        LOCK_FORMAT_2
+    } else {
+        LOCK_FORMAT_3
+    };
     let lock = ImportLock {
-        format: LOCK_FORMAT,
-        imports: locked_imports,
+        format,
+        imports: resolved.imports,
+        packages: resolved.packages,
     };
     let mut lock_bytes = serde_json::to_vec_pretty(&lock).map_err(|error| {
         LockError::Io(std::io::Error::new(
@@ -205,7 +214,7 @@ pub fn write_import_lock(path: &Path) -> Result<usize, LockError> {
             format!("cannot write {}: {error}", lock_path.display()),
         ))
     })?;
-    Ok(lock.imports.len())
+    Ok(count)
 }
 
 /// Why the ontology import lock could not be written.
@@ -226,13 +235,24 @@ impl std::fmt::Display for LockError {
 
 impl std::error::Error for LockError {}
 
-const LOCK_FORMAT: u8 = 2;
+const LOCK_FORMAT_2: u8 = 2;
+const LOCK_FORMAT_3: u8 = 3;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct ImportLock {
     format: u8,
     imports: Vec<LockedImport>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    packages: Vec<LockedPackage>,
+}
+
+/// The resolved lock entries for one project: local/Git files in traversal order and packages
+/// ordered by package name.
+#[derive(Debug, Clone, Default)]
+struct ResolvedLock {
+    imports: Vec<LockedImport>,
+    packages: Vec<LockedPackage>,
 }
 
 /// One file in the import graph. A local import records its path relative to the root ontology's
@@ -337,10 +357,10 @@ fn load_project_bytes(path: &Path, bytes: &[u8]) -> Loaded {
     }
     let authored_classes = schema.classes.len();
     let authored_enums = schema.enums.len();
-    let locked_imports = resolve_imports(path, &mut schema, &mut report, GitAccess::CacheOnly);
+    let resolved = resolve_imports(path, &mut schema, &mut report, GitAccess::CacheOnly);
     load_mappings(path, &mut schema, &mut report);
-    if !locked_imports.is_empty() {
-        verify_import_lock(path, &schema.imports, &locked_imports, &mut report);
+    if !resolved.imports.is_empty() || !resolved.packages.is_empty() {
+        verify_import_lock(path, &schema.imports, &resolved, &mut report);
     }
     check::check_resolved(
         &schema,
@@ -426,6 +446,35 @@ fn load_mappings_file(mapping_path: &Path, schema: &mut schema::Schema, report: 
     }
 }
 
+/// Parses the mappings sidecar bytes without reading the file again. Diagnostics are not given a
+/// file here; the caller names the mapping file they point into.
+fn parse_mappings_bytes(
+    bytes: &[u8],
+    mapping_path: &Path,
+    diags: &mut Vec<Diagnostic>,
+) -> Option<Vec<schema::Mapping>> {
+    let text = match std::str::from_utf8(bytes) {
+        Ok(text) => text,
+        Err(_) => {
+            diags.push(Diagnostic::new(
+                "LAT-E010",
+                crate::diagnostic::Pos::START,
+                1,
+                format!("{} is not valid UTF-8 text", mapping_path.display()),
+            ));
+            return None;
+        }
+    };
+    match yaml::read(text) {
+        Ok(root) => Some(schema::build_mappings(root.as_ref(), diags)),
+        Err(mut diagnostic) => {
+            diagnostic.message = format!("{}: {}", mapping_path.display(), diagnostic.message);
+            diags.push(diagnostic);
+            None
+        }
+    }
+}
+
 /// Whether resolving a Git import may reach the network. Only `lattice lock` may clone or fetch; every
 /// read-only command uses the cache that `lock` wrote.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -434,18 +483,30 @@ enum GitAccess {
     Network,
 }
 
-/// Resolves, validates, and adds the whole local and pinned Git import graph to the in-memory view.
+/// Resolves, validates, and adds the whole local, pinned Git, and package import graph to the
+/// in-memory view.
 fn resolve_imports(
     path: &Path,
     schema: &mut schema::Schema,
     report: &mut Report,
     git_access: GitAccess,
-) -> Vec<LockedImport> {
+) -> ResolvedLock {
     let parent = path
         .parent()
         .filter(|parent| !parent.as_os_str().is_empty())
         .unwrap_or_else(|| Path::new("."));
     let root_dir = std::fs::canonicalize(parent).unwrap_or_else(|_| normalize_path(parent));
+    let root_identity = std::fs::canonicalize(path).ok();
+    let root_label = match &root_identity {
+        Some(root) => relative_path(&root_dir, root)
+            .unwrap_or_else(|| PathBuf::from("ontology.yaml"))
+            .to_string_lossy()
+            .replace('\\', "/"),
+        None => path.file_name().map_or_else(
+            || "ontology.yaml".to_string(),
+            |name| name.to_string_lossy().into_owned(),
+        ),
+    };
     let mut state = ResolveState {
         root_dir,
         git_access,
@@ -453,27 +514,52 @@ fn resolve_imports(
         visited: HashMap::new(),
         stack: Vec::new(),
         locked: Vec::new(),
+        package_cache: HashMap::new(),
+        package_requirements: HashMap::new(),
+        package_stack: Vec::new(),
+        locked_packages: BTreeMap::new(),
     };
-    if let Ok(root) = std::fs::canonicalize(path) {
+    if let Some(root) = root_identity {
         state.stack.push(root);
     }
+    let mut class_sources = vec![root_label.clone(); schema.classes.len()];
+    let mut enum_sources = vec![root_label.clone(); schema.enums.len()];
     let mut reused = KnownTerms::default();
-    state.merge_imports(path, schema, &mut reused);
-    state.locked
+    state.merge_imports(
+        SourceSite {
+            file: path,
+            label: &root_label,
+        },
+        schema,
+        &mut class_sources,
+        &mut enum_sources,
+        &mut reused,
+        None,
+    );
+    ResolvedLock {
+        imports: state.locked,
+        packages: state.locked_packages.into_values().collect(),
+    }
 }
 
-/// The classes and enums of files that are already in the resolved view. A second path to a shared
-/// file contributes these terms to the importing file's check without adding them to the view again.
-#[derive(Default)]
+/// The classes and enums of files that are already in the resolved view, with the source label of
+/// each term so a later collision can name both sources. A second path to a shared file
+/// contributes these terms to the importing file's check without adding them to the view again.
+#[derive(Default, Clone)]
 struct KnownTerms {
     classes: Vec<schema::Class>,
+    class_sources: Vec<String>,
     enums: Vec<schema::Enum>,
+    enum_sources: Vec<String>,
 }
 
 impl KnownTerms {
     fn extend(&mut self, other: &KnownTerms) {
         self.classes.extend(other.classes.iter().cloned());
+        self.class_sources
+            .extend(other.class_sources.iter().cloned());
         self.enums.extend(other.enums.iter().cloned());
+        self.enum_sources.extend(other.enum_sources.iter().cloned());
     }
 
     fn is_empty(&self) -> bool {
@@ -481,15 +567,50 @@ impl KnownTerms {
     }
 }
 
+#[derive(Clone, Copy)]
+struct SourceSite<'a> {
+    file: &'a Path,
+    label: &'a str,
+}
+
+#[derive(Clone, Copy)]
+struct ImportSite<'a> {
+    import: &'a Import,
+    file: &'a Path,
+    label: &'a str,
+}
+
+#[derive(Clone)]
+struct PackageRequirement {
+    ecosystem: String,
+    constraint: VersionReq,
+    raw_version: String,
+    source: String,
+}
+
+#[derive(Clone)]
+struct CachedPackage {
+    version: String,
+    terms: KnownTerms,
+}
+
 struct ResolveState<'a> {
     root_dir: PathBuf,
     git_access: GitAccess,
     report: &'a mut Report,
-    /// Files whose terms are already in the resolved view, with their terms.
+    /// Files whose terms are already in the resolved view, with their terms and sources.
     visited: HashMap<PathBuf, KnownTerms>,
     /// The files on the current import path, which is how a cycle is found.
     stack: Vec<PathBuf>,
     locked: Vec<LockedImport>,
+    /// Successfully loaded packages, with the terms and version they resolved to.
+    package_cache: HashMap<String, CachedPackage>,
+    /// Every package requirement seen anywhere in the graph, for conflict and one-version checks.
+    package_requirements: HashMap<String, Vec<PackageRequirement>>,
+    /// Packages currently being loaded, which is how a package dependency cycle is found.
+    package_stack: Vec<String>,
+    /// Resolved package lock entries, ordered by name.
+    locked_packages: BTreeMap<String, LockedPackage>,
 }
 
 impl ResolveState<'_> {
@@ -497,44 +618,87 @@ impl ResolveState<'_> {
     /// import that is already resolved adds its terms to `reused` instead.
     fn merge_imports(
         &mut self,
-        source_file: &Path,
+        source: SourceSite<'_>,
         schema: &mut schema::Schema,
+        class_sources: &mut Vec<String>,
+        enum_sources: &mut Vec<String>,
         reused: &mut KnownTerms,
+        package_context: Option<&str>,
     ) {
+        let source_file = source.file;
+        let source_label = source.label;
         let imports = schema.imports.clone();
+        let mut seen_packages = HashSet::new();
         for import in &imports {
-            let Some(imported) = self.load_import(source_file, import, reused) else {
-                continue;
-            };
-            if let Some(name) = conflicting_term(schema, &imported) {
-                self.report.diagnostics.push(import_diagnostic(
-                    import,
-                    source_file,
-                    format!(
-                        "imported ontology {} repeats the term '{name}'",
-                        self.describe_source(source_file)
-                    ),
-                ));
+            if let Some(package_name) = package_context {
+                if !import.is_package() {
+                    let kind = if import.is_git() {
+                        "Git import"
+                    } else if import.is_legacy_package() {
+                        "legacy package import"
+                    } else {
+                        "local import"
+                    };
+                    self.report.diagnostics.push(import_diagnostic(
+                        import,
+                        source_file,
+                        format!(
+                            "installed package '{package_name}' may import only packages; {kind} '{}' is not allowed",
+                            import.name.value
+                        ),
+                    ));
+                    continue;
+                }
+            }
+            if import.is_package() && !seen_packages.insert(import.name.value.clone()) {
                 continue;
             }
-            schema.enums.extend(imported.enums);
-            schema.classes.extend(imported.classes);
+            let Some(imported) =
+                self.load_import(source_file, source_label, import, reused, package_context)
+            else {
+                continue;
+            };
+            let conflicts = conflicting_terms(schema, class_sources, enum_sources, &imported);
+            if !conflicts.is_empty() {
+                for (name, imported_source, existing_source) in conflicts {
+                    self.report.diagnostics.push(import_diagnostic(
+                        import,
+                        source_file,
+                        format!(
+                            "the imported ontology {imported_source} repeats the term '{name}' from {existing_source}"
+                        ),
+                    ));
+                }
+                continue;
+            }
+            schema.enums.extend(imported.enums.iter().cloned());
+            enum_sources.extend(imported.enum_sources.iter().cloned());
+            schema.classes.extend(imported.classes.iter().cloned());
+            class_sources.extend(imported.class_sources.iter().cloned());
         }
     }
 
     fn load_import(
         &mut self,
         source_file: &Path,
+        source_label: &str,
         import: &Import,
         reused: &mut KnownTerms,
-    ) -> Option<schema::Schema> {
-        if import.range.is_some() || import.name.value.trim().is_empty() {
+        package_context: Option<&str>,
+    ) -> Option<KnownTerms> {
+        if import.is_legacy_package() {
+            return None;
+        }
+        if import.is_package() {
+            return self.load_package_import(source_file, source_label, import, reused);
+        }
+        if import.name.value.trim().is_empty() {
             return None;
         }
         if import.is_git() {
             return self.load_git_import(source_file, import);
         }
-        self.load_local_import(source_file, import, reused)
+        self.load_local_import(source_file, import, reused, package_context)
     }
 
     fn load_local_import(
@@ -542,7 +706,8 @@ impl ResolveState<'_> {
         source_file: &Path,
         import: &Import,
         reused: &mut KnownTerms,
-    ) -> Option<schema::Schema> {
+        package_context: Option<&str>,
+    ) -> Option<KnownTerms> {
         if !schema::is_relative_import_path(&import.name.value) {
             return None;
         }
@@ -630,12 +795,25 @@ impl ResolveState<'_> {
             ));
             return None;
         };
+        let imported_label = self.lock_name(&identity);
+        let mut imported_class_sources = vec![imported_label.clone(); imported.classes.len()];
+        let mut imported_enum_sources = vec![imported_label.clone(); imported.enums.len()];
         if !imported.imports.is_empty() {
             let authored_classes = imported.classes.len();
             let authored_enums = imported.enums.len();
             self.stack.push(identity.clone());
             let mut reused_here = KnownTerms::default();
-            self.merge_imports(&resolved, &mut imported, &mut reused_here);
+            self.merge_imports(
+                SourceSite {
+                    file: &resolved,
+                    label: &imported_label,
+                },
+                &mut imported,
+                &mut imported_class_sources,
+                &mut imported_enum_sources,
+                &mut reused_here,
+                package_context,
+            );
             self.stack.pop();
             if reused_here.is_empty() {
                 check::check_resolved(
@@ -646,8 +824,8 @@ impl ResolveState<'_> {
                 );
             } else {
                 let mut view = imported.clone();
-                view.classes.extend(reused_here.classes);
-                view.enums.extend(reused_here.enums);
+                view.classes.extend(reused_here.classes.iter().cloned());
+                view.enums.extend(reused_here.enums.iter().cloned());
                 check::check_resolved(
                     &view,
                     authored_classes,
@@ -670,17 +848,17 @@ impl ResolveState<'_> {
             ));
             return None;
         }
-        self.visited.insert(
-            identity,
-            KnownTerms {
-                classes: imported.classes.clone(),
-                enums: imported.enums.clone(),
-            },
-        );
-        Some(imported)
+        let known = KnownTerms {
+            classes: imported.classes,
+            class_sources: imported_class_sources,
+            enums: imported.enums,
+            enum_sources: imported_enum_sources,
+        };
+        self.visited.insert(identity, known.clone());
+        Some(known)
     }
 
-    fn load_git_import(&mut self, source_file: &Path, import: &Import) -> Option<schema::Schema> {
+    fn load_git_import(&mut self, source_file: &Path, import: &Import) -> Option<KnownTerms> {
         let git = import.git.as_ref()?;
         let rev = import.rev.as_ref()?;
         if !schema::is_allowed_git_url(&git.value)
@@ -738,7 +916,381 @@ impl ResolveState<'_> {
             ));
             return None;
         }
-        Some(imported)
+        let label = format!("git {} path {}", git.value, import.name.value);
+        Some(KnownTerms {
+            classes: imported.classes.clone(),
+            class_sources: vec![label.clone(); imported.classes.len()],
+            enums: imported.enums.clone(),
+            enum_sources: vec![label; imported.enums.len()],
+        })
+    }
+
+    fn load_package_import(
+        &mut self,
+        source_file: &Path,
+        source_label: &str,
+        import: &Import,
+        reused: &mut KnownTerms,
+    ) -> Option<KnownTerms> {
+        let ecosystem_text = &import.ecosystem.as_ref()?.value;
+        let ecosystem = match Ecosystem::parse(ecosystem_text) {
+            Ok(ecosystem) => ecosystem,
+            Err(_) => return None,
+        };
+        let version_text = &import.version.as_ref()?.value;
+        let req = match VersionReq::parse(version_text) {
+            Ok(req) => req,
+            Err(_) => return None,
+        };
+        let name = import.name.value.clone();
+        if !crate::names::is_package_name(&name) {
+            return None;
+        }
+        let ecosystem_name = ecosystem.as_str();
+        if !self.record_package_requirement(
+            ImportSite {
+                import,
+                file: source_file,
+                label: source_label,
+            },
+            &name,
+            ecosystem_name,
+            &req,
+            version_text,
+        ) {
+            return None;
+        }
+        if let Some(cached) = self.package_cache.get(&name).cloned() {
+            let version = match Version::parse_exact(&cached.version) {
+                Ok(version) => version,
+                Err(_) => return None,
+            };
+            if !req.matches(&version) {
+                self.push_package_version_mismatch(
+                    import,
+                    source_file,
+                    &name,
+                    &cached.version,
+                    version_text,
+                    source_label,
+                );
+                return None;
+            }
+            reused.extend(&cached.terms);
+            return None;
+        }
+        if let Some(index) = self.package_stack.iter().position(|entry| entry == &name) {
+            let mut chain: Vec<String> = self.package_stack[index..].to_vec();
+            chain.push(name.clone());
+            self.report.diagnostics.push(import_diagnostic(
+                import,
+                source_file,
+                format!("package import cycle: {}", chain.join(" -> ")),
+            ));
+            return None;
+        }
+        let discovered = match pkg::discover(ecosystem, &name, &self.root_dir) {
+            Ok(discovered) => discovered,
+            Err(message) => {
+                self.report.diagnostics.push(import_diagnostic(
+                    import,
+                    source_file,
+                    format!("cannot load {ecosystem_name} package '{name}': {message}"),
+                ));
+                return None;
+            }
+        };
+        if discovered.name != name {
+            self.report.diagnostics.push(import_diagnostic(
+                import,
+                source_file,
+                format!(
+                    "the package metadata name '{}' does not match the imported package '{name}'",
+                    discovered.name
+                ),
+            ));
+            return None;
+        }
+        let installed_version = match Version::parse_exact(&discovered.version) {
+            Ok(version) => version,
+            Err(reason) => {
+                self.report.diagnostics.push(import_diagnostic(
+                    import,
+                    source_file,
+                    format!(
+                        "package '{name}' metadata version '{}' is invalid: {reason}",
+                        discovered.version
+                    ),
+                ));
+                return None;
+            }
+        };
+        let (authored, authored_report) = parse_bytes(&discovered.ontology_bytes);
+        let Some(authored) = authored else {
+            self.report.diagnostics.push(import_diagnostic(
+                import,
+                source_file,
+                format!(
+                    "installed package '{name}' ontology cannot be read: {}",
+                    error_details(&authored_report)
+                ),
+            ));
+            return None;
+        };
+        if authored_report.has_errors() {
+            self.report.diagnostics.push(import_diagnostic(
+                import,
+                source_file,
+                format!(
+                    "installed package '{name}' ontology has errors: {}",
+                    first_error(&authored_report)
+                ),
+            ));
+            return None;
+        }
+        let ontology_name = authored
+            .name
+            .as_ref()
+            .map_or("", |value| value.value.as_str());
+        if ontology_name != discovered.name {
+            self.report.diagnostics.push(import_diagnostic(
+                import,
+                source_file,
+                format!(
+                    "package '{}' metadata name '{}' does not match its ontology top-level name '{}'",
+                    discovered.name, discovered.name, ontology_name
+                ),
+            ));
+            return None;
+        }
+        let ontology_version = authored
+            .version
+            .as_ref()
+            .map_or("", |value| value.value.as_str());
+        if ontology_version != discovered.version {
+            self.report.diagnostics.push(import_diagnostic(
+                import,
+                source_file,
+                format!(
+                    "package '{}' metadata version '{}' does not match its ontology top-level version '{}'",
+                    discovered.name, discovered.version, ontology_version
+                ),
+            ));
+            return None;
+        }
+        if !req.matches(&installed_version) {
+            self.push_package_version_mismatch(
+                import,
+                source_file,
+                &name,
+                &discovered.version,
+                version_text,
+                source_label,
+            );
+            return None;
+        }
+        let mappings = match &discovered.mappings {
+            Some(mapping_file) => {
+                let mut mapping_diags = Vec::new();
+                let parsed = parse_mappings_bytes(
+                    &mapping_file.bytes,
+                    &mapping_file.path,
+                    &mut mapping_diags,
+                );
+                for diagnostic in &mut mapping_diags {
+                    if diagnostic.file.is_none() {
+                        diagnostic.file = Some(mapping_file.path.clone());
+                    }
+                }
+                let mapping_report = Report {
+                    diagnostics: mapping_diags,
+                };
+                if parsed.is_none() || mapping_report.has_errors() {
+                    self.report.diagnostics.push(import_diagnostic(
+                        import,
+                        source_file,
+                        format!(
+                            "installed package '{name}' mappings.yaml has errors: {}",
+                            first_error(&mapping_report)
+                        ),
+                    ));
+                    return None;
+                }
+                parsed.unwrap_or_default()
+            }
+            None => Vec::new(),
+        };
+        let canonical = canon::canonical_text(&authored);
+        let digest = pkg::package_digest(&canonical, &mappings);
+        let authored_classes = authored.classes.len();
+        let authored_enums = authored.enums.len();
+        let mut package_schema = authored;
+        let ontology_location = relative_path(&self.root_dir, &discovered.ontology_path)
+            .map(|path| path.to_string_lossy().replace('\\', "/"))
+            .unwrap_or_else(|| discovered.ontology_path.display().to_string());
+        let package_label = format!(
+            "package '{}' ({}) at {}",
+            discovered.name, ecosystem_name, ontology_location
+        );
+        let mut package_class_sources = vec![package_label.clone(); package_schema.classes.len()];
+        let mut package_enum_sources = vec![package_label.clone(); package_schema.enums.len()];
+        let errors_before = self.report.diagnostics.len();
+        self.package_stack.push(name.clone());
+        let mut reused_here = KnownTerms::default();
+        self.merge_imports(
+            SourceSite {
+                file: &discovered.ontology_path,
+                label: &package_label,
+            },
+            &mut package_schema,
+            &mut package_class_sources,
+            &mut package_enum_sources,
+            &mut reused_here,
+            Some(&name),
+        );
+        self.package_stack.pop();
+        if self.report.diagnostics[errors_before..]
+            .iter()
+            .any(|diagnostic| diagnostic.severity() == Severity::Error)
+        {
+            return None;
+        }
+        let mut view = package_schema.clone();
+        view.classes.extend(reused_here.classes.iter().cloned());
+        view.enums.extend(reused_here.enums.iter().cloned());
+        let mut package_report = Report::default();
+        check::check_resolved(
+            &view,
+            authored_classes,
+            authored_enums,
+            &mut package_report.diagnostics,
+        );
+        if !mappings.is_empty() {
+            view.mappings = mappings;
+            let mapping_start = package_report.diagnostics.len();
+            check::check_mappings(&view, &mut package_report.diagnostics);
+            if let Some(mapping_file) = &discovered.mappings {
+                for diagnostic in &mut package_report.diagnostics[mapping_start..] {
+                    if diagnostic.file.is_none() {
+                        diagnostic.file = Some(mapping_file.path.clone());
+                    }
+                }
+            }
+        }
+        if package_report.has_errors() {
+            self.report.diagnostics.push(import_diagnostic(
+                import,
+                source_file,
+                format!(
+                    "installed package '{name}' has errors: {}",
+                    first_error(&package_report)
+                ),
+            ));
+            return None;
+        }
+        let terms = KnownTerms {
+            classes: package_schema.classes,
+            class_sources: package_class_sources,
+            enums: package_schema.enums,
+            enum_sources: package_enum_sources,
+        };
+        self.package_cache.insert(
+            name.clone(),
+            CachedPackage {
+                version: discovered.version.clone(),
+                terms: terms.clone(),
+            },
+        );
+        self.locked_packages.insert(
+            name.clone(),
+            LockedPackage {
+                name,
+                ecosystem: ecosystem_name.to_string(),
+                version: discovered.version,
+                digest,
+            },
+        );
+        Some(terms)
+    }
+
+    fn record_package_requirement(
+        &mut self,
+        site: ImportSite<'_>,
+        name: &str,
+        ecosystem: &str,
+        req: &VersionReq,
+        raw_version: &str,
+    ) -> bool {
+        let import = site.import;
+        let source_file = site.file;
+        let source_label = site.label;
+        if let Some(prior) = self.package_requirements.get(name) {
+            for previous in prior {
+                if previous.ecosystem != ecosystem {
+                    self.report.diagnostics.push(import_diagnostic(
+                        import,
+                        source_file,
+                        format!(
+                            "package '{name}' is imported as {} by {} and as {} by {}; one package name must use one ecosystem",
+                            previous.ecosystem, previous.source, ecosystem, source_label
+                        ),
+                    ));
+                    return false;
+                }
+                if !previous.constraint.compatible(req) {
+                    self.report.diagnostics.push(import_diagnostic(
+                        import,
+                        source_file,
+                        format!(
+                            "package '{name}' has conflicting version constraints: '{}' required by {} and '{}' required by {}",
+                            previous.raw_version, previous.source, raw_version, source_label
+                        ),
+                    ));
+                    return false;
+                }
+            }
+        }
+        self.package_requirements
+            .entry(name.to_string())
+            .or_default()
+            .push(PackageRequirement {
+                ecosystem: ecosystem.to_string(),
+                constraint: req.clone(),
+                raw_version: raw_version.to_string(),
+                source: source_label.to_string(),
+            });
+        true
+    }
+
+    fn push_package_version_mismatch(
+        &mut self,
+        import: &Import,
+        source_file: &Path,
+        name: &str,
+        installed_version: &str,
+        raw_version: &str,
+        source_label: &str,
+    ) {
+        let mut others = Vec::new();
+        if let Some(requirements) = self.package_requirements.get(name) {
+            for requirement in requirements {
+                if requirement.source != source_label {
+                    others.push(format!(
+                        "'{}' by {}",
+                        requirement.raw_version, requirement.source
+                    ));
+                }
+            }
+        }
+        let mut message = format!(
+            "package '{name}' version {installed_version} does not satisfy version '{raw_version}' required by {source_label}"
+        );
+        if !others.is_empty() {
+            message.push_str(&format!("; it is also required as {}", others.join(", ")));
+        }
+        self.report
+            .diagnostics
+            .push(import_diagnostic(import, source_file, message));
     }
 
     /// Returns the cached repository for `url`. Only `lattice lock` clones or fetches and checks out the
@@ -949,31 +1501,58 @@ impl ResolveState<'_> {
             .to_string_lossy()
             .replace('\\', "/")
     }
-
-    fn describe_source(&self, source_file: &Path) -> String {
-        self.lock_name(source_file)
-    }
 }
 
-fn conflicting_term(schema: &schema::Schema, imported: &schema::Schema) -> Option<String> {
-    imported
-        .classes
-        .iter()
-        .map(|class| class.name.value.as_str())
-        .find(|name| schema.classes.iter().any(|class| class.name.value == *name))
-        .or_else(|| {
-            imported
-                .enums
-                .iter()
-                .map(|enum_def| enum_def.name.value.as_str())
-                .find(|name| {
-                    schema
-                        .enums
-                        .iter()
-                        .any(|enum_def| enum_def.name.value == *name)
-                })
-        })
-        .map(str::to_string)
+/// Finds every class or enum term in `imported` that already exists in `schema`. Class and enum
+/// namespaces are separate, and each result carries the imported and existing source labels.
+fn conflicting_terms(
+    schema: &schema::Schema,
+    class_sources: &[String],
+    enum_sources: &[String],
+    imported: &KnownTerms,
+) -> Vec<(String, String, String)> {
+    let mut conflicts = Vec::new();
+    for (index, class) in imported.classes.iter().enumerate() {
+        if let Some(position) = schema
+            .classes
+            .iter()
+            .position(|existing| existing.name.value == class.name.value)
+        {
+            let imported_source = imported
+                .class_sources
+                .get(index)
+                .cloned()
+                .unwrap_or_else(|| "an imported ontology".to_string());
+            let existing_source = class_sources
+                .get(position)
+                .cloned()
+                .unwrap_or_else(|| "this ontology".to_string());
+            conflicts.push((class.name.value.clone(), imported_source, existing_source));
+        }
+    }
+    for (index, enum_def) in imported.enums.iter().enumerate() {
+        if let Some(position) = schema
+            .enums
+            .iter()
+            .position(|existing| existing.name.value == enum_def.name.value)
+        {
+            let imported_source = imported
+                .enum_sources
+                .get(index)
+                .cloned()
+                .unwrap_or_else(|| "an imported ontology".to_string());
+            let existing_source = enum_sources
+                .get(position)
+                .cloned()
+                .unwrap_or_else(|| "this ontology".to_string());
+            conflicts.push((
+                enum_def.name.value.clone(),
+                imported_source,
+                existing_source,
+            ));
+        }
+    }
+    conflicts
 }
 
 /// Accepts a real cache folder inside `root`, creating it when `create` is set. A link, a folder that
@@ -1224,7 +1803,7 @@ fn normalize_path(path: &Path) -> PathBuf {
 fn verify_import_lock(
     ontology_path: &Path,
     imports: &[Import],
-    actual: &[LockedImport],
+    actual: &ResolvedLock,
     report: &mut Report,
 ) {
     let lock_path = import_lock_path(ontology_path);
@@ -1263,12 +1842,15 @@ fn verify_import_lock(
         }
     };
     let lock = match serde_json::from_slice::<ImportLock>(&bytes) {
-        Ok(lock) if lock.format == LOCK_FORMAT => lock,
-        Ok(_) => {
+        Ok(lock) if matches!(lock.format, LOCK_FORMAT_2 | LOCK_FORMAT_3) => lock,
+        Ok(lock) => {
             report.diagnostics.push(lock_diagnostic(
                 first,
                 ontology_path,
-                "ontology.lock.json has an unsupported format version",
+                format!(
+                    "ontology.lock.json has an unsupported format version {}",
+                    lock.format
+                ),
             ));
             return;
         }
@@ -1281,17 +1863,85 @@ fn verify_import_lock(
             return;
         }
     };
-    if lock.imports.as_slice() != actual {
-        let detail = lock_difference(&lock.imports, actual)
-            .map_or_else(String::new, |detail| format!(" ({detail})"));
+    if lock.format == LOCK_FORMAT_2 {
+        if !actual.packages.is_empty() {
+            let names = actual
+                .packages
+                .iter()
+                .map(|package| package.name.as_str())
+                .collect::<Vec<_>>()
+                .join(", ");
+            report.diagnostics.push(lock_diagnostic(
+                first,
+                ontology_path,
+                format!(
+                    "ontology.lock.json format 2 cannot record packages and is missing package entries for {names}; run `lattice lock` to write format 3"
+                ),
+            ));
+            return;
+        }
+        if !lock.packages.is_empty() {
+            report.diagnostics.push(lock_diagnostic(
+                first,
+                ontology_path,
+                "ontology.lock.json format 2 cannot contain package entries; run `lattice lock` to upgrade to format 3",
+            ));
+            return;
+        }
+    }
+    let mut details = Vec::new();
+    if lock.imports != actual.imports {
+        match lock_difference(&lock.imports, &actual.imports) {
+            Some(detail) => details.push(detail),
+            None => details.push("import entries changed".to_string()),
+        }
+    }
+    if let Some(detail) = package_lock_difference(&lock.packages, &actual.packages) {
+        details.push(detail);
+    } else if lock.packages != actual.packages {
+        details.push("package entries changed order".to_string());
+    }
+    if !details.is_empty() {
         report.diagnostics.push(lock_diagnostic(
             first,
             ontology_path,
             format!(
-                "ontology.lock.json does not match the current imports or their contents{detail}"
+                "ontology.lock.json does not match the current imports or their contents ({})",
+                details.join("; ")
             ),
         ));
     }
+}
+
+/// The first difference between the locked package entries and the resolved packages.
+fn package_lock_difference(locked: &[LockedPackage], actual: &[LockedPackage]) -> Option<String> {
+    for entry in actual {
+        match locked.iter().find(|package| package.name == entry.name) {
+            None => return Some(format!("missing package entry for {}", entry.name)),
+            Some(package) if package.ecosystem != entry.ecosystem => {
+                return Some(format!(
+                    "ecosystem changed for package {} from {} to {}",
+                    entry.name, package.ecosystem, entry.ecosystem
+                ))
+            }
+            Some(package) if package.version != entry.version => {
+                return Some(format!(
+                    "version changed for package {} from {} to {}",
+                    entry.name, package.version, entry.version
+                ))
+            }
+            Some(package) if package.digest != entry.digest => {
+                return Some(format!("content changed for package {}", entry.name))
+            }
+            Some(_) => {}
+        }
+    }
+    for entry in locked {
+        if !actual.iter().any(|package| package.name == entry.name) {
+            return Some(format!("stale entry for package {}", entry.name));
+        }
+    }
+    None
 }
 
 /// The first difference between the lock and the resolved graph, for a message that names the file.
@@ -1350,13 +2000,16 @@ fn verify_no_imports_lock(ontology_path: &Path, report: &mut Report) {
         }
     };
     let message = match serde_json::from_slice::<ImportLock>(&bytes) {
-        Ok(lock) if lock.format != LOCK_FORMAT => {
+        Ok(lock) if !matches!(lock.format, LOCK_FORMAT_2 | LOCK_FORMAT_3) => {
             "ontology.lock.json has an unsupported format version".to_string()
         }
-        Ok(lock) if lock.imports.is_empty() => return,
+        Ok(lock) if lock.format == LOCK_FORMAT_2 && !lock.packages.is_empty() => {
+            "ontology.lock.json format 2 cannot contain package entries".to_string()
+        }
+        Ok(lock) if lock.imports.is_empty() && lock.packages.is_empty() => return,
         Ok(lock) => format!(
             "ontology.lock.json lists {} import(s), but the ontology imports nothing",
-            lock.imports.len()
+            lock.imports.len() + lock.packages.len()
         ),
         Err(_) => "ontology.lock.json is invalid".to_string(),
     };
