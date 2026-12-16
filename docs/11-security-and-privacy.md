@@ -11,7 +11,7 @@ Lattice is a local tool. Most of its security comes from what it refuses to do: 
 3. **Data is data.** Schemas, records, documents, and model output are never executed.
 4. **Writes stay inside the project.** Lattice writes to the project folder, the `.lattice` folder inside it, and the explicit output paths the user gives.
 5. **Secrets come from the environment.** They never go into a project file, a log, or a cache.
-6. **The user chooses the network.** Lattice connects only to a model provider or a plugin the user has configured.
+6. **The user chooses the network.** Lattice connects only to a model provider the user has configured. Local MCP is read-only and uses no network. No plugin support is implemented; the deferred plugin design is in [09](09-sources-and-plugins.md).
 7. **Agent access is read-only.** `lattice mcp` serves a closed set of six read-only tools over local stdio, takes the project from the working directory, writes nothing, and accepts no consent, provider, review, or path arguments ([20](20-mcp-server.md)).
 
 ## Threats and controls
@@ -21,7 +21,7 @@ Lattice is a local tool. Most of its security comes from what it refuses to do: 
 | Prompt injection | A document tells the model to add a class named "Admin" | The model's output is validated, and every proposal must quote its source. Injected instructions are only text. |
 | Fabricated evidence | The model invents a quote | Quotes must appear verbatim in the source. Unverified proposals are rejected. |
 | Malicious schema | A YAML file that expands enormously (a "YAML bomb") | Limits on file size, nesting depth, and alias expansion. Tested with known bomb files. |
-| Malicious plugin | A plugin reads files it should not | Plugins are shown and confirmed before first use. They are not sandboxed in version 1, and this is stated. |
+| Malicious plugin | A plugin reads files it should not | No plugin support is implemented; plugins are deferred unless a user asks. Any future plugin design would be unsandboxed, should require confirmation before first use, and must say so in its documentation ([09](09-sources-and-plugins.md)). |
 | Path tricks | Record data or lock files escape through a symlinked directory | The record store refuses symlinked `.lattice/` and `data/` directories, and refuses symlinked or hard-linked log files. Explicit output paths are checked against the project folder before any write. |
 | Secret leakage | An API key ends up in a committed file | Provider keys are read from the environment and sent in the HTTP authorization header; Lattice does not write them to project files. |
 | Data exposure to a provider | Personal documents sent to a remote model | Consent on every run. The prompt lists source files and sizes; local providers keep requests on the machine. |
@@ -44,7 +44,7 @@ Records about people are personal data. Lattice does not encrypt them. The prote
 | Dependencies | Permissive licences only: MIT, Apache-2.0, BSD, ISC, Unicode-3.0, or CDLA-Permissive-2.0 (used by HTTPS root certificates). Automated enforcement with `cargo deny` is planned. |
 | Other tools in the research | Read for ideas only. No code is copied from them. This includes Ontexus (PolyForm Noncommercial) and the memory-paper code, which has no licence. |
 | owlready2 | Not used. It is LGPL-3.0, which conflicts with the permissive policy. |
-| Ontology packages | Each package keeps its own licence. Lattice shows the licence of each imported package in `lattice graph`. |
+| Ontology packages | Each package keeps its own licence. Lattice does not currently report imported package licences, and there is no `lattice graph` command; inspect package metadata with the normal ecosystem tools. |
 
 ## Supply chain
 

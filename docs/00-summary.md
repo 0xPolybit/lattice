@@ -1,6 +1,6 @@
 # 00 · Summary
 
-> **Status:** blueprint v1.1 · Phase 0 feature implementation complete · Phase 01 in progress; the warm million-record query target is met and AI proxy checks are documented (see [roadmap](13-roadmap-and-decisions.md))
+> **Status:** blueprint v1.1 · Phase 0 feature implementation complete · Phase 01 in progress · Phase 03 exit checks locally verified with remote CI pending (see [roadmap](13-roadmap-and-decisions.md))
 
 ## What it is
 
@@ -42,9 +42,10 @@ The Phase 1 record commands `add record`, `link`, `unlink`, `delete`, `check-dat
 
 - **A schema language** with classes, attributes, relations, enums, inheritance, and simple constraints (`required`, `unique`, `pattern`, `min`, `max`, `many`).
 - **Friendly checks**, with "did you mean" hints.
-- **Exports** to OWL (Turtle), SHACL shapes, JSON Schema, Python dataclasses, TypeScript interfaces, Markdown documentation, and a one-way LinkML projection. LinkML interoperability remains to be checked in its own tools.
+- **Exports** to OWL (Turtle), SHACL shapes, JSON Schema, Python dataclasses, TypeScript interfaces, Markdown documentation, and a one-way LinkML projection. LinkML 1.12.1's `linkml-lint` loaded the shop export with no errors ([19](19-phase02-implementation.md)).
 - **Records** stored as plain JSON Lines files in your project, so git can track them. Validated writes, `check-data`, CSV/JSON import, queries, and forget are implemented. Local files, ChatGPT/Slack JSON exports, Git revisions, and PDF text can be ingested as JSON Lines for drafting.
-- **Packages (planned for Phase 3).** An ontology will be an ordinary PyPI, npm, or crates package. Other packages will depend on it by name. Lattice will resolve it from what is installed, or from a folder or a git repository.
+- **Packages.** Ontologies travel in ordinary installed PyPI or npm packages, with the package name, ecosystem, and exact or caret constraint declared in `imports`. `lattice pkg add`, `pkg check`, and `pkg update` resolve installed packages offline and check them against one committed `ontology.lock.json` (format 3 when packages are present); Lattice never installs, runs package code, or calls a registry ([06](06-packages-and-networks.md), [21](21-packages.md)). Cargo crates are not resolved as ontology packages in this version.
+- **Optional external reasoner workflow.** Run `lattice check` and `lattice export owl`, then load the OWL file into Protégé, Open Ontologies, or another external tool. Lattice does not embed or invoke a reasoner; see [22](22-external-reasoner.md).
 - **Diff.** Classifies changes as breaking, additive, or cosmetic, and can fail a build on a breaking change.
 - **Optional ontology drafting.** The offline heuristic baseline, Ollama, OpenAI-compatible models, and evidence-backed review are available. Every proposal quotes its source; remote models require consent on every run.
 - **Python, Node, and Rust libraries**, plus one command-line tool. All three behave the same.
@@ -53,7 +54,7 @@ The Phase 1 record commands `add record`, `link`, `unlink`, `delete`, `check-dat
 
 - No server, accounts, or web app. A browser playground may come later.
 - No enterprise features: access control, audit ledger, multi-tenancy, data residency, or federation. These are archived in [later/](later/README.md).
-- No full OWL reasoning. Lattice checks its own rules. External reasoners can run on the exports.
+- No full OWL reasoning. Lattice checks its own rules. External reasoners can be run on the exports by the user ([22](22-external-reasoner.md)).
 - No automatic publishing. You publish with the tools you already use.
 
 ## How it is built
@@ -65,14 +66,14 @@ A Rust core does the parsing, checking, exporting, and querying, so it is fast a
 On 2026-11-28 the project owner agreed with each recommendation. The full records are in [14](14-decisions.md).
 
 1. **Name.** The project is Lattice. The packages are `lattice-ontology`, and the command is `lattice`. A trademark search comes before launch.
-2. **Schema language.** Lattice has its own simple YAML language. The initial plan placed LinkML export in Phase 4; a one-way projection is now part of Phase 02 work, with own-tool verification still open.
+2. **Schema language.** Lattice has its own simple YAML language. The initial plan placed LinkML export in Phase 4; a one-way projection was implemented and own-tool checked in Phase 02 ([19](19-phase02-implementation.md)).
 3. **First audience.** App developers first, then domain experts, then small teams. Enterprise is deferred.
 4. **Licence.** The project keeps the MIT licence.
 5. **AI drafting.** Off by default. Local models come first. A hosted model needs consent on every run.
 
 ## Status
 
-The Phase 0 feature implementation is complete. Run `python scripts/test_local.py` for the local Rust suite and shop CLI/golden-export smoke check; it needs Python's standard library and a stable Rust toolchain, without the Python or Node binding setup. The [roadmap status](13-roadmap-and-decisions.md#current-phase-0-status) separates implementation from CI, release, and user-validation work. The current Phase 02 identity and mapping work, with its remaining conformance checks, is tracked in [18](18-development-plan.md#4--phase-02--ontology-reuse).
+The Phase 0 feature implementation and the Phase 01-02 core are complete. Run `python scripts/test_local.py` for the local Rust suite, shop CLI/golden-export smoke check, and example competency questions; it needs Python's standard library and a stable Rust toolchain, without the Python or Node binding setup. Phase 03 exit checks are locally verified with remote CI pending commit and review; details are in [18](18-development-plan.md#5--phase-03--narrow-integrations-on-evidence) and [13](13-roadmap-and-decisions.md).
 
-- **Implemented:** the parser was selected by a spike (ADR-011 in [14](14-decisions.md)); the schema reader, checker, all Phase 0 commands, six exporters, and Rust, Python, and Node APIs are present. The error corpus currently exercises all 20 error codes and requires every error diagnostic to have a non-empty hint. The CI workflow builds from source on Linux, macOS, and Windows.
-- **Still open:** the CI workflow must be confirmed green on GitHub; two new users still need to try the tutorial; and the packages remain unpublished. The OWL export has been opened in Protégé 5.6.9 on Windows. Details and status are in [13](13-roadmap-and-decisions.md#current-phase-0-status).
+- **Implemented:** the parser was selected by a spike (ADR-011 in [14](14-decisions.md)); the schema reader, checker, all Phase 0 commands, seven exporters, and Rust, Python, and Node APIs are present. The error corpus exercises all 20 error codes and requires every error diagnostic to have a non-empty hint. The read-only MCP server and package commands are implemented, and the CI workflow builds from source on Linux, macOS, and Windows. The OWL export has been opened in Protégé 5.6.9 on Windows.
+- **Open external items:** packages remain unpublished; registry publication and install checks are owner-gated; remote CI for the current branch is pending; and a model-provider comparison or real human usability study remains optional later evidence. No human usability or team-study claim is made; see [13](13-roadmap-and-decisions.md) and [18](18-development-plan.md).
