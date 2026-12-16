@@ -1,6 +1,6 @@
 # Lattice · blueprint (plug-and-play)
 
-> **Status:** blueprint v1.2 · Phase 01 in progress · Phase 03 implementation and verification complete (remote CI passed on PR #4, commit `f680466`, [run 49846639557](https://github.com/0xPolybit/lattice/actions/runs/49846639557)) · the read-only MCP server and offline package commands/fixtures are implemented; the external-reasoner workflow is documented only · the earlier product (Phases 0 to 2 as built) is summarized in [13](13-roadmap-and-decisions.md) · forward work is in [18](18-development-plan.md) · the enterprise-first draft is archived in [later/](later/README.md)
+> **Status:** blueprint v1.2 · Phase 01 in progress · Phase 03 implementation and verification complete (remote CI passed on PR #4, commit `f680466`, [run 49846639557](https://github.com/0xPolybit/lattice/actions/runs/49846639557)) · the read-only MCP server and offline package commands/fixtures are implemented; the external-reasoner workflow is documented only · Phase 04 (conditional stores and extensions) remains conditional and unstarted; its planning artifact is [24](24-conditional-extensions-plan.md) · the earlier product (Phases 0 to 2 as built) is summarized in [13](13-roadmap-and-decisions.md) · forward work is in [18](18-development-plan.md) · the enterprise-first draft is archived in [later/](later/README.md)
 
 Lattice is a small tool for designing ontologies. You describe your domain in a simple YAML file, Lattice checks it, and exports it to the formats other tools use. Phase 1 JSONL record writes, data validation, CSV/JSON import, query, and forget are implemented. The one-million-operation benchmark is recorded. The owner accepted four AI usability judgments in place of the planned new-user sessions; these are not human test results. See the [AI usability report](phase1-ai-usability.md). The packages are not published yet; Lattice builds from source and needs no server or account. The read-only MCP server (`lattice mcp`) is implemented ([20](20-mcp-server.md)), and offline package imports, locking, and verification are implemented ([21](21-packages.md)). The optional external-reasoner workflow is documented only in [22](22-external-reasoner.md); Lattice does not embed or invoke a reasoner. Phase 03 implementation and verification are complete: local checks passed and remote CI passed on commit `f680466` in [run 49846639557](https://github.com/0xPolybit/lattice/actions/runs/49846639557); see the [verification record](23-phase03-verification.md).
 
@@ -42,6 +42,7 @@ For implementation progress, the Phase 03 verification record, and remaining ext
 30. [21 · Packages and team sharing](21-packages.md)
 31. [22 · External reasoner workflow (optional)](22-external-reasoner.md)
 32. [23 · Phase 03 verification record](23-phase03-verification.md)
+33. [24 · Phase 04 conditional extensions plan (planning only; unstarted)](24-conditional-extensions-plan.md)
 
 ## Conventions
 
