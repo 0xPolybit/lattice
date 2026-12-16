@@ -1,0 +1,16 @@
+{
+  "name": "acme-workforce-ontology",
+  "version": "0.4.0",
+  "description": "Shared employment terms for the fictional Acme HR team.",
+  "license": "MIT",
+  "lattice": "ontology/ontology.yaml",
+  "files": [
+    "ontology",
+    "README.md"
+  ],
+  "keywords": [
+    "ontology",
+    "lattice",
+    "example"
+  ]
+}

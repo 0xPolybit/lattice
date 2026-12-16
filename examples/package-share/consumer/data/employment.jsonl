@@ -1,0 +1,3 @@
+{"op":"put","class":"Employment","id":"employment-ada","attrs":{"role":"Ontologist","started_on":"2026-12-01"},"at":"2026-12-01T09:10:00Z","source":"example:package-share"}
+{"op":"link","class":"Employment","id":"employment-ada","relation":"person","to":"person-ada","at":"2026-12-01T09:10:01Z","source":"example:package-share"}
+{"op":"link","class":"Employment","id":"employment-ada","relation":"organization","to":"org-analytical","at":"2026-12-01T09:10:02Z","source":"example:package-share"}
