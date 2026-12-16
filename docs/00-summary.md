@@ -1,6 +1,6 @@
 # 00 · Summary
 
-> **Status:** blueprint v1.1 · Phase 0 feature implementation complete · Phase 01 in progress · Phase 03 exit checks locally verified with remote CI pending (see [roadmap](13-roadmap-and-decisions.md))
+> **Status:** blueprint v1.1 · Phase 0 feature implementation complete · Phase 01 in progress · Phase 03 implementation and verification complete (CI passed on commit `f680466`, [run 49846639557](https://github.com/0xPolybit/lattice/actions/runs/49846639557)) (see [roadmap](13-roadmap-and-decisions.md))
 
 ## What it is
 
@@ -73,7 +73,7 @@ On 2026-11-28 the project owner agreed with each recommendation. The full record
 
 ## Status
 
-The Phase 0 feature implementation and the Phase 01-02 core are complete. Run `python scripts/test_local.py` for the local Rust suite, shop CLI/golden-export smoke check, and example competency questions; it needs Python's standard library and a stable Rust toolchain, without the Python or Node binding setup. Phase 03 exit checks are locally verified with remote CI pending commit and review; details are in [18](18-development-plan.md#5--phase-03--narrow-integrations-on-evidence) and [13](13-roadmap-and-decisions.md).
+The Phase 0 feature implementation and the Phase 01-02 core are complete. Run `python scripts/test_local.py` for the local Rust suite, shop CLI/golden-export smoke check, and example competency questions; it needs Python's standard library and a stable Rust toolchain, without the Python or Node binding setup. Phase 03 implementation and verification are complete: local checks passed and remote CI passed on commit `f680466` in [run 49846639557](https://github.com/0xPolybit/lattice/actions/runs/49846639557); details are in [18](18-development-plan.md#5--phase-03--narrow-integrations-on-evidence), [13](13-roadmap-and-decisions.md), and [23](23-phase03-verification.md).
 
 - **Implemented:** the parser was selected by a spike (ADR-011 in [14](14-decisions.md)); the schema reader, checker, all Phase 0 commands, seven exporters, and Rust, Python, and Node APIs are present. The error corpus exercises all 20 error codes and requires every error diagnostic to have a non-empty hint. The read-only MCP server and package commands are implemented, and the CI workflow builds from source on Linux, macOS, and Windows. The OWL export has been opened in Protégé 5.6.9 on Windows.
-- **Open external items:** packages remain unpublished; registry publication and install checks are owner-gated; remote CI for the current branch is pending; and a model-provider comparison or real human usability study remains optional later evidence. No human usability or team-study claim is made; see [13](13-roadmap-and-decisions.md) and [18](18-development-plan.md).
+- **Open external items:** packages remain unpublished; registry publication and install checks are owner-gated; the three-clone package check is an automated local simulation, not human team use; and a model-provider comparison or real human usability study remains optional later evidence. No human usability or team-study claim is made; see [13](13-roadmap-and-decisions.md) and [18](18-development-plan.md).

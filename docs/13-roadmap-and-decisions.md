@@ -1,6 +1,6 @@
 # 13 · Roadmap and decisions
 
-> **Status:** blueprint v1.2 · Phase 01 in progress · Phase 03 exit checks locally verified with remote CI pending · the read-only MCP server and offline package commands/fixtures are implemented · external-reasoner workflow documented only · the pre-Phase 01 product is described below as Phases 0 to 2 · forward work is in [18](18-development-plan.md)
+> **Status:** blueprint v1.2 · Phase 01 in progress · Phase 03 implementation and verification complete (remote CI passed on PR #4, commit `f680466`, [run 49846639557](https://github.com/0xPolybit/lattice/actions/runs/49846639557)) · the read-only MCP server and offline package commands/fixtures are implemented · external-reasoner workflow documented only · the pre-Phase 01 product is described below as Phases 0 to 2 · forward work is in [18](18-development-plan.md)
 
 ## 1 · Decisions made
 
@@ -30,7 +30,7 @@ Enterprise features remain deferred ([later/](later/README.md)). The LinkML expo
 
 Each phase ends when its exit criteria pass, not when a date arrives. Numbers are targets to test, not promises.
 
-The project has entered Phase 01. The sections below record the earlier product and its phase status. Current work and decisions from Phase 01 onward are in [18 · Development plan](18-development-plan.md), which replaces the Phase 3 and Phase 4 entries here. The first Phase 03 integration, the read-only stdio MCP server (`lattice mcp`), is implemented; its boundary is in ADR-017 and [20](20-mcp-server.md). Offline package resolution, the package commands, and package-sharing fixtures are also implemented ([06](06-packages-and-networks.md), [21](21-packages.md)). The optional external-reasoner workflow is documented only in [22](22-external-reasoner.md) (ADR-019), with no reasoner execution integration or dependency; declarative metrics and actions remain untriggered (ADR-020). Phase 03 exit checks are locally verified with remote CI pending commit and review.
+The project has entered Phase 01. The sections below record the earlier product and its phase status. Current work and decisions from Phase 01 onward are in [18 · Development plan](18-development-plan.md), which replaces the Phase 3 and Phase 4 entries here. The first Phase 03 integration, the read-only stdio MCP server (`lattice mcp`), is implemented; its boundary is in ADR-017 and [20](20-mcp-server.md). Offline package resolution, the package commands, and package-sharing fixtures are also implemented ([06](06-packages-and-networks.md), [21](21-packages.md)). The optional external-reasoner workflow is documented only in [22](22-external-reasoner.md) (ADR-019), with no reasoner execution integration or dependency; declarative metrics and actions remain untriggered (ADR-020). Phase 03 implementation and verification are complete: local checks passed and remote CI passed on commit `f680466` in [run 49846639557](https://github.com/0xPolybit/lattice/actions/runs/49846639557) ([verification record](23-phase03-verification.md)).
 
 ### Phase 0 · Language and command line
 

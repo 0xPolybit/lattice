@@ -1,6 +1,6 @@
 # 21 · Packages and team sharing
 
-> **Status:** implemented 2026-12-16 · offline fixtures and automated team-sharing verification · remote CI pending · decisions: ADR-003, ADR-008, ADR-018
+> **Status:** implemented 2026-12-16 · offline fixtures and automated team-sharing verification · CI passed on commit `f680466` ([run 49846639557](https://github.com/0xPolybit/lattice/actions/runs/49846639557)) · decisions: ADR-003, ADR-008, ADR-018 · verification record: [23](23-phase03-verification.md)
 
 This guide is for authors and small teams sharing ontologies as ordinary Python or npm packages. It
 shows how package metadata, imports, the committed format 3 lock, `pkg add/check/update`, package
@@ -364,9 +364,10 @@ The runner verifies:
 This three-clone test is an **automated local simulation** of three team members sharing a package
 through Git. It is **not a human team study**, does not run GitHub Actions or any remote service,
 and is **not registry publication**. `scripts/test_local.py --ci-core` invokes the same runner as
-part of the core CI job on Linux, macOS, and Windows; remote CI for a change is pending until the
-change is pushed and that workflow run completes. The runner itself requires no external network
-and no registry access.
+part of the core CI job on Linux, macOS, and Windows. The Phase 03 change passed that core job on
+Linux, macOS, and Windows in [run 49846639557](https://github.com/0xPolybit/lattice/actions/runs/49846639557)
+on commit `f680466`; future changes are verified when their own workflow run completes. The runner
+itself requires no external network and no registry access.
 
 ## Limits
 

@@ -220,7 +220,7 @@ Package imports use the list form with `package`, `ecosystem` (`pypi` or `npm`),
 
 **Alternatives rejected.** *A separate `lattice.lock` with `[sources]` overrides.* It duplicates the import graph, creates a second source of truth, and conflicts with the implemented offline lock contract. *Package-prefixed names or loading package code.* Plain names match local/Git imports and collisions are already diagnosable; running package code would widen the trust boundary.
 
-**Verification (2026-12-16).** The Phase 03 package-sharing checks have checked-in fixtures in `examples/package-share/` and a standard-library offline runner in `scripts/test_packages.py`, documented in [21](21-packages.md). The runner verifies both ecosystems, the package-to-package dependency, and changed installed ontology or mappings detection against the format 3 lock, and simulates three team members with three local Git clones plus a clean CI-style clone. That simulation is automated local verification, not a human team study or registry publication. It is included in `scripts/test_local.py --ci-core`; remote CI for this change is pending commit and review.
+**Verification (2026-12-16).** The Phase 03 package-sharing checks have checked-in fixtures in `examples/package-share/` and a standard-library offline runner in `scripts/test_packages.py`, documented in [21](21-packages.md). The runner verifies both ecosystems, the package-to-package dependency, and changed installed ontology or mappings detection against the format 3 lock, and simulates three team members with three local Git clones plus a clean CI-style clone. That simulation is automated local verification, not a human team study or registry publication. It is included in `scripts/test_local.py --ci-core`; the core CI job passed on Linux, macOS, and Windows in [run 49846639557](https://github.com/0xPolybit/lattice/actions/runs/49846639557) on commit `f680466` (see the [verification record](23-phase03-verification.md)).
 
 **Revisit when.** Another ecosystem (such as cargo packages) or multiple simultaneous package versions is supported, a later API needs standalone package loading, or package update needs a semantic diff against prior installed contents.
 
@@ -236,7 +236,7 @@ Package imports use the list form with `package`, `ecosystem` (`pypi` or `npm`),
 
 ## ADR-020 · Declarative metrics and actions remain untriggered
 
-**Decision (implementation, 2026-12-16).** Lattice adds no declarative metric or action syntax, runtime, or hidden execution in Phase 03. The Phase 03 Build item allows a declarative metric or action only for a workflow someone runs today; no such workflow was supplied. The item remains untriggered and unimplemented, and it is not a blocker to closing Phase 03 locally because its trigger does not exist.
+**Decision (implementation, 2026-12-16).** Lattice adds no declarative metric or action syntax, runtime, or hidden execution in Phase 03. The Phase 03 Build item allows a declarative metric or action only for a workflow someone runs today; no such workflow was supplied. The item remains untriggered and unimplemented, and it is not a blocker to closing Phase 03 because its trigger does not exist.
 
 **Alternatives rejected.** *Adding speculative metric or action syntax without a user workflow.* It would imply execution semantics the product does not have and violate the no-hidden-execution rule. *Reinterpreting `draft` or `mcp` as an action runtime.* Drafting and MCP are review/read-only tools with their own boundaries, not workflow execution.
 
