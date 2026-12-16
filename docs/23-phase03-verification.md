@@ -14,6 +14,8 @@ The GitHub Actions CI run for [PR #4](https://github.com/0xPolybit/lattice/pull/
 
 Two macOS jobs needed reruns because of runner capacity before passing; no code failure remained.
 
+This run records the workflow state at commit `f680466`. The current CI workflow gate runs on Windows only (`windows-latest`); Linux and macOS CI checks are deferred to be added later.
+
 ## Local verification across slices
 
 Local checks run across the Phase 03 slices included:

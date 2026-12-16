@@ -364,7 +364,8 @@ The runner verifies:
 This three-clone test is an **automated local simulation** of three team members sharing a package
 through Git. It is **not a human team study**, does not run GitHub Actions or any remote service,
 and is **not registry publication**. `scripts/test_local.py --ci-core` invokes the same runner as
-part of the core CI job on Linux, macOS, and Windows. The Phase 03 change passed that core job on
+part of the core CI job. The current CI gate runs on Windows only (`windows-latest`); Linux and macOS
+CI checks are deferred to be added later. The Phase 03 change passed that core job historically on
 Linux, macOS, and Windows in [run 49846639557](https://github.com/0xPolybit/lattice/actions/runs/49846639557)
 on commit `f680466`; future changes are verified when their own workflow run completes. The runner
 itself requires no external network and no registry access.
