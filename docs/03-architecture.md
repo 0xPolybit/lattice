@@ -1,15 +1,14 @@
 # 03 · Architecture
 
-> **Status:** draft v1 (2026-11-28) · blueprint only
+> **Status:** blueprint v1 (2026-11-28) · updated 2026-12-16 for the single lock file, package resolution, MCP server, and untriggered plugin/SPARQL/SQLite status
 
 ## The idea in one picture
 
 ```text
   ontology.yaml ──┐
   data/*.jsonl ───┼──►  Lattice core (Rust)  ──►  checks · exports · queries · diff
-  lattice.toml ───┤            ▲
-  lattice.lock ───┘            │  the same behaviour everywhere
-                               │
+  ontology.lock.json ─┘        ▲
+                               │  the same behaviour everywhere
    lattice (command line)   lattice_ontology (Python)   lattice-ontology (Node)   lattice-ontology (Rust crate)
 ```
 
@@ -22,20 +21,21 @@ There is one core. Every interface is a thin layer over it, so a rule that holds
 | **Schema reader** | Reads `ontology.yaml` and resolves names | Uses a maintained YAML parser ([14](14-decisions.md), ADR-011) |
 | **Checker** | Applies the rules in [04](04-schema-language.md) and writes friendly messages | Errors, warnings, and hints |
 | **Model** | The in-memory form of a checked schema | Classes, attributes, relations, enums, and imports |
-| **Record store** | Reads and writes the JSON Lines files, and builds an in-memory index | An optional SQLite store has the same interface ([05](05-data-and-storage.md)) |
+| **Record store** | Reads and writes the JSON Lines files, and builds an in-memory index | SQLite is not implemented; it is conditional on measured need ([05](05-data-and-storage.md), [18](18-development-plan.md)) |
 | **Validator** | Checks records against the schema | Types, required values, uniqueness, enums, and relation targets |
-| **Query engine** | Filters records and follows relations | Optional SPARQL through Oxigraph, behind a feature flag |
-| **Exporters** | Writes OWL, SHACL, JSON Schema, Python, TypeScript, and Markdown | Each exporter has golden-file tests |
+| **Query engine** | Filters records and follows relations | No SPARQL code exists; SPARQL is deferred unless asked ([18](18-development-plan.md)) |
+| **Exporters** | Writes OWL, SHACL, JSON Schema, Python, TypeScript, Markdown, and LinkML | Each exporter has golden-file tests; LinkML also has an own-tool check ([19](19-phase02-implementation.md)) |
 | **Diff** | Compares two versions of a schema and classifies the changes | Used by the command line and in continuous integration |
-| **Package resolver** | Finds ontology packages and records them in `lattice.lock` | Uses the package managers' own installs ([06](06-packages-and-networks.md)) |
+| **Package resolver** | Finds installed PyPI and npm ontology packages and records the whole import graph in `ontology.lock.json` | Reads installed metadata offline; no package-manager calls, registry, or package code ([06](06-packages-and-networks.md), [21](21-packages.md)) |
 | **Drafting** | Proposes a draft ontology from documents, with optional models | Off by default ([08](08-ai-drafting.md)) |
-| **Sources** | Reads documents from files, exports, and plugins | Plugins are separate programs ([09](09-sources-and-plugins.md)) |
+| **Sources** | Reads documents from built-in local files, exports, Git revisions, and PDF text | The plugin protocol is not implemented; plugins are deferred unless a user asks ([09](09-sources-and-plugins.md)) |
+| **MCP server** | Serves six read-only tools over stdio | Closed read-only tool registry; no writes, network, model, or reasoner ([20](20-mcp-server.md)) |
 
 ## Interfaces
 
 | Interface | Package name | Who uses it |
 |---|---|---|
-| Command line | `lattice` | Everyone. Installed by `pip`, `npm`, or `cargo`. |
+| Command line | `lattice` | Everyone. Built from source today; installable with `pip`, `npm`, or `cargo` after publication ([10](10-install-and-distribution.md)). |
 | Python library | `lattice_ontology` (PyPI: `lattice-ontology`) | App developers and data people |
 | Node library | `lattice-ontology` (npm) | Web and Node developers |
 | Rust crate | `lattice-ontology` (crates.io) | Rust developers, and the source of everything else |
@@ -47,8 +47,8 @@ The Python and Node libraries are built with PyO3 and maturin, and with napi-rs.
 ```text
 shop/
 ├── ontology.yaml        the design (text, reviewed in git)
-├── lattice.toml         project settings; no secrets
-├── lattice.lock         pinned versions and digests of imported packages
+├── ontology.lock.json   committed lock: local/Git hashes and package versions/digests
+├── lattice.toml         placeholder created by init; no settings are read from it yet
 ├── data/                records, one JSON Lines file per class
 │   ├── customer.jsonl
 │   └── order.jsonl
@@ -80,9 +80,9 @@ The selected libraries and licences are listed in [15](15-references.md); implem
 | JSON | `serde`, `serde_json` | MIT or Apache-2.0 | Standard |
 | AI model calls (optional) | `ureq` 2.12.x | MIT or Apache-2.0 | Blocking HTTP requests, used only when a provider is configured |
 | Provider endpoint parsing | `url` 2.x | MIT or Apache-2.0 | Parses hosts before consent and API-key rules are applied |
-| Local record store (optional) | `rusqlite` 0.43.x | MIT | Bundles SQLite |
+| Local record store (optional) | `rusqlite` 0.43.x | MIT | Not a dependency; SQLite is not implemented |
 | Turtle reader in the tests | `oxttl` 0.2.x, with `oxrdf` 0.3.x | MIT or Apache-2.0 | Reads the OWL export back, so the golden file is checked by a second parser. The writer is hand-written, because oxttl's serializer cannot write RDF lists (`owl:oneOf`). |
-| SPARQL (optional) | Oxigraph | Apache-2.0 or MIT | Behind a feature flag |
+| SPARQL (optional) | Oxigraph | Apache-2.0 or MIT | Not a dependency; no SPARQL code exists |
 | Python binding | PyO3 with maturin | Apache-2.0 | abi3 wheels, one wheel per platform |
 | Node binding | napi-rs | MIT | Prebuilt binaries per platform |
 
@@ -99,5 +99,5 @@ The selected libraries and licences are listed in [15](15-references.md); implem
 
 - **Golden files** for every exporter. A change to an output shows up as a reviewable diff.
 - **Property tests** for diff and validation, which generate random schemas and check the invariants.
-- **Install tests** on Linux, macOS, and Windows for every package manager, in continuous integration.
+- **Install tests** for source builds and local installs on Windows in continuous integration (the current CI gate; Linux and macOS CI checks are deferred to be added later); registry install checks follow publication.
 - **Cross-language tests** that run the same examples in Rust, Python, and Node.

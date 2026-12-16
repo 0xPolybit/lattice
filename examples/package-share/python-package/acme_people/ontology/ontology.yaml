@@ -1,0 +1,31 @@
+name: acme-people-ontology
+version: 1.2.0
+description: Shared people and organization terms for the fictional Acme HR team.
+namespace: https://example.org/acme/people#
+
+enums:
+  PartyKind:
+    description: The kind of party.
+    values: [person, organization]
+
+classes:
+  Party:
+    description: A person or an organization.
+    iri: https://example.org/acme/people/Party
+    attributes:
+      name: {type: string, required: true}
+      kind: {type: PartyKind, required: true}
+
+  Person:
+    description: A human being.
+    iri: https://example.org/acme/people/Person
+    is_a: Party
+    attributes:
+      email: {type: string, pattern: "^[^@]+@[^@]+$"}
+
+  Organization:
+    description: A company, team, or other organization.
+    iri: https://example.org/acme/people/Organization
+    is_a: Party
+    attributes:
+      registration_code: {type: string}

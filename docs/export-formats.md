@@ -11,10 +11,11 @@ Lattice checks the schema before exporting. When a target format cannot express
 a rule, the export reports the limitation and refuses to write an incomplete
 result. JSON Schema, OWL, and SHACL refusals use `LAT-E020`.
 
-A project with local or pinned Git imports is exported as the resolved design, so its
-imported classes and enums appear alongside its own. OWL and SHACL name every
-term with its explicit IRI when present, falling back to the exporting design's
-namespace for terms without one ([19](19-phase02-implementation.md)).
+A project with local, pinned Git, or installed package imports is exported as the
+resolved design, so imported classes and enums appear alongside its own and the
+committed `ontology.lock.json` must be current. OWL and SHACL name every term with
+its explicit IRI when present, falling back to the exporting design's namespace for
+terms without one ([19](19-phase02-implementation.md), [21](21-packages.md)).
 
 | Format | Output | Useful for |
 |---|---|---|
@@ -128,6 +129,8 @@ Imported terms are flattened into the output.
 
 Some Lattice information is not represented. Deprecation notes become a
 boolean, mapping evidence remains in the adjacent `mappings.yaml`, and
-`unique`, `unit`, `inverse`, `synonyms`, and `examples` are omitted. The LinkML
-CLI and Python module were not installed during the current verification, so
-the output has not yet been loaded by LinkML's own tools.
+`unique`, `unit`, `inverse`, `synonyms`, and `examples` are omitted. On
+2026-12-14, LinkML 1.12.1's `linkml-lint` loaded the shop export with no errors;
+its remaining recommendation warnings are not conformance failures
+([19](19-phase02-implementation.md)). The external-reasoner workflow and what the
+OWL projection does not carry are in [22](22-external-reasoner.md).

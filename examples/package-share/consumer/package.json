@@ -1,0 +1,6 @@
+{
+  "name": "acme-hr-consumer",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Fictional consumer project for the Lattice package-sharing example."
+}

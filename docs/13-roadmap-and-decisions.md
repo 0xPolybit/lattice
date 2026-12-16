@@ -1,6 +1,6 @@
 # 13 · Roadmap and decisions
 
-> **Status:** blueprint v1.2 · Phase 01 in progress · the pre-Phase 01 product is described below as Phases 0 to 2 · forward work is in [18](18-development-plan.md)
+> **Status:** blueprint v1.2 · Phase 01 in progress · Phase 03 implementation and verification complete (remote CI passed on PR #4, commit `f680466`, [run 49846639557](https://github.com/0xPolybit/lattice/actions/runs/49846639557)) · the read-only MCP server and offline package commands/fixtures are implemented · external-reasoner workflow documented only · the pre-Phase 01 product is described below as Phases 0 to 2 · forward work is in [18](18-development-plan.md)
 
 ## 1 · Decisions made
 
@@ -9,7 +9,7 @@ On 2026-11-28 the project owner agreed with the recommendation on each of the fi
 | Question | Decision | What it changes |
 |---|---|---|
 | Name and packages | The project is **Lattice**. The packages are `lattice-ontology` on PyPI, npm, and crates.io. The Python import is `lattice_ontology`, and the command is `lattice`. | Package names throughout ([10](10-install-and-distribution.md)). Names are reserved by publishing the first release. A trademark search is a launch step (section 4). |
-| Schema language | Lattice has its own simple YAML language ([04](04-schema-language.md)). A LinkML export is planned for Phase 4. | No LinkML dependency in version 1. The export is a later feature. |
+| Schema language | Lattice has its own simple YAML language ([04](04-schema-language.md)). A LinkML export was originally planned for Phase 4; a one-way export was implemented in Phase 02 ([19](19-phase02-implementation.md)). | No LinkML dependency in version 1. |
 | First audience | **1. App developers**, including people who publish packages for them. **2. Domain experts.** **3. Small teams.** Enterprise is deferred. | The order of work in section 3, and the examples in [12](12-examples.md). |
 | Licence | Keep **MIT**, as in the repository's `LICENSE` file. Dependencies stay permissive: MIT, Apache-2.0, BSD, ISC, Unicode-3.0, or CDLA-Permissive-2.0 for HTTPS root certificates. | [11](11-security-and-privacy.md) and ADR-013 |
 | AI drafting | **Off by default.** Local models come first, and Ollama is the recommended option. A hosted model needs consent on every run. | [08](08-ai-drafting.md) and ADR-006 |
@@ -24,13 +24,13 @@ On 2026-11-28 the project owner agreed with the recommendation on each of the fi
 | 3 | Small teams | Share models as packages, and check them in continuous integration. |
 | 4 | Everyone | Plugins, an SQLite option, and the LinkML export. |
 
-Enterprise features remain deferred ([later/](later/README.md)).
+Enterprise features remain deferred ([later/](later/README.md)). The LinkML export was implemented in Phase 02; current Phase 04 scope is tracked in [18](18-development-plan.md), where plugins and SPARQL are deferred unless a user asks and SQLite remains conditional on measured need.
 
 ## 3 · Phases
 
 Each phase ends when its exit criteria pass, not when a date arrives. Numbers are targets to test, not promises.
 
-The project has entered Phase 01. The sections below record the earlier product and its phase status. Current work and decisions from Phase 01 onward are in [18 · Development plan](18-development-plan.md), which replaces the Phase 3 and Phase 4 entries here.
+The project has entered Phase 01. The sections below record the earlier product and its phase status. Current work and decisions from Phase 01 onward are in [18 · Development plan](18-development-plan.md), which replaces the Phase 3 and Phase 4 entries here. The first Phase 03 integration, the read-only stdio MCP server (`lattice mcp`), is implemented; its boundary is in ADR-017 and [20](20-mcp-server.md). Offline package resolution, the package commands, and package-sharing fixtures are also implemented ([06](06-packages-and-networks.md), [21](21-packages.md)). The optional external-reasoner workflow is documented only in [22](22-external-reasoner.md) (ADR-019), with no reasoner execution integration or dependency; declarative metrics and actions remain untriggered (ADR-020). Phase 03 implementation and verification are complete: local checks passed and remote CI passed on commit `f680466` in [run 49846639557](https://github.com/0xPolybit/lattice/actions/runs/49846639557) ([verification record](23-phase03-verification.md)).
 
 ### Phase 0 · Language and command line
 
@@ -41,7 +41,7 @@ The project has entered Phase 01. The sections below record the earlier product 
 **Exit criteria.**
 
 - The shop example checks and exports the same way in Rust, Python, and Node, confirmed by golden files.
-- `pip install`, `npm install`, and `cargo install` work on Linux, macOS, and Windows, in continuous integration.
+- `pip install`, `npm install`, and `cargo install` work on Linux, macOS, and Windows, in continuous integration (the current CI gate runs on Windows only; Linux and macOS CI checks are deferred to be added later).
 - The SHACL export passes pySHACL on the sample models, and the OWL export opens in Protégé.
 - Tests with known YAML bomb files pass.
 - At least 90% of the error cases in the test set carry a hint.
@@ -50,6 +50,8 @@ The project has entered Phase 01. The sections below record the earlier product 
 ### Current Phase 0 status
 
 Reviewed against the repository on 2026-12-12. The full GitHub Actions matrix, including competency questions in the clean-install core run, passed in [run 48960987162](https://github.com/0xPolybit/lattice/actions/runs/48960987162).
+
+The matrix results recorded in this section are historical. The current CI workflow runs on Windows only (`windows-latest`); Linux and macOS CI checks are deferred to be added later.
 
 | Requirement | Repository status | Remaining work |
 |---|---|---|
@@ -68,7 +70,7 @@ Phase 0 feature implementation is complete: no missing product feature was ident
 
 ### Scope review of the current implementation
 
-- The command set, schema features, exporters, edit behavior, and `diff` rules match the Phase 0 plan. Phase 1 JSONL record operations, `check-data`, CSV/JSON import, query, and forget are implemented. Rust, Python, and Node expose record queries. Phase 2 local/export ingestion, Git and PDF sources, heuristic and model-assisted drafting, and evidence-backed review are implemented; package resolution, plugins, SQLite, SPARQL, LinkML, and enterprise services remain later work. The informational landing page is a separate Vite site.
+- The command set, schema features, exporters, edit behavior, and `diff` rules match the Phase 0 plan. Phase 1 JSONL record operations, `check-data`, CSV/JSON import, query, and forget are implemented. Rust, Python, and Node expose record queries. Phase 2 local/export ingestion, Git and PDF sources, heuristic and model-assisted drafting, and evidence-backed review are implemented. Phase 03 contributes the read-only `lattice mcp` stdio server, offline package resolution with the package commands and sharing fixtures, and documentation of an optional external-reasoner workflow ([22](22-external-reasoner.md)) without execution integration; plugins, SQLite, SPARQL, declarative metrics/actions, and enterprise services remain later or untriggered work. The informational landing page is a separate Vite site.
 - The reader's file-size and nesting limits, bomb fixtures, complete error corpus, and full hint coverage improve reliability for the specified reader and diagnostics. Keep them.
 - `add` preserving comments and the exporters refusing designs they cannot represent improve the documented editing and interoperability behavior. Keep them.
 - The Node release guard and platform packages add release checks beyond the command-line feature list. They protect Phase 0 distribution by checking the actual npm tarball contents, platform module headers, and included licences. Keep this release support.
@@ -112,6 +114,8 @@ Phase 0 feature implementation is complete: no missing product feature was ident
 
 **Audience:** small teams.
 
+**Status note (2026-12-16):** Historical blueprint. `pkg add`, `pkg check`, and `pkg update` with the shared format 3 `ontology.lock.json` are implemented ([21](21-packages.md)), using plain imported names and no source overrides. There is no `graph` command and no `lattice.lock` file.
+
 **Build.** `pkg add`, `pkg check`, and `pkg update`. Discovery for PyPI and npm packages. `imports`, `mappings.yaml`, `graph`, and the lock file.
 
 **Exit criteria.**
@@ -124,6 +128,8 @@ Phase 0 feature implementation is complete: no missing product feature was ident
 ### Phase 4 · Extensions (superseded by [18](18-development-plan.md))
 
 **Audience:** everyone.
+
+**Status note (2026-12-16):** Historical blueprint. The LinkML export is implemented in Phase 02 ([19](19-phase02-implementation.md)); no plugin or SPARQL code exists, and both are deferred unless a user asks ([18](18-development-plan.md)).
 
 **Build.** The plugin protocol, with one issue-tracker plugin and one wiki plugin, each as a separate package. The SQLite store. Optional SPARQL, behind a feature flag. The LinkML export. The informational site in `web/` is already present and remains separate from the core.
 

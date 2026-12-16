@@ -4,7 +4,7 @@
 
 This tutorial takes you from nothing to a checked, changed, compared, and exported design of a small shop. Then it reads the same design from Python and from Node. It covers the design commands of Phase 0: `init`, `check`, `show`, `add`, `diff`, `export`, and the two bindings. It does not cover Phase 1 record commands; JSONL writes, `check-data`, CSV/JSON import, query, and forget are implemented and documented in [05 · Data and storage](05-data-and-storage.md).
 
-The owner chose AI proxy walkthroughs in place of this phase's planned human tutorial check. The CLI walkthrough and its limits are recorded in [the Phase 1 proxy report](phase1-ai-proxy-evaluation.md). No human completion time is claimed.
+The owner chose AI proxy walkthroughs in place of this phase's planned human tutorial check. The CLI walkthrough and its limits are recorded in [the Phase 1 proxy report](phase1-ai-proxy-evaluation.md). No human completion time is claimed. To share a model as an installed npm or PyPI package, see [21 · Packages and team sharing](21-packages.md). For optional consistency or entailment checks with an external tool after `lattice export owl`, see [22 · External reasoner workflow](22-external-reasoner.md); Lattice does not embed or invoke a reasoner.
 
 ## 1 · Install
 
@@ -223,7 +223,7 @@ class OrderStatus(str, Enum):
     pending = "pending"
 ```
 
-A design that a format cannot express is refused. The command prints the reason and a fix, writes nothing to standard output, and exits with code 1.
+A design that a format cannot express is refused. The command prints the reason and a fix, writes nothing to standard output, and exits with code 1. The OWL export can be loaded into Protégé or another external tool by the user; [22](22-external-reasoner.md) documents that optional workflow and what the projection omits.
 
 ## 8 · Use the design from Python and Node
 

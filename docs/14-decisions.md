@@ -1,6 +1,6 @@
 # 14 · Decisions
 
-> **Status:** blueprint v1.1 · owner decisions applied · 16 decisions, including one Phase 0 implementation decision
+> **Status:** blueprint v1.1 · owner decisions applied · 20 decisions, including Phase 0 and Phase 03 implementation decisions
 
 **Status key.** *Owner decision* means the project owner agreed to this on 2026-11-28. *Blueprint default* means this is the blueprint's own choice, which follows from the decisions above it. Blueprint defaults remain open to change through the usual review. *Spike decision* means a Phase 0 test settled it, and the evidence is linked from the ADR. *Implementation decision* records behavior confirmed while bringing the code and blueprint into agreement.
 
@@ -21,6 +21,11 @@
 | ADR-013 | The project keeps MIT; dependencies must be permissive: MIT, Apache-2.0, BSD, ISC, Unicode-3.0, or CDLA-Permissive-2.0 for HTTPS root certificates | Owner decision (amended 2026-11-28; implementation update 2026-12-05) |
 | ADR-014 | The project is Lattice; the packages are `lattice-ontology`, with the Python import `lattice_ontology` | Owner decision |
 | ADR-015 | Ontology packages use semantic versions with fixed diff rules; one version number for Lattice across all registries | Blueprint default |
+| ADR-016 | The Phase 0 Node API is synchronous | Implementation decision (2026-12-02) |
+| ADR-017 | The first Phase 03 integration is a read-only MCP server over stdio | Implementation decision (2026-12-16) |
+| ADR-018 | One `ontology.lock.json` carries local, Git, and package imports; format 3 adds installed package entries | Implementation decision (2026-12-16) |
+| ADR-019 | The external-reasoner workflow is documentation only: no embedded reasoner, subprocess execution, or dependency | Implementation decision (2026-12-16) |
+| ADR-020 | Declarative metrics and actions remain untriggered and unimplemented | Implementation decision (2026-12-16) |
 
 ---
 
@@ -41,6 +46,8 @@
 **Why.** LinkML is mature, but it is built around Python. Reading its full meta-model in the Rust core would be a large task, and it would make the first version heavy. A smaller language is easier to learn, and the LinkML export keeps the two tools compatible.
 
 **Alternatives rejected.** *Adopt LinkML directly.* It would tie the core to a Python toolchain, and the language is much larger than version 1 needs.
+
+**Implementation update (2026-12-16).** A one-way LinkML export was implemented and loaded by LinkML 1.12.1's `linkml-lint` in Phase 02 ([19](19-phase02-implementation.md)); LinkML is still not a core dependency.
 
 **Revisit when.** Users ask for LinkML compatibility in version 1, or LinkML gains support that makes reading its language practical from Rust.
 
@@ -109,6 +116,8 @@
 **Decision.** A source plugin is an executable named `lattice-source-<name>`. It writes JSON Lines to standard output, and it can be written in any language ([09](09-sources-and-plugins.md)).
 
 **Why.** Any team can add a source without changing Lattice. Separate programs are easier to install and update than code built into the core.
+
+**Implementation status (2026-12-16).** No plugin protocol or loader code exists. Plugins are deferred unless a user asks ([18](18-development-plan.md), [09](09-sources-and-plugins.md)).
 
 **Alternatives rejected.** *Plugins loaded inside the core.* They would need one binary per language, and a crash would take the core down.
 
@@ -190,3 +199,45 @@
 **Why.** Phase 0 reads one schema capped at 1 MiB and performs schema checks, queries, edits, and exports. It has no record store or large data operations. A promise wrapper around these bounded synchronous calls would add an API and runtime layer without moving useful I/O off the event loop. Keep the interface direct and consistent across languages for this phase.
 
 **Revisit when.** Phase 1 adds record operations or another Node operation that benefits from non-blocking I/O. A new asynchronous API should be added deliberately, with compatibility for existing synchronous calls considered.
+
+## ADR-017 · A read-only MCP server over stdio
+
+**Trigger (2026-12-16).** The owner asked to start Phase 03 for read-only agent access. This ADR covers only the read-only MCP scope. Package commands were subsequently implemented under ADR-018; the external-reasoner workflow was documented without execution integration under ADR-019, and declarative metrics and actions remain untriggered under ADR-020. Plugins, SPARQL, SQLite, HTTP MCP, authentication, write tools, reviews, and model-provider access through MCP remain untriggered.
+
+**Decision (implementation, 2026-12-16).** `lattice mcp` serves MCP over standard input and output using newline-delimited JSON-RPC 2.0 and no new dependency. It pins protocol version `2024-11-05` and advertises only the `tools` capability with `listChanged: false`. It exposes one closed registry of six read-only tools: `list_schema`, `show_schema`, `check_schema`, `query_records`, `export_schema`, and `draft_proposals`. The project is always the process working directory, and no tool accepts a project or file path. Every `Tool` variant maps exhaustively to `ToolAccess::ReadOnly`, and handlers receive only a read-only `ProjectView`. `query_records` uses a read-only helper over `load_project_records` that takes no project lock and reads or writes no records index. `draft_proposals` runs only the pure in-memory heuristic pipeline over `.lattice/ingest/documents.jsonl`, with no model client, cache, consent prompt, elapsed-time field, or draft write. No tool writes, renames, or deletes files, uses the network, reviews proposals, or returns secrets; imported projects follow the existing read-only lock and cache rules, and MCP never locks, clones, or fetches. Pinned Git imports run local read-only `git` commands (`rev-parse`, `ls-tree`, `cat-file`) against the existing `.lattice/git` cache, with `GIT_TERMINAL_PROMPT=0` and no fetch or clone.
+
+**Alternatives rejected.** *An HTTP server or authenticated endpoint.* Local stdio is enough for the requested agent access, and those features are not triggered. *Reusing the CLI record query path.* It creates `.lattice/records.lock` and may write `.lattice/records-index.bin`. *Exposing `draft` with model providers.* Hosted consent is interactive and per run, and MCP accepts no consent, provider, or model arguments.
+
+**Revisit when.** Another Phase 03 item is triggered by its own owner request, a host requires a different MCP protocol version, or a read-only tool needs an additive result or query change.
+
+## ADR-018 · One lock file and the format 3 package contract
+
+**Decision (implementation, 2026-12-16).** Local, pinned Git, and installed package imports share the single committed `ontology.lock.json` beside `ontology.yaml`. Format 2 remains the local/Git-only format. Format 3 adds a name-sorted `packages` array whose entries are `name`, `ecosystem`, `version`, and `digest`; it is written whenever packages are present and refused for unknown formats or a format 2 lock carrying packages. A package digest is BLAKE3 over its canonical authored ontology and canonical mappings (`from`, `to`, `match`, `evidence`) with a domain tag and length prefixes.
+
+Package imports use the list form with `package`, `ecosystem` (`pypi` or `npm`), and an exact `X.Y.Z` or caret `version` constraint. The legacy map form, package-qualified names, wildcards/prereleases/Git constraints, and non-package imports inside packages are refused. Installed packages are discovered offline from npm `node_modules` metadata or Python `importlib.metadata`/`RECORD`; Lattice never invokes `pip`, `npm`, `cargo`, a registry, a package manager, or installed package code. Imported terms use plain names with collision checks across sources. `lattice pkg add` inserts the import while preserving unrelated text/comments and writes both files atomically; `lattice pkg check` verifies read-only against the committed lock; `lattice pkg update` refreshes one direct package and its transitive package entries while preserving unrelated entries and never editing `ontology.yaml`. There is no `pkg remove`; remove the import manually and run `lattice lock`. MCP exposes no package commands and uses the same read-only resolver without writes.
+
+**Why.** One lock file keeps a project's complete import graph reproducible and auditable in one deterministic JSON file, reuses the Phase 02 traversal and diagnostics, and avoids a second registry-like configuration surface (`lattice.toml` sources or a separate `lattice.lock`). Offline metadata discovery and canonical digests let CI detect changed installed ontologies or mappings without invoking package code or the network.
+
+**Alternatives rejected.** *A separate `lattice.lock` with `[sources]` overrides.* It duplicates the import graph, creates a second source of truth, and conflicts with the implemented offline lock contract. *Package-prefixed names or loading package code.* Plain names match local/Git imports and collisions are already diagnosable; running package code would widen the trust boundary.
+
+**Verification (2026-12-16).** The Phase 03 package-sharing checks have checked-in fixtures in `examples/package-share/` and a standard-library offline runner in `scripts/test_packages.py`, documented in [21](21-packages.md). The runner verifies both ecosystems, the package-to-package dependency, and changed installed ontology or mappings detection against the format 3 lock, and simulates three team members with three local Git clones plus a clean CI-style clone. That simulation is automated local verification, not a human team study or registry publication. It is included in `scripts/test_local.py --ci-core`; the core CI job passed on Linux, macOS, and Windows in [run 49846639557](https://github.com/0xPolybit/lattice/actions/runs/49846639557) on commit `f680466` (see the [verification record](23-phase03-verification.md)). The current CI workflow gate runs on Windows only; Linux and macOS CI checks are deferred to be added later.
+
+**Revisit when.** Another ecosystem (such as cargo packages) or multiple simultaneous package versions is supported, a later API needs standalone package loading, or package update needs a semantic diff against prior installed contents.
+
+## ADR-019 · External-reasoner workflow is documentation only
+
+**Decision (implementation, 2026-12-16).** The supported external-reasoner workflow is documented in [22](22-external-reasoner.md): run `lattice check` and `lattice export owl > ontology.ttl`, then load the OWL file into an external tool such as Protégé, Open Ontologies, or another reasoner and run consistency or entailment checks there. Lattice does not embed an OWL reasoner, execute a reasoner subprocess, add a reasoner dependency, or claim that any reasoner was run. Normal tests and CI do not require a reasoner installed. The guide states what the OWL projection omits, that imported and package terms are flattened and locks must be current before export, and that users must check external tool output themselves with no guarantee of equivalence to Lattice checks.
+
+**Trigger assessment (2026-12-16).** The Phase 03 reasoner trigger is a user needing entailment checks on a change. That trigger has not been demonstrated; the owner asked to complete Phase 03 without supplying such a workflow or expected reasoner output. Documenting the existing export path adds no runtime code or dependency and does not invent an integration or a run claim.
+
+**Alternatives rejected.** *Embedding a reasoner or spawning an external reasoner automatically.* Neither is triggered, both would add a dependency and a new semantic surface, and invoking an installed tool without a real workflow was not requested. *Claiming equivalence between OWL entailment and Lattice's closed-world checks.* They answer different questions and the projection is lossy.
+
+**Revisit when.** A user supplies a concrete workflow that needs entailment checks on a change. Then record a new decision covering the tool, invocation, output contract, failure handling, tests, and licence before adding execution code.
+
+## ADR-020 · Declarative metrics and actions remain untriggered
+
+**Decision (implementation, 2026-12-16).** Lattice adds no declarative metric or action syntax, runtime, or hidden execution in Phase 03. The Phase 03 Build item allows a declarative metric or action only for a workflow someone runs today; no such workflow was supplied. The item remains untriggered and unimplemented, and it is not a blocker to closing Phase 03 because its trigger does not exist.
+
+**Alternatives rejected.** *Adding speculative metric or action syntax without a user workflow.* It would imply execution semantics the product does not have and violate the no-hidden-execution rule. *Reinterpreting `draft` or `mcp` as an action runtime.* Drafting and MCP are review/read-only tools with their own boundaries, not workflow execution.
+
+**Revisit when.** A user demonstrates a metric or action they run today, with a named job and test, and a decision records the syntax, execution boundary, and confirmation rules.

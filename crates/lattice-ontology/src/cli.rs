@@ -19,6 +19,7 @@ use crate::report::load_file;
 use crate::schema::Schema;
 use crate::{init, render, show, summary};
 
+mod pkg;
 mod records;
 
 /// Runs the `lattice` command with the arguments, which start with the program name as they do on the command
@@ -150,6 +151,8 @@ where
         Some(("ingest", sub)) => ingest_from_args(sub, console),
         Some(("draft", sub)) => draft_from_args(sub, console),
         Some(("review", sub)) => review_from_args(sub, console),
+        Some(("mcp", _)) => mcp_server(console),
+        Some(("pkg", sub)) => pkg::pkg_from_args(sub, console),
         Some(("diff", sub)) => {
             let old = PathBuf::from(sub.get_one::<String>("old").map_or("", String::as_str));
             let new = PathBuf::from(sub.get_one::<String>("new").map_or("", String::as_str));
@@ -405,6 +408,11 @@ fn command() -> Command {
                 ),
         )
         .subcommand(
+            Command::new("mcp")
+                .about("Run a read-only MCP server over standard input and output"),
+        )
+        .subcommand(pkg::pkg_command())
+        .subcommand(
             Command::new("review")
                 .about("Review draft proposals and add approved items to ontology.yaml")
                 .arg(
@@ -544,6 +552,20 @@ fn review_from_args(args: &ArgMatches, console: &mut Console<'_>) -> u8 {
         }
         Err(error) => {
             console.warn_line(format!("lattice: {error}"));
+            2
+        }
+    }
+}
+
+/// Runs the read-only MCP server over standard input and output in the current folder.
+fn mcp_server(console: &mut Console<'_>) -> u8 {
+    let stdin = io::stdin();
+    let mut input = stdin.lock();
+    let result = crate::mcp::serve(&mut input, &mut *console.stdout);
+    match result {
+        Ok(()) => 0,
+        Err(error) => {
+            console.warn_line(format!("lattice: cannot exchange MCP messages: {error}"));
             2
         }
     }

@@ -55,7 +55,7 @@ classes:
 | `version` | yes | A semantic version, such as `0.1.0` ([06](06-packages-and-networks.md)). |
 | `description` | no | One or two sentences. |
 | `namespace` | for exports | The base address for names in OWL and JSON-LD. It is an IRI (RFC 3987) with a scheme that ends in `#` or `/` and has no other `#`, such as `https://example.org/shop#`, so that a name can be joined to it. |
-| `imports` | no | Shared ontology sources: a relative local path such as `- path: ../shared/ontology.yaml`, or a pinned Git file with `git`, `rev`, and `path`. `lattice lock` records every file in the resolved graph and its content hash. See [19](19-phase02-implementation.md). Package imports are planned for Phase 03. |
+| `imports` | no | Shared ontology sources: a relative local path such as `- path: ../shared/ontology.yaml`, a pinned Git file with `git`, `rev`, and `path`, or an installed package with `package`, `ecosystem` (`pypi` or `npm`), and `version`. `lattice lock` records the full graph in `ontology.lock.json` format 3 when packages are present; `lattice pkg add`, `pkg check`, and `pkg update` manage package imports and their lock entries ([06](06-packages-and-networks.md), [19](19-phase02-implementation.md)). |
 | `enums` | no | Named lists of allowed values. |
 | `classes` | yes | At least one class. |
 
@@ -63,7 +63,7 @@ An optional `mappings.yaml` beside `ontology.yaml` records correspondences betwe
 
 ### Imports
 
-`imports` accepts two forms:
+`imports` accepts three list-entry forms:
 
 ```yaml
 imports:
@@ -71,17 +71,32 @@ imports:
   - git: https://example.org/team/shared.git
     rev: 0123456789abcdef0123456789abcdef01234567
     path: ontologies/customer.yaml
+  - package: acme-hr-ontology
+    ecosystem: pypi
+    version: "^2.1.0"
 ```
 
 Local paths are relative to the file that names them and may themselves import other local or pinned
-files. A cycle is refused and named. A Git entry must name a full lowercase 40-character commit SHA; a
-branch, a tag, a short SHA, or an uppercase SHA is refused. The URL must use `https`, `http`, `ssh`,
+files. A cycle is refused and named. A Git entry must name a full lowercase 40-character commit SHA;
+a branch, a tag, a short SHA, or an uppercase SHA is refused. The URL must use `https`, `http`, `ssh`,
 `git`, or `file` and must not carry an embedded user name or password; transport helpers such as
 `ext::` are refused. `lattice lock` caches the repository under the project's `.lattice` folder and
 checks out the exact commit. Other commands read that cache and never clone or fetch; when the cache is
-missing they refuse and ask for `lattice lock`. `lattice lock` writes `ontology.lock.json` with every
-file in the graph and its BLAKE3 hash; `lattice check` refuses a changed, missing, added, or stale
-entry. The lock and import contract is in [19](19-phase02-implementation.md).
+missing they refuse and ask for `lattice lock`.
+
+A package entry names an installed PyPI or npm package discovered offline through metadata (no package
+manager, registry, network, or package code) with a plain package name, ecosystem, and either an exact
+`X.Y.Z` version constraint or a caret range such as `^2.1.0`. Prereleases, wildcards, unions, tags, and
+Git versions are refused. Packages may import only other packages, never local or pinned Git files.
+Imported classes and enums use their plain names, with no package prefix; class and enum namespaces
+stay separate, and a duplicate class or enum name across sources is an error naming both sources
+([06](06-packages-and-networks.md)).
+
+`lattice lock` writes `ontology.lock.json` in format 3 when packages are present (and format 2 for
+local/Git-only projects) with every file in the graph and its BLAKE3 hash plus each package's name,
+ecosystem, version, and digest; `lattice check` and `lattice pkg check` refuse a changed, missing,
+added, stale, or malformed entry. The lock and import contract is in [19](19-phase02-implementation.md)
+and [06](06-packages-and-networks.md).
 
 ## Classes
 
@@ -90,7 +105,7 @@ entry. The lock and import contract is in [19](19-phase02-implementation.md).
 | `description` | Recommended. Used in exports and in drafting. |
 | `synonyms` | Other names for the class. Used when matching drafts and documents. |
 | `examples` | Example instances, in plain text. |
-| `is_a` | The parent class. One parent only in version 1. May name a class from an import by its plain name, such as `Employee`. A package-qualified name is not supported yet. |
+| `is_a` | The parent class. One parent only in version 1. May name a class from an import by its plain name, such as `Employee`. A package-qualified name such as `acme-hr-ontology:Employee` is not supported. |
 | `abstract` | `true` means no records of this class can be created directly. Used for base classes. |
 | `iri` | Optional absolute IRI that gives the class a stable identity across renames. |
 | `deprecated` | Optional non-empty note describing the deprecation and, when applicable, its replacement. |
@@ -171,7 +186,7 @@ Other checks in version 1:
 | LAT-E006 | `pattern` is not a valid regular expression | error |
 | LAT-E007 | `min` is greater than `max` | error |
 | LAT-E008 | `unique` combined with `many` | error |
-| LAT-E009 | An import or package reference that cannot be used: the old package form, a path that is not relative or is repeated, a Git revision that is not a full commit SHA, a missing or stale `ontology.lock.json`, an imported ontology with errors, or a package-qualified class name | error |
+| LAT-E009 | An import or package reference that cannot be used: the legacy package map form, a path that is not relative or is repeated, a Git revision that is not a full commit SHA, an unsupported ecosystem or package version constraint, missing/wrong package metadata or version, a conflicting package graph, a missing/stale/malformed `ontology.lock.json`, an imported ontology or package with errors, or a package-qualified class name | error |
 | LAT-W001 | Name does not follow the convention | warning |
 | LAT-W002 | Class has no description | warning |
 | LAT-W003 | `unit` used on a non-numeric type | warning |
@@ -199,7 +214,7 @@ The reader and the shape checks add codes that the table above does not list. Ea
 | LAT-E021 | An identity IRI is not absolute, or a deprecation note is empty | error |
 | LAT-E022 | A mapping names an unknown term, uses an unsupported match type, or has empty evidence | error |
 
-Four rules apply in version 1. `imports` accepts relative local paths and pinned Git files, and the lock file must match the whole graph: the old package form, a path that is not relative, a repeated source, a Git revision that is not a full lowercase 40-character commit SHA, a Git path outside the repository, and a package-qualified class name such as `schema-core:Party` each produce LAT-E009. A `pattern` must be a valid regular expression in Rust's syntax (LAT-E006). A parent or relation target may name a class from an import, and an attribute type may name an enum from one, by plain name ([19](19-phase02-implementation.md)). The exports may need a simpler pattern, and that check comes with the exporters.
+Four rules apply in version 1. `imports` accepts relative local paths, pinned Git files, and list-form package imports with `pypi` or `npm` and an exact or caret constraint; the legacy package map form, a path that is not relative, a repeated source, a Git revision that is not a full lowercase 40-character commit SHA, a Git path outside the repository, an unsupported ecosystem or constraint, and a package-qualified class name such as `schema-core:Party` each produce LAT-E009. Packages are resolved offline from installed metadata and checked against `ontology.lock.json` (format 3 when packages are present); missing, changed, stale, or malformed entries are errors ([06](06-packages-and-networks.md)). A `pattern` must be a valid regular expression in Rust's syntax (LAT-E006). A parent or relation target may name a class from an import, and an attribute type may name an enum from one, by plain name; imported class and enum names must not collide with any other source ([19](19-phase02-implementation.md)). The exports may need a simpler pattern, and that check comes with the exporters.
 
 ## How each concept maps to other formats
 
@@ -225,7 +240,7 @@ In Python, each class is a `@dataclass(kw_only=True)`, and a child class subclas
 
 In TypeScript, each enum is a union of its values as string literals, and each class is an interface that a child class extends. A field that is not required is optional, and a field that holds many values is an array. Dates are strings, as they are in JSON, and a decimal is a `number`. A property name that is not an identifier is quoted. A class or an enum cannot be named as a reserved word, a predeclared type such as `string`, or one of `keyof`, `readonly`, `unique`, `infer`, and `as`, which TypeScript reads as operators in a type. Types cannot state `pattern`, `min`, `max`, `unit`, `unique`, `inverse`, `synonyms`, or `examples`, so they are not written.
 
-The LinkML output is one-way. It uses LinkML's URI and mapping fields, maps supported cardinality and value constraints, and flattens imported terms into the resolved schema. Lattice deprecation text becomes a boolean; mapping evidence remains in `mappings.yaml`; unsupported Lattice annotations are omitted. LinkML's own loader was not available for the current conformance check; see [19](19-phase02-implementation.md).
+The LinkML output is one-way. It uses LinkML's URI and mapping fields, maps supported cardinality and value constraints, and flattens imported and package terms into the resolved schema. Lattice deprecation text becomes a boolean; mapping evidence remains in `mappings.yaml`; unsupported Lattice annotations are omitted. On 2026-12-14, LinkML 1.12.1's `linkml-lint` loaded the shop export with no errors; its remaining recommendation warnings are not conformance failures ([19](19-phase02-implementation.md)).
 
 In Markdown, each enum and each class is a heading, and its description is the paragraph under it. A class lists what it extends, its abstract note, its synonyms, and its examples. Each attribute is a row of a table with its type, its requirement, its count, its constraints (`pattern`, `min`, `max`, `unit`, `unique`, `synonyms`, and `examples`), and its description. Each relation is a row of a second table with its target, its requirement, its count, its inverse, and its description. Markdown is for people to read, so it states every key of a design that checks. A name or a pattern is a code span, and a pipe inside a code span is escaped, so that it does not end the table cell. Other text is escaped, so that a Markdown reader shows it as written.
 

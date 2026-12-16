@@ -31,7 +31,7 @@ The enterprise-era references are kept in [later/enterprise-v0.2/15-references.m
 | `regex` | 1.13.2 | MIT OR Apache-2.0 | Maintained | Checks `pattern` values and version strings (docs/04) |
 | `yaml-rust2` | 0.13.2 | MIT OR Apache-2.0 | Updated 2026-11-21 | Not chosen. Fails a required check: a NUL byte silently truncates the file (ADR-011) |
 | `clap` | 4.6.10 | MIT OR Apache-2.0 | Maintained | Command line |
-| `rusqlite` | 0.43.0 | MIT | Maintained | Optional SQLite store |
+| `rusqlite` | 0.43.0 | MIT | Maintained | Not a dependency; SQLite is not implemented ([18](18-development-plan.md)) |
 | `oxttl` | 0.2.5 | MIT OR Apache-2.0 | Maintained | Reads the OWL export back in the tests. The writer is hand-written, because the serializer cannot write RDF lists. |
 | `oxrdf` | 0.3.5 | MIT OR Apache-2.0 | Maintained | Terms and triples for the OWL export tests |
 | `ureq` | 2.12.1 | MIT OR Apache-2.0 | Locked 2026-12-05 | Blocking model-provider requests |
@@ -47,7 +47,7 @@ The enterprise-era references are kept in [later/enterprise-v0.2/15-references.m
 | PyO3 | `PyO3/pyo3` | Apache-2.0 | 16,391 | Python binding |
 | maturin | `PyO3/maturin` | Apache-2.0 | 5,934 | Python packaging |
 | napi-rs | `napi-rs/napi-rs` | MIT (from the LICENSE file; GitHub shows no recognized licence) | 8,072 | Node binding |
-| Oxigraph | `oxigraph/oxigraph` | Apache-2.0 or MIT | 2,069 | Optional SPARQL |
+| Oxigraph | `oxigraph/oxigraph` | Apache-2.0 or MIT | 2,069 | Not a dependency; no SPARQL code exists ([18](18-development-plan.md)) |
 | cargo-deny | `EmbarkStudios/cargo-deny` | Apache-2.0 | 2,511 | Planned licence and advisory checks before the first public release |
 
 ## Names (checked 2026-11-28)
