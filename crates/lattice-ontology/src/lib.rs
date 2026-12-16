@@ -29,6 +29,8 @@ pub mod report;
 mod review;
 pub mod schema;
 pub mod show;
+#[cfg(feature = "sparql")]
+pub mod sparql;
 pub mod yaml;
 
 pub use diagnostic::{Diagnostic, Pos, Severity};

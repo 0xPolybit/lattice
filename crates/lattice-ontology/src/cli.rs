@@ -22,6 +22,8 @@ use crate::{init, render, show, summary};
 
 mod pkg;
 mod records;
+#[cfg(feature = "sparql")]
+mod sparql;
 
 /// Runs the `lattice` command with the arguments, which start with the program name as they do on the command
 /// line. The command writes to the two streams it is given, which the binary takes from the process and a host
@@ -153,6 +155,8 @@ where
         Some(("draft", sub)) => draft_from_args(sub, console),
         Some(("review", sub)) => review_from_args(sub, console),
         Some(("mcp", _)) => mcp_server(console),
+        #[cfg(feature = "sparql")]
+        Some(("sparql", sub)) => sparql::from_args(sub, console),
         Some(("pkg", sub)) => pkg::pkg_from_args(sub, console),
         Some(("diff", sub)) => {
             let old = PathBuf::from(sub.get_one::<String>("old").map_or("", String::as_str));
@@ -171,7 +175,7 @@ where
 /// The command definitions, which clap reads. The program is named `lattice` in every usage line, whatever the
 /// file it was started from.
 fn command() -> Command {
-    Command::new("lattice")
+    let command = Command::new("lattice")
         .bin_name("lattice")
         .version(env!("CARGO_PKG_VERSION"))
         .about("Design, check, and export ontologies from plain YAML files")
@@ -458,7 +462,10 @@ fn command() -> Command {
                         .action(ArgAction::SetTrue)
                         .help("Accept every eligible proposal, then ask before writing"),
                 ),
-        )
+        );
+    #[cfg(feature = "sparql")]
+    let command = command.subcommand(sparql::command());
+    command
 }
 
 fn ingest_from_args(args: &ArgMatches, console: &mut Console<'_>) -> u8 {
