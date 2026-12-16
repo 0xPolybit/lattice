@@ -2,7 +2,7 @@
 
 > **Status:** draft v1 (2026-11-28) · blueprint only · all names and packages are fictional, and output is illustrative
 
-The runnable examples used by the local and CI competency checks are [`examples/shop/`](../examples/shop/) and [`examples/clinic/`](../examples/clinic/). The clinic contains only fictional appointment-scheduling data, with no medical details.
+The runnable examples used by the local and CI competency checks are [`examples/shop/`](../examples/shop/) and [`examples/clinic/`](../examples/clinic/). The clinic contains only fictional appointment-scheduling data, with no medical details. The package-sharing fixtures in [`examples/package-share/`](../examples/package-share/) show installed npm and PyPI ontology packages, a consumed format 3 lock, and synthetic records checked by `scripts/test_packages.py` ([21](21-packages.md)).
 
 These four stories show the intended experience. Each one is written as a user would try it.
 

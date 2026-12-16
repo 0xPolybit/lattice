@@ -7,7 +7,8 @@ checked-in golden files, and runs each example's competency questions. The full
 core mode runs those questions against its cleanly installed CLI as well.
 
 --ci-core runs the larger core CI job. It expects LATTICE_PYTHON, LATTICE_NODE,
-and LATTICE_TSC to point to the tools used by the ignored interoperability tests.
+and LATTICE_TSC to point to the tools used by the ignored interoperability tests,
+and runs the offline package-sharing checks in scripts/test_packages.py.
 """
 
 from __future__ import annotations
@@ -199,6 +200,9 @@ def require_interop_tools() -> None:
             )
         if not Path(value).is_file() and shutil.which(value) is None:
             raise SystemExit(f"{variable} does not point to an executable file: {value}")
+    for tool in ("npm", "git"):
+        if shutil.which(tool) is None:
+            raise SystemExit(f"--ci-core requires {tool} on PATH for the offline package-sharing checks.")
 
 
 def ci_core_mode() -> None:
@@ -247,6 +251,14 @@ def ci_core_mode() -> None:
             raise SystemExit(f"Unexpected installed CLI version output: {version.strip()!r}")
         run_competency_questions(binary)
 
+        print("\n== Offline package-sharing fixtures ==")
+        run([
+            sys.executable,
+            str(ROOT / "scripts" / "test_packages.py"),
+            "--binary",
+            str(binary),
+        ])
+
     print("\nFull core CI checks passed.")
 
 
@@ -255,7 +267,7 @@ def main() -> None:
     parser.add_argument(
         "--ci-core",
         action="store_true",
-        help="run the full core CI suite and example competency questions; requires Python, Node, and TypeScript",
+        help="run the full core CI suite, example competency questions, and offline package-sharing checks; requires Python, Node, TypeScript, npm, and git",
     )
     args = parser.parse_args()
     if args.ci_core:

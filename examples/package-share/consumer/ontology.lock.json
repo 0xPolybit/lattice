@@ -1,0 +1,18 @@
+{
+  "format": 3,
+  "imports": [],
+  "packages": [
+    {
+      "name": "acme-people-ontology",
+      "ecosystem": "pypi",
+      "version": "1.2.0",
+      "digest": "blake3:e43d6eee6089ee450f0157a7a92eb83d59155f25e3b420aec6c1e5a8ba6515a8"
+    },
+    {
+      "name": "acme-workforce-ontology",
+      "ecosystem": "npm",
+      "version": "0.4.0",
+      "digest": "blake3:b14dfc61a6c0d291fc11f0bdc5e130ebfa65f79a5fa8cfc6d2d6d10cc2711769"
+    }
+  ]
+}
