@@ -53,7 +53,7 @@ JSON results are pretty-printed text and are never truncated. `draft_proposals` 
 
 ## Read-only and privacy guarantees
 
-- No tool creates, modifies, renames, or deletes files. In particular, `query_records` does not create `.lattice/records.lock` or `.lattice/records-index.bin`, `draft_proposals` does not create `draft/` or `.lattice/cache/`, and nothing writes import locks or the Git cache.
+- No tool creates, modifies, renames, or deletes files. In particular, `query_records` reads JSONL directly without the project lock and does not create, read, or write `.lattice/records-index.bin` or the optional `.lattice/records-index.sqlite3` cache (even in a feature-on build), `draft_proposals` does not create `draft/` or `.lattice/cache/`, and nothing writes import locks or the Git cache.
 - The server has one closed `Tool` enum. Every variant maps exhaustively to `ToolAccess::ReadOnly`; there is no write variant or path. Tool handlers receive only a read-only `ProjectView` with the six operations above.
 - No tool uses the network, invokes a model provider, or runs an external reasoner, PDF tool, or package executable. Pinned Git imports run local read-only `git` commands (`rev-parse`, `ls-tree`, `cat-file`) against the existing `.lattice/git` cache, with `GIT_TERMINAL_PROMPT=0` and no fetch or clone. No secrets or environment values are read into responses or standard error; tool errors contain only the core's user-facing error message.
 - There is no review tool and no write tool. Hosted-model consent is unchanged: it stays an interactive per-run CLI choice for `lattice draft`, and no MCP tool can supply consent, a provider, or a model. Existing environment variables, including `LATTICE_API_KEY`, never appear in MCP output.
@@ -74,7 +74,7 @@ Notifications without an `id` receive no response, including notification errors
 
 ## Excluded operations
 
-`lattice mcp` is the read-only MCP integration; the CLI package commands are separate and documented in [06](06-packages-and-networks.md). MCP does not expose package add, check, or update, external-reasoner execution (the manual workflow is documented separately in [22](22-external-reasoner.md)), declarative metrics or actions, plugins, SPARQL, SQLite, HTTP or authenticated MCP, write tools, record writes, review, or hosted/model-provider access. Those items remain untriggered or out of scope for MCP.
+`lattice mcp` is the read-only MCP integration; the CLI package commands are separate and documented in [06](06-packages-and-networks.md). MCP does not expose package add, check, or update, external-reasoner execution (the manual workflow is documented separately in [22](22-external-reasoner.md)), declarative metrics or actions, plugins, SPARQL, the optional derived SQLite accelerator (`sqlite` feature; ADR-021), HTTP or authenticated MCP, write tools, record writes, review, or hosted/model-provider access. Those items remain untriggered or out of scope for MCP; the six-tool registry stays closed and read-only with or without the feature compiled in.
 
 ## Limits
 

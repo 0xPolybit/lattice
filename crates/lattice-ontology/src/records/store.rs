@@ -149,6 +149,7 @@ pub(crate) fn forget_record(
             format!("record '{class_name}:{id}' has no operations to forget"),
         )));
     }
+    remove_derived_sqlite_cache(project_dir).map_err(classify_log_error)?;
     crate::files::write_file_atomic_bytes(&log_path, &remaining).map_err(|error| {
         StoreError::Io(RecordError::io(
             0,
@@ -272,6 +273,44 @@ pub(crate) fn append_import_rows(
         replace_log_bytes(project_dir, log_name, &staged)?;
     }
     Ok(report)
+}
+
+/// Remove the optional derived SQLite cache so forgotten operations do not survive in it.
+/// Runs for every build, including feature-off binaries operating on a project that has one.
+fn remove_derived_sqlite_cache(project_dir: &Path) -> Result<(), RecordError> {
+    let cache_path = project_dir.join(".lattice").join(super::SQLITE_INDEX_FILE);
+    if let Some(problem) = link_problem(&cache_path) {
+        return Err(RecordError::io(
+            0,
+            format!("{}: {problem}", cache_path.display()),
+        ));
+    }
+    match std::fs::remove_file(&cache_path) {
+        Ok(()) => {}
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => {
+            return Err(RecordError::io(
+                0,
+                format!("cannot remove {}: {error}", cache_path.display()),
+            ));
+        }
+    }
+    for suffix in ["-journal", "-wal", "-shm"] {
+        let sidecar = project_dir
+            .join(".lattice")
+            .join(format!("{}{suffix}", super::SQLITE_INDEX_FILE));
+        match std::fs::remove_file(&sidecar) {
+            Ok(()) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => {
+                return Err(RecordError::io(
+                    0,
+                    format!("cannot remove {}: {error}", sidecar.display()),
+                ));
+            }
+        }
+    }
+    Ok(())
 }
 
 fn replace_log_bytes(project_dir: &Path, log_name: &str, bytes: &[u8]) -> Result<(), StoreError> {

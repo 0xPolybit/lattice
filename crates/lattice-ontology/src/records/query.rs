@@ -11,9 +11,22 @@ use serde_json::{Number as JsonNumber, Value};
 use time::format_description::well_known::Rfc3339;
 use time::OffsetDateTime;
 
+#[cfg(feature = "sqlite")]
+use super::sqlite_index::SqliteIndex;
 use super::{load_snapshot, parse_timestamp, Record, RecordError, RecordIndex, Replay};
 use crate::query::{self, AttributeInfo};
 use crate::schema::{self, Schema};
+
+/// Internal accelerator choice. The public `QueryOptions` shape is intentionally unchanged.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) enum Accelerator {
+    /// The existing JSONL-backed `.lattice/records-index.bin` equality index.
+    #[default]
+    EqualityIndex,
+    /// The optional derived `.lattice/records-index.sqlite3` cache.
+    #[cfg(feature = "sqlite")]
+    Sqlite,
+}
 
 /// Query controls shared by Rust, Python, Node, and the command line.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -213,20 +226,62 @@ pub(crate) fn query_records(
     class_name: &str,
     options: &QueryOptions,
 ) -> Result<Vec<QueryRecord>, RecordError> {
+    query_records_with_accelerator(
+        project_dir,
+        schema,
+        class_name,
+        options,
+        Accelerator::default(),
+    )
+}
+
+/// Run a query with an explicit internal accelerator choice.
+pub(crate) fn query_records_with_accelerator(
+    project_dir: &std::path::Path,
+    schema: &Schema,
+    class_name: &str,
+    options: &QueryOptions,
+    accelerator: Accelerator,
+) -> Result<Vec<QueryRecord>, RecordError> {
     let prepared = prepare_query(schema, class_name, options)?;
-    if prepared.as_of.is_none()
-        && prepared
-            .filters
-            .iter()
-            .any(|filter| filter.operator == Operator::Equal)
-    {
+    let has_equality = prepared
+        .filters
+        .iter()
+        .any(|filter| filter.operator == Operator::Equal);
+    if prepared.as_of.is_none() && has_equality {
+        #[cfg(feature = "sqlite")]
+        if accelerator == Accelerator::Sqlite {
+            if let Some((index, index_lock)) = SqliteIndex::load_or_build(project_dir, schema)? {
+                let candidates = indexed_candidates(
+                    &index,
+                    &prepared.candidate_classes,
+                    &prepared.filters,
+                    schema,
+                )?;
+                if let Some(candidates) = candidates {
+                    return query_from_index(
+                        project_dir,
+                        schema,
+                        &prepared.candidate_classes,
+                        &prepared.filters,
+                        &prepared.follow,
+                        &index,
+                        candidates,
+                    );
+                }
+                drop(index_lock);
+                drop(index);
+                return query_snapshot(project_dir, schema, &prepared);
+            }
+        }
+        let _ = accelerator;
         let (index, _index_lock) = RecordIndex::load_or_build(project_dir, schema)?;
         if let Some(candidates) = indexed_candidates(
             &index,
             &prepared.candidate_classes,
             &prepared.filters,
             schema,
-        ) {
+        )? {
             return query_from_index(
                 project_dir,
                 schema,
@@ -238,6 +293,14 @@ pub(crate) fn query_records(
             );
         }
     }
+    query_snapshot(project_dir, schema, &prepared)
+}
+
+fn query_snapshot(
+    project_dir: &std::path::Path,
+    schema: &Schema,
+    prepared: &PreparedQuery,
+) -> Result<Vec<QueryRecord>, RecordError> {
     let snapshot = load_snapshot(project_dir, schema, prepared.as_of)?;
     Ok(query_from_snapshot(
         &snapshot,
@@ -267,12 +330,154 @@ pub(crate) fn query_records_read_only(
     ))
 }
 
+pub(super) trait QueryLookup {
+    fn classes(&self) -> &[String];
+    fn record_count(&self) -> usize;
+    fn class_index(&self, class: &str) -> Option<u32>;
+    fn attribute_index(&self, attribute: &str) -> Option<u32>;
+    fn has_attribute_index(&self, class: u32, attribute: u32) -> bool;
+    fn posting(
+        &self,
+        class: u32,
+        attribute: u32,
+        value: &str,
+    ) -> Result<Option<Vec<u32>>, RecordError>;
+    fn find_record(&self, class: u32, id: &str) -> Result<Option<u32>, RecordError>;
+    fn sort_candidates(
+        &self,
+        candidates: &mut [u32],
+        class_order: &BTreeMap<&str, usize>,
+    ) -> Result<(), RecordError>;
+    fn load_record(
+        &self,
+        project_dir: &std::path::Path,
+        schema: &Schema,
+        record_index: u32,
+        readers: &mut BTreeMap<u32, BufReader<File>>,
+    ) -> Result<Record, RecordError>;
+}
+
+impl QueryLookup for RecordIndex {
+    fn classes(&self) -> &[String] {
+        RecordIndex::classes(self)
+    }
+
+    fn record_count(&self) -> usize {
+        RecordIndex::record_count(self)
+    }
+
+    fn class_index(&self, class: &str) -> Option<u32> {
+        RecordIndex::class_index(self, class)
+    }
+
+    fn attribute_index(&self, attribute: &str) -> Option<u32> {
+        RecordIndex::attribute_index(self, attribute)
+    }
+
+    fn has_attribute_index(&self, class: u32, attribute: u32) -> bool {
+        RecordIndex::has_attribute_index(self, class, attribute)
+    }
+
+    fn posting(
+        &self,
+        class: u32,
+        attribute: u32,
+        value: &str,
+    ) -> Result<Option<Vec<u32>>, RecordError> {
+        Ok(RecordIndex::posting(self, class, attribute, value).map(<[u32]>::to_vec))
+    }
+
+    fn find_record(&self, class: u32, id: &str) -> Result<Option<u32>, RecordError> {
+        Ok(RecordIndex::find_record(self, class, id))
+    }
+
+    fn sort_candidates(
+        &self,
+        candidates: &mut [u32],
+        class_order: &BTreeMap<&str, usize>,
+    ) -> Result<(), RecordError> {
+        candidates.sort_unstable_by(|left, right| {
+            let left_class = self.record_class(*left).unwrap_or_default();
+            let right_class = self.record_class(*right).unwrap_or_default();
+            class_order
+                .get(left_class)
+                .cmp(&class_order.get(right_class))
+                .then_with(|| self.record_id(*left).cmp(&self.record_id(*right)))
+        });
+        Ok(())
+    }
+
+    fn load_record(
+        &self,
+        project_dir: &std::path::Path,
+        schema: &Schema,
+        record_index: u32,
+        readers: &mut BTreeMap<u32, BufReader<File>>,
+    ) -> Result<Record, RecordError> {
+        RecordIndex::load_record(self, project_dir, schema, record_index, readers)
+    }
+}
+
+#[cfg(feature = "sqlite")]
+impl QueryLookup for SqliteIndex {
+    fn classes(&self) -> &[String] {
+        SqliteIndex::classes(self)
+    }
+
+    fn record_count(&self) -> usize {
+        SqliteIndex::record_count(self)
+    }
+
+    fn class_index(&self, class: &str) -> Option<u32> {
+        SqliteIndex::class_index(self, class)
+    }
+
+    fn attribute_index(&self, attribute: &str) -> Option<u32> {
+        SqliteIndex::attribute_index(self, attribute)
+    }
+
+    fn has_attribute_index(&self, class: u32, attribute: u32) -> bool {
+        SqliteIndex::has_attribute_index(self, class, attribute)
+    }
+
+    fn posting(
+        &self,
+        class: u32,
+        attribute: u32,
+        value: &str,
+    ) -> Result<Option<Vec<u32>>, RecordError> {
+        SqliteIndex::posting(self, class, attribute, value)
+    }
+
+    fn find_record(&self, class: u32, id: &str) -> Result<Option<u32>, RecordError> {
+        SqliteIndex::find_record(self, class, id)
+    }
+
+    fn sort_candidates(
+        &self,
+        candidates: &mut [u32],
+        class_order: &BTreeMap<&str, usize>,
+    ) -> Result<(), RecordError> {
+        SqliteIndex::sort_candidates(self, candidates, class_order)
+    }
+
+    fn load_record(
+        &self,
+        project_dir: &std::path::Path,
+        schema: &Schema,
+        record_index: u32,
+        readers: &mut BTreeMap<u32, BufReader<File>>,
+    ) -> Result<Record, RecordError> {
+        SqliteIndex::load_record(self, project_dir, schema, record_index, readers)
+    }
+}
+
 fn indexed_candidates(
-    index: &RecordIndex,
+    index: &dyn QueryLookup,
     candidate_classes: &[(String, crate::query::ClassInfo)],
     filters: &[Filter],
     schema: &Schema,
-) -> Option<Vec<u32>> {
+) -> Result<Option<Vec<u32>>, RecordError> {
     let mut best: Option<Vec<u32>> = None;
     for filter in filters
         .iter()
@@ -296,7 +501,7 @@ fn indexed_candidates(
                 index.class_index(class),
                 index.attribute_index(&filter.field),
             ) else {
-                return None;
+                return Ok(None);
             };
             if !index.has_attribute_index(class_index, attribute_index) {
                 complete = false;
@@ -306,8 +511,8 @@ fn indexed_candidates(
                 complete = false;
                 break;
             };
-            if let Some(records) = index.posting(class_index, attribute_index, &value) {
-                candidates.extend_from_slice(records);
+            if let Some(records) = index.posting(class_index, attribute_index, &value)? {
+                candidates.extend_from_slice(&records);
             }
         }
         if complete {
@@ -321,7 +526,7 @@ fn indexed_candidates(
             }
         }
     }
-    best.filter(|records| records.len() <= (index.record_count() / 16).max(1024))
+    Ok(best.filter(|records| records.len() <= (index.record_count() / 16).max(1024)))
 }
 
 fn query_from_index(
@@ -330,7 +535,7 @@ fn query_from_index(
     candidate_classes: &[(String, crate::query::ClassInfo)],
     filters: &[Filter],
     follow_relations: &[String],
-    index: &RecordIndex,
+    index: &dyn QueryLookup,
     mut candidates: Vec<u32>,
 ) -> Result<Vec<QueryRecord>, RecordError> {
     let class_order = candidate_classes
@@ -338,14 +543,7 @@ fn query_from_index(
         .enumerate()
         .map(|(position, (class, _))| (class.as_str(), position))
         .collect::<BTreeMap<_, _>>();
-    candidates.sort_unstable_by(|left, right| {
-        let left_class = index.record_class(*left).unwrap_or_default();
-        let right_class = index.record_class(*right).unwrap_or_default();
-        class_order
-            .get(left_class)
-            .cmp(&class_order.get(right_class))
-            .then_with(|| index.record_id(*left).cmp(&index.record_id(*right)))
-    });
+    index.sort_candidates(&mut candidates, &class_order)?;
 
     let mut readers = BTreeMap::<u32, BufReader<File>>::new();
     let mut loaded = BTreeMap::<u32, Record>::new();
@@ -386,10 +584,10 @@ fn query_from_index(
                             .iter()
                             .filter(|class| is_same_or_subclass(schema, class, &relation.target))
                         {
-                            let Some(target_index) = index
-                                .class_index(target_class)
-                                .and_then(|class_index| index.find_record(class_index, id))
-                            else {
+                            let Some(class_index) = index.class_index(target_class) else {
+                                continue;
+                            };
+                            let Some(target_index) = index.find_record(class_index, id)? else {
                                 continue;
                             };
                             let target = indexed_record(
@@ -413,7 +611,7 @@ fn query_from_index(
 }
 
 fn indexed_record(
-    index: &RecordIndex,
+    index: &dyn QueryLookup,
     project_dir: &std::path::Path,
     schema: &Schema,
     record_index: u32,

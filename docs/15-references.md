@@ -31,7 +31,7 @@ The enterprise-era references are kept in [later/enterprise-v0.2/15-references.m
 | `regex` | 1.13.2 | MIT OR Apache-2.0 | Maintained | Checks `pattern` values and version strings (docs/04) |
 | `yaml-rust2` | 0.13.2 | MIT OR Apache-2.0 | Updated 2026-11-21 | Not chosen. Fails a required check: a NUL byte silently truncates the file (ADR-011) |
 | `clap` | 4.6.10 | MIT OR Apache-2.0 | Maintained | Command line |
-| `rusqlite` | 0.43.0 | MIT | Maintained | Not a dependency; SQLite is not implemented ([18](18-development-plan.md)) |
+| `rusqlite` | 0.37.0 with bundled `libsqlite3-sys` 0.35.0 (SQLite) | MIT | Maintained; verified in the offline build cache | Optional, off-by-default Cargo feature `sqlite` dependency for the derived query accelerator only (ADR-021); not compiled by default or in bindings; JSONL stays authoritative |
 | `oxttl` | 0.2.5 | MIT OR Apache-2.0 | Maintained | Reads the OWL export back in the tests. The writer is hand-written, because the serializer cannot write RDF lists. |
 | `oxrdf` | 0.3.5 | MIT OR Apache-2.0 | Maintained | Terms and triples for the OWL export tests |
 | `ureq` | 2.12.1 | MIT OR Apache-2.0 | Locked 2026-12-05 | Blocking model-provider requests |
