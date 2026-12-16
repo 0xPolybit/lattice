@@ -130,6 +130,8 @@ Each item starts only when its trigger holds, and the decision is recorded in [1
 
 Only on measured need.
 
+**Plan (2026-12-17):** [24 · Phase 04 conditional extensions plan](24-conditional-extensions-plan.md) is the Phase 04 planning artifact (planning only). **Phase 04 remains conditional and unstarted:** no candidate trigger is met today, and no runtime, dependency, test, CI, or workflow work begins merely because the plan exists. Each candidate needs its verified trigger and a new owner-approved ADR after ADR-020 before implementation.
+
 - **SQLite store:** only if the Phase 01 index cannot meet the query threshold on the benchmark machine, and the owner approves. JSONL stays readable and exportable.
 - **Plugins** (issue tracker, wiki): only when a user asks. Each plugin is a separate package. Plugins are not sandboxed, and the documentation says so. Verify: a plugin written by someone outside the project works with no change to Lattice.
 - **SPARQL** behind a feature flag: only when asked.
