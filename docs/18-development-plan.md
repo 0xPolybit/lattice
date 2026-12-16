@@ -104,7 +104,7 @@ The implementation order, the import and lock contract, and the verification mat
 
 Each item starts only when its trigger holds, and the decision is recorded in [14](14-decisions.md).
 
-**Current status (2026-12-16):** The read-only MCP server is implemented as the first Phase 03 integration. The owner asked to start Phase 03 for read-only agent access; ADR-017 records the trigger and boundary, and [20](20-mcp-server.md) documents the six tools. No other Phase 03 item is triggered: the external reasoner step, package commands, and declarative metrics or actions remain unstarted.
+**Current status (2026-12-16):** The read-only MCP server is implemented as the first Phase 03 integration. The owner asked to start Phase 03 for read-only agent access; ADR-017 records the trigger and boundary, and [20](20-mcp-server.md) documents the six tools. The offline package core and the CLI commands `pkg add`, `pkg check`, and `pkg update` with the shared `ontology.lock.json` format 3 contract are implemented (Slice 2) and documented in [06](06-packages-and-networks.md) and [07](07-commands-and-api.md). No other Phase 03 item is triggered: the external reasoner step and declarative metrics or actions remain unstarted, and final Phase 03 status remains open for later slices.
 
 **Build (each with its trigger)**
 - A read-only MCP server: list, show, check, query and export, plus draft proposals. It writes nothing and accepts no reviews. Trigger: a user asks for agent access.
@@ -121,7 +121,7 @@ Each item starts only when its trigger holds, and the decision is recorded in [1
 **Verify (exit)**
 1. **Locally complete (2026-12-16):** a test lists every advertised MCP tool and fails if any tool is not read-only; the closed `Tool` enum maps every variant to `ToolAccess::ReadOnly`, and source guards cover `src/mcp/tools.rs`, `src/mcp/view.rs`, and `src/mcp/mod.rs`. See [20](20-mcp-server.md).
 2. **Locally complete (2026-12-16):** the Rust test suite, formatting check, Clippy, and `python scripts/test_local.py --ci-core` (including a clean Cargo install) pass with no external reasoner installed; the MCP server invokes no reasoner. Remote CI for this change is pending commit and review.
-3. `pkg check` detects a package that changed since its lock was written.
+3. **Locally complete (2026-12-16):** `pkg check` detects a package whose installed ontology or mappings changed since its lock was written, refuses stale/malformed locks, and writes nothing; `pkg add` and `pkg update` preserve the locked contract. Final Phase 03 verification remains with later slices.
 4. When team sharing is triggered: three people share a package through git, and `pkg check` runs in CI.
 
 ## 6 · Phase 04 · Conditional stores and extensions

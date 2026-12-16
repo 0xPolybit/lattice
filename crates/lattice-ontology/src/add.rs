@@ -16,7 +16,7 @@ use crate::names::{closest, is_camel_case, is_reserved, is_snake_case};
 use crate::report::{
     load_bytes, load_file_bytes, load_text, read_contents, too_large_report, Contents, Report,
 };
-use crate::schema::{Attribute, Class, Relation, Schema, Spanned, Text};
+use crate::schema::{Attribute, Class, Import, Relation, Schema, Spanned, Text};
 
 /// What `add` is asked to add.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -327,6 +327,45 @@ pub(crate) fn add_to_text_at(path: &Path, text: &str, change: &Change) -> Result
     add_to_checked_text(text, file_design(path), change)
 }
 
+/// Adds a package import to the design text. The result is read back and must be the old design
+/// with the new import and nothing else changed. Nothing is written.
+pub(crate) fn add_package_import_to_text(
+    text: &str,
+    name: &str,
+    ecosystem: &str,
+    constraint: &str,
+) -> Result<String, AddError> {
+    let (schema, report) = crate::report::parse_bytes(text.as_bytes());
+    let schema = match schema {
+        Some(schema) if !report.has_errors() => schema,
+        _ => {
+            return Err(AddError::Invalid {
+                report,
+                text: text.to_string(),
+            })
+        }
+    };
+    let mut expected = schema;
+    expected.imports.push(Import {
+        name: spanned_text(name),
+        range: None,
+        git: None,
+        rev: None,
+        ecosystem: Some(spanned_text(ecosystem)),
+        version: Some(spanned_text(constraint)),
+    });
+    let edited = edit_import_text(text, name, ecosystem, constraint)?;
+    let (after, after_report) = crate::report::parse_bytes(edited.as_bytes());
+    match after {
+        Some(after)
+            if !after_report.has_errors() && fingerprint(&after) == fingerprint(&expected) =>
+        {
+            Ok(edited)
+        }
+        _ => Err(AddError::NotSafe),
+    }
+}
+
 /// A design, its findings, and how many of its classes the checked text declares itself.
 type Checked = (Option<Schema>, Report, usize);
 
@@ -555,6 +594,94 @@ struct Lines {
     eol: Vec<&'static str>,
     literal: Vec<bool>,
     default_eol: &'static str,
+}
+
+/// The lines for a package import, indented relative to the list entry.
+fn package_import_lines(name: &str, ecosystem: &str, constraint: &str) -> [String; 3] {
+    [
+        format!("- package: {}", text_value(name)),
+        format!("  ecosystem: {}", text_value(ecosystem)),
+        format!("  version: {}", text_value(constraint)),
+    ]
+}
+
+/// Inserts a package import into the imports list, making the section or opening an empty flow
+/// list or mapping when needed. Every other line stays as it was.
+fn edit_import_text(
+    text: &str,
+    name: &str,
+    ecosystem: &str,
+    constraint: &str,
+) -> Result<String, AddError> {
+    let mut lines = Lines::parse(text);
+    let items = package_import_lines(name, ecosystem, constraint);
+    if let Some(at) = find_top_level(&lines, "imports") {
+        let section_end = next_top_level(&lines, at + 1);
+        let value = value_of(&lines.text[at]);
+        if !value.is_empty() {
+            if is_empty_flow(&value, '}') {
+                lines.text[at] = opened_line(&lines.text[at], '}', 0)?;
+            } else if is_empty_flow(&value, ']') {
+                lines.text[at] = opened_line(&lines.text[at], ']', 0)?;
+            } else {
+                return Err(AddError::Layout(
+                    "'imports' is written on one line, so add cannot add to it. Write the imports over several lines first"
+                        .to_string(),
+                ));
+            }
+        }
+        let entry_indent = (at + 1..section_end)
+            .find(|&i| lines.holds_content(i))
+            .map_or(2, |i| indent_of(content(&lines.text[i])));
+        let last = last_content(&lines, at + 1, section_end).unwrap_or(at);
+        let after = past_trailing_comments(&lines, last, section_end, entry_indent);
+        let base = after + 1;
+        for (offset, item) in items.iter().enumerate() {
+            lines.insert(base + offset, format!("{}{item}", " ".repeat(entry_indent)));
+        }
+        return Ok(lines.join());
+    }
+    let before = (0..lines.len()).find(|&i| {
+        let line = content(&lines.text[i]);
+        lines.holds_content(i)
+            && indent_of(line) == 0
+            && (is_key(line, "enums") || is_key(line, "classes"))
+    });
+    let at = before.unwrap_or(lines.len());
+    let mut added = vec!["imports:".to_string()];
+    for item in &items {
+        added.push(format!("  {item}"));
+    }
+    for (offset, line) in added.iter().enumerate() {
+        lines.insert(at + offset, line.clone());
+    }
+    Ok(lines.join())
+}
+
+/// Whether a value is an empty flow sequence or mapping: `[]`, `[ ]`, `{}`, or `{ }`.
+fn is_empty_flow(value: &str, close: char) -> bool {
+    let open = if close == ']' { '[' } else { '{' };
+    let value = value.trim();
+    value.len() >= 2
+        && value.starts_with(open)
+        && value.ends_with(close)
+        && value[1..value.len() - 1].trim().is_empty()
+}
+
+/// The line after `key: {}` or `key: []` written as `key:` at `indent`. Only the empty flow value
+/// is removed. The key, spacing before its colon, whitespace around the flow value, and any comment
+/// are kept as they were.
+fn opened_line(line: &str, close: char, indent: usize) -> Result<String, AddError> {
+    let text = content(line).trim_start();
+    let (_, rest) =
+        split_raw(text).ok_or_else(|| AddError::Layout("a line could not be read".to_string()))?;
+    let head = &text[..text.len() - rest.len()];
+    let value = rest.trim_start();
+    let close = value
+        .find(close)
+        .ok_or_else(|| AddError::Layout("a line could not be read".to_string()))?;
+    let after = &value[close + 1..];
+    Ok(format!("{}{head}{after}", " ".repeat(indent)))
 }
 
 impl Lines {
@@ -883,7 +1010,7 @@ fn insert_member(
 ) -> Result<(), AddError> {
     let class_value = value_of(&lines.text[class]);
     if is_empty_map(&class_value) {
-        let opened = opened_line(&lines.text[class], class_indent)?;
+        let opened = opened_line(&lines.text[class], '}', class_indent)?;
         lines.text[class] = opened;
     } else if !class_value.is_empty() {
         return Err(AddError::Layout(
@@ -902,7 +1029,7 @@ fn insert_member(
         Some(at) => {
             let section_value = value_of(&lines.text[at]);
             if is_empty_map(&section_value) {
-                let opened = opened_line(&lines.text[at], child)?;
+                let opened = opened_line(&lines.text[at], '}', child)?;
                 lines.text[at] = opened;
             } else if !section_value.is_empty() {
                 return Err(AddError::Layout(format!(
@@ -927,22 +1054,6 @@ fn insert_member(
         }
     }
     Ok(())
-}
-
-/// The line of `key: {}`, written as `key:` at `indent`. Only the empty mapping is removed. The key,
-/// the space before its colon, the whitespace around the mapping, and any comment are kept as they
-/// were.
-fn opened_line(line: &str, indent: usize) -> Result<String, AddError> {
-    let text = content(line).trim_start();
-    let (_, rest) =
-        split_raw(text).ok_or_else(|| AddError::Layout("a line could not be read".to_string()))?;
-    let head = &text[..text.len() - rest.len()];
-    let value = rest.trim_start();
-    let close = value
-        .find('}')
-        .ok_or_else(|| AddError::Layout("a line could not be read".to_string()))?;
-    let after = &value[close + 1..];
-    Ok(format!("{}{head}{after}", " ".repeat(indent)))
 }
 
 /// The last line in `from..end` that holds content, if there is one.

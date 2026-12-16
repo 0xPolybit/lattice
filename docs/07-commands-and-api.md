@@ -1,8 +1,8 @@
 # 07 · Commands and library API
 
-> **Status:** full-version blueprint · Phase 1 features and Phase 2 source ingestion, model-assisted drafting, and proposal review are implemented. Record operations and the Phase 2 draft flow are available from the CLI; query functions are available from the Rust, Python, and Node APIs. The first Phase 03 integration, the read-only `lattice mcp` stdio server, is implemented. Phase 0 exit status is tracked in [13](13-roadmap-and-decisions.md#current-phase-0-status).
+> **Status:** full-version blueprint · Phase 1 features and Phase 2 source ingestion, model-assisted drafting, and proposal review are implemented. Record operations and the Phase 2 draft flow are available from the CLI; query functions are available from the Rust, Python, and Node APIs. The read-only `lattice mcp` stdio server and the offline package commands `lattice pkg add`, `pkg check`, and `pkg update` with the shared format 3 package lock are implemented. Phase 0 exit status is tracked in [13](13-roadmap-and-decisions.md#current-phase-0-status).
 
-The long-term goal is to make each feature available from the command line and the Rust, Python, and Node libraries. The Phase 0 section describes the schema API. Phase 1 record writes, checks, CSV/JSON import, queries, and forget are available from the CLI; query functions are also available in the Rust, Python, and Node APIs. Phase 2 ingestion, drafting, and proposal review are available from the CLI. The read-only MCP server is available from the CLI ([20](20-mcp-server.md)).
+The long-term goal is to make each feature available from the command line and the Rust, Python, and Node libraries. The Phase 0 section describes the schema API. Phase 1 record writes, checks, CSV/JSON import, queries, and forget are available from the CLI; query functions are also available in the Rust, Python, and Node APIs. Phase 2 ingestion, drafting, and proposal review are available from the CLI. The read-only MCP server is available from the CLI ([20](20-mcp-server.md)), and installed npm/PyPI package imports, lock verification, and package updates are available from the CLI ([06](06-packages-and-networks.md)).
 
 ## Command line
 
@@ -11,11 +11,10 @@ Usage: `lattice <command> [options]`
 | Command | What it does | Example | Phase |
 |---|---|---|---|
 | `init` | Creates a project, optionally from a template | `lattice init shop --template shop` | 0 |
-| `check` | Validates the schema and its locked import graph | `lattice check` | 0 / 02 |
-| `lock` | Writes or refreshes the lock for the local and pinned Git import graph | `lattice lock` | 02 |
+| `check` | Validates the schema and its locked import graph | `lattice check` | 0 / 02 / 03 |
+| `lock` | Writes or refreshes the lock for the local, pinned Git, and package import graph | `lattice lock` | 02 / 03 |
 | `check-data` | Validates live records against the schema and their links | `lattice check-data` | 1 · implemented |
 | `show` | Prints the classes, attributes, and relations | `lattice show Order` | 0 |
-| `graph` | Prints packages and mappings | `lattice graph --format dot` | 3 |
 | `fmt` | Rewrites the schema in canonical form | `lattice fmt` | 0 |
 | `add` | Adds a class, attribute, or relation to the schema, or creates or updates a record. | `lattice add class Invoice` · `lattice add attr Invoice total:decimal:required` · `lattice add rel Invoice customer:Customer:one` · `lattice add record Customer cust-001 --attrs '{"name":"Ada"}'` | 0 / 1 · record writes implemented |
 | `link`, `unlink`, `delete` | Adds or removes a relation target, or hides and clears a record. | `lattice link Order ord-100 customer cust-001` · `lattice delete Customer cust-001` | 1 · implemented |
@@ -28,7 +27,7 @@ Usage: `lattice <command> [options]`
 | `draft` | Proposes a grounded ontology from ingested documents using heuristics or a chat model | `lattice draft --provider ollama --model llama3.1` | 2 · heuristic and model providers implemented |
 | `review` | Reviews evidence-backed proposals and adds confirmed items to `ontology.yaml` | `lattice review draft/` | 2 · implemented |
 | `mcp` | Runs the read-only MCP server over standard input and output | `lattice mcp` | 03 · implemented |
-| `pkg add`, `pkg check`, `pkg update` | Manages ontology packages and their version ranges | `lattice pkg add acme-hr-ontology` | 3 |
+| `pkg add`, `pkg check`, `pkg update` | Adds an installed package import, verifies package locks read-only, or refreshes one direct package and its transitive lock entries | `lattice pkg add acme-hr-ontology --constraint '^2.1.0'` · `lattice pkg check` · `lattice pkg update acme-hr-ontology` | 03 · implemented |
 
 Exports are: `owl` (Turtle), `shacl`, `jsonschema`, `python`, `typescript`, `markdown`, and `linkml`.
 
@@ -36,7 +35,9 @@ Exports are: `owl` (Turtle), `shacl`, `jsonschema`, `python`, `typescript`, `mar
 
 `forget` lists the class log it will replace and asks for confirmation. Use `--yes` (or `-y`) to skip the prompt in scripts. It removes the selected record's operations from that class log only; it does not edit Git history or remove references in other class logs.
 
-`lock [PATH]` writes `ontology.lock.json` beside the ontology file for the whole import graph: relative local paths, including imports inside imported files, and pinned Git files. Commit this file with the project. Each entry records a BLAKE3 hash of the exact file bytes; a Git entry also records `git`, `rev`, and `path`. Run `lock` after intentionally changing an imported file, an import path, or a Git revision. When the ontology has no imports, `lock` removes an unused lock file. `check [PATH]` verifies every recorded hash and refuses a changed, missing, added, or stale entry, then makes imported classes and enums available to file-based project operations. `fmt`, `review`, and file-based `add` validate imports and keep the imported definitions out of the root file; `add` refuses to change a class that an import declares. Text-only calls (`load_text`, `check_text`, `Project::from_text`, and `Project::add_text`) cannot resolve imports. A Git import names an absolute `https`, `http`, `ssh`, `git`, or `file` URL without embedded credentials, a full lowercase 40-character commit SHA, and a relative file path inside the repository; branches, tags, short SHAs, uppercase SHAs, transport helpers such as `ext::`, symbolic links, and submodules are refused. Only `lock` clones or fetches; it caches the repository under `.lattice/git`, and other commands read that cache and refuse with guidance to run `lock` when it is missing. Recursive cycles are refused and named. Package imports remain planned for Phase 03. The full syntax and lock format are in [19](19-phase02-implementation.md).
+`lock [PATH]` writes `ontology.lock.json` beside the ontology file for the whole import graph: relative local paths, including imports inside imported files, pinned Git files, and installed package entries. Commit this file with the project. Each local/Git entry records a BLAKE3 hash of the exact file bytes; a Git entry also records `git`, `rev`, and `path`. Each package entry records `name`, `ecosystem`, `version`, and a canonical `digest`. The lock is format 2 for local/Git-only projects and format 3 when packages are present; an unknown format, a format 2 lock carrying packages, and a stale package list are refused. Run `lock` after intentionally changing an imported file, an import path, or a Git revision. When the ontology has no imports, `lock` removes an unused lock file. `check [PATH]` verifies every recorded hash and package digest and refuses a changed, missing, added, or stale entry, then makes imported classes and enums available to file-based project operations. `fmt`, `review`, and file-based `add` validate imports and keep the imported definitions out of the root file; `add` refuses to change a class that an import declares. Text-only calls (`load_text`, `check_text`, `Project::from_text`, and `Project::add_text`) cannot resolve imports. A Git import names an absolute `https`, `http`, `ssh`, `git`, or `file` URL without embedded credentials, a full lowercase 40-character commit SHA, and a relative file path inside the repository; branches, tags, short SHAs, uppercase SHAs, transport helpers such as `ext::`, symbolic links, and submodules are refused. Only `lock` clones or fetches; it caches the repository under `.lattice/git`, and other commands read that cache and refuse with guidance to run `lock` when it is missing. Recursive cycles are refused and named. Package imports use `package`, `ecosystem` (`pypi` or `npm`), and `version` (exact `X.Y.Z` or caret range), are discovered offline from installed metadata, and never invoke a package manager, registry, or installed package code. See [06](06-packages-and-networks.md) and [19](19-phase02-implementation.md).
+
+`pkg add <NAME> [--constraint <RANGE>] [--ecosystem pypi|npm]` discovers the installed package offline (inferring the ecosystem only when it is found in exactly one of npm and PyPI; pass `--ecosystem` when both are installed), validates the package and complete dependency graph, inserts a list-form package import into `ontology.yaml` without rewriting unrelated text or comments, and writes `ontology.lock.json` format 3 atomically. Without `--constraint` it records the installed exact version; with `--constraint` it writes the given allowed exact or caret constraint. Adding an existing package import is refused. On validation or write failure neither file changes. `pkg check [PATH]` is read-only focused package/graph/lock verification; `PATH` defaults to `.` and may be a project folder or the `ontology.yaml` file. It resolves installed packages and checks constraints, graph validity, single versions, metadata, versions, and digests against the committed lock, including changed installed ontologies or mappings. It exits 0 when matching, 1 for a package/graph/digest/lock mismatch, and 2 for usage or I/O failures, and writes nothing. `pkg update <NAME> [PATH]` requires `NAME` to be a direct package import, re-reads the installed package, requires its installed version to satisfy the authored constraint, and refreshes that package and its transitive package entries in `ontology.lock.json` while preserving unrelated entries and import text; it never edits `ontology.yaml` or the version constraint, refuses an out-of-constraint version, and reports old/new version and digest including when unchanged. There is no `pkg remove`: remove the import manually and run `lattice lock`. Lattice never runs `pip`, `npm`, `cargo`, a registry, or a package manager, though a missing-package error may name the expected install command. Full package contract and constraints are in [06](06-packages-and-networks.md).
 
 `ingest` replaces `.lattice/ingest/documents.jsonl` after it has read the full source successfully. Local files include Markdown, text, CSV, JSON, and JSONL; folders are read recursively, skipping `.git`, `.lattice`, `draft`, `node_modules`, `target`, and `.lattice-draft-tmp-*`, without following symbolic links. ChatGPT and Slack inputs are ZIP exports. `--git --rev REVISION` reads supported text files tracked at that commit and requires Git. `--as pdf` extracts text from a PDF file or folder with `pdftotext` from Poppler. An input with no supported documents is an error and leaves the previous ingest file intact. Folder inputs use paths relative to the selected folder; a single file uses its file name.
 
@@ -92,14 +93,14 @@ models = project.export("python")
 updated_text = project.add_attribute("Order", "total:decimal:required")
 ```
 
-### Planned Phase 3 package loading
+### Package loading in libraries
 
-The current bindings do not resolve packages. A later-phase API may load one by name:
-
-```python
-ontology = lattice.load_package("acme-hr-ontology")
-print(ontology.classes["Employee"].attributes.keys())
-```
+`Project::open` and the other file-based library operations resolve local, pinned Git, and installed
+package imports through the same core resolver and require the same committed `ontology.lock.json`
+shown in [06](06-packages-and-networks.md). Package discovery is offline and read-only; no library or
+MCP operation installs packages or invokes a package manager. There is no standalone `load_package`
+API; package add/update commands are CLI operations, and `lattice mcp` exposes only the six read-only
+tools in [20](20-mcp-server.md).
 
 ### Node
 

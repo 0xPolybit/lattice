@@ -1,6 +1,6 @@
 # 14 · Decisions
 
-> **Status:** blueprint v1.1 · owner decisions applied · 17 decisions, including Phase 0 and Phase 03 implementation decisions
+> **Status:** blueprint v1.1 · owner decisions applied · 18 decisions, including Phase 0 and Phase 03 implementation decisions
 
 **Status key.** *Owner decision* means the project owner agreed to this on 2026-11-28. *Blueprint default* means this is the blueprint's own choice, which follows from the decisions above it. Blueprint defaults remain open to change through the usual review. *Spike decision* means a Phase 0 test settled it, and the evidence is linked from the ADR. *Implementation decision* records behavior confirmed while bringing the code and blueprint into agreement.
 
@@ -23,6 +23,7 @@
 | ADR-015 | Ontology packages use semantic versions with fixed diff rules; one version number for Lattice across all registries | Blueprint default |
 | ADR-016 | The Phase 0 Node API is synchronous | Implementation decision (2026-12-02) |
 | ADR-017 | The first Phase 03 integration is a read-only MCP server over stdio | Implementation decision (2026-12-16) |
+| ADR-018 | One `ontology.lock.json` carries local, Git, and package imports; format 3 adds installed package entries | Implementation decision (2026-12-16) |
 
 ---
 
@@ -195,10 +196,22 @@
 
 ## ADR-017 · A read-only MCP server over stdio
 
-**Trigger (2026-12-16).** The owner asked to start Phase 03 for read-only agent access. This is the only Phase 03 item in scope. Package commands, external reasoner steps, declarative metrics and actions, plugins, SPARQL, SQLite, HTTP MCP, authentication, write tools, reviews, and model-provider access through MCP remain untriggered.
+**Trigger (2026-12-16).** The owner asked to start Phase 03 for read-only agent access. This ADR covers only the read-only MCP scope. Package commands were subsequently implemented under ADR-018; the external reasoner step, declarative metrics and actions, plugins, SPARQL, SQLite, HTTP MCP, authentication, write tools, reviews, and model-provider access through MCP remain untriggered.
 
 **Decision (implementation, 2026-12-16).** `lattice mcp` serves MCP over standard input and output using newline-delimited JSON-RPC 2.0 and no new dependency. It pins protocol version `2024-11-05` and advertises only the `tools` capability with `listChanged: false`. It exposes one closed registry of six read-only tools: `list_schema`, `show_schema`, `check_schema`, `query_records`, `export_schema`, and `draft_proposals`. The project is always the process working directory, and no tool accepts a project or file path. Every `Tool` variant maps exhaustively to `ToolAccess::ReadOnly`, and handlers receive only a read-only `ProjectView`. `query_records` uses a read-only helper over `load_project_records` that takes no project lock and reads or writes no records index. `draft_proposals` runs only the pure in-memory heuristic pipeline over `.lattice/ingest/documents.jsonl`, with no model client, cache, consent prompt, elapsed-time field, or draft write. No tool writes, renames, or deletes files, uses the network, reviews proposals, or returns secrets; imported projects follow the existing read-only lock and cache rules, and MCP never locks, clones, or fetches. Pinned Git imports run local read-only `git` commands (`rev-parse`, `ls-tree`, `cat-file`) against the existing `.lattice/git` cache, with `GIT_TERMINAL_PROMPT=0` and no fetch or clone.
 
 **Alternatives rejected.** *An HTTP server or authenticated endpoint.* Local stdio is enough for the requested agent access, and those features are not triggered. *Reusing the CLI record query path.* It creates `.lattice/records.lock` and may write `.lattice/records-index.bin`. *Exposing `draft` with model providers.* Hosted consent is interactive and per run, and MCP accepts no consent, provider, or model arguments.
 
 **Revisit when.** Another Phase 03 item is triggered by its own owner request, a host requires a different MCP protocol version, or a read-only tool needs an additive result or query change.
+
+## ADR-018 · One lock file and the format 3 package contract
+
+**Decision (implementation, 2026-12-16).** Local, pinned Git, and installed package imports share the single committed `ontology.lock.json` beside `ontology.yaml`. Format 2 remains the local/Git-only format. Format 3 adds a name-sorted `packages` array whose entries are `name`, `ecosystem`, `version`, and `digest`; it is written whenever packages are present and refused for unknown formats or a format 2 lock carrying packages. A package digest is BLAKE3 over its canonical authored ontology and canonical mappings (`from`, `to`, `match`, `evidence`) with a domain tag and length prefixes.
+
+Package imports use the list form with `package`, `ecosystem` (`pypi` or `npm`), and an exact `X.Y.Z` or caret `version` constraint. The legacy map form, package-qualified names, wildcards/prereleases/Git constraints, and non-package imports inside packages are refused. Installed packages are discovered offline from npm `node_modules` metadata or Python `importlib.metadata`/`RECORD`; Lattice never invokes `pip`, `npm`, `cargo`, a registry, a package manager, or installed package code. Imported terms use plain names with collision checks across sources. `lattice pkg add` inserts the import while preserving unrelated text/comments and writes both files atomically; `lattice pkg check` verifies read-only against the committed lock; `lattice pkg update` refreshes one direct package and its transitive package entries while preserving unrelated entries and never editing `ontology.yaml`. There is no `pkg remove`; remove the import manually and run `lattice lock`. MCP exposes no package commands and uses the same read-only resolver without writes.
+
+**Why.** One lock file keeps a project's complete import graph reproducible and auditable in one deterministic JSON file, reuses the Phase 02 traversal and diagnostics, and avoids a second registry-like configuration surface (`lattice.toml` sources or a separate `lattice.lock`). Offline metadata discovery and canonical digests let CI detect changed installed ontologies or mappings without invoking package code or the network.
+
+**Alternatives rejected.** *A separate `lattice.lock` with `[sources]` overrides.* It duplicates the import graph, creates a second source of truth, and conflicts with the implemented offline lock contract. *Package-prefixed names or loading package code.* Plain names match local/Git imports and collisions are already diagnosable; running package code would widen the trust boundary.
+
+**Revisit when.** Another ecosystem (such as cargo packages) or multiple simultaneous package versions is supported, a later API needs standalone package loading, or package update needs a semantic diff against prior installed contents.
