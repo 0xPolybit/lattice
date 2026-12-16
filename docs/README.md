@@ -1,8 +1,8 @@
 # Lattice · blueprint (plug-and-play)
 
-> **Status:** blueprint v1.2 · Phase 01 in progress · the earlier product (Phases 0 to 2 as built) is summarized in [13](13-roadmap-and-decisions.md) · forward work is in [18](18-development-plan.md) · the enterprise-first draft is archived in [later/](later/README.md)
+> **Status:** blueprint v1.2 · Phase 01 in progress · the first Phase 03 integration (read-only MCP server) is implemented · the earlier product (Phases 0 to 2 as built) is summarized in [13](13-roadmap-and-decisions.md) · forward work is in [18](18-development-plan.md) · the enterprise-first draft is archived in [later/](later/README.md)
 
-Lattice is a small tool for designing ontologies. You describe your domain in a simple YAML file, Lattice checks it, and exports it to the formats other tools use. Phase 1 JSONL record writes, data validation, CSV/JSON import, query, and forget are implemented. The one-million-operation benchmark is recorded. The owner accepted four AI usability judgments in place of the planned new-user sessions; these are not human test results. See the [AI usability report](phase1-ai-usability.md). The packages are not published yet; Lattice builds from source and needs no server or account.
+Lattice is a small tool for designing ontologies. You describe your domain in a simple YAML file, Lattice checks it, and exports it to the formats other tools use. Phase 1 JSONL record writes, data validation, CSV/JSON import, query, and forget are implemented. The one-million-operation benchmark is recorded. The owner accepted four AI usability judgments in place of the planned new-user sessions; these are not human test results. See the [AI usability report](phase1-ai-usability.md). The packages are not published yet; Lattice builds from source and needs no server or account. The read-only MCP server (`lattice mcp`) is implemented ([20](20-mcp-server.md)).
 
 Start with the summary.
 
@@ -24,7 +24,7 @@ For implementation progress and the remaining Phase 0 exit checks, see the [curr
 12. [11 · Security and privacy](11-security-and-privacy.md)
 13. [12 · Examples](12-examples.md)
 14. [13 · Roadmap and decisions](13-roadmap-and-decisions.md)
-15. [14 · Decisions (ADR-001 to ADR-016)](14-decisions.md)
+15. [14 · Decisions (ADR-001 to ADR-017)](14-decisions.md)
 16. [15 · References and verification](15-references.md)
 17. [16 · Shop tutorial](16-shop-tutorial.md)
 18. [Phase 1 records benchmark](phase1-benchmark.md)
@@ -38,6 +38,7 @@ For implementation progress and the remaining Phase 0 exit checks, see the [curr
 26. [Phase 1 synthetic drafting fixtures](../evaluation/phase1/README.md)
 27. [Phase 1 AI proxy walkthroughs](phase1-ai-proxy-evaluation.md)
 28. [Phase 02 implementation notes](19-phase02-implementation.md)
+29. [20 · MCP server (read-only)](20-mcp-server.md)
 
 ## Conventions
 
