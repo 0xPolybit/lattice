@@ -1,0 +1,1 @@
+Customer has an email address. Customer places Order. Order has a status.

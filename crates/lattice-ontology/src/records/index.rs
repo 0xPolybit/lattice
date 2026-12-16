@@ -17,31 +17,36 @@ use crate::query as schema_query;
 use crate::schema::{self, Schema};
 
 const INDEX_MAGIC: &[u8; 8] = b"LATQIDX1";
-const NO_OFFSET_NODE: u32 = u32::MAX;
+pub(super) const NO_OFFSET_NODE: u32 = u32::MAX;
 
 #[derive(Debug, Serialize, Deserialize)]
-struct IndexBody {
-    classes: Vec<String>,
-    attributes: Vec<String>,
-    records: Vec<IndexRecord>,
-    offsets: Vec<OffsetNode>,
-    indexed_attributes: Vec<(u32, u32)>,
-    values: Vec<ValuePosting>,
+pub(super) struct IndexBody {
+    pub(super) classes: Vec<String>,
+    pub(super) attributes: Vec<String>,
+    pub(super) records: Vec<IndexRecord>,
+    pub(super) offsets: Vec<OffsetNode>,
+    pub(super) indexed_attributes: Vec<(u32, u32)>,
+    pub(super) values: Vec<ValuePosting>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
-struct IndexRecord(u32, String, u32);
+pub(super) struct IndexRecord(pub(super) u32, pub(super) String, pub(super) u32);
 
 #[derive(Debug, Serialize, Deserialize)]
-struct OffsetNode(u64, u32);
+pub(super) struct OffsetNode(pub(super) u64, pub(super) u32);
 
 #[derive(Debug, Serialize, Deserialize)]
-struct ValuePosting(u32, u32, String, Vec<u32>);
+pub(super) struct ValuePosting(
+    pub(super) u32,
+    pub(super) u32,
+    pub(super) String,
+    pub(super) Vec<u32>,
+);
 
 /// A current-state lookup built from the JSONL logs and invalidated by their content hash.
 pub(crate) struct RecordIndex {
-    fingerprint: [u8; 32],
-    body: IndexBody,
+    pub(super) fingerprint: [u8; 32],
+    pub(super) body: IndexBody,
 }
 
 impl RecordIndex {
@@ -156,65 +161,88 @@ impl RecordIndex {
             .classes
             .get(entry.0 as usize)
             .ok_or_else(|| RecordError::at(0, "query index has an unknown class"))?;
-        let id = &entry.1;
-        let log_name = class_log_name(class)?;
-        if let std::collections::btree_map::Entry::Vacant(reader) = readers.entry(entry.0) {
-            let path = project_dir.join("data").join(&log_name);
-            let file = File::open(&path).map_err(|error| {
-                RecordError::io(0, format!("cannot read {}: {error}", path.display()))
-            })?;
-            reader.insert(BufReader::new(file));
-        }
-        let reader = readers
-            .get_mut(&entry.0)
-            .expect("a reader was inserted for this class");
-        let mut events = Vec::new();
+        let mut offsets = Vec::new();
         let mut node = entry.2;
         while node != NO_OFFSET_NODE {
             let item =
                 self.body.offsets.get(node as usize).ok_or_else(|| {
                     RecordError::at(0, "query index points to a missing log offset")
                 })?;
-            reader.seek(SeekFrom::Start(item.0)).map_err(|error| {
-                RecordError::io(0, format!("cannot seek in {log_name}: {error}"))
-            })?;
-            let mut line = Vec::new();
-            if reader
-                .read_until(b'\n', &mut line)
-                .map_err(|error| RecordError::io(0, format!("cannot read {log_name}: {error}")))?
-                == 0
-            {
-                return Err(RecordError::io(
-                    0,
-                    format!("query index points past the end of {log_name}"),
-                ));
-            }
-            if line.ends_with(b"\n") {
-                line.pop();
-            }
-            if line.ends_with(b"\r") {
-                line.pop();
-            }
-            if item.0 == 0 && line.starts_with(&[0xef, 0xbb, 0xbf]) {
-                line.drain(..3);
-            }
-            events.extend_from_slice(&line);
-            events.push(b'\n');
+            offsets.push(item.0);
             node = item.1;
         }
-        let state = replay(std::io::Cursor::new(events), class, schema, None)?;
-        let record = state
-            .records
-            .get(id)
-            .filter(|record| !record.deleted)
-            .ok_or_else(|| {
-                RecordError::at(
-                    0,
-                    format!("query index could not replay live record '{class}:{id}'"),
-                )
-            })?;
-        Ok(record.clone())
+        replay_record_at_offsets(
+            project_dir,
+            schema,
+            entry.0,
+            class,
+            &entry.1,
+            &offsets,
+            readers,
+        )
     }
+}
+
+pub(super) fn replay_record_at_offsets(
+    project_dir: &Path,
+    schema: &Schema,
+    class_index: u32,
+    class: &str,
+    id: &str,
+    offsets: &[u64],
+    readers: &mut BTreeMap<u32, BufReader<File>>,
+) -> Result<Record, RecordError> {
+    let log_name = class_log_name(class)?;
+    if let std::collections::btree_map::Entry::Vacant(reader) = readers.entry(class_index) {
+        let path = project_dir.join("data").join(&log_name);
+        let file = File::open(&path).map_err(|error| {
+            RecordError::io(0, format!("cannot read {}: {error}", path.display()))
+        })?;
+        reader.insert(BufReader::new(file));
+    }
+    let reader = readers
+        .get_mut(&class_index)
+        .expect("a reader was inserted for this class");
+    let mut events = Vec::new();
+    for offset in offsets {
+        reader
+            .seek(SeekFrom::Start(*offset))
+            .map_err(|error| RecordError::io(0, format!("cannot seek in {log_name}: {error}")))?;
+        let mut line = Vec::new();
+        if reader
+            .read_until(b'\n', &mut line)
+            .map_err(|error| RecordError::io(0, format!("cannot read {log_name}: {error}")))?
+            == 0
+        {
+            return Err(RecordError::io(
+                0,
+                format!("query index points past the end of {log_name}"),
+            ));
+        }
+        if line.ends_with(b"\n") {
+            line.pop();
+        }
+        if line.ends_with(b"\r") {
+            line.pop();
+        }
+        if *offset == 0 && line.starts_with(&[0xef, 0xbb, 0xbf]) {
+            line.drain(..3);
+        }
+        events.extend_from_slice(&line);
+        events.push(b'\n');
+    }
+    let state = replay(std::io::Cursor::new(events), class, schema, None)?;
+    let record = state
+        .records
+        .get(id)
+        .filter(|record| !record.deleted)
+        .ok_or_else(|| {
+            RecordError::at(
+                0,
+                format!("query index could not replay live record '{class}:{id}'"),
+            )
+        })?;
+    Ok(record.clone())
 }
 
 pub(super) fn canonical_value(value: &Value, ty: &str) -> Option<String> {
@@ -232,7 +260,7 @@ pub(super) fn canonical_value(value: &Value, ty: &str) -> Option<String> {
     }
 }
 
-fn build_index(
+pub(super) fn build_index(
     project_dir: &Path,
     schema: &Schema,
     snapshot: BTreeMap<String, Replay>,
@@ -545,7 +573,10 @@ fn serialize_index(index: &RecordIndex) -> Result<Vec<u8>, RecordError> {
     Ok(bytes)
 }
 
-fn project_fingerprint(project_dir: &Path, schema: &Schema) -> Result<[u8; 32], RecordError> {
+pub(super) fn project_fingerprint(
+    project_dir: &Path,
+    schema: &Schema,
+) -> Result<[u8; 32], RecordError> {
     let mut hasher = blake3::Hasher::new();
     hash_piece(&mut hasher, b"lattice-record-index-v1");
     let schema_path = project_dir.join("ontology.yaml");

@@ -6,7 +6,9 @@ use clap::{Arg, ArgAction, ArgMatches, Command};
 use time::OffsetDateTime;
 
 use super::{read_design, Console};
-use crate::records::{QueryOptions, RecordErrorKind, RecordEvent, RecordOperation, StoreError};
+use crate::records::{
+    Accelerator, QueryOptions, RecordErrorKind, RecordEvent, RecordOperation, StoreError,
+};
 
 pub(super) fn record_command() -> Command {
     Command::new("record")
@@ -126,7 +128,7 @@ pub(super) fn import_command() -> Command {
 }
 
 pub(super) fn query_command() -> Command {
-    Command::new("query")
+    let command = Command::new("query")
         .about("Find records by their attributes and follow relations")
         .arg(
             Arg::new("class")
@@ -162,7 +164,16 @@ pub(super) fn query_command() -> Command {
                 .value_parser(["table", "json", "csv"])
                 .default_value("table")
                 .help("Output as a table, JSON, or CSV"),
-        )
+        );
+    #[cfg(feature = "sqlite")]
+    let command = command.arg(
+        Arg::new("accelerator")
+            .long("accelerator")
+            .value_name("NAME")
+            .value_parser(["sqlite"])
+            .help("Use an optional derived record cache (sqlite); JSONL stays authoritative"),
+    );
+    command
 }
 
 pub(super) fn forget_command() -> Command {
@@ -327,7 +338,27 @@ pub(super) fn query_from_args(args: &ArgMatches, console: &mut Console<'_>) -> u
         Ok(schema) => schema,
         Err(code) => return code,
     };
-    let records = match crate::records::query_records(Path::new("."), &schema, &class, &options) {
+    let accelerator = {
+        #[cfg(feature = "sqlite")]
+        {
+            if args.get_one::<String>("accelerator").map(String::as_str) == Some("sqlite") {
+                Accelerator::Sqlite
+            } else {
+                Accelerator::EqualityIndex
+            }
+        }
+        #[cfg(not(feature = "sqlite"))]
+        {
+            Accelerator::EqualityIndex
+        }
+    };
+    let records = match crate::records::query_records_with_accelerator(
+        Path::new("."),
+        &schema,
+        &class,
+        &options,
+        accelerator,
+    ) {
         Ok(records) => records,
         Err(error) => {
             console.warn_line(format!("lattice: {error}"));
