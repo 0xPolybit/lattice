@@ -1,5 +1,7 @@
 //! Read local documents and supported export formats into the project's ingest file.
 
+pub(crate) mod plugin;
+
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt;
 use std::io::{self, Cursor, Read};
@@ -27,10 +29,12 @@ pub(crate) struct IngestOptions<'a> {
     pub revision: &'a str,
 }
 
-#[derive(Serialize)]
+#[derive(Debug, Serialize)]
 struct Document {
     id: String,
     source: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    time: Option<String>,
     text: String,
     metadata: BTreeMap<String, String>,
 }
@@ -40,14 +44,32 @@ impl Document {
         Self {
             id,
             source,
+            time: None,
             text,
             metadata: BTreeMap::new(),
         }
     }
+
+    fn with_details(
+        id: String,
+        source: String,
+        time: Option<String>,
+        text: String,
+        metadata: BTreeMap<String, String>,
+    ) -> Self {
+        Self {
+            id,
+            source,
+            time,
+            text,
+            metadata,
+        }
+    }
 }
 
+#[derive(Debug)]
 pub(crate) struct IngestSummary {
-    pub documents: usize,
+    pub(crate) documents: usize,
 }
 
 #[derive(Debug)]
