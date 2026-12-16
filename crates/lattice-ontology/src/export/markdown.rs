@@ -48,7 +48,8 @@ pub fn write(schema: &Schema) -> String {
     text
 }
 
-/// The imports of the design. Local imports have a path; the old package form has a version range.
+/// The imports of the design. Local imports have a path; package imports name their ecosystem and
+/// version constraint; the old package form has a version range.
 fn imports_section(imports: &[Import]) -> String {
     let mut section = String::from("## Imports\n\n");
     for import in imports {
@@ -59,6 +60,15 @@ fn imports_section(imports: &[Import]) -> String {
                 code(&git.value),
                 code(rev),
                 code(&import.name.value)
+            ));
+            continue;
+        }
+        if let (Some(ecosystem), Some(version)) = (&import.ecosystem, &import.version) {
+            section.push_str(&format!(
+                "- package {} ({}), version {}.\n",
+                code(&import.name.value),
+                escape(&ecosystem.value),
+                code(&version.value)
             ));
             continue;
         }

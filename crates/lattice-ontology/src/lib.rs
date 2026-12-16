@@ -21,6 +21,7 @@ pub mod init;
 pub mod mcp;
 mod model;
 pub mod names;
+pub mod pkg;
 pub mod project;
 pub mod query;
 pub mod records;
