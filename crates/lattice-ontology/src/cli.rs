@@ -19,6 +19,7 @@ use crate::report::load_file;
 use crate::schema::Schema;
 use crate::{init, render, show, summary};
 
+mod pkg;
 mod records;
 
 /// Runs the `lattice` command with the arguments, which start with the program name as they do on the command
@@ -151,6 +152,7 @@ where
         Some(("draft", sub)) => draft_from_args(sub, console),
         Some(("review", sub)) => review_from_args(sub, console),
         Some(("mcp", _)) => mcp_server(console),
+        Some(("pkg", sub)) => pkg::pkg_from_args(sub, console),
         Some(("diff", sub)) => {
             let old = PathBuf::from(sub.get_one::<String>("old").map_or("", String::as_str));
             let new = PathBuf::from(sub.get_one::<String>("new").map_or("", String::as_str));
@@ -409,6 +411,7 @@ fn command() -> Command {
             Command::new("mcp")
                 .about("Run a read-only MCP server over standard input and output"),
         )
+        .subcommand(pkg::pkg_command())
         .subcommand(
             Command::new("review")
                 .about("Review draft proposals and add approved items to ontology.yaml")

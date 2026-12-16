@@ -1,7 +1,8 @@
 # 19 · Phase 02 implementation notes
 
 This page records the Phase 02 implementation from [18](18-development-plan.md). All Phase 02 exit
-checks are implemented and verified; package resolution stays in Phase 03.
+checks are implemented and verified; Phase 03 adds offline package imports and package commands on
+the same `ontology.lock.json` file ([06](06-packages-and-networks.md), [07](07-commands-and-api.md)).
 
 ## Imports
 
@@ -50,8 +51,10 @@ imports, and `Project::add_text` reports that it needs a file-based project.
 
 The project lock file is `ontology.lock.json`; commit it with the project. `lattice lock` writes the
 lock explicitly and records every file in the import graph, not only the root's imports. Its format is
-versioned and each entry records the file's location and a BLAKE3 hash of the exact imported bytes: the
-bytes read from disk for a local file, and the blob at the pinned commit for a Git file.
+versioned. Format 2 (local and pinned Git imports only) records each file's location and a BLAKE3 hash
+of the exact imported bytes: the bytes read from disk for a local file, and the blob at the pinned
+commit for a Git file. Format 3 is used whenever installed package imports are present and adds the
+`packages` list described in [06](06-packages-and-networks.md); the `imports` list is the same.
 
 ```json
 {
@@ -67,6 +70,11 @@ bytes read from disk for a local file, and the blob at the pinned commit for a G
   ]
 }
 ```
+
+Format 3 uses the same `imports` entries and adds a name-sorted `packages` list with `name`,
+`ecosystem`, `version`, and `digest` entries. Package entries are verified by `lattice check` and
+`lattice pkg check`; `lattice pkg add` and `lattice pkg update` refresh them offline without
+installing or running packages. The package contract is in [06](06-packages-and-networks.md).
 
 A local entry's `path` is relative to the root ontology's folder, so a depth-two import such as
 `../base/ontology.yaml` is recorded once even when it is reached through another import, and its
@@ -157,6 +165,6 @@ with the same golden files in `examples/shared-imports/expected/`.
 
 ## Remaining
 
-None of the Phase 02 exit criteria remain. Package commands and a package lock stay in Phase 03; the
-external-reasoner workflow and JSON-LD/PROV-O design note remain documentation work outside these exit
-checks.
+None of the Phase 02 exit criteria remain. Package imports and the package commands now use the same
+single lock file described above; the external-reasoner workflow and JSON-LD/PROV-O design note remain
+documentation work outside these exit checks.
