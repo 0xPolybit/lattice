@@ -2,9 +2,19 @@
 
 ## SSSOM mapping prototype
 
-The prototype consumes the checked JSON Schema export's `x-lattice-mappings` array. A mapping must identify both endpoints with explicit absolute IRIs. The exporter contracts them using a supplied prefix map. Names and unregistered prefixes fail with guidance to add an IRI or prefix. The caller supplies a mapping set IRI and licence IRI.
+The prototype consumes the checked JSON Schema export's `x-lattice-mappings` array. A mapping must identify both endpoints with explicit HTTP(S) IRIs. The exporter contracts them using a supplied prefix map. Names and unregistered prefixes fail with guidance to add an IRI or prefix. The caller supplies a mapping set IRI and licence IRI.
 
 The subject is Lattice's `from` and the object is its `to`. Exact, close, broad, and narrow become the corresponding SKOS predicates with the same direction as Lattice's OWL export. Evidence text travels in SSSOM's `comment` column. Lattice does not record the matching method in this input, so the prototype uses `semapv:UnspecifiedMatching`. It does not infer confidence, reviewer identity, or structured citations from prose. Retain the original `mappings.yaml` and its commit for traceability. See the [SSSOM serialization contract](https://mapping-commons.github.io/sssom/dev/spec-formats-tsv/).
+
+From `examples/shop-interoperability`, use the installed CLI and the prototype:
+
+```sh
+lattice export jsonschema > shop.schema.json
+python ../../scripts/export_sssom.py shop.schema.json --prefixes prefixes.json --mapping-set-id https://example.org/shop-interoperability/mappings --license https://spdx.org/licenses/MIT.html > shop.sssom.tsv
+uv run --no-project --python 3.12 --with sssom==0.4.23 sssom validate shop.sssom.tsv
+```
+
+The reference tool validated the shop table. Its reader expanded the shop and Schema.org identifiers and retained the two directed `skos:broadMatch` rows. The Windows core CI example checks the projection directly without installing the reference tool.
 
 ## JSON-LD 1.1 record projection
 

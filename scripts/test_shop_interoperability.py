@@ -2,6 +2,9 @@
 """Run the shop compatibility and RDF export example with a built Lattice CLI."""
 
 import argparse
+import csv
+import io
+import json
 import shutil
 import subprocess
 import tempfile
@@ -10,6 +13,7 @@ from pathlib import Path
 from rdflib import Graph, Namespace
 from rdflib.namespace import OWL, RDF, RDFS
 
+from export_sssom import render as render_sssom
 from test_local import ROOT, capture, run
 
 
@@ -40,6 +44,20 @@ def main() -> None:
                 raise SystemExit(f"RDF export is missing imported class {term}")
             if (local_class, RDFS.subClassOf, term) not in graph:
                 raise SystemExit(f"RDF export is missing superclass {term} for {local_class}")
+
+        sssom = render_sssom(
+            json.loads(capture([binary, "export", "jsonschema"], cwd=project)),
+            json.loads((project / "prefixes.json").read_text(encoding="utf-8")),
+            "https://example.org/shop-interoperability/mappings",
+            "https://spdx.org/licenses/MIT.html",
+        )
+        table = csv.DictReader(io.StringIO(sssom.split("\n", 3)[3]), delimiter="\t")
+        triples = {(row["subject_id"], row["predicate_id"], row["object_id"]) for row in table}
+        if triples != {
+            ("shop:ShopProduct", "skos:broadMatch", "sdo:Product"),
+            ("shop:ShopOffer", "skos:broadMatch", "sdo:Offer"),
+        }:
+            raise SystemExit(f"Unexpected SSSOM triples: {triples}")
 
         ontology = project / "ontology.yaml"
         baseline = ontology.read_text(encoding="utf-8")
