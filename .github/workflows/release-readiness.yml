@@ -1,0 +1,46 @@
+name: Release readiness
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/release-readiness.yml'
+      - 'deny.toml'
+      - 'scripts/test_release.py'
+      - '**/Cargo.toml'
+      - '**/Cargo.lock'
+      - 'bindings/node/package*.json'
+      - 'bindings/node/npm/**'
+      - 'bindings/python/pyproject.toml'
+
+permissions:
+  contents: read
+
+jobs:
+  rehearsal:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1961bfc0c4a8bf07e0a0c98e1e2459c642ea70a0 # Rust 1.95.0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: python scripts/test_release.py
+
+  dependencies:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1961bfc0c4a8bf07e0a0c98e1e2459c642ea70a0 # Rust 1.95.0
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deny@0.22.3
+      - name: Check Rust licences and advisories
+        run: |
+          foreach ($manifest in @('Cargo.toml', 'bindings/python/Cargo.toml', 'bindings/node/Cargo.toml')) {
+            cargo deny --locked --manifest-path $manifest --all-features --config deny.toml check advisories licenses
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }

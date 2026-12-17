@@ -4,7 +4,7 @@
 
 The goal is one command for each way people already install software. The checkout builds the Rust command and the Python and Node bindings from source. Registry installation and prebuilt artifacts remain release work.
 
-## Current Phase 0 build coverage
+## Current build coverage
 
 The CI workflow currently builds from source on Windows only (`windows-latest`). It covers Python 3.10 and 3.14, and Node 20.17 and 24. Linux and macOS CI checks are deferred to be added later; source support remains cross-platform. The workflow does not install packages from registries or publish release artifacts. See the [roadmap status](13-roadmap-and-decisions.md#current-phase-0-status) for the outstanding CI and manual checks.
 
@@ -57,6 +57,10 @@ The Python CI job validates source builds on Windows with Python 3.10 and 3.14; 
 The same version number is used on PyPI, npm, and crates.io. A release is one event, not three separate ones. Breaking changes follow the rules in [06](06-packages-and-networks.md).
 
 ## Release pipeline
+
+On Windows x64 with MSVC Rust, Python, and Node installed, run `python scripts/test_release.py` from the repository root. It installs a Rust CLI, a freshly built Python wheel, and two local npm tarballs in temporary consumers. It checks licence files and runs the installed commands and bindings against the shop example. The Node check uses a real Windows module and the platform release guard. The root release guard still requires all five native artifacts.
+
+The **Release readiness** workflow runs on pull requests that change package metadata, lockfiles, or release checks. It can also run on demand. Its dependency job uses `cargo deny` to check RustSec advisories and licences across the three manifests with all features enabled. Both jobs use Windows. See the [Phase 05 plan](28-release-readiness.md) for the scope and the [changelog](../CHANGELOG.md) for user-visible changes.
 
 1. Release automation builds every supported target and runs the tests on each. The current workflow checks source builds on Windows only (Linux and macOS CI checks are deferred to be added later) and does not produce all release artifacts.
 2. The cross-language example tests run in Rust, Python, and Node, and their outputs must match.
