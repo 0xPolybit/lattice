@@ -1,0 +1,15 @@
+name: Feature request
+description: Suggest an improvement to Lattice
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: Describe your workflow and what is difficult today.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Suggested approach
+      description: Include an example if you have one.

@@ -8,6 +8,8 @@
   </p>
 </div>
 
+![Lattice checking a shop ontology and showing the Order class](assets/brand/demo.gif)
+
 Lattice helps you describe the important things in a subject and how they
 connect, using a readable YAML file. That structured description is a lightweight
 ontology. For example, a shop might have Customers, Products, and Orders; an
@@ -35,7 +37,13 @@ The current product scope includes schema design and export, JSONL record operat
 
 Requirements: a current stable Rust toolchain. Windows source builds for the language bindings also need Microsoft C++ Build Tools.
 
-Clone the repository and install the command:
+Install the CLI directly from Git:
+
+```sh
+cargo install --git https://github.com/0xPolybit/lattice.git --locked
+```
+
+To build from a local checkout instead:
 
 ```sh
 git clone https://github.com/0xPolybit/lattice.git
