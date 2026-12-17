@@ -1,5 +1,9 @@
 # Development guidance
 
+## Commit attribution
+
+- Do not add Claude or other AI systems as authors or co-authors in commits, pull requests, or contributor lists. Use the repository owner's configured Git identity for commits.
+
 ## Keep the implementation simple
 
 - Prefer the smallest clear implementation that meets the documented behavior.
