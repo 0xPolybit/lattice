@@ -46,6 +46,7 @@ For implementation progress, the Phase 03 verification record, and remaining ext
 34. [25 · Phase 04 SQLite opt-in verification record](25-phase04-sqlite-verification.md)
 35. [26 · Phase 04 source-plugin opt-in verification record](26-phase04-plugins-verification.md)
 36. [27 · Phase 04 SPARQL opt-in verification record](27-phase04-sparql-verification.md)
+37. [28 · Phase 05 release readiness](28-release-readiness.md)
 
 ## Conventions
 
