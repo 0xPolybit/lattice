@@ -115,6 +115,8 @@ Lattice does not embed an OWL reasoner, run one as a subprocess, or require one 
 
 The binding packages compile the Rust core from this checkout. Registry packages have not been published.
 
+See the [Windows release rehearsal](docs/10-install-and-distribution.md#release-pipeline) for local package verification and the [changelog](CHANGELOG.md) for changes since development began.
+
 Install Python from the repository root:
 
 ```sh
