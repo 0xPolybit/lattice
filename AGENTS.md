@@ -1,5 +1,30 @@
 # Development guidance
 
+## Project and repository map
+
+Lattice lets users define ontologies in YAML, validate and query local records, reuse ontology definitions, and export schemas. It has a Rust core and CLI, Python and Node bindings, document ingestion and drafting, and a read-only MCP server. Explain ontology concepts through concrete examples when changing user-facing text.
+
+- `crates/lattice-ontology/src/` contains the Rust library and CLI. Integration tests and export goldens are in `crates/lattice-ontology/tests/`.
+- `bindings/python/` and `bindings/node/` are separate binding workspaces with their own lockfiles and tests. Changes to shared APIs or dependencies may affect both.
+- `examples/shop/`, `examples/clinic/`, and `examples/package-share/` contain worked projects and fixtures. `evaluation/` contains drafting evaluation material.
+- `plugins/local-wiki/` is a separate reference source plugin. `web/` is the landing site, not the core application.
+- `docs/` contains user guides, architecture, decisions, research, and historical plans. Start with `README.md`, `docs/04-schema-language.md`, `docs/05-data-and-storage.md`, and `docs/07-commands-and-api.md` for current behavior. Use `docs/14-decisions.md` for decisions and `docs/README.md` to find other material. Plans and archived `docs/later/` material may describe proposals rather than implemented features; check the code and current guides before relying on them.
+
+## Product boundaries
+
+- JSONL files are authoritative for records. The optional `sqlite` feature provides a derived cache; preserve data integrity and existing record semantics when changing storage.
+- `sparql` is an optional local, read-only schema query feature. MCP exposes read-only tools. Plugins run as explicitly selected, unsandboxed processes, and hosted model calls require per-run consent. Consult the relevant guides before changing these boundaries.
+- CLI, Rust APIs, and language bindings should agree on shared behavior. Keep authored schema files distinct from resolved imports, and preserve compatibility and documented export limitations when touching imports or exporters.
+- Registry packages and prebuilt releases are not yet published. Do not assume a planned integration or external service is available. Read `docs/10-install-and-distribution.md` and `docs/28-release-readiness.md` for distribution status.
+
+## Verification
+
+Choose checks for the affected area. `python scripts/test_local.py` runs the core local suite and example checks. `cargo test --workspace --locked`, `cargo fmt --all -- --check`, and `cargo clippy --workspace --all-targets --locked -- -D warnings` cover the Rust workspace. See the binding READMEs for Python and Node checks, and `web/README.md` for the site. Changes to optional features need checks with the relevant Cargo feature enabled. `.github/workflows/ci.yml` defines the current Windows CI jobs; the release readiness workflow checks artifacts and dependencies. Update examples, export goldens, and documentation when the corresponding behavior changes.
+
+## Commit attribution
+
+- Do not add Claude or other AI systems as authors or co-authors in commits, pull requests, or contributor lists. Use the repository owner's configured Git identity for commits.
+
 ## Keep the implementation simple
 
 - Prefer the smallest clear implementation that meets the documented behavior.
