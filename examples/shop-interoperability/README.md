@@ -25,3 +25,5 @@ python -B scripts/test_shop_interoperability.py --binary /path/to/lattice
 ```
 
 The same script runs against the freshly installed CLI in Windows core CI. Independent developer walkthroughs are tracked in the [roadmap](../../docs/29-ontology-ecosystem-roadmap.md).
+
+For JSON-LD record export and the expected graph, see the [shop JSON-LD prototype](../../docs/30-interoperability-contracts.md#json-ld-11-record-projection).
