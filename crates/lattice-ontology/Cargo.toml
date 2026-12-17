@@ -41,21 +41,21 @@ blake3 = "1"
 oxiri = "0.2.11"
 serde = { version = "1", features = ["derive"] }
 # Preserve JSON decimals exactly in the append-only record log; serde_json's default float path rounds them.
-serde_json = { version = "1.0.154", features = ["arbitrary_precision", "raw_value"] }
+serde_json = { version = "1.0.157", features = ["arbitrary_precision", "raw_value"] }
 # RFC 3339 timestamps are used for event time and historical replay.
 time = { version = "0.3", features = ["formatting", "parsing"] }
 # Read compressed export entries without pulling in optional archive codecs.
 zip = { version = "9.9.0", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 # Optional derived query accelerator (ADR-021). Bundled SQLite avoids a system library;
 # the feature is off by default and default builds do not compile this dependency.
-rusqlite = { version = "0.37.0", optional = true, features = ["bundled"] }
+rusqlite = { version = "0.41.0", optional = true, features = ["bundled"] }
 # Optional read-only SPARQL query over the OWL export projection (ADR-023).
 # RocksDB and HTTP federation features are disabled; the feature is off by default and
 # default builds do not compile this dependency.
-oxigraph = { version = "=0.5.13", optional = true, default-features = false }
+oxigraph = { version = "=0.5.14", optional = true, default-features = false }
 # The parser types Oxigraph already uses, for pre-execution refusal of update, network, and
-# custom-function forms (ADR-023). Pinned to the version Oxigraph 0.5.13 uses.
-spargebra = { version = "=0.4.8", optional = true }
+# custom-function forms (ADR-023). Pinned to the version Oxigraph uses.
+spargebra = { version = "=0.4.9", optional = true }
 
 [target.'cfg(windows)'.dependencies]
 # Reads how many names a file has on Windows, which the standard library does not offer yet.
@@ -63,5 +63,5 @@ spargebra = { version = "=0.4.8", optional = true }
 windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Security", "Win32_Security_Authorization", "Win32_Storage_FileSystem"] }
 
 [dev-dependencies]
-oxrdf = "=0.3.5"
+oxrdf = "=0.3.6"
 oxttl = "0.2.5"
