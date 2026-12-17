@@ -1,0 +1,8 @@
+name: schema-org-shop-profile
+version: 30.1.0
+namespace: https://example.org/schema-org-shop-profile#
+classes:
+  Product:
+    iri: https://schema.org/Product
+  Offer:
+    iri: https://schema.org/Offer

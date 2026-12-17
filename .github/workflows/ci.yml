@@ -43,6 +43,9 @@ jobs:
         shell: bash
         run: npm install --prefix "$RUNNER_TEMP/typescript" typescript@5.6.3
 
+      - name: Install RDFLib for the shop interoperability check
+        run: python -m pip install rdflib==7.6.0
+
       - name: Point the export tests at Python, Node, and the TypeScript compiler
         shell: bash
         run: |
