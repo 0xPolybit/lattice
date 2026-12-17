@@ -1,0 +1,9 @@
+{
+  "format": 2,
+  "imports": [
+    {
+      "path": "vocabulary/ontology.yaml",
+      "blake3": "78525b778f73e89e97b652eee915bc87da700582af8e1a65a20b18b9250f9331"
+    }
+  ]
+}

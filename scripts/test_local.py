@@ -267,6 +267,15 @@ def ci_core_mode() -> None:
             raise SystemExit(f"Unexpected installed CLI version output: {version.strip()!r}")
         run_competency_questions(binary)
 
+        print("\n== Shop interoperability example ==")
+        run([
+            sys.executable,
+            "-B",
+            str(ROOT / "scripts" / "test_shop_interoperability.py"),
+            "--binary",
+            str(binary),
+        ])
+
         print("\n== Offline package-sharing fixtures ==")
         run([
             sys.executable,

@@ -1,0 +1,18 @@
+name: shop-interoperability
+version: 0.1.0
+namespace: https://example.org/shop-interoperability#
+imports:
+  - path: vocabulary/ontology.yaml
+classes:
+  ShopProduct:
+    description: A product listed in this shop.
+    is_a: Product
+    attributes:
+      sku: {type: string, required: true}
+  ShopOffer:
+    description: A price offered by this shop for a product.
+    is_a: Offer
+    attributes:
+      price: {type: decimal, required: true, min: 0}
+    relations:
+      item: {to: ShopProduct, required: true}
