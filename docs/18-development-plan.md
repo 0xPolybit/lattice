@@ -136,6 +136,10 @@ Only on measured need.
 - **Plugins** (optional, explicit source plugins): implemented as the opt-in `lattice ingest <input> --plugin <path>` boundary with `--plugin-timeout` (default 60 s) and per-run `--consent-plugin`, protocol v1 JSON Lines (`--describe` plus request `protocol`/`input` -> existing document format), unsandboxed warning/confirmation, no `PATH` search/auto-install/saved consent, `LATTICE_*` environment stripping, bounded output/stderr/timeout, child kill/wait, and atomic publish only after successful exit and full validation. The single separate reference package `plugins/local-wiki/` reads local Markdown notes offline and is not in the core crate or lockfile. Default builds, ingest behavior without `--plugin`, bindings, and MCP are unchanged (ADR-022; verification [26](26-phase04-plugins-verification.md)). Registry publication of the plugin package remains owner-gated.
 - **SPARQL behind a feature flag (optional, owner-directed):** implemented as the off-by-default Cargo feature `sparql` (`oxigraph` 0.5.13 with default features disabled + `spargebra` 0.4.8) behind `lattice sparql --query <FILE|->` in feature-on builds. It reuses `lattice export owl` for an in-memory, read-only, asserted-triples-only dataset; accepts only `SELECT`/`ASK` on the default graph and returns SPARQL 1.1 Query Results JSON; refuses update/`LOAD`, `CONSTRUCT`, `DESCRIBE`, `SERVICE`, `FROM`/`FROM NAMED`, `GRAPH`, and custom extension functions before execution; enforces 64 KiB query text, 5 s deadline, 1,000 rows, and 1 MiB output limits without truncation. No embedded reasoner, records/`--as-of` querying, network/federation, HTTP endpoint/graph-store protocol, config, MCP/binding exposure, default dependency/artifact change, or feature-on CI (ADR-023; verification [27](27-phase04-sparql-verification.md)).
 
+## Phase 05 · Release readiness
+
+Prepare and verify the default distribution from local artifacts. See the [Phase 05 plan](28-release-readiness.md) for acceptance checks and public release gates.
+
 ## 7 · Not planned
 
 - A full embedded OWL reasoner. Use external reasoners.
