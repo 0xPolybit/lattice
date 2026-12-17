@@ -12,7 +12,7 @@ import tempfile
 from pathlib import Path
 
 from rdflib import Graph, Literal, Namespace
-from rdflib.namespace import OWL, RDF, RDFS, XSD
+from rdflib.namespace import OWL, RDF, RDFS, SKOS, XSD
 
 from export_sssom import render as render_sssom
 from test_local import ROOT, capture, run
@@ -45,6 +45,8 @@ def main() -> None:
                 raise SystemExit(f"RDF export is missing imported class {term}")
             if (local_class, RDFS.subClassOf, term) not in graph:
                 raise SystemExit(f"RDF export is missing superclass {term} for {local_class}")
+            if (local_class, SKOS.broadMatch, term) not in graph:
+                raise SystemExit(f"RDF export is missing the broad match from {local_class} to {term}")
 
         sssom = render_sssom(
             json.loads(capture([binary, "export", "jsonschema"], cwd=project)),
