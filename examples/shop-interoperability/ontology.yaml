@@ -6,11 +6,13 @@ imports:
 classes:
   ShopProduct:
     description: A product listed in this shop.
+    iri: https://example.org/shop-interoperability#ShopProduct
     is_a: Product
     attributes:
       sku: {type: string, required: true}
   ShopOffer:
     description: A price offered by this shop for a product.
+    iri: https://example.org/shop-interoperability#ShopOffer
     is_a: Offer
     attributes:
       price: {type: decimal, required: true, min: 0}

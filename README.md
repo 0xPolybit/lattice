@@ -94,6 +94,7 @@ Lattice validates data using its documented application rules. For OWL reasoning
 - [Documentation index](docs/README.md) and [command reference](docs/07-commands-and-api.md)
 - [Schema language](docs/04-schema-language.md) and [data and storage](docs/05-data-and-storage.md)
 - [Shop tutorial](docs/16-shop-tutorial.md) and [examples](examples/)
+- [Shop interoperability example](examples/shop-interoperability/README.md)
 - [Installation and distribution](docs/10-install-and-distribution.md) and [changelog](CHANGELOG.md)
 
 ## Contributing

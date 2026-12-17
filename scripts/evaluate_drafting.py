@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run the offline heuristic draft against the fixed Phase 1 source sets."""
+"""Compare draft modes against the fixed synthetic source sets."""
 
 from __future__ import annotations
 
@@ -8,6 +8,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import subprocess
 import tempfile
 import time
@@ -138,25 +139,34 @@ def evidence_report(project: Path) -> dict[str, int]:
         all_evidence.extend(proposal.get("evidence", []))
 
     exact = 0
+    grounded_ids = set()
     for item in all_evidence:
         source_text = ingested.get(item["source"])
         lines = source_text.splitlines() if source_text is not None else []
         line = item["line"]
         if 1 <= line <= len(lines) and item["quote"] in lines[line - 1]:
             exact += 1
+            grounded_ids.add(item["proposal_id"])
     accepted_ids = {item["proposal_id"] for item in evidence}
     rejected_ids = {item["id"] for item in rejected}
     return {
         "accepted_proposals": len(accepted_ids),
         "rejected_proposals": len(rejected_ids),
         "total_proposals": len(accepted_ids | rejected_ids),
+        "proposals_without_a_matching_source_quote": len((accepted_ids | rejected_ids) - grounded_ids),
         "evidence_quotes": len(all_evidence),
         "exact_source_line_quotes": exact,
         "non_exact_source_line_quotes": len(all_evidence) - exact,
     }
 
 
-def evaluate_domain(binary: Path, domain_dir: Path, minimum_support: int) -> dict[str, object]:
+def evaluate_domain(
+    binary: Path,
+    domain_dir: Path,
+    minimum_support: int,
+    provider_args: list[str],
+    review_dir: Path | None,
+) -> dict[str, object]:
     reference = json.loads((domain_dir / "reference.json").read_text(encoding="utf-8"))
     sources = sorted((domain_dir / "sources").glob("*.md"))
     if not sources:
@@ -174,12 +184,16 @@ def evaluate_domain(binary: Path, domain_dir: Path, minimum_support: int) -> dic
         project = temporary_dir / "project"
         run(binary, ["init", "project", "--template", "blank"], temporary_dir)
         run(binary, ["ingest", str(domain_dir / "sources")], project)
+        started = time.monotonic()
         run(
             binary,
-            ["draft", "--provider", "none", "--min-support", str(minimum_support)],
+            ["draft", "--min-support", str(minimum_support), *provider_args],
             project,
         )
+        draft_seconds = round(time.monotonic() - started, 3)
         run(binary, ["check", "draft"], project)
+        if review_dir:
+            shutil.copytree(project, review_dir / domain_dir.name)
         shown = run(binary, ["show"], project / "draft")
         classes, attributes, parsed = parse_design(shown)
         members = parsed["members"]
@@ -229,6 +243,7 @@ def evaluate_domain(binary: Path, domain_dir: Path, minimum_support: int) -> dic
 
         return {
             "domain": reference["domain"],
+            "draft_seconds": draft_seconds,
             "source_count": len(sources),
             "sources": source_hashes,
             "reference_sha256": sha256_text(domain_dir / "reference.json"),
@@ -252,10 +267,19 @@ def main() -> None:
     parser.add_argument("--binary", type=Path, default=DEFAULT_BINARY)
     parser.add_argument("--min-support", type=int, default=2)
     parser.add_argument("--output", type=Path, help="write the JSON report to this path")
+    parser.add_argument("--provider", choices=["none", "ollama", "openai-compatible"], default="none")
+    parser.add_argument("--model", help="configured model name or revision")
+    parser.add_argument("--base-url", help="endpoint for the model provider")
+    parser.add_argument("--consent-hosted", action="store_true", help="allow a hosted provider to receive the synthetic sources")
+    parser.add_argument("--review-dir", type=Path, help="save fresh copies of each temporary project for reviewers")
     args = parser.parse_args()
     binary = args.binary.resolve()
     if args.min_support < 1:
         parser.error("--min-support must be at least 1")
+    if args.provider == "none" and (args.model or args.base_url or args.consent_hosted):
+        parser.error("model, endpoint, and consent options require a model provider")
+    if args.provider != "none" and not args.model:
+        parser.error("--model is required for a model provider")
     if not binary.is_file():
         parser.error(
             f"CLI not found at {binary}; build it with "
@@ -266,26 +290,50 @@ def main() -> None:
     commit = subprocess.run(
         ["git", "rev-parse", "HEAD"], cwd=ROOT, check=True, capture_output=True, text=True
     ).stdout.strip()
-    domains = [
-        evaluate_domain(binary, path, args.min_support)
+    provider_args = ["--provider", args.provider]
+    if args.model:
+        provider_args.extend(["--model", args.model])
+    if args.base_url:
+        provider_args.extend(["--base-url", args.base_url])
+    if args.consent_hosted:
+        provider_args.append("--consent-hosted")
+    if args.review_dir:
+        args.review_dir.mkdir()
+    fixture_dirs = [
+        path
         for path in sorted(FIXTURES.iterdir())
         if path.is_dir() and (path / "reference.json").is_file()
     ]
+    modes = [("none", ["--provider", "none"])]
+    if args.provider != "none":
+        modes.append((args.provider, provider_args))
+    runs = {}
+    for provider, options in modes:
+        review_dir = args.review_dir / provider if args.review_dir else None
+        if review_dir:
+            review_dir.mkdir()
+        runs[provider] = [
+            evaluate_domain(binary, path, args.min_support, options, review_dir)
+            for path in fixture_dirs
+        ]
     result = {
-        "evaluation": "offline heuristic draft against AI-authored synthetic references",
+        "evaluation": "drafts against AI-authored synthetic references",
         "limitations": [
             "This is a proxy comparison, not an independent expert or human evaluation.",
-            "The offline heuristic provider was used; no remote or local model was called.",
-            "Review time and human acceptance, edit, and rejection decisions were not measured.",
+            "Draft generation time excludes human review.",
+            "Human acceptance, edit, and rejection decisions require a separate recorded review.",
         ],
         "run_date_utc": time.strftime("%Y-%m-%d", time.gmtime()),
         "hash_method": "SHA-256 of UTF-8 text with CRLF and CR line endings normalized to LF",
         "lattice_version": version,
         "lattice_commit": commit,
-        "provider": "none",
+        "provider": args.provider,
+        "model": args.model,
         "min_support_documents": args.min_support,
-        "domains": domains,
+        "domains": runs["none"],
     }
+    if args.provider != "none":
+        result["model_domains"] = runs[args.provider]
     report = json.dumps(result, indent=2) + "\n"
     if args.output:
         args.output.write_text(report, encoding="utf-8")

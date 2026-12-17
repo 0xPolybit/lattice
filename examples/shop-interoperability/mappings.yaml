@@ -1,0 +1,9 @@
+mappings:
+  - from: https://example.org/shop-interoperability#ShopProduct
+    to: https://schema.org/Product
+    match: broad
+    evidence: "The shop's product class represents the subset of products listed in this shop."
+  - from: https://example.org/shop-interoperability#ShopOffer
+    to: https://schema.org/Offer
+    match: broad
+    evidence: "The shop's offers are offers for one product in this catalog."

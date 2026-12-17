@@ -48,6 +48,8 @@ For implementation progress, the Phase 03 verification record, and remaining ext
 36. [27 · Phase 04 SPARQL opt-in verification record](27-phase04-sparql-verification.md)
 37. [28 · Phase 05 release readiness](28-release-readiness.md)
 38. [29 · Ontology ecosystem and proposed roadmap](29-ontology-ecosystem-roadmap.md)
+39. [30 · Interoperability contracts](30-interoperability-contracts.md)
+40. [31 · Shop developer walkthrough](31-shop-developer-walkthrough.md)
 
 ## Conventions
 
