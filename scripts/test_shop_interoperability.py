@@ -7,11 +7,12 @@ import io
 import json
 import shutil
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
-from rdflib import Graph, Namespace
-from rdflib.namespace import OWL, RDF, RDFS
+from rdflib import Graph, Literal, Namespace
+from rdflib.namespace import OWL, RDF, RDFS, SKOS, XSD
 
 from export_sssom import render as render_sssom
 from test_local import ROOT, capture, run
@@ -44,6 +45,8 @@ def main() -> None:
                 raise SystemExit(f"RDF export is missing imported class {term}")
             if (local_class, RDFS.subClassOf, term) not in graph:
                 raise SystemExit(f"RDF export is missing superclass {term} for {local_class}")
+            if (local_class, SKOS.broadMatch, term) not in graph:
+                raise SystemExit(f"RDF export is missing the broad match from {local_class} to {term}")
 
         sssom = render_sssom(
             json.loads(capture([binary, "export", "jsonschema"], cwd=project)),
@@ -58,6 +61,25 @@ def main() -> None:
             ("shop:ShopOffer", "skos:broadMatch", "sdo:Offer"),
         }:
             raise SystemExit(f"Unexpected SSSOM triples: {triples}")
+
+        output = project / "shop.jsonld"
+        base = "https://example.org/datasets/demo/"
+        export = [
+            sys.executable, "-B", str(ROOT / "scripts" / "export_shop_jsonld.py"),
+            "--binary", binary, "--project", str(project), "--base", base, "--output", str(output),
+        ]
+        run(export)
+        records = Graph().parse(output, format="json-ld")
+        product = Namespace(base)["ShopProduct/id-product-1"]
+        offer = Namespace(base)["ShopOffer/id-offer-1"]
+        if set(records) != {
+            (product, RDF.type, shop.ShopProduct),
+            (product, shop["ShopProduct.sku"], Literal("BOOK-001")),
+            (offer, RDF.type, shop.ShopOffer),
+            (offer, shop["ShopOffer.price"], Literal("12.5", datatype=XSD.decimal)),
+            (offer, shop["ShopOffer.item"], product),
+        }:
+            raise SystemExit("Unexpected JSON-LD record graph")
 
         ontology = project / "ontology.yaml"
         baseline = ontology.read_text(encoding="utf-8")
@@ -74,6 +96,9 @@ def main() -> None:
         result = subprocess.run([binary, "check-data"], cwd=project, check=False)
         if result.returncode != 1:
             raise SystemExit(f"Expected the stricter price floor to reject existing records, got {result.returncode}")
+        previous_output = output.read_bytes()
+        if subprocess.run(export, check=False).returncode == 0 or output.read_bytes() != previous_output:
+            raise SystemExit("JSON-LD export should reject invalid records and preserve the existing output")
 
     print("Shop interoperability checks passed.")
 

@@ -59,6 +59,8 @@ lattice query Order --where status=pending --follow customer
 
 See the [schema guide](docs/04-schema-language.md) for the YAML format and the [data guide](docs/05-data-and-storage.md) for record operations and import.
 
+To try a shop project that reuses Schema.org Product and Offer, follow the [shop interoperability walkthrough](examples/shop-interoperability/README.md).
+
 ## Python and Node
 
 Build the bindings from a checkout. Python installs the package and CLI:

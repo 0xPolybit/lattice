@@ -223,26 +223,32 @@ impl Turtle<'_> {
 
     fn mapping_term(&self, schema: &Schema, reference: &str) -> String {
         for class in &schema.classes {
-            if class.name.value == reference {
+            if class.name.value == reference || text_value(&class.iri) == Some(reference) {
                 return self.identity_term(&class.name.value, text_value(&class.iri));
             }
             for attribute in &class.attributes {
-                if format!("{}.{}", class.name.value, attribute.name.value) == reference {
-                    return self.identity_term(reference, text_value(&attribute.iri));
+                let name = format!("{}.{}", class.name.value, attribute.name.value);
+                if name == reference || text_value(&attribute.iri) == Some(reference) {
+                    return self.identity_term(&name, text_value(&attribute.iri));
                 }
             }
             for relation in &class.relations {
-                if format!("{}.{}", class.name.value, relation.name.value) == reference {
-                    return self.identity_term(reference, text_value(&relation.iri));
+                let name = format!("{}.{}", class.name.value, relation.name.value);
+                if name == reference || text_value(&relation.iri) == Some(reference) {
+                    return self.identity_term(&name, text_value(&relation.iri));
                 }
             }
         }
         for enumeration in &schema.enums {
-            if enumeration.name.value == reference {
+            if enumeration.name.value == reference
+                || text_value(&enumeration.iri) == Some(reference)
+            {
                 return self.identity_term(&enumeration.name.value, text_value(&enumeration.iri));
             }
             for value in &enumeration.values {
-                if format!("{}.{}", enumeration.name.value, value.name.value) == reference {
+                if format!("{}.{}", enumeration.name.value, value.name.value) == reference
+                    || text_value(&value.iri) == Some(reference)
+                {
                     return self.individual_with_iri(
                         &enumeration.name.value,
                         &value.name.value,

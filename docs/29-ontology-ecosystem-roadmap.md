@@ -44,8 +44,8 @@ The documented distribution path is still a source build. The release rehearsal 
 
 The first implementation slice is the shop workflow and CI example. Keep full OWL or LinkML import, an embedded reasoner, a registry service, and a hosted editor out of the proposed milestones. Revisit them when real projects show repeated demand, identify the specific semantics users need, and provide fixtures to test against. Treat a customer request for graph storage, federated queries, or agent writes the same way and record the decision before expanding the runtime.
 
-The [shop interoperability example](../examples/shop-interoperability/README.md) covers the automated part of stage 1. It checks a pinned Schema.org profile, loads product and offer fixtures, exercises compatible and breaking changes, and verifies an OWL export with RDFLib. The independent developer walkthroughs are still needed to measure usability.
+The [shop interoperability example](../examples/shop-interoperability/README.md) checks a pinned Schema.org profile, loads product and offer fixtures, exercises compatible and breaking changes, and verifies an OWL export with RDFLib.
 
-- **Stage 1.** The [walkthrough protocol](31-shop-developer-walkthrough.md) defines the task and what to record across three independent attempts.
-- **Stage 2.** The [exchange contracts](30-interoperability-contracts.md) document and verify a one-way SSSOM prototype with the reference validator. The same document defines the JSON-LD and provenance boundaries for a future record consumer.
-- **Stage 3.** The [evaluation guide](../evaluation/phase1/README.md) documents a paired provider run and review bundles. The [offline baseline](../evaluation/phase1/interoperability-baseline.json) records the current proxy metrics. Model and human review results remain pending.
+- **Stage 1.** Three independent OpenCode free-tier AI proxies completed the [walkthrough](31-shop-developer-walkthrough.md). Their findings informed the instructions and an OWL export fix.
+- **Stage 2.** The [exchange contracts](30-interoperability-contracts.md) document the verified SSSOM exchange and the JSON-LD record prototype. The JSON-LD prototype selects shop records and uses RDFLib as its reference consumer.
+- **Stage 3.** The [local model comparison](32-local-drafting-comparison.md) reports paired results across all three synthetic domains. Human review time remains unmeasured.

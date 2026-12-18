@@ -50,6 +50,7 @@ For implementation progress, the Phase 03 verification record, and remaining ext
 38. [29 · Ontology ecosystem and proposed roadmap](29-ontology-ecosystem-roadmap.md)
 39. [30 · Interoperability contracts](30-interoperability-contracts.md)
 40. [31 · Shop developer walkthrough](31-shop-developer-walkthrough.md)
+41. [32 · Local drafting comparison](32-local-drafting-comparison.md)
 
 ## Conventions
 
