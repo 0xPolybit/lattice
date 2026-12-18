@@ -2,6 +2,11 @@ name: Release readiness
 
 on:
   workflow_dispatch:
+    inputs:
+      full_matrix:
+        description: Build and test artifacts on all five planned release targets
+        type: boolean
+        default: false
   pull_request:
     paths:
       - '.github/workflows/release-readiness.yml'
@@ -18,6 +23,7 @@ permissions:
 
 jobs:
   rehearsal:
+    if: github.event_name != 'workflow_dispatch' || !inputs.full_matrix
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -29,6 +35,56 @@ jobs:
         with:
           node-version: '24'
       - run: python scripts/test_release.py
+
+  artifacts:
+    if: github.event_name == 'workflow_dispatch' && inputs.full_matrix
+    name: Artifacts (${{ matrix.target }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-latest
+            target: x86_64-pc-windows-msvc
+            manylinux: 'off'
+          - runner: macos-15-intel
+            target: x86_64-apple-darwin
+            manylinux: 'off'
+          - runner: macos-15
+            target: aarch64-apple-darwin
+            manylinux: 'off'
+          - runner: ubuntu-22.04
+            target: x86_64-unknown-linux-gnu
+            manylinux: '2_28'
+          - runner: ubuntu-22.04-arm
+            target: aarch64-unknown-linux-gnu
+            manylinux: '2_28'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1961bfc0c4a8bf07e0a0c98e1e2459c642ea70a0 # Rust 1.95.0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Build the Python wheel
+        uses: PyO3/maturin-action@v1
+        with:
+          target: ${{ matrix.target }}
+          manylinux: ${{ matrix.manylinux }}
+          rust-toolchain: '1.95.0'
+          maturin-version: 'v1.16.0'
+          args: --release --locked --manifest-path bindings/python/Cargo.toml --out target/release-wheels
+      - name: Build the CLI and npm packages and verify local installs
+        run: python scripts/test_release.py --wheel-dir target/release-wheels --artifacts target/release-candidate
+      - name: Verify the build kept the lockfiles unchanged
+        run: git diff --exit-code -- Cargo.lock bindings/python/Cargo.lock bindings/node/Cargo.lock
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lattice-${{ matrix.target }}
+          path: target/release-candidate/
+          if-no-files-found: error
 
   dependencies:
     runs-on: windows-latest
