@@ -62,7 +62,7 @@ On Windows x64 with MSVC Rust, Python, and Node installed, run `python scripts/t
 
 The **Release readiness** workflow runs on pull requests that change package metadata, lockfiles, or release checks. It can also run on demand. Its dependency job uses `cargo deny` to check RustSec advisories and licences across the three manifests with all features enabled. Both jobs use Windows. See the [Phase 05 plan](28-release-readiness.md) for the scope and the [changelog](../CHANGELOG.md) for user-visible changes.
 
-1. Release automation builds every supported target and runs the tests on each. The current workflow checks source builds on Windows only (Linux and macOS CI checks are deferred to be added later) and does not produce all release artifacts.
+1. Run the on-demand [five-target artifact rehearsal](28-release-readiness.md#cross-platform-artifact-rehearsal) and verify the build and install results for the intended release commit.
 2. The cross-language example tests run in Rust, Python, and Node, and their outputs must match.
 3. Packages are published with trusted publishing on PyPI, provenance on npm, and a scoped token on crates.io.
 4. Each release attaches checksums and signatures, which users can verify.
