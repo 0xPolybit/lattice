@@ -192,3 +192,9 @@ Results contain the record's class, id, attributes, relation ids, source, valid-
 ## Stability
 
 Version 1 is pre-1.0 while the design settles. Commands and functions may change in a minor release, and every change is listed in the changelog. From version 1.0, the command names, the library functions, and the record format change only in major releases.
+
+### Testing competency questions
+
+Run `lattice test` in a project containing `competency-questions.json`, or pass a path to another question file with `lattice test PATH`. The file contains a `questions` array. Each question has a `question` string, a `query` with `class` and optional `where` and `follow` arrays, and an `expected` array. See the shop example for a complete fixture.
+
+The query runs against the current project records. Expected objects select the fields to compare. Arrays require the same length and order as query results, including followed records. A mismatch prints expected and actual results and exits 1. Invalid questions or query errors exit 1, and file or storage errors exit 2. The query may create the normal derived record index.

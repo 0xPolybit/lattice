@@ -150,6 +150,7 @@ where
         Some(("check-data", _)) => records::check_data(console),
         Some(("import", sub)) => records::import_from_args(sub, console),
         Some(("query", sub)) => records::query_from_args(sub, console),
+        Some(("test", sub)) => records::test_questions(sub, console),
         Some(("forget", sub)) => records::forget_from_args(sub, console),
         Some(("ingest", sub)) => ingest_from_args(sub, console),
         Some(("draft", sub)) => draft_from_args(sub, console),
@@ -334,6 +335,7 @@ fn command() -> Command {
         .subcommand(records::check_data_command())
         .subcommand(records::import_command())
         .subcommand(records::query_command())
+        .subcommand(Command::new("test").about("Run competency questions against project records").arg(Arg::new("file").default_value("competency-questions.json")))
         .subcommand(records::forget_command())
         .subcommand(
             Command::new("ingest")
