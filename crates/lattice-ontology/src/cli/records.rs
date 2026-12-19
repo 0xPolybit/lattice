@@ -636,3 +636,135 @@ fn string_arg(args: &ArgMatches, key: &str) -> String {
         .expect("argument is required or has a clap default")
         .clone()
 }
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct QuestionSuite {
+    questions: Vec<Question>,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Question {
+    question: String,
+    query: QuestionQuery,
+    expected: Vec<serde_json::Value>,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct QuestionQuery {
+    class: String,
+    #[serde(default, rename = "where")]
+    filters: Vec<String>,
+    #[serde(default)]
+    follow: Vec<String>,
+}
+
+fn question_matches(actual: &serde_json::Value, expected: &serde_json::Value) -> bool {
+    match (actual, expected) {
+        (serde_json::Value::Object(actual), serde_json::Value::Object(expected)) => {
+            expected.iter().all(|(key, value)| {
+                actual
+                    .get(key)
+                    .is_some_and(|item| question_matches(item, value))
+            })
+        }
+        (serde_json::Value::Array(actual), serde_json::Value::Array(expected)) => {
+            actual.len() == expected.len()
+                && actual
+                    .iter()
+                    .zip(expected)
+                    .all(|(a, e)| question_matches(a, e))
+        }
+        _ => actual == expected,
+    }
+}
+
+pub(super) fn test_questions(args: &ArgMatches, console: &mut Console<'_>) -> u8 {
+    let path = string_arg(args, "file");
+    let text = match std::fs::read_to_string(&path) {
+        Ok(text) => text,
+        Err(error) => {
+            console.warn_line(format!("lattice: cannot read '{path}': {error}"));
+            return 2;
+        }
+    };
+    let suite: QuestionSuite = match serde_json::from_str(&text) {
+        Ok(suite) => suite,
+        Err(error) => {
+            console.warn_line(format!("lattice: invalid question file '{path}': {error}"));
+            return 1;
+        }
+    };
+    if suite.questions.is_empty() {
+        console.warn_line("lattice: question file contains no questions");
+        return 1;
+    }
+    let schema = match read_design(Path::new("ontology.yaml"), console) {
+        Ok(schema) => schema,
+        Err(code) => return code,
+    };
+    let mut failed = false;
+    for item in suite.questions {
+        let options = QueryOptions {
+            filters: item.query.filters,
+            follow: item.query.follow,
+            as_of: None,
+        };
+        let result = match crate::records::query_records_with_accelerator(
+            Path::new("."),
+            &schema,
+            &item.query.class,
+            &options,
+            Accelerator::EqualityIndex,
+        ) {
+            Ok(result) => result,
+            Err(error) => {
+                console.warn_line(format!("lattice: {}: {error}", item.question));
+                return if error.kind == RecordErrorKind::Io {
+                    2
+                } else {
+                    1
+                };
+            }
+        };
+        let actual = serde_json::to_value(result).expect("query records serialize");
+        let expected = serde_json::Value::Array(item.expected);
+        if question_matches(&actual, &expected) {
+            console.say_line(format!("PASS {}", item.question));
+        } else {
+            failed = true;
+            console.say_line(format!(
+                "FAIL {}\nExpected: {}\nActual: {}",
+                item.question, expected, actual
+            ));
+        }
+    }
+    u8::from(failed)
+}
+
+#[cfg(test)]
+mod question_tests {
+    use super::question_matches;
+    use serde_json::json;
+
+    #[test]
+    fn selected_fields_and_ordered_rows_are_checked() {
+        assert!(question_matches(
+            &json!([{"id":"a","extra":1}]),
+            &json!([{"id":"a"}])
+        ));
+        assert!(!question_matches(
+            &json!([{"id":"a"},{"id":"b"}]),
+            &json!([{"id":"a"}])
+        ));
+        assert!(!question_matches(
+            &json!([{"id":"b"},{"id":"a"}]),
+            &json!([{"id":"a"},{"id":"b"}])
+        ));
+        assert!(!question_matches(
+            &json!([{"id":"a"}]),
+            &json!([{"id":"a","attrs":{"status":"pending"}}])
+        ));
+    }
+}
