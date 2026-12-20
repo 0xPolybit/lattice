@@ -705,7 +705,8 @@ pub(super) fn test_questions(args: &ArgMatches, console: &mut Console<'_>) -> u8
         Err(code) => return code,
     };
     let mut failed = false;
-    for item in suite.questions {
+    let question_numbers = args.get_flag("question-numbers");
+    for (index, item) in suite.questions.into_iter().enumerate() {
         let options = QueryOptions {
             filters: item.query.filters,
             follow: item.query.follow,
@@ -720,7 +721,11 @@ pub(super) fn test_questions(args: &ArgMatches, console: &mut Console<'_>) -> u8
         ) {
             Ok(result) => result,
             Err(error) => {
-                console.warn_line(format!("lattice: {}: {error}", item.question));
+                if question_numbers {
+                    console.warn_line(format!("lattice: question {} could not run", index + 1));
+                } else {
+                    console.warn_line(format!("lattice: {}: {error}", item.question));
+                }
                 return if error.kind == RecordErrorKind::Io {
                     2
                 } else {
@@ -730,15 +735,19 @@ pub(super) fn test_questions(args: &ArgMatches, console: &mut Console<'_>) -> u8
         };
         let actual = serde_json::to_value(result).expect("query records serialize");
         let expected = serde_json::Value::Array(item.expected);
-        if question_matches(&actual, &expected) {
+        let passed = question_matches(&actual, &expected);
+        if question_numbers {
+            let outcome = if passed { "PASS" } else { "FAIL" };
+            console.say_line(format!("{outcome} question {}", index + 1));
+        } else if passed {
             console.say_line(format!("PASS {}", item.question));
         } else {
-            failed = true;
             console.say_line(format!(
                 "FAIL {}\nExpected: {}\nActual: {}",
                 item.question, expected, actual
             ));
         }
+        failed |= !passed;
     }
     u8::from(failed)
 }

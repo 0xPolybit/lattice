@@ -26,11 +26,18 @@ def compare(binary, base, candidate, details):
     checks = []
 
     def run(name, project, *args):
+        numbered = args[0] == "test" and not details
+        if numbered:
+            args = (*args, "--question-numbers")
         result = subprocess.run(
             [str(binary), *map(str, args)], cwd=project,
             capture_output=True, encoding="utf-8", errors="replace", check=False,
         )
         entry = {"name": name, "exit_code": result.returncode}
+        if numbered:
+            entry["failed_questions"] = [
+                int(number) for number in re.findall(r"^FAIL question (\d+)$", result.stdout, re.M)
+            ]
         if details:
             entry.update(stdout=result.stdout, stderr=result.stderr)
         checks.append(entry)
@@ -74,6 +81,8 @@ def markdown(report):
     for check in report["checks"]:
         code = check["exit_code"]
         result = "Pass" if code == 0 else f"Fail (exit {code})"
+        if check.get("failed_questions"):
+            result += ", questions " + ", ".join(map(str, check["failed_questions"]))
         lines.append(f"| {check['name']} | {result} |")
     return "\n".join(lines) + "\n"
 

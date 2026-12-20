@@ -45,6 +45,7 @@ def main():
         assert codes["Candidate record validation"] == 0, codes
         assert codes["Base questions on base records"] == 0, codes
         assert codes["Base questions on candidate records"] == 1, codes
+        assert changed["checks"][-2]["failed_questions"] == [1, 2, 5], changed
         assert "ord-101" not in raw_report + result.stdout + result.stderr
 
         fixture = candidate / "competency-questions.json"
