@@ -266,6 +266,8 @@ def ci_core_mode() -> None:
         if package["version"] not in version:
             raise SystemExit(f"Unexpected installed CLI version output: {version.strip()!r}")
         run_competency_questions(binary)
+        run([sys.executable, str(ROOT / "scripts" / "capture_shop_demo.py"),
+             "--binary", str(binary), "--check"])
 
         print("\n== Shop interoperability example ==")
         run([

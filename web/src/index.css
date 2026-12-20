@@ -80,6 +80,34 @@ p {
   overflow: clip;
 }
 
+.demo-result {
+  align-self: center;
+  display: grid;
+  gap: 1rem;
+  padding: clamp(1rem, 4vw, 2rem);
+  border: 1px solid var(--slate-raised);
+  border-radius: 0.75rem;
+  background: var(--slate);
+}
+
+.demo-result > div + div {
+  border-top: 1px solid #536278;
+  padding-top: 1rem;
+}
+
+.demo-result h3 {
+  font-size: 1rem;
+  margin-bottom: 0.5rem;
+}
+
+.demo-result .demo-fail {
+  color: var(--rose);
+}
+
+.section-intro .demo-note {
+  font-size: 0.875rem;
+}
+
 .site-header {
   min-height: 82px;
 }

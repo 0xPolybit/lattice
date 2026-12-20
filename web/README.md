@@ -15,6 +15,8 @@ Create a production build with npm run build and preview it with npm run preview
 
 The export preview reads the shop example and generated golden files from the repository. Run the site from this checkout so those imports remain available.
 
+The shop demo replays two states captured from Lattice. To refresh them after changing the shop fixture or CLI output, run `python scripts/capture_shop_demo.py --binary path/to/lattice` from the repository root. Core CI checks that the committed capture matches the installed CLI. A [14-second MP4](../assets/brand/shop-checks.mp4) shows the same workflow for launch posts.
+
 ## Design and third-party components
 
 The brand is documented in ../docs/branding.md; its SVG marks live in ../assets/brand/.

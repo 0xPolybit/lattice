@@ -1,0 +1,29 @@
+{
+  "original": {
+    "validation": "Record data is valid.",
+    "pending": [
+      "ord-100"
+    ],
+    "questions": [
+      "PASS question 1",
+      "PASS question 2",
+      "PASS question 3",
+      "PASS question 4",
+      "PASS question 5"
+    ]
+  },
+  "changed": {
+    "validation": "Record data is valid.",
+    "pending": [
+      "ord-100",
+      "ord-101"
+    ],
+    "questions": [
+      "FAIL question 1",
+      "FAIL question 2",
+      "PASS question 3",
+      "PASS question 4",
+      "FAIL question 5"
+    ]
+  }
+}
