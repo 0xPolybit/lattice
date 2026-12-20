@@ -7,6 +7,10 @@ import ShopDemo from "./ShopDemo";
 import latticeMark from "../../assets/brand/lattice-mark-github-dark.svg";
 
 const github = "https://github.com/0xPolybit/lattice";
+const version = "v0.1.0";
+const releaseUrl = `${github}/releases/tag/${version}`;
+const windowsDownload = `${github}/releases/download/${version}/lattice-windows-x64.zip`;
+const windowsInstall = `& ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/0xPolybit/lattice/${version}/scripts/install-windows.ps1'))) -Version ${version}`;
 
 function ExportPreview() {
   const [activeIndex, setActiveIndex] = useState(0);
@@ -69,9 +73,8 @@ function App() {
             </p>
             <div className="hero-actions">
               <a className="action-primary" href="#demo">Try the demo</a>
-              <a className="action-secondary" href="#start">Get started</a>
+              <a className="action-secondary" href="#start">Install on Windows</a>
             </div>
-            <p className="release-note">The command and bindings build from this repository. Registry packages are not published yet.</p>
           </div>
           <SchemaGraph />
         </section>
@@ -163,20 +166,26 @@ function App() {
         <section aria-labelledby="start-title" className="start-section" id="start">
           <div className="section-wrap start-wrap mx-auto grid w-full max-w-[1440px] gap-10 px-5 py-20 sm:px-8 md:grid-cols-2 md:items-center md:py-28 lg:px-12">
             <div className="section-intro">
-              <h2 id="start-title">Start with the shop model.</h2>
+              <h2 id="start-title">Install Lattice on Windows.</h2>
               <p>
-                Clone the repository, install the CLI from source, and run the same checks used by the example project.
+                The {version} CLI runs on Windows x64 without a Rust toolchain. Install it in PowerShell
+                or download the ZIP.
               </p>
               <div className="start-actions">
-                <a className="action-primary" href={github} rel="noreferrer" target="_blank">Open the repository</a>
-                <a className="action-secondary" href={github + "/blob/main/docs/36-shop-quickstart.md"}>Reproduce the demo locally</a>
+                <a className="action-primary" href={windowsDownload}>Download for Windows x64</a>
+                <a className="action-secondary" href={releaseUrl}>Release notes and checksum</a>
               </div>
+              <p>
+                <a className="text-link" href={github + "/blob/main/docs/10-install-and-distribution.md#building-from-source"}>Build from source</a>
+                {" · "}
+                <a className="text-link" href={github + "/blob/main/docs/36-shop-quickstart.md"}>Run the shop quickstart</a>
+              </p>
             </div>
             <div className="install-fragment" data-ui="install-example">
               <CodeBlock
-                code={'git clone https://github.com/0xPolybit/lattice\ncd lattice\ncargo install --path crates/lattice-ontology --locked\ncd examples/shop\nlattice check-data\nlattice test'}
-                filename="Terminal"
-                language="bash"
+                code={windowsInstall}
+                filename="PowerShell"
+                language="powershell"
                 maxHeight="12rem"
               />
             </div>

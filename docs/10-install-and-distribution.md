@@ -1,12 +1,12 @@
 # 10 · Install and distribution
 
-> **Status:** Phase 0 source-build paths are implemented; registry packages and prebuilt releases are not published. Distribution and release details below are plans. Decisions: ADR-005, ADR-013, ADR-015.
+> **Status.** The [v0.1.0 Windows x64 CLI](https://github.com/0xPolybit/lattice/releases/tag/v0.1.0) is available as a prebuilt download. The CLI and bindings also build from source. Registry packages are planned.
 
-The goal is one command for each way people already install software. The checkout builds the Rust command and the Python and Node bindings from source. Registry installation and prebuilt artifacts remain release work.
+The Windows installer sets up the CLI for your user account. The checkout builds the Rust CLI and the Python and Node bindings from source.
 
 ## Current build coverage
 
-The CI workflow currently builds from source on Windows only (`windows-latest`). It covers Python 3.10 and 3.14, and Node 20.17 and 24. Linux and macOS CI checks are deferred to be added later; source support remains cross-platform. The workflow does not install packages from registries or publish release artifacts. See the [roadmap status](13-roadmap-and-decisions.md#current-phase-0-status) for the outstanding CI and manual checks.
+The regular CI workflow builds from source on Windows (`windows-latest`). It covers Python 3.10 and 3.14, and Node 20.17 and 24. The separate Windows CLI release workflow builds and tests the download on version tags. See the [release readiness guide](28-release-readiness.md) for cross-platform rehearsal details.
 
 ## Install routes
 
@@ -28,13 +28,13 @@ The library packages are named:
 
 ## Windows x64 release installer
 
-Once the matching GitHub release is public, run this in PowerShell to install the CLI for your user account.
+Run this in PowerShell to install the v0.1.0 CLI for your user account.
 
 ```powershell
 & ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/0xPolybit/lattice/v0.1.0/scripts/install-windows.ps1'))) -Version v0.1.0
 ```
 
-The versioned command downloads the ZIP and its SHA-256 checksum from the same release. It verifies the archive and CLI version before copying the executable into your local app data and adding its directory to your user PATH. You can inspect the [installer source](../scripts/install-windows.ps1) or download and verify the ZIP manually from [GitHub Releases](https://github.com/0xPolybit/lattice/releases). Until the first release is public, use the source build below.
+The versioned command downloads the ZIP and its SHA-256 checksum from the same release. It verifies the archive and CLI version before copying the executable into your local app data and adding its directory to your user PATH. You can inspect the [versioned installer source](https://github.com/0xPolybit/lattice/blob/v0.1.0/scripts/install-windows.ps1) or download and verify the ZIP manually from the [release page](https://github.com/0xPolybit/lattice/releases/tag/v0.1.0).
 
 A matching version tag builds and tests the archive, then creates a draft GitHub release with the changelog. The owner can review the draft and publish it after the launch gates are met. See the [release workflow](../.github/workflows/windows-cli-release.yml).
 
