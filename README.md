@@ -26,13 +26,21 @@ The core is written in Rust and provides a command-line interface and Rust, Pyth
 
 ## Installation
 
-Install the CLI from Git with a current stable Rust toolchain:
+**Windows x64** · Install the [v0.1.0 CLI release](https://github.com/0xPolybit/lattice/releases/tag/v0.1.0) from PowerShell. No Rust toolchain is required.
+
+```powershell
+& ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/0xPolybit/lattice/v0.1.0/scripts/install-windows.ps1'))) -Version v0.1.0
+```
+
+You can also [download the ZIP](https://github.com/0xPolybit/lattice/releases/download/v0.1.0/lattice-windows-x64.zip) and verify its [SHA-256 checksum](https://github.com/0xPolybit/lattice/releases/download/v0.1.0/lattice-windows-x64.zip.sha256).
+
+**Source build** · Install the CLI from Git with a current stable Rust toolchain.
 
 ```sh
 cargo install --git https://github.com/0xPolybit/lattice.git --locked
 ```
 
-To build from a checkout, run `cargo install --path crates/lattice-ontology --locked` at the repository root. Windows source builds for the bindings also need Microsoft C++ Build Tools. The [installation guide](docs/10-install-and-distribution.md) covers source builds and the Windows x64 release installer.
+To build from a checkout, run `cargo install --path crates/lattice-ontology --locked` at the repository root. The [installation guide](docs/10-install-and-distribution.md) covers source builds and the Python and Node bindings.
 
 ## Quick start
 
