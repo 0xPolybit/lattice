@@ -3,6 +3,7 @@ import { Button } from "../vendor/affectui/button-clean";
 import { CodeBlock } from "../vendor/affectui/code-block-clean";
 import { examples } from "./data/examples";
 import SchemaGraph from "./SchemaGraph";
+import ShopDemo from "./ShopDemo";
 import latticeMark from "../../assets/brand/lattice-mark-github-dark.svg";
 
 const github = "https://github.com/0xPolybit/lattice";
@@ -46,6 +47,7 @@ function App() {
           <span>Lattice</span>
         </a>
         <nav aria-label="Main navigation" className="main-nav hidden items-center gap-8 sm:flex">
+          <a href="#demo">Demo</a>
           <a href="#exports">Exports</a>
           <a href="#workflow">Workflow</a>
           <a href="#bindings">APIs</a>
@@ -66,13 +68,15 @@ function App() {
               Define a domain schema once. Check it with the Rust core, then export formats and types your tools can use.
             </p>
             <div className="hero-actions">
-              <a className="action-primary" href="#start">Build from source</a>
-              <a className="action-secondary" href={github + "/tree/main/docs"}>Read the docs</a>
+              <a className="action-primary" href="#demo">Try the demo</a>
+              <a className="action-secondary" href="#start">Get started</a>
             </div>
             <p className="release-note">The command and bindings build from this repository. Registry packages are not published yet.</p>
           </div>
           <SchemaGraph />
         </section>
+
+        <ShopDemo />
 
         <section aria-labelledby="exports-title" className="exports-section" id="exports">
           <div className="section-wrap mx-auto grid w-full max-w-[1440px] gap-12 px-5 py-20 sm:px-8 md:grid-cols-[0.7fr_1.3fr] md:gap-16 md:py-28 lg:px-12">
@@ -165,12 +169,12 @@ function App() {
               </p>
               <div className="start-actions">
                 <a className="action-primary" href={github} rel="noreferrer" target="_blank">Open the repository</a>
-                <a className="action-secondary" href={github + "/blob/main/docs/16-shop-tutorial.md"}>Follow the tutorial</a>
+                <a className="action-secondary" href={github + "/blob/main/docs/36-shop-quickstart.md"}>Reproduce the demo locally</a>
               </div>
             </div>
             <div className="install-fragment" data-ui="install-example">
               <CodeBlock
-                code={'git clone https://github.com/0xPolybit/lattice\ncd lattice\ncargo install --path crates/lattice-ontology --locked\ncd examples/shop\nlattice check'}
+                code={'git clone https://github.com/0xPolybit/lattice\ncd lattice\ncargo install --path crates/lattice-ontology --locked\ncd examples/shop\nlattice check-data\nlattice test'}
                 filename="Terminal"
                 language="bash"
                 maxHeight="12rem"

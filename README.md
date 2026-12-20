@@ -17,6 +17,7 @@ The core is written in Rust and provides a command-line interface and Rust, Pyth
 ## Features
 
 - **Model and validate** classes, attributes, relations, inheritance, enums, and constraints in YAML. Check records and relationships against your model.
+- **Test the answers** your model returns and see which questions change in a pull request.
 - **Work with records** using append-only JSONL storage, CSV and JSON import, queries, historical views, and deletion tools.
 - **Reuse and share** ontology definitions through locked local paths, Git revisions, and installed Python or npm packages.
 - **Export** to OWL/Turtle, SHACL, JSON Schema, LinkML, Python dataclasses, TypeScript interfaces, and Markdown.
@@ -31,9 +32,11 @@ Install the CLI from Git with a current stable Rust toolchain:
 cargo install --git https://github.com/0xPolybit/lattice.git --locked
 ```
 
-To build from a checkout, run `cargo install --path crates/lattice-ontology --locked` at the repository root. Windows source builds for the bindings also need Microsoft C++ Build Tools. Registry packages and prebuilt releases are not yet published. See the [installation guide](docs/10-install-and-distribution.md) for distribution details.
+To build from a checkout, run `cargo install --path crates/lattice-ontology --locked` at the repository root. Windows source builds for the bindings also need Microsoft C++ Build Tools. The [installation guide](docs/10-install-and-distribution.md) covers source builds and the Windows x64 release installer.
 
 ## Quick start
+
+See how Lattice catches a wrong answer even when every record is valid. [Run the shop checks locally](docs/36-shop-quickstart.md) or [watch the 14-second demo](assets/brand/shop-checks.mp4).
 
 Create a sample shop project, check its schema, and export it:
 

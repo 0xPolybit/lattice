@@ -54,6 +54,7 @@ For implementation progress, the Phase 03 verification record, and remaining ext
 42. [33 · Feature priorities for developer and team adoption](33-feature-priorities.md)
 43. [34 · File-based projects and agent interfaces](34-file-based-projects-and-agents.md)
 44. [35 · Ontology impact reports](35-ontology-impact.md)
+45. [36 · Catch a changed answer in the shop](36-shop-quickstart.md)
 
 ## Conventions
 

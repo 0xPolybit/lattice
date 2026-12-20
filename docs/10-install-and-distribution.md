@@ -26,6 +26,18 @@ The library packages are named:
 - `lattice-ontology` in Node;
 - `lattice-ontology` in Rust, from crates.io.
 
+## Windows x64 release installer
+
+Once the matching GitHub release is public, run this in PowerShell to install the CLI for your user account.
+
+```powershell
+& ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/0xPolybit/lattice/v0.1.0/scripts/install-windows.ps1'))) -Version v0.1.0
+```
+
+The versioned command downloads the ZIP and its SHA-256 checksum from the same release. It verifies the archive and CLI version before copying the executable into your local app data and adding its directory to your user PATH. You can inspect the [installer source](../scripts/install-windows.ps1) or download and verify the ZIP manually from [GitHub Releases](https://github.com/0xPolybit/lattice/releases). Until the first release is public, use the source build below.
+
+A matching version tag builds and tests the archive, then creates a draft GitHub release with the changelog. The owner can review the draft and publish it after the launch gates are met. See the [release workflow](../.github/workflows/windows-cli-release.yml).
+
 ## Building from source
 
 ```bash
