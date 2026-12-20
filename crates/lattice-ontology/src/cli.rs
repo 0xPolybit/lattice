@@ -335,7 +335,17 @@ fn command() -> Command {
         .subcommand(records::check_data_command())
         .subcommand(records::import_command())
         .subcommand(records::query_command())
-        .subcommand(Command::new("test").about("Run competency questions against project records").arg(Arg::new("file").default_value("competency-questions.json")))
+        .subcommand(
+            Command::new("test")
+                .about("Run competency questions against project records")
+                .arg(Arg::new("file").default_value("competency-questions.json"))
+                .arg(
+                    Arg::new("question-numbers")
+                        .long("question-numbers")
+                        .help("Print question numbers and outcomes without result values")
+                        .action(ArgAction::SetTrue),
+                ),
+        )
         .subcommand(records::forget_command())
         .subcommand(
             Command::new("ingest")

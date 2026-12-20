@@ -198,3 +198,5 @@ Version 1 is pre-1.0 while the design settles. Commands and functions may change
 Run `lattice test` in a project containing `competency-questions.json`, or pass a path to another question file with `lattice test PATH`. The file contains a `questions` array. Each question has a `question` string, a `query` with `class` and optional `where` and `follow` arrays, and an `expected` array. See the shop example for a complete fixture.
 
 The query runs against the current project records. Expected objects select the fields to compare. Arrays require the same length and order as query results, including followed records. A mismatch prints expected and actual results and exits 1. Invalid questions or query errors exit 1, and file or storage errors exit 2. The query may create the normal derived record index.
+
+Use `lattice test --question-numbers` to report each outcome by its position in the question file, starting at 1. This omits question text and record values from the outcome lines. The [pull request impact report](35-ontology-impact.md) uses those numbers in shared reports.

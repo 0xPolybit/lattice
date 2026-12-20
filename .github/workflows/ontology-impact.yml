@@ -1,0 +1,46 @@
+name: Ontology impact
+
+on:
+  pull_request:
+    paths:
+      - "examples/shop/**"
+      - "scripts/ontology_impact.py"
+      - "scripts/test_ontology_impact.py"
+      - ".github/workflows/ontology-impact.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  shop:
+    name: Shop ontology impact
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: impact-base
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: dtolnay/rust-toolchain@1961bfc0c4a8bf07e0a0c98e1e2459c642ea70a0 # Rust 1.95.0
+      - uses: Swatinem/rust-cache@v2
+      - name: Build Lattice
+        run: cargo build --locked -p lattice-ontology --bin lattice
+      - name: Verify impact report behavior
+        run: python scripts/test_ontology_impact.py --binary target/debug/lattice.exe
+      - name: Report impact on the shop
+        run: >
+          python scripts/ontology_impact.py --binary target/debug/lattice.exe
+          --base impact-base/examples/shop --candidate examples/shop
+          --markdown "$env:GITHUB_STEP_SUMMARY" --json ontology-impact.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ontology-impact
+          path: ontology-impact.json
+          if-no-files-found: ignore
