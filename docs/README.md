@@ -53,6 +53,7 @@ For implementation progress, the Phase 03 verification record, and remaining ext
 41. [32 · Local drafting comparison](32-local-drafting-comparison.md)
 42. [33 · Feature priorities for developer and team adoption](33-feature-priorities.md)
 43. [34 · File-based projects and agent interfaces](34-file-based-projects-and-agents.md)
+44. [35 · Ontology impact reports](35-ontology-impact.md)
 
 ## Conventions
 
