@@ -169,12 +169,12 @@ function App() {
               </p>
               <div className="start-actions">
                 <a className="action-primary" href={github} rel="noreferrer" target="_blank">Open the repository</a>
-                <a className="action-secondary" href={github + "/blob/main/docs/16-shop-tutorial.md"}>Follow the tutorial</a>
+                <a className="action-secondary" href={github + "/blob/main/docs/36-shop-quickstart.md"}>Reproduce the demo locally</a>
               </div>
             </div>
             <div className="install-fragment" data-ui="install-example">
               <CodeBlock
-                code={'git clone https://github.com/0xPolybit/lattice\ncd lattice\ncargo install --path crates/lattice-ontology --locked\ncd examples/shop\nlattice check'}
+                code={'git clone https://github.com/0xPolybit/lattice\ncd lattice\ncargo install --path crates/lattice-ontology --locked\ncd examples/shop\nlattice check-data\nlattice test'}
                 filename="Terminal"
                 language="bash"
                 maxHeight="12rem"
