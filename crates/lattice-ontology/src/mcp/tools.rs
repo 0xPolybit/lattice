@@ -19,16 +19,18 @@ pub(crate) enum Tool {
     QueryRecords,
     ExportSchema,
     DraftProposals,
+    RunQuestions,
 }
 
 impl Tool {
-    pub(crate) const ALL: [Tool; 6] = [
+    pub(crate) const ALL: [Tool; 7] = [
         Tool::ListSchema,
         Tool::ShowSchema,
         Tool::CheckSchema,
         Tool::QueryRecords,
         Tool::ExportSchema,
         Tool::DraftProposals,
+        Tool::RunQuestions,
     ];
 
     fn name(self) -> &'static str {
@@ -39,6 +41,7 @@ impl Tool {
             Tool::QueryRecords => "query_records",
             Tool::ExportSchema => "export_schema",
             Tool::DraftProposals => "draft_proposals",
+            Tool::RunQuestions => "run_questions",
         }
     }
 
@@ -54,12 +57,15 @@ impl Tool {
             Tool::DraftProposals => {
                 "Compute heuristic ontology proposals from the project source documents."
             }
+            Tool::RunQuestions => {
+                "Run the project's competency-questions.json against its records and report each question as pass or fail, with expected and actual rows."
+            }
         }
     }
 
     fn input_schema(self) -> Value {
         match self {
-            Tool::ListSchema | Tool::CheckSchema => json!({
+            Tool::ListSchema | Tool::CheckSchema | Tool::RunQuestions => json!({
                 "type": "object",
                 "properties": {},
                 "additionalProperties": false
@@ -131,7 +137,8 @@ impl Tool {
             | Tool::CheckSchema
             | Tool::QueryRecords
             | Tool::ExportSchema
-            | Tool::DraftProposals => ToolAccess::ReadOnly,
+            | Tool::DraftProposals
+            | Tool::RunQuestions => ToolAccess::ReadOnly,
         }
     }
 
@@ -175,6 +182,10 @@ impl Tool {
                 }
                 view.draft_proposals(args.min_support)
                     .map_err(ToolCallError::Execution)
+            }
+            Tool::RunQuestions => {
+                let _: EmptyArgs = parse_arguments(self, arguments)?;
+                view.run_questions().map_err(ToolCallError::Execution)
             }
         }
     }

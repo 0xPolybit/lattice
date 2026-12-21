@@ -150,6 +150,7 @@ where
         Some(("check-data", _)) => records::check_data(console),
         Some(("import", sub)) => records::import_from_args(sub, console),
         Some(("query", sub)) => records::query_from_args(sub, console),
+        Some(("show-record", sub)) => records::show_record_from_args(sub, console),
         Some(("test", sub)) => records::test_questions(sub, console),
         Some(("forget", sub)) => records::forget_from_args(sub, console),
         Some(("ingest", sub)) => ingest_from_args(sub, console),
@@ -335,6 +336,7 @@ fn command() -> Command {
         .subcommand(records::check_data_command())
         .subcommand(records::import_command())
         .subcommand(records::query_command())
+        .subcommand(records::show_record_command())
         .subcommand(
             Command::new("test")
                 .about("Run competency questions against project records")
@@ -623,9 +625,17 @@ fn draft_from_args(args: &ArgMatches, console: &mut Console<'_>) -> u8 {
         }
     }) {
         Ok(summary) => {
+            let hidden = if summary.remembered > 0 {
+                format!(
+                    " {} of them were rejected in an earlier review and left out; delete .lattice/review-rejections.jsonl to see them again.",
+                    summary.remembered
+                )
+            } else {
+                String::new()
+            };
             if summary.ontology_written {
                 console.say_line(format!(
-                    "Created draft/ with {} class, {} attribute, and {} relation proposal(s); {} proposal(s) rejected. Review the evidence before using it.",
+                    "Created draft/ with {} class, {} attribute, and {} relation proposal(s); {} proposal(s) rejected.{hidden} Review the evidence before using it.",
                     summary.classes, summary.attributes, summary.relations, summary.rejected
                 ));
             } else {

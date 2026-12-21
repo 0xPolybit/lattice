@@ -1,11 +1,12 @@
 //! Schema-aware checks for record write events.
 
 use std::cmp::Ordering;
+use std::collections::{BTreeSet, HashMap};
 
 use regex::Regex;
 use serde_json::Value;
 
-use super::{RecordError, RecordEvent, RecordOperation, Replay};
+use super::{Record, RecordError, RecordEvent, RecordOperation, Replay};
 use crate::query::{self, AttributeInfo};
 use crate::schema::{self, Schema};
 use crate::show::ancestors;
@@ -114,7 +115,7 @@ pub(crate) fn validate_event(
     event: &RecordEvent,
     current: &std::collections::BTreeMap<String, Replay>,
 ) -> Result<(), RecordError> {
-    validate_event_inner(schema, event, current, false)
+    validate_event_inner(schema, event, current, false, None)
 }
 
 pub(crate) fn validate_import_event(
@@ -122,8 +123,95 @@ pub(crate) fn validate_import_event(
     event: &RecordEvent,
     current: &std::collections::BTreeMap<String, Replay>,
     source_will_be_live: bool,
+    unique: &UniqueIndex,
 ) -> Result<(), RecordError> {
-    validate_event_inner(schema, event, current, source_will_be_live)
+    validate_event_inner(schema, event, current, source_will_be_live, Some(unique))
+}
+
+/// Live values of string unique attributes, keyed by attribute owner, name, and value. An import
+/// keeps one of these up to date so each row avoids a scan of every record.
+#[derive(Default)]
+pub(crate) struct UniqueIndex {
+    holders: HashMap<(String, String, String), BTreeSet<(String, String)>>,
+}
+
+impl UniqueIndex {
+    pub(crate) fn from_records(
+        schema: &Schema,
+        records: &std::collections::BTreeMap<String, Replay>,
+    ) -> Self {
+        let mut index = Self::default();
+        for state in records.values() {
+            for record in state.live_records() {
+                index.insert(schema, record);
+            }
+        }
+        index
+    }
+
+    pub(crate) fn insert(&mut self, schema: &Schema, record: &Record) {
+        if record.deleted {
+            return;
+        }
+        for key in indexed_values(schema, record) {
+            self.holders
+                .entry(key)
+                .or_default()
+                .insert((record.class.clone(), record.id.clone()));
+        }
+    }
+
+    pub(crate) fn remove(&mut self, schema: &Schema, record: &Record) {
+        for key in indexed_values(schema, record) {
+            if let Some(holders) = self.holders.get_mut(&key) {
+                holders.remove(&(record.class.clone(), record.id.clone()));
+                if holders.is_empty() {
+                    self.holders.remove(&key);
+                }
+            }
+        }
+    }
+
+    fn held_by_other(&self, attribute: &AttributeInfo, text: &str, class: &str, id: &str) -> bool {
+        let key = (
+            attribute.owner.clone(),
+            attribute.name.clone(),
+            text.to_string(),
+        );
+        self.holders.get(&key).is_some_and(|holders| {
+            holders
+                .iter()
+                .any(|(holder_class, holder_id)| !(holder_class == class && holder_id == id))
+        })
+    }
+}
+
+fn indexed(attribute: &AttributeInfo) -> bool {
+    attribute.unique && attribute.ty == "string" && !attribute.many
+}
+
+fn indexed_values(schema: &Schema, record: &Record) -> Vec<(String, String, String)> {
+    let Ok(class) = query::class(schema, &record.class) else {
+        return Vec::new();
+    };
+    class
+        .attributes
+        .iter()
+        .filter(|attribute| indexed(attribute))
+        .filter_map(|attribute| {
+            record
+                .attrs
+                .get(&attribute.name)
+                .and_then(Value::as_str)
+                .map(|text| {
+                    (
+                        attribute.owner.clone(),
+                        attribute.name.clone(),
+                        text.to_string(),
+                    )
+                })
+        })
+        .collect()
 }
 
 fn validate_event_inner(
@@ -131,6 +219,7 @@ fn validate_event_inner(
     event: &RecordEvent,
     current: &std::collections::BTreeMap<String, Replay>,
     source_will_be_live: bool,
+    unique: Option<&UniqueIndex>,
 ) -> Result<(), RecordError> {
     let class = query::class(schema, &event.class).map_err(|error| {
         let hint = error
@@ -172,7 +261,8 @@ fn validate_event_inner(
                         )
                     })?;
                 validate_attribute_value(schema, event, attribute, value)?;
-                if attribute.unique && unique_value_exists(schema, current, event, attribute, value)
+                if attribute.unique
+                    && unique_value_exists(schema, current, unique, event, attribute, value)
                 {
                     return Err(RecordError::at(
                         0,
@@ -299,10 +389,14 @@ fn resolve_target_with_imported_source(
 fn unique_value_exists(
     schema: &Schema,
     records: &std::collections::BTreeMap<String, Replay>,
+    unique: Option<&UniqueIndex>,
     event: &RecordEvent,
     attribute: &AttributeInfo,
     value: &Value,
 ) -> bool {
+    if let (Some(index), true, Some(text)) = (unique, indexed(attribute), value.as_str()) {
+        return index.held_by_other(attribute, text, &event.class, &event.id);
+    }
     records.iter().any(|(class_name, state)| {
         if !class_is_or_subclass(schema, class_name, &attribute.owner) {
             return false;

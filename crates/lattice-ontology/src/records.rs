@@ -8,10 +8,12 @@ mod check;
 mod import;
 mod index;
 mod query;
+mod questions;
 #[cfg(feature = "sqlite")]
 mod sqlite_index;
 mod store;
 mod validation;
+mod view;
 
 /// Derived SQLite cache file name under `.lattice/` (ADR-021).
 pub(super) const SQLITE_INDEX_FILE: &str = "records-index.sqlite3";
@@ -23,10 +25,14 @@ pub(crate) use query::{
     query_records, query_records_read_only, query_records_with_accelerator, Accelerator,
 };
 pub use query::{FollowedRecord, QueryOptions, QueryRecord};
+pub(crate) use questions::{
+    read_suite, run_question, QuestionResult, QuestionSuite, QUESTION_FILE,
+};
 pub(crate) use store::{
     append_event, append_import_rows, forget_record, load_snapshot, StoreError,
 };
 pub(crate) use validation::parse_attributes_json;
+pub(crate) use view::{show_record, RecordView};
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;

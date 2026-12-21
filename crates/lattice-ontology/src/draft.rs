@@ -9,6 +9,11 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 
+mod tables;
+
+/// Proposals a person rejected in review. A later draft leaves them out.
+pub(crate) const REVIEW_REJECTIONS: &str = ".lattice/review-rejections.jsonl";
+
 const STOP_WORDS: &[&str] = &[
     "a", "all", "an", "and", "another", "any", "at", "both", "but", "each", "every", "for", "from",
     "he", "her", "his", "how", "i", "if", "in", "it", "its", "many", "me", "my", "no", "not", "of",
@@ -92,8 +97,10 @@ pub(crate) struct HeuristicOutcome {
 
 struct Evaluation {
     class_candidate_count: usize,
+    remembered: usize,
     accepted_proposals: Vec<AcceptedProposal>,
     rejected: Vec<Rejected>,
+    questions: Vec<String>,
     ontology: Option<String>,
     classes: usize,
     attributes: usize,
@@ -108,6 +115,10 @@ struct Candidate {
     target: Option<String>,
     ty: Option<String>,
     type_conflict: bool,
+    /// Set for table structure, whose one document is enough support.
+    structural: bool,
+    /// A question for a person to confirm, with the drafter's recommended answer: accept.
+    question: Option<String>,
     documents: BTreeSet<String>,
     evidence: Vec<Evidence>,
     evidence_keys: HashSet<(String, usize, String)>,
@@ -170,6 +181,8 @@ impl Candidate {
             target: target.map(str::to_string),
             ty: ty.map(str::to_string),
             type_conflict: false,
+            structural: false,
+            question: None,
             documents: BTreeSet::new(),
             evidence: Vec::new(),
             evidence_keys: HashSet::new(),
@@ -213,6 +226,8 @@ pub(crate) struct DraftSummary {
     pub attributes: usize,
     pub relations: usize,
     pub rejected: usize,
+    /// Rejected proposals hidden because an earlier review rejected them; included in `rejected`.
+    pub remembered: usize,
     pub ontology_written: bool,
 }
 
@@ -253,12 +268,25 @@ fn evaluate_candidates(
     threshold: usize,
     provider: crate::model::Provider,
     output_dir: &Path,
+    remembered: &BTreeSet<String>,
 ) -> Result<Evaluation, DraftError> {
     let document_text: HashMap<&str, &str> = documents
         .iter()
         .map(|document| (document.id.as_str(), document.text.as_str()))
         .collect();
-    let mut candidates: Vec<Candidate> = candidates.into_values().collect();
+    let all: Vec<Candidate> = candidates.into_values().collect();
+    let (remembered_candidates, mut candidates): (Vec<Candidate>, Vec<Candidate>) = all
+        .into_iter()
+        .partition(|candidate| remembered.contains(&candidate.id));
+    let mut remembered_rejections: Vec<Rejected> = remembered_candidates
+        .iter()
+        .map(|candidate| Rejected {
+            proposal: proposal(candidate),
+            reason: "rejected in an earlier review; see .lattice/review-rejections.jsonl"
+                .to_string(),
+            evidence: Vec::new(),
+        })
+        .collect();
     let class_candidate_count = candidates
         .iter()
         .filter(|candidate| candidate.kind == "class")
@@ -286,7 +314,7 @@ fn evaluate_candidates(
         .iter()
         .filter(|candidate| {
             candidate.kind == "class"
-                && candidate.documents.len() >= threshold
+                && (candidate.structural || candidate.documents.len() >= threshold)
                 && grounded_by_id
                     .get(&candidate.id)
                     .is_some_and(|evidence| !evidence.is_empty())
@@ -297,7 +325,8 @@ fn evaluate_candidates(
         conflicting_members(&candidates, &grounded_by_id, threshold, &accepted_classes);
     let mut accepted = Vec::new();
     let mut accepted_proposals = Vec::new();
-    let mut rejected = Vec::new();
+    let mut rejected = std::mem::take(&mut remembered_rejections);
+    let mut questions = Vec::new();
     for candidate in candidates {
         let grounded = grounded_by_id.remove(&candidate.id).unwrap_or_default();
         let reason = rejection_reason(
@@ -315,6 +344,16 @@ fn evaluate_candidates(
                 evidence: grounded,
             });
         } else {
+            if let Some(question) = &candidate.question {
+                questions.push(
+                    serde_json::json!({
+                        "proposal_id": candidate.id,
+                        "question": question,
+                        "recommended": "accept",
+                    })
+                    .to_string(),
+                );
+            }
             accepted_proposals.push(AcceptedProposal {
                 proposal,
                 evidence: grounded,
@@ -346,8 +385,10 @@ fn evaluate_candidates(
     }
     Ok(Evaluation {
         class_candidate_count,
+        remembered: remembered_candidates.len(),
         accepted_proposals,
         rejected,
+        questions,
         ontology,
         classes,
         attributes,
@@ -367,12 +408,14 @@ pub(crate) fn heuristic_proposals(
     let output_dir = project_dir.join("draft");
     let mut candidates = BTreeMap::new();
     collect_candidates(&documents, &mut candidates)?;
+    let remembered = remembered_rejections(project_dir)?;
     let evaluated = evaluate_candidates(
         &documents,
         candidates,
         threshold,
         crate::model::Provider::Heuristic,
         &output_dir,
+        &remembered,
     )?;
     if evaluated.class_candidate_count == 0 {
         return Err(no_class_candidates_error(&ingest_path, &[]));
@@ -438,12 +481,14 @@ where
         collect_candidates(&documents, &mut candidates)?;
     }
 
+    let remembered = remembered_rejections(project_dir)?;
     let evaluated = evaluate_candidates(
         &documents,
         candidates,
         threshold,
         options.provider,
         &output_dir,
+        &remembered,
     )?;
     if evaluated.class_candidate_count == 0 {
         return Err(no_class_candidates_error(&ingest_path, &skipped_chunks));
@@ -453,6 +498,7 @@ where
     let relation_count = evaluated.relations;
     let rejected_count = evaluated.rejected.len();
     let ontology = evaluated.ontology;
+    let questions = evaluated.questions;
     let mut evidence = Vec::new();
     for accepted in &evaluated.accepted_proposals {
         for item in &accepted.evidence {
@@ -505,6 +551,7 @@ where
         ontology.as_deref(),
         &evidence,
         &rejected,
+        &questions,
         &report,
     )?;
     Ok(DraftSummary {
@@ -512,6 +559,7 @@ where
         attributes: attribute_count,
         relations: relation_count,
         rejected: rejected_count,
+        remembered: evaluated.remembered,
         ontology_written: ontology.is_some(),
     })
 }
@@ -526,7 +574,7 @@ fn rejection_reason(
     if grounded.is_empty() {
         return Some("no quote matched its source document".to_string());
     }
-    if candidate.documents.len() < threshold {
+    if !candidate.structural && candidate.documents.len() < threshold {
         return Some(format!(
             "supported by {} document(s), below --min-support {threshold}",
             candidate.documents.len()
@@ -599,7 +647,7 @@ fn conflicting_members(
     let mut targets_by_relation: BTreeMap<(String, String), BTreeSet<String>> = BTreeMap::new();
     let mut attribute_names = BTreeSet::new();
     for candidate in candidates.iter().filter(|candidate| {
-        candidate.documents.len() >= threshold
+        (candidate.structural || candidate.documents.len() >= threshold)
             && grounded_by_id
                 .get(&candidate.id)
                 .is_some_and(|evidence| !evidence.is_empty())
@@ -701,7 +749,11 @@ fn collect_candidates(
     ))
     .expect("static relation pattern is valid");
 
-    for document in documents {
+    tables::collect_table_candidates(documents, candidates);
+    for document in documents
+        .iter()
+        .filter(|document| !tables::is_table(document))
+    {
         for matched in class_pattern.find_iter(&document.text) {
             let phrase = matched.as_str();
             let Some(name) = class_name(phrase) else {
@@ -723,7 +775,10 @@ fn collect_candidates(
         .filter(|candidate| candidate.kind == "class")
         .map(|candidate| candidate.name.clone())
         .collect();
-    for document in documents {
+    for document in documents
+        .iter()
+        .filter(|document| !tables::is_table(document))
+    {
         for matched in attribute_pattern.captures_iter(&document.text) {
             let phrase = matched.get(0).expect("full match exists").as_str();
             let Some(class) = class_name(&matched[1]) else {
@@ -1227,6 +1282,28 @@ fn class_name(phrase: &str) -> Option<String> {
     )
 }
 
+/// Proposal ids a person rejected in an earlier review of this project.
+fn remembered_rejections(project_dir: &Path) -> Result<BTreeSet<String>, DraftError> {
+    let path = project_dir.join(REVIEW_REJECTIONS);
+    let text = match std::fs::read_to_string(&path) {
+        Ok(text) => text,
+        Err(source) if source.kind() == io::ErrorKind::NotFound => return Ok(BTreeSet::new()),
+        Err(source) => return Err(error(&path, source.to_string())),
+    };
+    text.lines()
+        .filter(|line| !line.trim().is_empty())
+        .map(|line| {
+            let value: serde_json::Value =
+                serde_json::from_str(line).map_err(|source| error(&path, source.to_string()))?;
+            value
+                .get("proposal_id")
+                .and_then(serde_json::Value::as_str)
+                .map(str::to_string)
+                .ok_or_else(|| error(&path, "a line has no proposal_id".to_string()))
+        })
+        .collect()
+}
+
 fn is_leading_stop_word(word: &str) -> bool {
     word == "I"
         || (word != "IT"
@@ -1324,6 +1401,7 @@ fn write_bundle(
     ontology: Option<&str>,
     evidence: &[String],
     rejected: &[String],
+    questions: &[String],
     report: &str,
 ) -> Result<(), DraftError> {
     check_output(output_path)?;
@@ -1343,6 +1421,7 @@ fn write_bundle(
     }
     write_jsonl(&temp.path.join("evidence.jsonl"), evidence)?;
     write_jsonl(&temp.path.join("rejected.jsonl"), rejected)?;
+    write_jsonl(&temp.path.join("questions.jsonl"), questions)?;
     write_file(&temp.path.join("report.md"), report.as_bytes())?;
 
     check_output(output_path)?;

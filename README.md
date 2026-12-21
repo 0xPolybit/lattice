@@ -17,11 +17,11 @@ The core is written in Rust and provides a command-line interface and Rust, Pyth
 ## Features
 
 - **Model and validate** classes, attributes, relations, inheritance, enums, and constraints in YAML. Check records and relationships against your model.
-- **Test the answers** your model returns and see which questions change in a pull request.
-- **Work with records** using append-only JSONL storage, CSV and JSON import, queries, historical views, and deletion tools.
+- **Test the answers** your model returns with competency questions: `lattice test` checks them locally, and the read-only MCP server can run them for an agent too. See which questions change in a pull request.
+- **Work with records** using append-only JSONL storage, CSV and JSON import (`import --all` repeats a saved list of imports), queries, `show-record` to see one record and what links to it, historical views, and deletion tools.
 - **Reuse and share** ontology definitions through locked local paths, Git revisions, and installed Python or npm packages.
 - **Export** to OWL/Turtle, SHACL, JSON Schema, LinkML, Python dataclasses, TypeScript interfaces, and Markdown.
-- **Draft from documents** using offline heuristics or a configured model provider, then review proposals and their source evidence before applying them.
+- **Draft from documents** using offline heuristics or a configured model provider. Heuristic drafting also turns CSV, JSON, and JSON Lines tables and WebVTT transcripts into classes and attributes, asks when a reference only nearly matches a class, and remembers rejected suggestions. Review proposals and their source evidence before applying them.
 - **Connect tools** through a read-only MCP server or an explicit source plugin. Optional SQLite acceleration and local read-only SPARQL queries are available through Cargo features.
 
 ## Installation
@@ -94,8 +94,8 @@ See the [Python guide](bindings/python/README.md) and [Node guide](bindings/node
 
 ## Integrations
 
-- **MCP:** Run `lattice mcp` inside a project to expose read-only schema, query, export, and drafting tools over standard input and output. Configure your host using the [MCP guide](docs/20-mcp-server.md).
-- **Document drafting:** Ingest local documents and supported exports, then review evidence-backed suggestions. Hosted model providers require consent for each run. See [AI drafting](docs/08-ai-drafting.md).
+- **MCP:** Run `lattice mcp` inside a project to expose read-only schema, query, export, drafting, and competency-question tools (`run_questions`) over standard input and output. Configure your host using the [MCP guide](docs/20-mcp-server.md).
+- **Document drafting:** Ingest local documents, WebVTT transcripts (`.vtt`), and supported exports, then review evidence-backed suggestions. Parquet files are not read; export them as CSV or JSON Lines first. Hosted model providers require consent for each run. See [AI drafting](docs/08-ai-drafting.md).
 - **Source plugins:** `lattice ingest <input> --plugin <path>` runs an explicitly selected, unsandboxed plugin after confirmation. The [source guide](docs/09-sources-and-plugins.md) documents the protocol and the offline [local-wiki example](plugins/local-wiki/README.md).
 - **Ontology packages:** Use `lattice pkg add`, `check`, and `update` to discover installed ontology packages and maintain a lock file. See [package sharing](docs/21-packages.md).
 - **SPARQL:** Builds with the optional `sparql` feature can run local, read-only queries over the OWL schema export. See the [command guide](docs/07-commands-and-api.md).

@@ -1,13 +1,16 @@
 //! The Phase 1 record write and data-check commands.
 
+use std::collections::BTreeMap;
 use std::path::Path;
 
 use clap::{Arg, ArgAction, ArgMatches, Command};
+use serde::Deserialize;
 use time::OffsetDateTime;
 
 use super::{read_design, Console};
 use crate::records::{
-    Accelerator, QueryOptions, RecordErrorKind, RecordEvent, RecordOperation, StoreError,
+    run_question, Accelerator, QueryOptions, QuestionSuite, RecordErrorKind, RecordEvent,
+    RecordOperation, StoreError,
 };
 
 pub(super) fn record_command() -> Command {
@@ -91,7 +94,7 @@ pub(super) fn import_command() -> Command {
             Arg::new("file")
                 .value_name("FILE")
                 .value_parser(clap::builder::NonEmptyStringValueParser::new())
-                .required(true)
+                .required_unless_present("all")
                 .help("A headered .csv file or a JSON array of objects"),
         )
         .arg(
@@ -99,7 +102,7 @@ pub(super) fn import_command() -> Command {
                 .long("as")
                 .value_name("CLASS")
                 .value_parser(clap::builder::NonEmptyStringValueParser::new())
-                .required(true)
+                .required_unless_present("all")
                 .help("The ontology class for each imported row"),
         )
         .arg(
@@ -107,7 +110,7 @@ pub(super) fn import_command() -> Command {
                 .long("id-column")
                 .value_name("COLUMN")
                 .value_parser(clap::builder::NonEmptyStringValueParser::new())
-                .required(true)
+                .required_unless_present("all")
                 .help("The input field that supplies each record id"),
         )
         .arg(
@@ -124,6 +127,13 @@ pub(super) fn import_command() -> Command {
                 .value_parser(["fail", "skip"])
                 .default_value("fail")
                 .help("Stop at the first invalid row, or skip invalid rows and continue"),
+        )
+        .arg(
+            Arg::new("all")
+                .long("all")
+                .action(ArgAction::SetTrue)
+                .conflicts_with_all(["file", "class", "id-column", "map", "on-error"])
+                .help("Import every entry of imports.json, in order"),
         )
 }
 
@@ -202,21 +212,32 @@ pub(super) fn forget_command() -> Command {
         )
 }
 
-pub(super) fn import_from_args(args: &ArgMatches, console: &mut Console<'_>) -> u8 {
-    let file = string_arg(args, "file");
-    let class = string_arg(args, "class");
-    let id_column = string_arg(args, "id-column");
-    let extension = Path::new(&file)
-        .extension()
-        .and_then(|extension| extension.to_str())
-        .map(str::to_ascii_lowercase);
-    if !matches!(extension.as_deref(), Some("csv" | "json")) {
-        console.warn_line("lattice: import supports .csv and .json files");
-        console.warn_line("help: choose a file with a .csv or .json extension");
-        return 2;
-    }
+/// The file `lattice import --all` reads: its entries run in order.
+const IMPORT_LIST: &str = "imports.json";
 
-    let mut mappings = std::collections::BTreeMap::new();
+#[derive(Deserialize)]
+struct ImportList {
+    imports: Vec<ImportEntry>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ImportEntry {
+    file: String,
+    #[serde(rename = "as")]
+    class: String,
+    id_column: String,
+    #[serde(default)]
+    map: BTreeMap<String, String>,
+    #[serde(default)]
+    on_error: Option<String>,
+}
+
+pub(super) fn import_from_args(args: &ArgMatches, console: &mut Console<'_>) -> u8 {
+    if args.get_flag("all") {
+        return import_list(console);
+    }
+    let mut mappings = BTreeMap::new();
     if let Some(values) = args.get_many::<String>("map") {
         for value in values {
             let Some((source, target)) = value.split_once('=') else {
@@ -241,21 +262,106 @@ pub(super) fn import_from_args(args: &ArgMatches, console: &mut Console<'_>) -> 
         }
     }
 
-    let schema = match read_design(Path::new("ontology.yaml"), console) {
-        Ok(schema) => schema,
-        Err(code) => return code,
-    };
     let mode = match string_arg(args, "on-error").as_str() {
         "skip" => crate::records::ImportMode::Skip,
         _ => crate::records::ImportMode::Fail,
     };
+    import_one(
+        &string_arg(args, "file"),
+        &string_arg(args, "class"),
+        &string_arg(args, "id-column"),
+        &mappings,
+        mode,
+        console,
+    )
+}
+
+/// Runs every entry of `imports.json` in order. Each entry is its own all-or-nothing import, so
+/// a failure stops the list and leaves the entries before it imported.
+fn import_list(console: &mut Console<'_>) -> u8 {
+    let text = match std::fs::read_to_string(IMPORT_LIST) {
+        Ok(text) => text,
+        Err(error) => {
+            console.warn_line(format!("lattice: cannot read {IMPORT_LIST}: {error}"));
+            return 2;
+        }
+    };
+    let list: ImportList = match serde_json::from_str(&text) {
+        Ok(list) => list,
+        Err(error) => {
+            console.warn_line(format!("lattice: {IMPORT_LIST} is not valid: {error}"));
+            console.warn_line(
+                "help: write {\"imports\": [{\"file\": \"data.csv\", \"as\": \"Class\", \"id_column\": \"id\"}]}",
+            );
+            return 2;
+        }
+    };
+    if list.imports.is_empty() {
+        console.warn_line(format!("lattice: {IMPORT_LIST} has no entries"));
+        return 2;
+    }
+    let total = list.imports.len();
+    for (index, entry) in list.imports.iter().enumerate() {
+        let mode = match entry.on_error.as_deref() {
+            None | Some("fail") => crate::records::ImportMode::Fail,
+            Some("skip") => crate::records::ImportMode::Skip,
+            Some(other) => {
+                console.warn_line(format!(
+                    "lattice: {IMPORT_LIST} entry {} has on_error '{other}'; use fail or skip",
+                    index + 1
+                ));
+                return 2;
+            }
+        };
+        let code = import_one(
+            &entry.file,
+            &entry.class,
+            &entry.id_column,
+            &entry.map,
+            mode,
+            console,
+        );
+        if code != 0 {
+            console.say_line(format!(
+                "Stopped at entry {} of {total} in {IMPORT_LIST}; entries before it were imported.",
+                index + 1
+            ));
+            return code;
+        }
+    }
+    console.say_line(format!("Ran {total} import(s) from {IMPORT_LIST}."));
+    0
+}
+
+fn import_one(
+    file: &str,
+    class: &str,
+    id_column: &str,
+    mappings: &BTreeMap<String, String>,
+    mode: crate::records::ImportMode,
+    console: &mut Console<'_>,
+) -> u8 {
+    let extension = Path::new(file)
+        .extension()
+        .and_then(|extension| extension.to_str())
+        .map(str::to_ascii_lowercase);
+    if !matches!(extension.as_deref(), Some("csv" | "json")) {
+        console.warn_line("lattice: import supports .csv and .json files");
+        console.warn_line("help: choose a file with a .csv or .json extension");
+        return 2;
+    }
+
+    let schema = match read_design(Path::new("ontology.yaml"), console) {
+        Ok(schema) => schema,
+        Err(code) => return code,
+    };
     match crate::records::import_file(
         Path::new("."),
         &schema,
-        Path::new(&file),
-        &class,
-        &id_column,
-        &mappings,
+        Path::new(file),
+        class,
+        id_column,
+        mappings,
         mode,
     ) {
         Ok(report) => {
@@ -319,6 +425,130 @@ pub(super) fn import_from_args(args: &ArgMatches, console: &mut Console<'_>) -> 
             2
         }
     }
+}
+
+pub(super) fn show_record_command() -> Command {
+    Command::new("show-record")
+        .about("Show one record with its relations and the records that link to it")
+        .arg(
+            Arg::new("class")
+                .value_name("CLASS")
+                .value_parser(clap::builder::NonEmptyStringValueParser::new())
+                .required(true),
+        )
+        .arg(
+            Arg::new("id")
+                .value_name("ID")
+                .value_parser(clap::builder::NonEmptyStringValueParser::new())
+                .required(true),
+        )
+        .arg(
+            Arg::new("as-of")
+                .long("as-of")
+                .value_name("TIMESTAMP")
+                .help("Show the record as it was at this RFC 3339 time"),
+        )
+        .arg(
+            Arg::new("format")
+                .long("format")
+                .value_name("FORMAT")
+                .value_parser(["text", "json"])
+                .default_value("text"),
+        )
+}
+
+pub(super) fn show_record_from_args(args: &ArgMatches, console: &mut Console<'_>) -> u8 {
+    let class = string_arg(args, "class");
+    let id = string_arg(args, "id");
+    let schema = match read_design(Path::new("ontology.yaml"), console) {
+        Ok(schema) => schema,
+        Err(code) => return code,
+    };
+    let view = match crate::records::show_record(
+        Path::new("."),
+        &schema,
+        &class,
+        &id,
+        args.get_one::<String>("as-of").cloned(),
+    ) {
+        Ok(Some(view)) => view,
+        Ok(None) => {
+            console.warn_line(format!("lattice: no {class} record with id '{id}'"));
+            return 1;
+        }
+        Err(error) => {
+            console.warn_line(format!("lattice: {error}"));
+            return match error.kind {
+                RecordErrorKind::Invalid => 1,
+                RecordErrorKind::Io => 2,
+            };
+        }
+    };
+    let rendered = if string_arg(args, "format") == "json" {
+        serde_json::to_string_pretty(&view).map_err(|error| error.to_string())
+    } else {
+        Ok(render_record_text(&view, &schema))
+    };
+    match rendered {
+        Ok(text) => {
+            console.say(&text);
+            if !text_ends_with_newline(&text) {
+                console.say("\n");
+            }
+            0
+        }
+        Err(message) => {
+            console.warn_line(format!("lattice: {message}"));
+            2
+        }
+    }
+}
+
+/// Attributes, then each relation with its target's class, then the records linked to it. Each
+/// value is the record's current state, or its state at `--as-of`.
+fn render_record_text(view: &crate::records::RecordView, schema: &crate::schema::Schema) -> String {
+    let record = &view.record;
+    let mut text = format!("{} {}\n", record.class, record.id);
+    for (name, value) in &record.attrs {
+        let shown = match value {
+            serde_json::Value::String(text) => text.clone(),
+            other => other.to_string(),
+        };
+        text.push_str(&format!("  {name}: {shown}\n"));
+    }
+    let relation_target = schema
+        .classes
+        .iter()
+        .find(|class| class.name.value == record.class)
+        .map(|class| class.relations.as_slice())
+        .unwrap_or_default();
+    for (name, targets) in &record.relations {
+        let target_class = relation_target
+            .iter()
+            .find(|relation| relation.name.value == *name)
+            .and_then(|relation| relation.to.as_ref())
+            .map_or("?", |to| to.value.as_str());
+        for target in targets {
+            text.push_str(&format!("  {name}: {target} ({target_class})\n"));
+        }
+    }
+    text.push_str(&format!(
+        "  source: {}\n  last changed: {}\n",
+        record.source.as_deref().unwrap_or("none"),
+        record.updated_at
+    ));
+    if view.linked_from.is_empty() {
+        text.push_str("Linked from: nothing\n");
+    } else {
+        text.push_str("Linked from:\n");
+        for link in &view.linked_from {
+            text.push_str(&format!(
+                "  {} {} (via {})\n",
+                link.class, link.id, link.relation
+            ));
+        }
+    }
+    text
 }
 
 pub(super) fn query_from_args(args: &ArgMatches, console: &mut Console<'_>) -> u8 {
@@ -636,49 +866,6 @@ fn string_arg(args: &ArgMatches, key: &str) -> String {
         .expect("argument is required or has a clap default")
         .clone()
 }
-#[derive(serde::Deserialize)]
-#[serde(deny_unknown_fields)]
-struct QuestionSuite {
-    questions: Vec<Question>,
-}
-
-#[derive(serde::Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Question {
-    question: String,
-    query: QuestionQuery,
-    expected: Vec<serde_json::Value>,
-}
-
-#[derive(serde::Deserialize)]
-#[serde(deny_unknown_fields)]
-struct QuestionQuery {
-    class: String,
-    #[serde(default, rename = "where")]
-    filters: Vec<String>,
-    #[serde(default)]
-    follow: Vec<String>,
-}
-
-fn question_matches(actual: &serde_json::Value, expected: &serde_json::Value) -> bool {
-    match (actual, expected) {
-        (serde_json::Value::Object(actual), serde_json::Value::Object(expected)) => {
-            expected.iter().all(|(key, value)| {
-                actual
-                    .get(key)
-                    .is_some_and(|item| question_matches(item, value))
-            })
-        }
-        (serde_json::Value::Array(actual), serde_json::Value::Array(expected)) => {
-            actual.len() == expected.len()
-                && actual
-                    .iter()
-                    .zip(expected)
-                    .all(|(a, e)| question_matches(a, e))
-        }
-        _ => actual == expected,
-    }
-}
 
 pub(super) fn test_questions(args: &ArgMatches, console: &mut Console<'_>) -> u8 {
     let path = string_arg(args, "file");
@@ -707,24 +894,20 @@ pub(super) fn test_questions(args: &ArgMatches, console: &mut Console<'_>) -> u8
     let mut failed = false;
     let question_numbers = args.get_flag("question-numbers");
     for (index, item) in suite.questions.into_iter().enumerate() {
-        let options = QueryOptions {
-            filters: item.query.filters,
-            follow: item.query.follow,
-            as_of: None,
-        };
-        let result = match crate::records::query_records_with_accelerator(
+        let label = item.question.clone();
+        let result = match run_question(
             Path::new("."),
             &schema,
-            &item.query.class,
-            &options,
-            Accelerator::EqualityIndex,
+            index + 1,
+            item,
+            Some(Accelerator::EqualityIndex),
         ) {
             Ok(result) => result,
             Err(error) => {
                 if question_numbers {
                     console.warn_line(format!("lattice: question {} could not run", index + 1));
                 } else {
-                    console.warn_line(format!("lattice: {}: {error}", item.question));
+                    console.warn_line(format!("lattice: {label}: {error}"));
                 }
                 return if error.kind == RecordErrorKind::Io {
                     2
@@ -733,47 +916,18 @@ pub(super) fn test_questions(args: &ArgMatches, console: &mut Console<'_>) -> u8
                 };
             }
         };
-        let actual = serde_json::to_value(result).expect("query records serialize");
-        let expected = serde_json::Value::Array(item.expected);
-        let passed = question_matches(&actual, &expected);
         if question_numbers {
-            let outcome = if passed { "PASS" } else { "FAIL" };
+            let outcome = if result.passed { "PASS" } else { "FAIL" };
             console.say_line(format!("{outcome} question {}", index + 1));
-        } else if passed {
-            console.say_line(format!("PASS {}", item.question));
+        } else if result.passed {
+            console.say_line(format!("PASS {}", result.question));
         } else {
             console.say_line(format!(
                 "FAIL {}\nExpected: {}\nActual: {}",
-                item.question, expected, actual
+                result.question, result.expected, result.actual
             ));
         }
-        failed |= !passed;
+        failed |= !result.passed;
     }
     u8::from(failed)
-}
-
-#[cfg(test)]
-mod question_tests {
-    use super::question_matches;
-    use serde_json::json;
-
-    #[test]
-    fn selected_fields_and_ordered_rows_are_checked() {
-        assert!(question_matches(
-            &json!([{"id":"a","extra":1}]),
-            &json!([{"id":"a"}])
-        ));
-        assert!(!question_matches(
-            &json!([{"id":"a"},{"id":"b"}]),
-            &json!([{"id":"a"}])
-        ));
-        assert!(!question_matches(
-            &json!([{"id":"b"},{"id":"a"}]),
-            &json!([{"id":"a"},{"id":"b"}])
-        ));
-        assert!(!question_matches(
-            &json!([{"id":"a"}]),
-            &json!([{"id":"a","attrs":{"status":"pending"}}])
-        ));
-    }
 }

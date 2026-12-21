@@ -894,7 +894,7 @@ fn run_mcp(dir: &Path, input: &str, envs: &[(&str, &str)]) -> (i32, String, Stri
 }
 
 #[test]
-fn mcp_keeps_the_six_read_only_tools_and_cannot_change_a_package_project() {
+fn mcp_keeps_the_seven_read_only_tools_and_cannot_change_a_package_project() {
     let scratch = Scratch::new("mcp-package");
     let root = scratch.path();
     write_npm_package(root, "acme-cli-party", "2.1.0", PARTY_ONTOLOGY, None);
@@ -933,7 +933,8 @@ fn mcp_keeps_the_six_read_only_tools_and_cannot_change_a_package_project() {
             "check_schema",
             "query_records",
             "export_schema",
-            "draft_proposals"
+            "draft_proposals",
+            "run_questions"
         ]
     );
     assert_eq!(responses[2]["error"]["code"], -32602);
