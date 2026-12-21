@@ -22,6 +22,7 @@ Usage: `lattice <command> [options]`
 | `export` | Writes an export format to standard output | `lattice export owl > shop.ttl` | 0 |
 | `import` | Loads records from a headered CSV or JSON array | `lattice import customers.csv --as Customer --id-column email --map display_name=name` | 1 · implemented |
 | `query` | Filters records and follows relations; optional `--accelerator sqlite` in feature-on builds | `lattice query Order --where status=pending --follow customer` | 1 · implemented; optional `sqlite` feature (ADR-021) |
+| `show-record` | Shows one record with its attributes, relations, source and last change, and the records that link to it; `--as-of` and `--format json` are optional | `lattice show-record Customer cust-001 --as-of 2026-01-01T00:00:00Z` | 1 · implemented |
 | `sparql` | Runs one read-only SPARQL `SELECT` or `ASK` query over the OWL export projection; only in feature-on builds | `lattice sparql --query query.rq` | 04 · optional off-by-default `sparql` feature (ADR-023) |
 | `forget` | Removes every operation for one record, after confirmation | `lattice forget Customer cust-001 --yes` | 1 · implemented |
 | `ingest` | Reads local files, ChatGPT/Slack exports, Git revisions, PDF text, or an explicit source plugin into `.lattice/ingest/documents.jsonl` | `lattice ingest ./policies --as documents` · `lattice ingest export.zip --as chatgpt` · `lattice ingest ./repo --git --rev HEAD` · `lattice ingest ./wiki --plugin ./plugins/local-wiki/local_wiki.py` | 2 / 04 · implemented (plugin protocol v1, ADR-022) |

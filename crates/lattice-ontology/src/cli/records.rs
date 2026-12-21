@@ -426,6 +426,130 @@ fn import_one(
     }
 }
 
+pub(super) fn show_record_command() -> Command {
+    Command::new("show-record")
+        .about("Show one record with its relations and the records that link to it")
+        .arg(
+            Arg::new("class")
+                .value_name("CLASS")
+                .value_parser(clap::builder::NonEmptyStringValueParser::new())
+                .required(true),
+        )
+        .arg(
+            Arg::new("id")
+                .value_name("ID")
+                .value_parser(clap::builder::NonEmptyStringValueParser::new())
+                .required(true),
+        )
+        .arg(
+            Arg::new("as-of")
+                .long("as-of")
+                .value_name("TIMESTAMP")
+                .help("Show the record as it was at this RFC 3339 time"),
+        )
+        .arg(
+            Arg::new("format")
+                .long("format")
+                .value_name("FORMAT")
+                .value_parser(["text", "json"])
+                .default_value("text"),
+        )
+}
+
+pub(super) fn show_record_from_args(args: &ArgMatches, console: &mut Console<'_>) -> u8 {
+    let class = string_arg(args, "class");
+    let id = string_arg(args, "id");
+    let schema = match read_design(Path::new("ontology.yaml"), console) {
+        Ok(schema) => schema,
+        Err(code) => return code,
+    };
+    let view = match crate::records::show_record(
+        Path::new("."),
+        &schema,
+        &class,
+        &id,
+        args.get_one::<String>("as-of").cloned(),
+    ) {
+        Ok(Some(view)) => view,
+        Ok(None) => {
+            console.warn_line(format!("lattice: no {class} record with id '{id}'"));
+            return 1;
+        }
+        Err(error) => {
+            console.warn_line(format!("lattice: {error}"));
+            return match error.kind {
+                RecordErrorKind::Invalid => 1,
+                RecordErrorKind::Io => 2,
+            };
+        }
+    };
+    let rendered = if string_arg(args, "format") == "json" {
+        serde_json::to_string_pretty(&view).map_err(|error| error.to_string())
+    } else {
+        Ok(render_record_text(&view, &schema))
+    };
+    match rendered {
+        Ok(text) => {
+            console.say(&text);
+            if !text_ends_with_newline(&text) {
+                console.say("\n");
+            }
+            0
+        }
+        Err(message) => {
+            console.warn_line(format!("lattice: {message}"));
+            2
+        }
+    }
+}
+
+/// Attributes, then each relation with its target's class, then the records linked to it. Each
+/// value is the record's current state, or its state at `--as-of`.
+fn render_record_text(view: &crate::records::RecordView, schema: &crate::schema::Schema) -> String {
+    let record = &view.record;
+    let mut text = format!("{} {}\n", record.class, record.id);
+    for (name, value) in &record.attrs {
+        let shown = match value {
+            serde_json::Value::String(text) => text.clone(),
+            other => other.to_string(),
+        };
+        text.push_str(&format!("  {name}: {shown}\n"));
+    }
+    let relation_target = schema
+        .classes
+        .iter()
+        .find(|class| class.name.value == record.class)
+        .map(|class| class.relations.as_slice())
+        .unwrap_or_default();
+    for (name, targets) in &record.relations {
+        let target_class = relation_target
+            .iter()
+            .find(|relation| relation.name.value == *name)
+            .and_then(|relation| relation.to.as_ref())
+            .map_or("?", |to| to.value.as_str());
+        for target in targets {
+            text.push_str(&format!("  {name}: {target} ({target_class})\n"));
+        }
+    }
+    text.push_str(&format!(
+        "  source: {}\n  last changed: {}\n",
+        record.source.as_deref().unwrap_or("none"),
+        record.updated_at
+    ));
+    if view.linked_from.is_empty() {
+        text.push_str("Linked from: nothing\n");
+    } else {
+        text.push_str("Linked from:\n");
+        for link in &view.linked_from {
+            text.push_str(&format!(
+                "  {} {} (via {})\n",
+                link.class, link.id, link.relation
+            ));
+        }
+    }
+    text
+}
+
 pub(super) fn query_from_args(args: &ArgMatches, console: &mut Console<'_>) -> u8 {
     let class = string_arg(args, "class");
     let options = QueryOptions {

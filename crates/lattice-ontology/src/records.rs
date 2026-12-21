@@ -12,6 +12,7 @@ mod query;
 mod sqlite_index;
 mod store;
 mod validation;
+mod view;
 
 /// Derived SQLite cache file name under `.lattice/` (ADR-021).
 pub(super) const SQLITE_INDEX_FILE: &str = "records-index.sqlite3";
@@ -27,6 +28,7 @@ pub(crate) use store::{
     append_event, append_import_rows, forget_record, load_snapshot, StoreError,
 };
 pub(crate) use validation::parse_attributes_json;
+pub(crate) use view::{show_record, RecordView};
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
