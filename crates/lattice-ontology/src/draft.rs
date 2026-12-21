@@ -714,6 +714,7 @@ pub(crate) struct Rejected {
     evidence: Vec<Evidence>,
 }
 
+#[cfg(test)]
 fn parse_documents(path: &Path, input: &str) -> Result<Vec<Document>, DraftError> {
     let mut documents = Vec::new();
     let mut document_ids = BTreeSet::new();
