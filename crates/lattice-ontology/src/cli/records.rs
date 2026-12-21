@@ -899,6 +899,7 @@ pub(super) fn test_questions(args: &ArgMatches, console: &mut Console<'_>) -> u8
     };
     let mut failed = false;
     let question_numbers = args.get_flag("question-numbers");
+    let mut snapshot = None;
     for (index, item) in suite.questions.into_iter().enumerate() {
         let label = item.question.clone();
         let result = match run_question(
@@ -906,7 +907,8 @@ pub(super) fn test_questions(args: &ArgMatches, console: &mut Console<'_>) -> u8
             &schema,
             index + 1,
             item,
-            Some(Accelerator::EqualityIndex),
+            Accelerator::EqualityIndex,
+            &mut snapshot,
         ) {
             Ok(result) => result,
             Err(error) => {

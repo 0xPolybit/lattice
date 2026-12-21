@@ -235,6 +235,68 @@ pub(crate) fn query_records(
     )
 }
 
+/// Try the selected index for a prepared query. `None` means the caller should use a snapshot.
+fn query_with_index(
+    project_dir: &std::path::Path,
+    schema: &Schema,
+    prepared: &PreparedQuery,
+    accelerator: Accelerator,
+) -> Result<Option<Vec<QueryRecord>>, RecordError> {
+    let has_equality = prepared
+        .filters
+        .iter()
+        .any(|filter| filter.operator == Operator::Equal);
+    if prepared.as_of.is_some() || !has_equality {
+        return Ok(None);
+    }
+    #[cfg(feature = "sqlite")]
+    if accelerator == Accelerator::Sqlite {
+        if let Some((index, index_lock)) = SqliteIndex::load_or_build(project_dir, schema)? {
+            let candidates = indexed_candidates(
+                &index,
+                &prepared.candidate_classes,
+                &prepared.filters,
+                schema,
+            )?;
+            let result = match candidates {
+                Some(candidates) => Some(query_from_index(
+                    project_dir,
+                    schema,
+                    &prepared.candidate_classes,
+                    &prepared.filters,
+                    &prepared.follow,
+                    &index,
+                    candidates,
+                )?),
+                None => None,
+            };
+            drop(index_lock);
+            drop(index);
+            return Ok(result);
+        }
+    }
+    let _ = accelerator;
+    let (index, _index_lock) = RecordIndex::load_or_build(project_dir, schema)?;
+    if let Some(candidates) = indexed_candidates(
+        &index,
+        &prepared.candidate_classes,
+        &prepared.filters,
+        schema,
+    )? {
+        return query_from_index(
+            project_dir,
+            schema,
+            &prepared.candidate_classes,
+            &prepared.filters,
+            &prepared.follow,
+            &index,
+            candidates,
+        )
+        .map(Some);
+    }
+    Ok(None)
+}
+
 /// Run a query with an explicit internal accelerator choice.
 pub(crate) fn query_records_with_accelerator(
     project_dir: &std::path::Path,
@@ -244,56 +306,37 @@ pub(crate) fn query_records_with_accelerator(
     accelerator: Accelerator,
 ) -> Result<Vec<QueryRecord>, RecordError> {
     let prepared = prepare_query(schema, class_name, options)?;
-    let has_equality = prepared
-        .filters
-        .iter()
-        .any(|filter| filter.operator == Operator::Equal);
-    if prepared.as_of.is_none() && has_equality {
-        #[cfg(feature = "sqlite")]
-        if accelerator == Accelerator::Sqlite {
-            if let Some((index, index_lock)) = SqliteIndex::load_or_build(project_dir, schema)? {
-                let candidates = indexed_candidates(
-                    &index,
-                    &prepared.candidate_classes,
-                    &prepared.filters,
-                    schema,
-                )?;
-                if let Some(candidates) = candidates {
-                    return query_from_index(
-                        project_dir,
-                        schema,
-                        &prepared.candidate_classes,
-                        &prepared.filters,
-                        &prepared.follow,
-                        &index,
-                        candidates,
-                    );
-                }
-                drop(index_lock);
-                drop(index);
-                return query_snapshot(project_dir, schema, &prepared);
-            }
-        }
-        let _ = accelerator;
-        let (index, _index_lock) = RecordIndex::load_or_build(project_dir, schema)?;
-        if let Some(candidates) = indexed_candidates(
-            &index,
-            &prepared.candidate_classes,
-            &prepared.filters,
-            schema,
-        )? {
-            return query_from_index(
-                project_dir,
-                schema,
-                &prepared.candidate_classes,
-                &prepared.filters,
-                &prepared.follow,
-                &index,
-                candidates,
-            );
-        }
+    if let Some(records) = query_with_index(project_dir, schema, &prepared, accelerator)? {
+        return Ok(records);
     }
     query_snapshot(project_dir, schema, &prepared)
+}
+
+/// Run a query with an explicit accelerator, reusing `snapshot` when the index cannot serve it.
+/// Callers must only reuse a snapshot loaded for the same `as_of` time.
+pub(crate) fn query_records_with_cached_snapshot(
+    project_dir: &std::path::Path,
+    schema: &Schema,
+    class_name: &str,
+    options: &QueryOptions,
+    accelerator: Accelerator,
+    snapshot: &mut Option<BTreeMap<String, Replay>>,
+) -> Result<Vec<QueryRecord>, RecordError> {
+    let prepared = prepare_query(schema, class_name, options)?;
+    if let Some(records) = query_with_index(project_dir, schema, &prepared, accelerator)? {
+        return Ok(records);
+    }
+    if snapshot.is_none() {
+        *snapshot = Some(load_snapshot(project_dir, schema, prepared.as_of)?);
+    }
+    let loaded = snapshot.as_ref().expect("snapshot was loaded");
+    Ok(query_from_snapshot(
+        loaded,
+        schema,
+        &prepared.candidate_classes,
+        &prepared.filters,
+        &prepared.follow,
+    ))
 }
 
 fn query_snapshot(

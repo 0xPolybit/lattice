@@ -8,8 +8,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::{
-    load_project_records, query_records_from_snapshot, query_records_with_accelerator, Accelerator,
-    QueryOptions, QueryRecord, RecordError, Replay,
+    load_project_records, query_records_from_snapshot, query_records_with_cached_snapshot,
+    Accelerator, QueryOptions, QueryRecord, RecordError, Replay,
 };
 use crate::schema::Schema;
 
@@ -76,21 +76,32 @@ pub(crate) fn run_suite(
     accelerator: Option<Accelerator>,
 ) -> Result<QuestionReport, String> {
     let suite = read_suite(file)?;
-    let snapshot = match accelerator {
-        Some(_) => None,
-        None => Some(
-            load_project_records(project_dir, schema, None)
-                .map_err(|error| format!("question 1 could not run: {error}"))?,
-        ),
-    };
     let mut questions = Vec::new();
-    for (index, item) in suite.questions.into_iter().enumerate() {
-        let result = match &snapshot {
-            Some(snapshot) => run_question_in_snapshot(schema, snapshot, index + 1, item),
-            None => run_question(project_dir, schema, index + 1, item, accelerator),
+    match accelerator {
+        None => {
+            let snapshot = load_project_records(project_dir, schema, None)
+                .map_err(|error| format!("question 1 could not run: {error}"))?;
+            for (index, item) in suite.questions.into_iter().enumerate() {
+                let result = run_question_in_snapshot(schema, &snapshot, index + 1, item)
+                    .map_err(|error| format!("question {} could not run: {error}", index + 1))?;
+                questions.push(result);
+            }
         }
-        .map_err(|error| format!("question {} could not run: {error}", index + 1))?;
-        questions.push(result);
+        Some(accelerator) => {
+            let mut snapshot = None;
+            for (index, item) in suite.questions.into_iter().enumerate() {
+                let result = run_question(
+                    project_dir,
+                    schema,
+                    index + 1,
+                    item,
+                    accelerator,
+                    &mut snapshot,
+                )
+                .map_err(|error| format!("question {} could not run: {error}", index + 1))?;
+                questions.push(result);
+            }
+        }
     }
     Ok(QuestionReport {
         passed: questions.iter().all(|question| question.passed),
@@ -114,29 +125,29 @@ fn run_question_in_snapshot(
     Ok(question_outcome(number, item, rows))
 }
 
-/// Runs one question. `None` reads the logs only; `Some` uses the given accelerator, as `lattice test` does.
+/// Runs one question with `accelerator`, reusing `snapshot` across calls when the index cannot
+/// serve it, as `lattice test` does.
 pub(crate) fn run_question(
     project_dir: &Path,
     schema: &Schema,
     number: usize,
     item: Question,
-    accelerator: Option<Accelerator>,
+    accelerator: Accelerator,
+    snapshot: &mut Option<BTreeMap<String, Replay>>,
 ) -> Result<QuestionResult, RecordError> {
     let options = QueryOptions {
         filters: item.query.filters.clone(),
         follow: item.query.follow.clone(),
         as_of: None,
     };
-    let rows = match accelerator {
-        Some(accelerator) => query_records_with_accelerator(
-            project_dir,
-            schema,
-            &item.query.class,
-            &options,
-            accelerator,
-        )?,
-        None => super::query_records_read_only(project_dir, schema, &item.query.class, &options)?,
-    };
+    let rows = query_records_with_cached_snapshot(
+        project_dir,
+        schema,
+        &item.query.class,
+        &options,
+        accelerator,
+        snapshot,
+    )?;
     Ok(question_outcome(number, item, rows))
 }
 

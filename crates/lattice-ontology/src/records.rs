@@ -23,7 +23,7 @@ pub(crate) use import::{import_file, ImportMode};
 pub(crate) use index::RecordIndex;
 pub(crate) use query::{
     query_records, query_records_from_snapshot, query_records_read_only,
-    query_records_with_accelerator, Accelerator,
+    query_records_with_accelerator, query_records_with_cached_snapshot, Accelerator,
 };
 pub use query::{FollowedRecord, QueryOptions, QueryRecord};
 pub(crate) use questions::{run_question, run_suite, QuestionSuite, QUESTION_FILE};
