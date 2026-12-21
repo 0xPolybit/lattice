@@ -142,7 +142,7 @@ fn finish_import(
         });
     }
 
-    let appended = super::append_import_rows(project_dir, schema, class_name, &rows, mode)?;
+    let appended = super::append_import_rows(project_dir, schema, class_name, rows, mode)?;
     let terminal_error = if appended.stopped_on_error {
         None
     } else {
@@ -378,7 +378,7 @@ fn parse_csv(
             .collect();
         rows.push(ImportRow {
             number,
-            result: make_events(fields, number, &context, &mut warnings),
+            result: make_events(fields, number, &context, &mut warnings, false),
         });
     }
     if terminal_error.is_none() {
@@ -620,7 +620,7 @@ fn parse_json(
             };
             ImportRow {
                 number,
-                result: make_events(fields, number, &context, &mut warnings),
+                result: make_events(fields, number, &context, &mut warnings, true),
             }
         })
         .collect();
@@ -773,13 +773,16 @@ fn make_events(
     row_number: usize,
     context: &EventContext<'_>,
     warnings: &mut BTreeSet<String>,
+    validate_columns: bool,
 ) -> Result<Vec<RecordEvent>, String> {
-    validate_column_collisions(
-        fields.iter().map(|(name, _)| name.as_str()),
-        context.id_column,
-        context.mappings,
-        context.members,
-    )?;
+    if validate_columns {
+        validate_column_collisions(
+            fields.iter().map(|(name, _)| name.as_str()),
+            context.id_column,
+            context.mappings,
+            context.members,
+        )?;
+    }
 
     let mut id = None;
     let mut attributes = BTreeMap::new();

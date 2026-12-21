@@ -168,7 +168,7 @@ pub(crate) fn append_import_rows(
     project_dir: &Path,
     schema: &Schema,
     class_name: &str,
-    rows: &[ImportRow],
+    rows: Vec<ImportRow>,
     mode: ImportMode,
 ) -> Result<AppendImportReport, StoreError> {
     let _lock = project_lock(project_dir, true).map_err(StoreError::Io)?;
@@ -192,10 +192,10 @@ pub(crate) fn append_import_rows(
     let mut staged = Vec::new();
     let mut staged_lines = 0usize;
     for row in rows {
-        let events = match &row.result {
+        let events = match row.result {
             Ok(events) => events,
             Err(message) => {
-                report.row_errors.push((row.number, message.clone()));
+                report.row_errors.push((row.number, message));
                 if mode == ImportMode::Fail {
                     report.stopped_on_error = true;
                     break;
@@ -216,11 +216,11 @@ pub(crate) fn append_import_rows(
         let row_has_put = events.iter().any(|event| {
             event.class == class_name && matches!(&event.op, RecordOperation::Put { .. })
         });
-        let row_id = &events[0].id;
+        let row_id = events[0].id.clone();
         let mut encoded = Vec::new();
         let mut accepted_events = Vec::with_capacity(events.len());
         let mut row_error = None;
-        for event in events {
+        for mut event in events {
             if event.class != class_name {
                 row_error = Some(format!(
                     "row contains class '{}' but import target is '{class_name}'",
@@ -228,19 +228,18 @@ pub(crate) fn append_import_rows(
                 ));
                 break;
             }
-            let mut stored_event = event.clone();
-            stored_event.at = batch_at;
+            event.at = batch_at;
             if let Err(error) = super::validation::validate_import_event(
                 schema,
-                &stored_event,
+                &event,
                 &current,
-                row_has_put && event.id == *row_id,
+                row_has_put && event.id == row_id,
                 &unique,
             ) {
                 row_error = Some(error.message);
                 break;
             }
-            let line = match stored_event.to_json_line() {
+            let line = match event.to_json_line() {
                 Ok(line) => line,
                 Err(error) => {
                     row_error = Some(error.message);
@@ -249,7 +248,7 @@ pub(crate) fn append_import_rows(
             };
             encoded.extend_from_slice(line.as_bytes());
             encoded.push(b'\n');
-            accepted_events.push(stored_event);
+            accepted_events.push(event);
         }
         if let Some(error) = row_error {
             report.row_errors.push((row.number, error));
@@ -751,7 +750,7 @@ mod tests {
                 &worker_root,
                 &worker_schema,
                 "Customer",
-                &rows,
+                rows,
                 ImportMode::Fail,
             )
         });
