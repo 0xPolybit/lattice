@@ -137,4 +137,8 @@ fn rejected_proposals_stay_out_of_a_later_draft() {
         rejected.contains("rejected in an earlier review"),
         "{rejected}"
     );
+    assert!(
+        stdout.contains("were rejected in an earlier review and left out"),
+        "{stdout}"
+    );
 }

@@ -97,6 +97,7 @@ pub(crate) struct HeuristicOutcome {
 
 struct Evaluation {
     class_candidate_count: usize,
+    remembered: usize,
     accepted_proposals: Vec<AcceptedProposal>,
     rejected: Vec<Rejected>,
     questions: Vec<String>,
@@ -225,6 +226,8 @@ pub(crate) struct DraftSummary {
     pub attributes: usize,
     pub relations: usize,
     pub rejected: usize,
+    /// Rejected proposals hidden because an earlier review rejected them; included in `rejected`.
+    pub remembered: usize,
     pub ontology_written: bool,
 }
 
@@ -382,6 +385,7 @@ fn evaluate_candidates(
     }
     Ok(Evaluation {
         class_candidate_count,
+        remembered: remembered_candidates.len(),
         accepted_proposals,
         rejected,
         questions,
@@ -555,6 +559,7 @@ where
         attributes: attribute_count,
         relations: relation_count,
         rejected: rejected_count,
+        remembered: evaluated.remembered,
         ontology_written: ontology.is_some(),
     })
 }

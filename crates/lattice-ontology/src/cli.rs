@@ -625,9 +625,17 @@ fn draft_from_args(args: &ArgMatches, console: &mut Console<'_>) -> u8 {
         }
     }) {
         Ok(summary) => {
+            let hidden = if summary.remembered > 0 {
+                format!(
+                    " {} of them were rejected in an earlier review and left out; delete .lattice/review-rejections.jsonl to see them again.",
+                    summary.remembered
+                )
+            } else {
+                String::new()
+            };
             if summary.ontology_written {
                 console.say_line(format!(
-                    "Created draft/ with {} class, {} attribute, and {} relation proposal(s); {} proposal(s) rejected. Review the evidence before using it.",
+                    "Created draft/ with {} class, {} attribute, and {} relation proposal(s); {} proposal(s) rejected.{hidden} Review the evidence before using it.",
                     summary.classes, summary.attributes, summary.relations, summary.rejected
                 ));
             } else {
