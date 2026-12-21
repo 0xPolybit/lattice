@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
-use std::io::{self, BufRead};
+use std::io::{self, BufRead, Write};
 use std::path::Path;
 
 use serde::Deserialize;
@@ -128,7 +128,9 @@ where
 
     let evidence_path = draft_dir.join("evidence.jsonl");
     let evidence = load_evidence(project_dir, &evidence_path)?;
-    let proposals = make_proposals(&draft_schema, &evidence);
+    let mut proposals = make_proposals(&draft_schema, &evidence);
+    // The proposals that support the most records come first.
+    proposals.sort_by_key(|proposal| std::cmp::Reverse(proposal.support));
     let questions = load_questions(&draft_dir.join("questions.jsonl"))?;
     if let Some(proposal) = proposals
         .iter()
@@ -186,7 +188,7 @@ where
                 available_classes.insert(class.clone());
                 accepted.push(proposal.change.clone());
             }
-            Choice::Reject => {}
+            Choice::Reject => remember_rejection(project_dir, &proposal.change)?,
             Choice::Quit => {
                 quit = true;
                 break;
@@ -255,7 +257,7 @@ where
                         })?;
                     accepted.push(proposal.change.clone());
                 }
-                Choice::Reject => {}
+                Choice::Reject => remember_rejection(project_dir, &proposal.change)?,
                 Choice::Quit => break,
             }
         }
@@ -380,12 +382,37 @@ fn relation_question<'a>(
     change: &Change,
     questions: &'a BTreeMap<String, String>,
 ) -> Option<&'a str> {
-    let Change::Relation { class, spec } = change else {
-        return None;
-    };
-    questions
-        .get(&format!("relation:{class}:{}:{}", spec.name, spec.target))
-        .map(String::as_str)
+    questions.get(&proposal_id(change)).map(String::as_str)
+}
+
+/// The id the draft gave this proposal, as in `evidence.jsonl` and `questions.jsonl`.
+pub(crate) fn proposal_id(change: &Change) -> String {
+    match change {
+        Change::Class { name } => format!("class:{name}"),
+        Change::Attribute { class, spec } => format!("attribute:{class}:{}", spec.name),
+        Change::Relation { class, spec } => {
+            format!("relation:{class}:{}:{}", spec.name, spec.target)
+        }
+    }
+}
+
+/// Records a rejection so a later draft of this project leaves the proposal out.
+fn remember_rejection(project_dir: &Path, change: &Change) -> Result<(), ReviewError> {
+    let path = project_dir.join(crate::draft::REVIEW_REJECTIONS);
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(io_review_error)?;
+    }
+    let mut file = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&path)
+        .map_err(io_review_error)?;
+    writeln!(
+        file,
+        "{}",
+        serde_json::json!({"proposal_id": proposal_id(change)})
+    )
+    .map_err(io_review_error)
 }
 
 #[derive(Deserialize)]

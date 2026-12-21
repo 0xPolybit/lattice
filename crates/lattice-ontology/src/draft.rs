@@ -11,6 +11,9 @@ use serde::{Deserialize, Serialize};
 
 mod tables;
 
+/// Proposals a person rejected in review. A later draft leaves them out.
+pub(crate) const REVIEW_REJECTIONS: &str = ".lattice/review-rejections.jsonl";
+
 const STOP_WORDS: &[&str] = &[
     "a", "all", "an", "and", "another", "any", "at", "both", "but", "each", "every", "for", "from",
     "he", "her", "his", "how", "i", "if", "in", "it", "its", "many", "me", "my", "no", "not", "of",
@@ -262,12 +265,25 @@ fn evaluate_candidates(
     threshold: usize,
     provider: crate::model::Provider,
     output_dir: &Path,
+    remembered: &BTreeSet<String>,
 ) -> Result<Evaluation, DraftError> {
     let document_text: HashMap<&str, &str> = documents
         .iter()
         .map(|document| (document.id.as_str(), document.text.as_str()))
         .collect();
-    let mut candidates: Vec<Candidate> = candidates.into_values().collect();
+    let all: Vec<Candidate> = candidates.into_values().collect();
+    let (remembered_candidates, mut candidates): (Vec<Candidate>, Vec<Candidate>) = all
+        .into_iter()
+        .partition(|candidate| remembered.contains(&candidate.id));
+    let mut remembered_rejections: Vec<Rejected> = remembered_candidates
+        .iter()
+        .map(|candidate| Rejected {
+            proposal: proposal(candidate),
+            reason: "rejected in an earlier review; see .lattice/review-rejections.jsonl"
+                .to_string(),
+            evidence: Vec::new(),
+        })
+        .collect();
     let class_candidate_count = candidates
         .iter()
         .filter(|candidate| candidate.kind == "class")
@@ -306,7 +322,7 @@ fn evaluate_candidates(
         conflicting_members(&candidates, &grounded_by_id, threshold, &accepted_classes);
     let mut accepted = Vec::new();
     let mut accepted_proposals = Vec::new();
-    let mut rejected = Vec::new();
+    let mut rejected = std::mem::take(&mut remembered_rejections);
     let mut questions = Vec::new();
     for candidate in candidates {
         let grounded = grounded_by_id.remove(&candidate.id).unwrap_or_default();
@@ -388,12 +404,14 @@ pub(crate) fn heuristic_proposals(
     let output_dir = project_dir.join("draft");
     let mut candidates = BTreeMap::new();
     collect_candidates(&documents, &mut candidates)?;
+    let remembered = remembered_rejections(project_dir)?;
     let evaluated = evaluate_candidates(
         &documents,
         candidates,
         threshold,
         crate::model::Provider::Heuristic,
         &output_dir,
+        &remembered,
     )?;
     if evaluated.class_candidate_count == 0 {
         return Err(no_class_candidates_error(&ingest_path, &[]));
@@ -459,12 +477,14 @@ where
         collect_candidates(&documents, &mut candidates)?;
     }
 
+    let remembered = remembered_rejections(project_dir)?;
     let evaluated = evaluate_candidates(
         &documents,
         candidates,
         threshold,
         options.provider,
         &output_dir,
+        &remembered,
     )?;
     if evaluated.class_candidate_count == 0 {
         return Err(no_class_candidates_error(&ingest_path, &skipped_chunks));
@@ -1255,6 +1275,28 @@ fn class_name(phrase: &str) -> Option<String> {
             })
             .collect(),
     )
+}
+
+/// Proposal ids a person rejected in an earlier review of this project.
+fn remembered_rejections(project_dir: &Path) -> Result<BTreeSet<String>, DraftError> {
+    let path = project_dir.join(REVIEW_REJECTIONS);
+    let text = match std::fs::read_to_string(&path) {
+        Ok(text) => text,
+        Err(source) if source.kind() == io::ErrorKind::NotFound => return Ok(BTreeSet::new()),
+        Err(source) => return Err(error(&path, source.to_string())),
+    };
+    text.lines()
+        .filter(|line| !line.trim().is_empty())
+        .map(|line| {
+            let value: serde_json::Value =
+                serde_json::from_str(line).map_err(|source| error(&path, source.to_string()))?;
+            value
+                .get("proposal_id")
+                .and_then(serde_json::Value::as_str)
+                .map(str::to_string)
+                .ok_or_else(|| error(&path, "a line has no proposal_id".to_string()))
+        })
+        .collect()
 }
 
 fn is_leading_stop_word(word: &str) -> bool {
