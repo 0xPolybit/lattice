@@ -1,8 +1,10 @@
 //! The Phase 1 record write and data-check commands.
 
+use std::collections::BTreeMap;
 use std::path::Path;
 
 use clap::{Arg, ArgAction, ArgMatches, Command};
+use serde::Deserialize;
 use time::OffsetDateTime;
 
 use super::{read_design, Console};
@@ -91,7 +93,7 @@ pub(super) fn import_command() -> Command {
             Arg::new("file")
                 .value_name("FILE")
                 .value_parser(clap::builder::NonEmptyStringValueParser::new())
-                .required(true)
+                .required_unless_present("all")
                 .help("A headered .csv file or a JSON array of objects"),
         )
         .arg(
@@ -99,7 +101,7 @@ pub(super) fn import_command() -> Command {
                 .long("as")
                 .value_name("CLASS")
                 .value_parser(clap::builder::NonEmptyStringValueParser::new())
-                .required(true)
+                .required_unless_present("all")
                 .help("The ontology class for each imported row"),
         )
         .arg(
@@ -107,7 +109,7 @@ pub(super) fn import_command() -> Command {
                 .long("id-column")
                 .value_name("COLUMN")
                 .value_parser(clap::builder::NonEmptyStringValueParser::new())
-                .required(true)
+                .required_unless_present("all")
                 .help("The input field that supplies each record id"),
         )
         .arg(
@@ -124,6 +126,13 @@ pub(super) fn import_command() -> Command {
                 .value_parser(["fail", "skip"])
                 .default_value("fail")
                 .help("Stop at the first invalid row, or skip invalid rows and continue"),
+        )
+        .arg(
+            Arg::new("all")
+                .long("all")
+                .action(ArgAction::SetTrue)
+                .conflicts_with_all(["file", "class", "id-column", "map", "on-error"])
+                .help("Import every entry of imports.json, in order"),
         )
 }
 
@@ -202,21 +211,32 @@ pub(super) fn forget_command() -> Command {
         )
 }
 
-pub(super) fn import_from_args(args: &ArgMatches, console: &mut Console<'_>) -> u8 {
-    let file = string_arg(args, "file");
-    let class = string_arg(args, "class");
-    let id_column = string_arg(args, "id-column");
-    let extension = Path::new(&file)
-        .extension()
-        .and_then(|extension| extension.to_str())
-        .map(str::to_ascii_lowercase);
-    if !matches!(extension.as_deref(), Some("csv" | "json")) {
-        console.warn_line("lattice: import supports .csv and .json files");
-        console.warn_line("help: choose a file with a .csv or .json extension");
-        return 2;
-    }
+/// The file `lattice import --all` reads: its entries run in order.
+const IMPORT_LIST: &str = "imports.json";
 
-    let mut mappings = std::collections::BTreeMap::new();
+#[derive(Deserialize)]
+struct ImportList {
+    imports: Vec<ImportEntry>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ImportEntry {
+    file: String,
+    #[serde(rename = "as")]
+    class: String,
+    id_column: String,
+    #[serde(default)]
+    map: BTreeMap<String, String>,
+    #[serde(default)]
+    on_error: Option<String>,
+}
+
+pub(super) fn import_from_args(args: &ArgMatches, console: &mut Console<'_>) -> u8 {
+    if args.get_flag("all") {
+        return import_list(console);
+    }
+    let mut mappings = BTreeMap::new();
     if let Some(values) = args.get_many::<String>("map") {
         for value in values {
             let Some((source, target)) = value.split_once('=') else {
@@ -241,21 +261,106 @@ pub(super) fn import_from_args(args: &ArgMatches, console: &mut Console<'_>) -> 
         }
     }
 
-    let schema = match read_design(Path::new("ontology.yaml"), console) {
-        Ok(schema) => schema,
-        Err(code) => return code,
-    };
     let mode = match string_arg(args, "on-error").as_str() {
         "skip" => crate::records::ImportMode::Skip,
         _ => crate::records::ImportMode::Fail,
     };
+    import_one(
+        &string_arg(args, "file"),
+        &string_arg(args, "class"),
+        &string_arg(args, "id-column"),
+        &mappings,
+        mode,
+        console,
+    )
+}
+
+/// Runs every entry of `imports.json` in order. Each entry is its own all-or-nothing import, so
+/// a failure stops the list and leaves the entries before it imported.
+fn import_list(console: &mut Console<'_>) -> u8 {
+    let text = match std::fs::read_to_string(IMPORT_LIST) {
+        Ok(text) => text,
+        Err(error) => {
+            console.warn_line(format!("lattice: cannot read {IMPORT_LIST}: {error}"));
+            return 2;
+        }
+    };
+    let list: ImportList = match serde_json::from_str(&text) {
+        Ok(list) => list,
+        Err(error) => {
+            console.warn_line(format!("lattice: {IMPORT_LIST} is not valid: {error}"));
+            console.warn_line(
+                "help: write {\"imports\": [{\"file\": \"data.csv\", \"as\": \"Class\", \"id_column\": \"id\"}]}",
+            );
+            return 2;
+        }
+    };
+    if list.imports.is_empty() {
+        console.warn_line(format!("lattice: {IMPORT_LIST} has no entries"));
+        return 2;
+    }
+    let total = list.imports.len();
+    for (index, entry) in list.imports.iter().enumerate() {
+        let mode = match entry.on_error.as_deref() {
+            None | Some("fail") => crate::records::ImportMode::Fail,
+            Some("skip") => crate::records::ImportMode::Skip,
+            Some(other) => {
+                console.warn_line(format!(
+                    "lattice: {IMPORT_LIST} entry {} has on_error '{other}'; use fail or skip",
+                    index + 1
+                ));
+                return 2;
+            }
+        };
+        let code = import_one(
+            &entry.file,
+            &entry.class,
+            &entry.id_column,
+            &entry.map,
+            mode,
+            console,
+        );
+        if code != 0 {
+            console.say_line(format!(
+                "Stopped at entry {} of {total} in {IMPORT_LIST}; entries before it were imported.",
+                index + 1
+            ));
+            return code;
+        }
+    }
+    console.say_line(format!("Ran {total} import(s) from {IMPORT_LIST}."));
+    0
+}
+
+fn import_one(
+    file: &str,
+    class: &str,
+    id_column: &str,
+    mappings: &BTreeMap<String, String>,
+    mode: crate::records::ImportMode,
+    console: &mut Console<'_>,
+) -> u8 {
+    let extension = Path::new(file)
+        .extension()
+        .and_then(|extension| extension.to_str())
+        .map(str::to_ascii_lowercase);
+    if !matches!(extension.as_deref(), Some("csv" | "json")) {
+        console.warn_line("lattice: import supports .csv and .json files");
+        console.warn_line("help: choose a file with a .csv or .json extension");
+        return 2;
+    }
+
+    let schema = match read_design(Path::new("ontology.yaml"), console) {
+        Ok(schema) => schema,
+        Err(code) => return code,
+    };
     match crate::records::import_file(
         Path::new("."),
         &schema,
-        Path::new(&file),
-        &class,
-        &id_column,
-        &mappings,
+        Path::new(file),
+        class,
+        id_column,
+        mappings,
         mode,
     ) {
         Ok(report) => {

@@ -32,7 +32,7 @@ Usage: `lattice <command> [options]`
 
 Exports are: `owl` (Turtle), `shacl`, `jsonschema`, `python`, `typescript`, `markdown`, and `linkml`.
 
-`import` accepts `--as CLASS`, `--id-column COLUMN`, repeatable `--map COLUMN=ATTRIBUTE`, and `--on-error fail|skip`. It validates each row and its relation links together, then publishes accepted rows as one class-log update. See [05 · Data and storage](05-data-and-storage.md#importing) for type conversion, relation fields, source metadata, and failure behavior.
+`import` accepts `--as CLASS`, `--id-column COLUMN`, repeatable `--map COLUMN=ATTRIBUTE`, and `--on-error fail|skip`. `import --all` runs the entries of `imports.json` in the project folder, in order: each entry has `file`, `as`, `id_column`, and optional `map` and `on_error`. Each entry is its own all-or-nothing import, so a failing entry stops the list and leaves the entries before it imported. Unknown keys are refused before any entry runs. It validates each row and its relation links together, then publishes accepted rows as one class-log update. See [05 · Data and storage](05-data-and-storage.md#importing) for type conversion, relation fields, source metadata, and failure behavior.
 
 `forget` lists the class log it will replace and asks for confirmation. Use `--yes` (or `-y`) to skip the prompt in scripts. It removes the selected record's operations from that class log only; it does not edit Git history or remove references in other class logs. It also removes the derived `.lattice/records-index.sqlite3` cache and side files before reporting success, including in feature-off builds; the binary equality index is invalidated by fingerprint.
 
