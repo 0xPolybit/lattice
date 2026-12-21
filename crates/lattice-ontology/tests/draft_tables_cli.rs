@@ -222,3 +222,26 @@ fn accepting_a_near_miss_question_adds_the_relation() {
     let (code, stdout, stderr) = run(&project, &["check"]);
     assert_eq!(code, 0, "{stdout}{stderr}");
 }
+
+#[test]
+fn json_lines_become_a_class_like_a_json_array() {
+    let scratch = Scratch::new();
+    let data = scratch.path().join("data");
+    std::fs::create_dir_all(&data).unwrap();
+    std::fs::write(
+        data.join("signups.jsonl"),
+        "{\"id\": \"s1\", \"channel\": \"web\", \"seats\": 2}\n{\"id\": \"s2\", \"channel\": \"email\", \"seats\": 5}\n",
+    )
+    .unwrap();
+
+    let (code, _, stderr) = run(scratch.path(), &["ingest", "data"]);
+    assert_eq!(code, 0, "{stderr}");
+    let (code, stdout, stderr) = run(scratch.path(), &["draft", "--min-support", "3"]);
+    assert_eq!(code, 0, "{stdout}{stderr}");
+
+    let ontology = std::fs::read_to_string(scratch.path().join("draft/ontology.yaml")).unwrap();
+    assert!(ontology.contains("  Signup:"), "{ontology}");
+    assert!(ontology.contains("channel: {type: string}"), "{ontology}");
+    assert!(ontology.contains("seats: {type: integer}"), "{ontology}");
+    assert!(!ontology.contains("      id:"), "{ontology}");
+}

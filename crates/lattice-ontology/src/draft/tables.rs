@@ -129,7 +129,8 @@ fn read_table(document: &Document) -> Option<Table> {
     let class = class_for_stem(path.file_stem()?.to_str()?)?;
     let columns = match extension.as_str() {
         "csv" => csv_columns(document)?,
-        "json" => json_columns(document)?,
+        "json" => json_columns(document, false)?,
+        "jsonl" => json_columns(document, true)?,
         _ => return None,
     };
     // `id` is the record's own identity, so it is never an attribute or a relation.
@@ -177,10 +178,24 @@ fn csv_columns(document: &Document) -> Option<Vec<Column>> {
     )
 }
 
-/// Reads a JSON array of flat objects. The keys of its first object are the columns.
-fn json_columns(document: &Document) -> Option<Vec<Column>> {
-    let value: serde_json::Value = serde_json::from_str(&document.text).ok()?;
-    let rows = value.as_array()?;
+/// The objects of a JSON array, or of a JSON Lines file (one object per line).
+fn json_rows(document: &Document, lines: bool) -> Option<Vec<serde_json::Value>> {
+    if lines {
+        document
+            .text
+            .lines()
+            .filter(|line| !line.trim().is_empty())
+            .map(|line| serde_json::from_str(line).ok())
+            .collect()
+    } else {
+        let value: serde_json::Value = serde_json::from_str(&document.text).ok()?;
+        value.as_array().cloned()
+    }
+}
+
+/// Reads flat objects. The keys of the first object are the columns.
+fn json_columns(document: &Document, lines: bool) -> Option<Vec<Column>> {
+    let rows = json_rows(document, lines)?;
     let first = rows.first()?.as_object()?;
     Some(
         first

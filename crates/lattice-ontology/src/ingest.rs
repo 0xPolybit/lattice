@@ -12,6 +12,8 @@ use serde::Serialize;
 
 const DOCUMENT_EXTENSIONS: [&str; 5] = ["md", "txt", "csv", "json", "jsonl"];
 const PDF_EXTENSIONS: [&str; 1] = ["pdf"];
+/// Local transcripts, converted to one line per turn. Git revisions do not read them.
+const TRANSCRIPT_EXTENSIONS: [&str; 1] = ["vtt"];
 const SKIP_DIRECTORIES: [&str; 5] = [".git", ".lattice", "draft", "node_modules", "target"];
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -204,14 +206,84 @@ fn publish_documents(
 
 fn read_local_documents(input: &Path) -> Result<Vec<Document>, IngestError> {
     let metadata = std::fs::metadata(input).map_err(|source| error(input, source))?;
-    let files = collect_local_files(input, &metadata, &DOCUMENT_EXTENSIONS)?;
+    let extensions: Vec<&str> = DOCUMENT_EXTENSIONS
+        .iter()
+        .chain(&TRANSCRIPT_EXTENSIONS)
+        .copied()
+        .collect();
+    let files = collect_local_files(input, &metadata, &extensions)?;
     files
         .into_iter()
         .map(|(path, source)| {
             let text = std::fs::read_to_string(&path).map_err(|source| error(&path, source))?;
+            let text = if has_extension(&path, &TRANSCRIPT_EXTENSIONS) {
+                webvtt_turns(&text).map_err(|message| invalid_data(&path, message))?
+            } else {
+                text
+            };
             Ok(Document::new(format!("doc:{source}"), source, text))
         })
         .collect()
+}
+
+/// Turns WebVTT cues into one line per turn, such as `[00:01:02] Ada: Customer has an email.`,
+/// so the speaker and time stay with the words that are quoted.
+fn webvtt_turns(text: &str) -> Result<String, String> {
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
+    if !text.starts_with("WEBVTT") {
+        return Err("a WebVTT transcript must start with WEBVTT".to_string());
+    }
+    let mut lines = Vec::new();
+    for block in text.replace("\r\n", "\n").split("\n\n") {
+        let block_lines: Vec<&str> = block.lines().collect();
+        if block_lines
+            .first()
+            .is_some_and(|line| line.starts_with("NOTE"))
+        {
+            continue;
+        }
+        let Some(timing) = block_lines.iter().position(|line| line.contains("-->")) else {
+            continue;
+        };
+        let start = block_lines[timing]
+            .split("-->")
+            .next()
+            .unwrap_or_default()
+            .trim();
+        let stamp = start.split(['.', ',']).next().unwrap_or(start);
+        let (speaker, words) = voice_and_words(&block_lines[timing + 1..].join(" "));
+        if words.is_empty() {
+            continue;
+        }
+        lines.push(match speaker {
+            Some(speaker) => format!("[{stamp}] {speaker}: {words}"),
+            None => format!("[{stamp}] {words}"),
+        });
+    }
+    if lines.is_empty() {
+        return Err("the WebVTT transcript has no cues".to_string());
+    }
+    Ok(lines.join("\n") + "\n")
+}
+
+/// The first `<v Name>` voice tag, and the cue's words with every tag removed.
+fn voice_and_words(cue: &str) -> (Option<String>, String) {
+    let speaker = cue.find("<v ").and_then(|start| {
+        let rest = &cue[start + 3..];
+        rest.find('>').map(|end| rest[..end].trim().to_string())
+    });
+    let mut words = String::new();
+    let mut inside_tag = false;
+    for character in cue.chars() {
+        match character {
+            '<' => inside_tag = true,
+            '>' => inside_tag = false,
+            _ if !inside_tag => words.push(character),
+            _ => {}
+        }
+    }
+    let words = words.split_whitespace().collect::<Vec<_>>().join(" ");
+    (speaker.filter(|speaker| !speaker.is_empty()), words)
 }
 
 fn read_pdf_documents(input: &Path) -> Result<Vec<Document>, IngestError> {

@@ -31,6 +31,8 @@ Usage: `lattice <command> [options]`
 | `mcp` | Runs the read-only MCP server over standard input and output | `lattice mcp` | 03 · implemented |
 | `pkg add`, `pkg check`, `pkg update` | Adds an installed package import, verifies package locks read-only, or refreshes one direct package and its transitive lock entries | `lattice pkg add acme-hr-ontology --constraint '^2.1.0'` · `lattice pkg check` · `lattice pkg update acme-hr-ontology` | 03 · implemented |
 
+`ingest` also reads local WebVTT transcripts (`.vtt`), one line per turn, and JSON Lines files (`.jsonl`); Parquet is not supported. See [08 · AI drafting](08-ai-drafting.md).
+
 Exports are: `owl` (Turtle), `shacl`, `jsonschema`, `python`, `typescript`, `markdown`, and `linkml`.
 
 `import` accepts `--as CLASS`, `--id-column COLUMN`, repeatable `--map COLUMN=ATTRIBUTE`, and `--on-error fail|skip`. `import --all` runs the entries of `imports.json` in the project folder, in order: each entry has `file`, `as`, `id_column`, and optional `map` and `on_error`. Each entry is its own all-or-nothing import, so a failing entry stops the list and leaves the entries before it imported. Unknown keys are refused before any entry runs. It validates each row and its relation links together, then publishes accepted rows as one class-log update. See [05 · Data and storage](05-data-and-storage.md#importing) for type conversion, relation fields, source metadata, and failure behavior.
