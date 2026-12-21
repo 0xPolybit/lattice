@@ -13,7 +13,9 @@ use crate::canon::{self, FormatError};
 use crate::diff;
 use crate::export::{self, ExportError, Format};
 use crate::query::{self, ClassInfo, EnumInfo};
-use crate::records::{QueryOptions, QueryRecord, RecordError};
+use crate::records::{
+    run_suite, Accelerator, QueryOptions, QueryRecord, QuestionReport, RecordError, QUESTION_FILE,
+};
 use crate::report::{load_file, load_text, summary, Report};
 use crate::schema::Schema;
 use crate::show::{self, ShowError};
@@ -182,6 +184,20 @@ impl Project {
             .map_err(ProjectError::Records)
     }
 
+    /// Runs `competency-questions.json` beside the design, as `lattice test` does, with the same index.
+    pub fn run_questions(&self) -> Result<QuestionReport, ProjectError> {
+        let schema = self.checked()?;
+        let file = self.path.as_ref().ok_or(ProjectError::NoProjectDirectory)?;
+        let project_dir = file.parent().unwrap_or_else(|| Path::new("."));
+        run_suite(
+            project_dir,
+            schema,
+            &project_dir.join(QUESTION_FILE),
+            Some(Accelerator::EqualityIndex),
+        )
+        .map_err(ProjectError::Questions)
+    }
+
     /// The schema of a design with no errors. Any other design is refused with its report.
     fn checked(&self) -> Result<&Schema, ProjectError> {
         self.schema()
@@ -228,6 +244,8 @@ pub enum ProjectError {
         file: PathBuf,
         error: std::io::Error,
     },
+    /// The question file cannot be read, or a question cannot run. The message names the file or question.
+    Questions(String),
 }
 
 impl fmt::Display for ProjectError {
@@ -271,6 +289,7 @@ impl fmt::Display for ProjectError {
             ProjectError::File { file, error } => {
                 write!(f, "cannot read or write {}: {error}", file.display())
             }
+            ProjectError::Questions(message) => write!(f, "{message}"),
         }
     }
 }

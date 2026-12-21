@@ -50,12 +50,39 @@ pub(crate) fn read_suite(path: &Path) -> Result<QuestionSuite, String> {
 }
 
 #[derive(Serialize)]
-pub(crate) struct QuestionResult {
-    pub(crate) number: usize,
-    pub(crate) question: String,
-    pub(crate) passed: bool,
-    pub(crate) expected: Value,
-    pub(crate) actual: Value,
+pub struct QuestionResult {
+    pub number: usize,
+    pub question: String,
+    pub passed: bool,
+    pub expected: Value,
+    pub actual: Value,
+}
+
+/// Every question's outcome. `passed` is true only when all questions pass.
+#[derive(Serialize)]
+pub struct QuestionReport {
+    pub passed: bool,
+    pub questions: Vec<QuestionResult>,
+}
+
+/// Runs the suite in `file` in order. `None` reads the logs only, which MCP needs; `Some` uses the accelerator.
+pub(crate) fn run_suite(
+    project_dir: &Path,
+    schema: &Schema,
+    file: &Path,
+    accelerator: Option<Accelerator>,
+) -> Result<QuestionReport, String> {
+    let suite = read_suite(file)?;
+    let mut questions = Vec::new();
+    for (index, item) in suite.questions.into_iter().enumerate() {
+        let result = run_question(project_dir, schema, index + 1, item, accelerator)
+            .map_err(|error| format!("question {} could not run: {error}", index + 1))?;
+        questions.push(result);
+    }
+    Ok(QuestionReport {
+        passed: questions.iter().all(|question| question.passed),
+        questions,
+    })
 }
 
 /// Runs one question. `None` reads the logs only; `Some` uses the given accelerator, as `lattice test` does.

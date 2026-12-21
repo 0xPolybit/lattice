@@ -22,6 +22,8 @@ The package also installs the `lattice` command, with the same commands and exit
 
 Record queries are available on a `Project.open` instance. Filters use `field=value`, `field~text`, or comparisons such as `age>=18`; `follow` includes one level of related records, and `as_of` takes an RFC 3339 timestamp. Decimal record values are returned as `decimal.Decimal`.
 
+`run_questions()` runs the competency questions in `competency-questions.json` beside the design, as `lattice test` does, and returns a dictionary with `passed` and `questions`. Each question has its `number` from 1, `question`, `passed`, and the `expected` and `actual` rows. It needs a design opened from a file or folder; `Project.from_text` has no question file to read.
+
 ## Build and test
 
 From the repository root:

@@ -25,9 +25,8 @@ pub(crate) use query::{
     query_records, query_records_read_only, query_records_with_accelerator, Accelerator,
 };
 pub use query::{FollowedRecord, QueryOptions, QueryRecord};
-pub(crate) use questions::{
-    read_suite, run_question, QuestionResult, QuestionSuite, QUESTION_FILE,
-};
+pub(crate) use questions::{run_question, run_suite, QuestionSuite, QUESTION_FILE};
+pub use questions::{QuestionReport, QuestionResult};
 pub(crate) use store::{
     append_event, append_import_rows, forget_record, load_snapshot, StoreError,
 };

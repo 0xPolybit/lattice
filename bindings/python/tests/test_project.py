@@ -407,6 +407,21 @@ classes:
             lattice.Project.from_text(SMALL).query_records("Customer")
         self.assertIn("from text", str(caught.exception))
 
+    def test_run_questions_passes_every_shop_question(self):
+        report = lattice.Project.open(SHOP).run_questions()
+        self.assertTrue(report["passed"])
+        self.assertEqual(len(report["questions"]), 5)
+        self.assertEqual(report["questions"][0]["number"], 1)
+        self.assertTrue(all(question["passed"] for question in report["questions"]))
+
+    def test_run_questions_in_a_folder_without_a_question_file_names_the_file(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "ontology.yaml"
+            path.write_text(SMALL, encoding="utf-8")
+            with self.assertRaises(lattice.LatticeError) as caught:
+                lattice.Project.open(path).run_questions()
+            self.assertIn("competency-questions.json", str(caught.exception))
+
 
 class FileErrorTests(unittest.TestCase):
     def test_a_file_deleted_before_a_write_raises_file_not_found_error(self):

@@ -509,3 +509,21 @@ test('queryRecords filters records and supports an event-time cutoff', () => {
     }), []);
   });
 });
+
+test('runQuestions passes every shop question, as lattice test does', () => {
+  const report = Project.open(SHOP).runQuestions();
+  assert.equal(report.passed, true);
+  assert.equal(report.questions.length, 5);
+  assert.equal(report.questions[0].number, 1);
+  assert.ok(report.questions.every((question) => question.passed));
+});
+
+test('runQuestions in a folder without a question file names the file', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lattice-node-questions-'));
+  try {
+    fs.writeFileSync(path.join(dir, 'ontology.yaml'), SMALL);
+    assert.throws(() => Project.open(dir).runQuestions(), (error) => error.message.includes('competency-questions.json'));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

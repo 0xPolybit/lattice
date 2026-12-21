@@ -190,12 +190,21 @@ impl PyProject {
         let json = serde_json::to_string(&records).map_err(|error| {
             PyValueError::new_err(format!("cannot encode query results: {error}"))
         })?;
-        let kwargs = PyDict::new(py);
-        kwargs.set_item(
-            "parse_float",
-            PyModule::import(py, "decimal")?.getattr("Decimal")?,
-        )?;
-        PyModule::import(py, "json")?.call_method("loads", (json,), Some(&kwargs))
+        json_to_python(py, json)
+    }
+
+    /// Run the competency questions in `competency-questions.json` beside the design, as `lattice test` does.
+    /// Returns a dictionary with `passed` and a list of `questions`; each question has `number`, `question`,
+    /// `passed`, `expected`, and `actual`. JSON decimal values become `decimal.Decimal`.
+    fn run_questions<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+        let report = self
+            .inner
+            .run_questions()
+            .map_err(|error| project_error(py, error))?;
+        let json = serde_json::to_string(&report).map_err(|error| {
+            PyValueError::new_err(format!("cannot encode question results: {error}"))
+        })?;
+        json_to_python(py, json)
     }
 
     /// The differences from this design to `other`, as dicts with `category`, `location`, and `message`.
@@ -291,6 +300,16 @@ impl PyProject {
 /// The Python error for an operation that did not run. Each kind of refusal has its own exception. The
 /// findings behind a refusal are in the `diagnostics` attribute, and a file that cannot be read or written
 /// raises the matching `OSError` subclass.
+/// Parses JSON into Python objects. Decimal values become `decimal.Decimal` to keep their digits.
+fn json_to_python<'py>(py: Python<'py>, json: String) -> PyResult<Bound<'py, PyAny>> {
+    let kwargs = PyDict::new(py);
+    kwargs.set_item(
+        "parse_float",
+        PyModule::import(py, "decimal")?.getattr("Decimal")?,
+    )?;
+    PyModule::import(py, "json")?.call_method("loads", (json,), Some(&kwargs))
+}
+
 fn project_error(py: Python<'_>, failure: ProjectError) -> PyErr {
     let message = failure.to_string();
     match &failure {
