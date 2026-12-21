@@ -154,6 +154,30 @@ def cargo_metadata() -> dict:
         raise SystemExit(f"cargo metadata returned invalid JSON: {error}") from error
 
 
+
+def run_command_benchmark() -> None:
+    print("\n== Command benchmark ==")
+    run([
+        "cargo",
+        "build",
+        "--release",
+        "--locked",
+        "-p",
+        "lattice-ontology",
+        "--bin",
+        "lattice",
+    ])
+    run([
+        sys.executable,
+        str(ROOT / "scripts" / "benchmark_records.py"),
+        "--suite",
+        "commands",
+        "--runs",
+        "1",
+        "--time-limit",
+        "300",
+    ])
+
 def local_mode() -> None:
     if shutil.which("cargo") is None:
         raise SystemExit("Cargo is required. Install stable Rust with rustup, then run: python scripts/test_local.py")
@@ -202,6 +226,7 @@ def local_mode() -> None:
             )
         print(f"OK: {export_format} matches {golden_name}")
 
+    run_command_benchmark()
     print("\nQuick local check passed. For the full core CI checks, use --ci-core after preparing Python, Node, and TypeScript.")
 
 
@@ -287,6 +312,7 @@ def ci_core_mode() -> None:
         ])
 
     run_reference_plugin_tests()
+    run_command_benchmark()
 
     print("\nFull core CI checks passed.")
 
