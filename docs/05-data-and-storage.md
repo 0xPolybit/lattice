@@ -133,6 +133,21 @@ On the Phase 1 benchmark machine, a selective equality query over one million op
 
 Each measurement records the hardware, the size of the data, and the version of the tool.
 
+### Import size and speed
+
+Measured with the release `lattice` binary on one Windows 11 development machine. The input was a CSV with `id,name,email,tier` columns imported with `--as Customer --id-column id` into the shop schema:
+
+| Rows | `Customer.email` unique? | Time | Peak working set |
+|---|---|---|---|
+| 200,000 | no | 9.5 s | 683 MB |
+| 20,000 | yes | 19 s | 70 MB |
+| 40,000 | yes | 112 s | 142 MB |
+
+- **Memory grows with the file.** An import reads all rows and holds them until the batch is written. On this machine a row used about 3.4 KB at peak, so a 1 million-row file would need roughly 3.4 GB.
+- **Unique attributes slow large imports sharply.** Each inserted row checks every live record for the same unique value. Doubling the rows took about six times as long, so keep one import with a unique attribute under about 20,000 rows. Larger loads need an index for those checks first.
+
+These numbers describe one machine and one synthetic file, not a guarantee.
+
 ## Privacy
 
 Records about people are personal data. The files are only as private as the folder they sit in. Keep personal data out of shared repositories unless that is intended, and use your disk's encryption. Version 1 has no encryption of its own.
