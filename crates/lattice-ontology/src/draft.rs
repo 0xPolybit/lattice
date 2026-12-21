@@ -9,6 +9,8 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 
+mod tables;
+
 const STOP_WORDS: &[&str] = &[
     "a", "all", "an", "and", "another", "any", "at", "both", "but", "each", "every", "for", "from",
     "he", "her", "his", "how", "i", "if", "in", "it", "its", "many", "me", "my", "no", "not", "of",
@@ -108,6 +110,8 @@ struct Candidate {
     target: Option<String>,
     ty: Option<String>,
     type_conflict: bool,
+    /// Set for table structure, whose one document is enough support.
+    structural: bool,
     documents: BTreeSet<String>,
     evidence: Vec<Evidence>,
     evidence_keys: HashSet<(String, usize, String)>,
@@ -170,6 +174,7 @@ impl Candidate {
             target: target.map(str::to_string),
             ty: ty.map(str::to_string),
             type_conflict: false,
+            structural: false,
             documents: BTreeSet::new(),
             evidence: Vec::new(),
             evidence_keys: HashSet::new(),
@@ -286,7 +291,7 @@ fn evaluate_candidates(
         .iter()
         .filter(|candidate| {
             candidate.kind == "class"
-                && candidate.documents.len() >= threshold
+                && (candidate.structural || candidate.documents.len() >= threshold)
                 && grounded_by_id
                     .get(&candidate.id)
                     .is_some_and(|evidence| !evidence.is_empty())
@@ -526,7 +531,7 @@ fn rejection_reason(
     if grounded.is_empty() {
         return Some("no quote matched its source document".to_string());
     }
-    if candidate.documents.len() < threshold {
+    if !candidate.structural && candidate.documents.len() < threshold {
         return Some(format!(
             "supported by {} document(s), below --min-support {threshold}",
             candidate.documents.len()
@@ -599,7 +604,7 @@ fn conflicting_members(
     let mut targets_by_relation: BTreeMap<(String, String), BTreeSet<String>> = BTreeMap::new();
     let mut attribute_names = BTreeSet::new();
     for candidate in candidates.iter().filter(|candidate| {
-        candidate.documents.len() >= threshold
+        (candidate.structural || candidate.documents.len() >= threshold)
             && grounded_by_id
                 .get(&candidate.id)
                 .is_some_and(|evidence| !evidence.is_empty())
@@ -701,7 +706,11 @@ fn collect_candidates(
     ))
     .expect("static relation pattern is valid");
 
-    for document in documents {
+    tables::collect_table_candidates(documents, candidates);
+    for document in documents
+        .iter()
+        .filter(|document| !tables::is_table(document))
+    {
         for matched in class_pattern.find_iter(&document.text) {
             let phrase = matched.as_str();
             let Some(name) = class_name(phrase) else {
@@ -723,7 +732,10 @@ fn collect_candidates(
         .filter(|candidate| candidate.kind == "class")
         .map(|candidate| candidate.name.clone())
         .collect();
-    for document in documents {
+    for document in documents
+        .iter()
+        .filter(|document| !tables::is_table(document))
+    {
         for matched in attribute_pattern.captures_iter(&document.text) {
             let phrase = matched.get(0).expect("full match exists").as_str();
             let Some(class) = class_name(&matched[1]) else {
