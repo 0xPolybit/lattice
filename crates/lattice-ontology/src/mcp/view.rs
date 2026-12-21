@@ -123,7 +123,7 @@ impl ProjectView {
         let suite = read_suite(Path::new(QUESTION_FILE))?;
         let mut questions = Vec::new();
         for (index, item) in suite.questions.into_iter().enumerate() {
-            let result = run_question(Path::new(PROJECT_DIR), schema, index + 1, item)
+            let result = run_question(Path::new(PROJECT_DIR), schema, index + 1, item, None)
                 .map_err(|error| format!("question {} could not run: {error}", index + 1))?;
             questions.push(result);
         }

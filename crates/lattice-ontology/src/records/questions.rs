@@ -6,7 +6,9 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use super::{query_records_read_only, QueryOptions, RecordError};
+use super::{
+    query_records_read_only, query_records_with_accelerator, Accelerator, QueryOptions, RecordError,
+};
 use crate::schema::Schema;
 
 #[derive(Deserialize)]
@@ -56,19 +58,29 @@ pub(crate) struct QuestionResult {
     pub(crate) actual: Value,
 }
 
-/// Runs one question against the project's records. Read-only: it never writes the index cache.
+/// Runs one question. `None` reads the logs only; `Some` uses the given accelerator, as `lattice test` does.
 pub(crate) fn run_question(
     project_dir: &Path,
     schema: &Schema,
     number: usize,
     item: Question,
+    accelerator: Option<Accelerator>,
 ) -> Result<QuestionResult, RecordError> {
     let options = QueryOptions {
         filters: item.query.filters,
         follow: item.query.follow,
         as_of: None,
     };
-    let rows = query_records_read_only(project_dir, schema, &item.query.class, &options)?;
+    let rows = match accelerator {
+        Some(accelerator) => query_records_with_accelerator(
+            project_dir,
+            schema,
+            &item.query.class,
+            &options,
+            accelerator,
+        )?,
+        None => query_records_read_only(project_dir, schema, &item.query.class, &options)?,
+    };
     let actual = serde_json::to_value(rows).expect("query records serialize");
     let expected = Value::Array(item.expected);
     Ok(QuestionResult {

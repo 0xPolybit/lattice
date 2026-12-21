@@ -895,7 +895,13 @@ pub(super) fn test_questions(args: &ArgMatches, console: &mut Console<'_>) -> u8
     let question_numbers = args.get_flag("question-numbers");
     for (index, item) in suite.questions.into_iter().enumerate() {
         let label = item.question.clone();
-        let result = match run_question(Path::new("."), &schema, index + 1, item) {
+        let result = match run_question(
+            Path::new("."),
+            &schema,
+            index + 1,
+            item,
+            Some(Accelerator::EqualityIndex),
+        ) {
             Ok(result) => result,
             Err(error) => {
                 if question_numbers {
