@@ -65,8 +65,8 @@ function App() {
         <section className="hero mx-auto grid w-full max-w-[1440px] items-center gap-12 px-5 pb-24 pt-12 sm:px-8 md:grid-cols-[0.9fr_1.1fr] md:gap-8 md:py-20 lg:px-12">
           <div className="hero-copy">
             <h1 className="display-title">
-              <span>Ontology design</span>
-              <span>in plain YAML</span>
+              <span>Tests for what</span>
+              <span>your data means</span>
             </h1>
             <p className="hero-lead">
               Define a domain schema once. Check it with the Rust core, then export formats and types your tools can use.
@@ -198,7 +198,7 @@ function App() {
           <img alt="" className="brand-mark" height="30" src={latticeMark} width="30" />
           <span>Lattice</span>
         </a>
-        <p>Ontology design in plain YAML.</p>
+        <p>Tests for what your data means.</p>
         <div className="footer-links">
           <a href={github + "/blob/main/LICENSE"}>MIT License</a>
           <a href={github} rel="noreferrer" target="_blank">GitHub</a>
