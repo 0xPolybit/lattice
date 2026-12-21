@@ -1,6 +1,6 @@
 [package]
 name = "lattice-ontology"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2021"
 license = "MIT"
 description = "Tests for what your data means: check plain-YAML data designs against your records, and run the same checks as the Lattice command line."

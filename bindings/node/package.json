@@ -1,6 +1,6 @@
 {
   "name": "lattice-ontology",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Check plain-YAML data designs against your records and run the same tests as the Lattice command line.",
   "license": "MIT",
   "main": "index.js",

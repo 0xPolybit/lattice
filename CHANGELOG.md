@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.1.1
+
+- Polish the first-run path: clearer missing-file messages that name the file and fix, ignored example caches, and updated roadmap status.
+- Run competency questions from the shared library and language bindings: `Project.run_questions()` in Rust and Python and `Project.runQuestions()` in Node, with the same report as `lattice test`.
+- Speed up competency questions in `lattice test` and the read-only MCP `run_questions` tool, `show-record` lookups, large imports, and drafting. Add the command benchmark suite and run it with a time limit in the local check.
+- Split the documentation index into current guides, background, and history, and redesign the website with a `/docs/` section rendered from `docs/` and a GitHub Pages workflow.
+
 ## Unreleased
 
 - Rehearse a compiler-free Windows x64 CLI install from a checksummed GitHub release archive.
