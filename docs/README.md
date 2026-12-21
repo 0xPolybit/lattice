@@ -55,6 +55,7 @@ For implementation progress, the Phase 03 verification record, and remaining ext
 43. [34 · File-based projects and agent interfaces](34-file-based-projects-and-agents.md)
 44. [35 · Ontology impact reports](35-ontology-impact.md)
 45. [36 · Catch a changed answer in the shop](36-shop-quickstart.md)
+46. [37 · Lattice compared with HelixDB and Helix Foundry](37-helix-comparison.md)
 
 ## Conventions
 
