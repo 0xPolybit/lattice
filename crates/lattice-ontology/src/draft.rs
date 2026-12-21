@@ -96,6 +96,7 @@ struct Evaluation {
     class_candidate_count: usize,
     accepted_proposals: Vec<AcceptedProposal>,
     rejected: Vec<Rejected>,
+    questions: Vec<String>,
     ontology: Option<String>,
     classes: usize,
     attributes: usize,
@@ -112,6 +113,8 @@ struct Candidate {
     type_conflict: bool,
     /// Set for table structure, whose one document is enough support.
     structural: bool,
+    /// A question for a person to confirm, with the drafter's recommended answer: accept.
+    question: Option<String>,
     documents: BTreeSet<String>,
     evidence: Vec<Evidence>,
     evidence_keys: HashSet<(String, usize, String)>,
@@ -175,6 +178,7 @@ impl Candidate {
             ty: ty.map(str::to_string),
             type_conflict: false,
             structural: false,
+            question: None,
             documents: BTreeSet::new(),
             evidence: Vec::new(),
             evidence_keys: HashSet::new(),
@@ -303,6 +307,7 @@ fn evaluate_candidates(
     let mut accepted = Vec::new();
     let mut accepted_proposals = Vec::new();
     let mut rejected = Vec::new();
+    let mut questions = Vec::new();
     for candidate in candidates {
         let grounded = grounded_by_id.remove(&candidate.id).unwrap_or_default();
         let reason = rejection_reason(
@@ -320,6 +325,16 @@ fn evaluate_candidates(
                 evidence: grounded,
             });
         } else {
+            if let Some(question) = &candidate.question {
+                questions.push(
+                    serde_json::json!({
+                        "proposal_id": candidate.id,
+                        "question": question,
+                        "recommended": "accept",
+                    })
+                    .to_string(),
+                );
+            }
             accepted_proposals.push(AcceptedProposal {
                 proposal,
                 evidence: grounded,
@@ -353,6 +368,7 @@ fn evaluate_candidates(
         class_candidate_count,
         accepted_proposals,
         rejected,
+        questions,
         ontology,
         classes,
         attributes,
@@ -458,6 +474,7 @@ where
     let relation_count = evaluated.relations;
     let rejected_count = evaluated.rejected.len();
     let ontology = evaluated.ontology;
+    let questions = evaluated.questions;
     let mut evidence = Vec::new();
     for accepted in &evaluated.accepted_proposals {
         for item in &accepted.evidence {
@@ -510,6 +527,7 @@ where
         ontology.as_deref(),
         &evidence,
         &rejected,
+        &questions,
         &report,
     )?;
     Ok(DraftSummary {
@@ -1336,6 +1354,7 @@ fn write_bundle(
     ontology: Option<&str>,
     evidence: &[String],
     rejected: &[String],
+    questions: &[String],
     report: &str,
 ) -> Result<(), DraftError> {
     check_output(output_path)?;
@@ -1355,6 +1374,7 @@ fn write_bundle(
     }
     write_jsonl(&temp.path.join("evidence.jsonl"), evidence)?;
     write_jsonl(&temp.path.join("rejected.jsonl"), rejected)?;
+    write_jsonl(&temp.path.join("questions.jsonl"), questions)?;
     write_file(&temp.path.join("report.md"), report.as_bytes())?;
 
     check_output(output_path)?;

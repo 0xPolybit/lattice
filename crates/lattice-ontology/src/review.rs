@@ -129,6 +129,7 @@ where
     let evidence_path = draft_dir.join("evidence.jsonl");
     let evidence = load_evidence(project_dir, &evidence_path)?;
     let proposals = make_proposals(&draft_schema, &evidence);
+    let questions = load_questions(&draft_dir.join("questions.jsonl"))?;
     if let Some(proposal) = proposals
         .iter()
         .find(|proposal| proposal.evidence.is_empty())
@@ -178,7 +179,7 @@ where
             ));
             continue;
         }
-        match choose(proposal, accept_all, input, &mut say)? {
+        match choose(proposal, None, accept_all, input, &mut say)? {
             Choice::Accept => {
                 updated = add::add_to_text_at(&ontology_path, &updated, &proposal.change)
                     .map_err(|error| ReviewError(format!("cannot apply {description}: {error}")))?;
@@ -245,7 +246,8 @@ where
                 ));
                 continue;
             }
-            match choose(proposal, accept_all, input, &mut say)? {
+            let question = relation_question(&proposal.change, &questions);
+            match choose(proposal, question, accept_all, input, &mut say)? {
                 Choice::Accept => {
                     updated = add::add_to_text_at(&ontology_path, &updated, &proposal.change)
                         .map_err(|error| {
@@ -319,6 +321,7 @@ enum Choice {
 
 fn choose<R, F>(
     proposal: &Proposal,
+    question: Option<&str>,
     accept_all: bool,
     input: &mut R,
     say: &mut F,
@@ -327,7 +330,7 @@ where
     R: BufRead,
     F: FnMut(&str),
 {
-    show_proposal(proposal, say);
+    show_proposal(proposal, question, say);
     if accept_all {
         return Ok(Choice::Accept);
     }
@@ -346,7 +349,7 @@ where
     }
 }
 
-fn show_proposal<F>(proposal: &Proposal, say: &mut F)
+fn show_proposal<F>(proposal: &Proposal, question: Option<&str>, say: &mut F)
 where
     F: FnMut(&str),
 {
@@ -355,6 +358,9 @@ where
         change_description(&proposal.change),
         proposal.support
     ));
+    if let Some(question) = question {
+        say(&format!("Question: {question} Recommended: accept.\n"));
+    }
     for evidence in proposal.evidence.iter().take(EVIDENCE_PREVIEW_COUNT) {
         say(&format!(
             "  {}:{}  \"{}\"\n",
@@ -367,6 +373,41 @@ where
             proposal.evidence.len() - EVIDENCE_PREVIEW_COUNT
         ));
     }
+}
+
+/// The question a relation card asks, if the draft asked one.
+fn relation_question<'a>(
+    change: &Change,
+    questions: &'a BTreeMap<String, String>,
+) -> Option<&'a str> {
+    let Change::Relation { class, spec } = change else {
+        return None;
+    };
+    questions
+        .get(&format!("relation:{class}:{}:{}", spec.name, spec.target))
+        .map(String::as_str)
+}
+
+#[derive(Deserialize)]
+struct QuestionLine {
+    proposal_id: String,
+    question: String,
+}
+
+/// The questions the draft asked, by proposal id. A draft without `questions.jsonl` asks none.
+fn load_questions(path: &Path) -> Result<BTreeMap<String, String>, ReviewError> {
+    let text = match std::fs::read_to_string(path) {
+        Ok(text) => text,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(BTreeMap::new()),
+        Err(error) => return Err(io_review_error(error)),
+    };
+    let mut questions = BTreeMap::new();
+    for line in text.lines().filter(|line| !line.trim().is_empty()) {
+        let item: QuestionLine = serde_json::from_str(line)
+            .map_err(|error| ReviewError(format!("cannot read '{}': {error}", path.display())))?;
+        questions.insert(item.proposal_id, item.question);
+    }
+    Ok(questions)
 }
 
 fn confirm<R: BufRead>(input: &mut R) -> Result<bool, ReviewError> {

@@ -43,14 +43,10 @@ pub(super) fn collect_table_candidates(
         let first = &table.columns[0];
         add_evidence(
             candidates,
-            structural(Candidate::new(
-                &format!("class:{class}"),
-                "class",
-                class,
+            table_candidate(
+                Candidate::new(&format!("class:{class}"), "class", class, None, None, None),
                 None,
-                None,
-                None,
-            )),
+            ),
             document,
             &first.quote,
             first.line,
@@ -60,34 +56,58 @@ pub(super) fn collect_table_candidates(
                 .name
                 .strip_suffix("_id")
                 .filter(|base| !base.is_empty());
-            let target = base
-                .map(names::to_camel_case)
-                .filter(|target| target != class && classes.contains(target.as_str()));
+            let (target, question) = match base.map(names::to_camel_case) {
+                Some(reference) if reference != class && classes.contains(reference.as_str()) => {
+                    (Some(reference), None)
+                }
+                Some(reference) if reference != class => {
+                    // A near miss such as `custumer_id` is probably a typo: keep it, and ask.
+                    match names::closest(&reference, classes.iter().copied())
+                        .filter(|near| *near != class)
+                    {
+                        Some(near) => (
+                            Some(near.to_string()),
+                            Some(format!(
+                                "Is {} on {class} a reference to {near}?",
+                                column.name
+                            )),
+                        ),
+                        None => (None, None),
+                    }
+                }
+                _ => (None, None),
+            };
             match (base, target) {
                 (Some(name), Some(target)) => add_evidence(
                     candidates,
-                    structural(Candidate::new(
-                        &format!("relation:{class}:{name}:{target}"),
-                        "relation",
-                        name,
-                        Some(class),
-                        Some(&target),
-                        None,
-                    )),
+                    table_candidate(
+                        Candidate::new(
+                            &format!("relation:{class}:{name}:{target}"),
+                            "relation",
+                            name,
+                            Some(class),
+                            Some(&target),
+                            None,
+                        ),
+                        question,
+                    ),
                     document,
                     &column.quote,
                     column.line,
                 ),
                 _ => add_evidence(
                     candidates,
-                    structural(Candidate::new(
-                        &format!("attribute:{class}:{}", column.name),
-                        "attribute",
-                        &column.name,
-                        Some(class),
+                    table_candidate(
+                        Candidate::new(
+                            &format!("attribute:{class}:{}", column.name),
+                            "attribute",
+                            &column.name,
+                            Some(class),
+                            None,
+                            Some(infer_type(&column.values)),
+                        ),
                         None,
-                        Some(infer_type(&column.values)),
-                    )),
+                    ),
                     document,
                     &column.quote,
                     column.line,
@@ -97,8 +117,9 @@ pub(super) fn collect_table_candidates(
     }
 }
 
-fn structural(mut candidate: Candidate) -> Candidate {
+fn table_candidate(mut candidate: Candidate, question: Option<String>) -> Candidate {
     candidate.structural = true;
+    candidate.question = question;
     candidate
 }
 

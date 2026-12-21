@@ -1,5 +1,6 @@
+use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 static NEXT: AtomicUsize = AtomicUsize::new(0);
@@ -128,4 +129,96 @@ fn table_cells_are_not_read_as_prose_classes() {
     assert!(ontology.contains("  Note:"), "{ontology}");
     assert!(!ontology.contains("MariaGarcia"), "{ontology}");
     assert!(!ontology.contains("Refunds"), "{ontology}");
+}
+
+fn run_with_input(dir: &Path, args: &[&str], input: &str) -> (i32, String, String) {
+    let mut child = Command::new(env!("CARGO_BIN_EXE_lattice"))
+        .args(args)
+        .current_dir(dir)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("lattice runs");
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(input.as_bytes())
+        .unwrap();
+    let output = child.wait_with_output().expect("lattice finishes");
+    (
+        output.status.code().unwrap_or(-1),
+        String::from_utf8_lossy(&output.stdout).into_owned(),
+        String::from_utf8_lossy(&output.stderr).into_owned(),
+    )
+}
+
+/// `custumer_id` is a typo for `customer_id`, so the draft keeps the relation and asks about it.
+fn near_miss_project(scratch: &Scratch) -> PathBuf {
+    let (code, stdout, stderr) = run(scratch.path(), &["init", "bookshop", "--template", "blank"]);
+    assert_eq!(code, 0, "{stdout}{stderr}");
+    let project = scratch.path().join("bookshop");
+    let data = project.join("data");
+    std::fs::create_dir_all(&data).unwrap();
+    std::fs::write(data.join("customers.csv"), "id,name\nc1,Ada Lovelace\n").unwrap();
+    std::fs::write(
+        data.join("orders.csv"),
+        "id,custumer_id,total\no1,c1,19.99\n",
+    )
+    .unwrap();
+    let (code, _, stderr) = run(&project, &["ingest", "data"]);
+    assert_eq!(code, 0, "{stderr}");
+    let (code, stdout, stderr) = run(&project, &["draft", "--min-support", "3"]);
+    assert_eq!(code, 0, "{stdout}{stderr}");
+    project
+}
+
+#[test]
+fn near_miss_references_are_asked_about_and_review_shows_the_recommendation() {
+    let scratch = Scratch::new();
+    let project = near_miss_project(&scratch);
+
+    let questions = std::fs::read_to_string(project.join("draft/questions.jsonl")).unwrap();
+    assert!(
+        questions.contains("Is custumer_id on Order a reference to Customer?"),
+        "{questions}"
+    );
+    assert!(
+        questions.contains("relation:Order:custumer:Customer"),
+        "{questions}"
+    );
+    assert!(
+        questions.contains("\"recommended\":\"accept\""),
+        "{questions}"
+    );
+    let draft = std::fs::read_to_string(project.join("draft/ontology.yaml")).unwrap();
+    assert!(draft.contains("custumer: {to: Customer}"), "{draft}");
+
+    // Accept both classes, then reject every member card, so the relation is left out.
+    let input = format!("a\na\n{}", "r\n".repeat(12));
+    let (code, stdout, stderr) = run_with_input(&project, &["review", "draft/"], &input);
+    assert_eq!(code, 0, "{stdout}{stderr}");
+    assert!(
+        stdout.contains(
+            "Question: Is custumer_id on Order a reference to Customer? Recommended: accept."
+        ),
+        "{stdout}"
+    );
+    let ontology = std::fs::read_to_string(project.join("ontology.yaml")).unwrap();
+    assert!(!ontology.contains("custumer"), "{ontology}");
+}
+
+#[test]
+fn accepting_a_near_miss_question_adds_the_relation() {
+    let scratch = Scratch::new();
+    let project = near_miss_project(&scratch);
+
+    let (code, stdout, stderr) =
+        run_with_input(&project, &["review", "draft/", "--accept-all"], "y\n");
+    assert_eq!(code, 0, "{stdout}{stderr}");
+    let ontology = std::fs::read_to_string(project.join("ontology.yaml")).unwrap();
+    assert!(ontology.contains("custumer"), "{ontology}");
+    let (code, stdout, stderr) = run(&project, &["check"]);
+    assert_eq!(code, 0, "{stdout}{stderr}");
 }
