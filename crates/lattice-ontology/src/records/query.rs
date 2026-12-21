@@ -860,7 +860,10 @@ fn matching_targets<'a>(
         .collect()
 }
 
-fn query_record(record: &Record, followed: BTreeMap<String, Vec<FollowedRecord>>) -> QueryRecord {
+pub(super) fn query_record(
+    record: &Record,
+    followed: BTreeMap<String, Vec<FollowedRecord>>,
+) -> QueryRecord {
     QueryRecord {
         class: record.class.clone(),
         id: record.id.clone(),
