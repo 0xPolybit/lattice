@@ -47,15 +47,19 @@ impl Tool {
 
     fn description(self) -> &'static str {
         match self {
-            Tool::ListSchema => "List the classes and enums in ontology.yaml in project order.",
+            Tool::ListSchema => {
+                "List the classes and enums in ontology.yaml in project order. Read-only; changes nothing."
+            }
             Tool::ShowSchema => "Show the whole design or one class as plain text.",
             Tool::CheckSchema => {
                 "Check ontology.yaml and return validity, counts, a summary, and rendered findings."
             }
-            Tool::QueryRecords => "Query records from the project data logs as JSON.",
+            Tool::QueryRecords => {
+                "Query records from the project data logs as JSON rows. Read-only; changes nothing."
+            }
             Tool::ExportSchema => "Return ontology.yaml in one supported export format.",
             Tool::DraftProposals => {
-                "Compute heuristic ontology proposals from the project source documents."
+                "Return heuristic ontology proposals from the project source documents as JSON. Read-only; nothing is added to ontology.yaml."
             }
             Tool::RunQuestions => {
                 "Run the project's competency-questions.json against its records and report each question as pass or fail, with expected and actual rows."

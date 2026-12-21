@@ -50,6 +50,21 @@ pub(crate) struct RecordIndex {
 }
 
 impl RecordIndex {
+    /// Read the cached index when it already exists and matches the current project; never builds one.
+    pub(super) fn load_if_current(
+        project_dir: &Path,
+        schema: &Schema,
+    ) -> Result<Option<(RecordIndex, File)>, RecordError> {
+        let cache_path = project_dir.join(".lattice").join("records-index.bin");
+        let read_lock = super::store::project_lock(project_dir, false)?;
+        let fingerprint = project_fingerprint(project_dir, schema)?;
+        let loaded = read_cached_index(&cache_path, fingerprint)
+            .ok()
+            .flatten()
+            .map(|index| (index, read_lock));
+        Ok(loaded)
+    }
+
     pub(super) fn load_or_build(
         project_dir: &Path,
         schema: &Schema,

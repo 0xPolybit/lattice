@@ -1,6 +1,6 @@
 # 10 · Install and distribution
 
-> **Status.** The [v0.1.0 Windows x64 CLI](https://github.com/0xPolybit/lattice/releases/tag/v0.1.0) is available as a prebuilt download. The CLI and bindings also build from source. Registry packages are planned.
+> **Status.** The [v0.1.1 Windows x64 CLI](https://github.com/0xPolybit/lattice/releases/tag/v0.1.1) is available as a prebuilt download. The CLI and bindings also build from source. Registry packages are planned.
 
 The Windows installer sets up the CLI for your user account. The checkout builds the Rust CLI and the Python and Node bindings from source.
 
@@ -28,13 +28,13 @@ The library packages are named:
 
 ## Windows x64 release installer
 
-Run this in PowerShell to install the v0.1.0 CLI for your user account.
+Run this in PowerShell to install the v0.1.1 CLI for your user account.
 
 ```powershell
-& ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/0xPolybit/lattice/v0.1.0/scripts/install-windows.ps1'))) -Version v0.1.0
+& ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/0xPolybit/lattice/v0.1.1/scripts/install-windows.ps1'))) -Version v0.1.1
 ```
 
-The versioned command downloads the ZIP and its SHA-256 checksum from the same release. It verifies the archive and CLI version before copying the executable into your local app data and adding its directory to your user PATH. You can inspect the [versioned installer source](https://github.com/0xPolybit/lattice/blob/v0.1.0/scripts/install-windows.ps1) or download and verify the ZIP manually from the [release page](https://github.com/0xPolybit/lattice/releases/tag/v0.1.0).
+The versioned command downloads the ZIP and its SHA-256 checksum from the same release. It verifies the archive and CLI version before copying the executable into your local app data and adding its directory to your user PATH. You can inspect the [versioned installer source](https://github.com/0xPolybit/lattice/blob/v0.1.1/scripts/install-windows.ps1) or download and verify the ZIP manually from the [release page](https://github.com/0xPolybit/lattice/releases/tag/v0.1.1).
 
 A matching version tag builds and tests the archive, then creates a draft GitHub release with the changelog. The owner can review the draft and publish it after the launch gates are met. See the [release workflow](../.github/workflows/windows-cli-release.yml).
 

@@ -1,7 +1,7 @@
 {
   "name": "lattice-ontology",
-  "version": "0.1.0",
-  "description": "Read, check, query, change, and export ontology designs written in plain YAML, with the same results as the lattice command.",
+  "version": "0.1.1",
+  "description": "Check plain-YAML data designs against your records and run the same tests as the Lattice command line.",
   "license": "MIT",
   "main": "index.js",
   "types": "index.d.ts",

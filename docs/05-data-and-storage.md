@@ -131,6 +131,23 @@ On the Phase 1 benchmark machine, a selective equality query over one million op
 
 - Writing one thousand records per second through the Python library is deferred until the bindings expose record writes. Phase 1 exposes record queries in the language bindings and writes through the CLI.
 
+### Command timings
+
+Measured on the same Windows 11 machine and release binary as the Phase 1 benchmark above. The generated project has 200,000 `Item` records in a 27,958,000-byte JSONL log with three required attributes, including one unique string. Each command ran once to warm derived files and then three timed runs; the table shows median wall time and the highest peak working set across the timed runs. The impact report time includes the Python script and the commands it runs.
+
+| Command (200,000 records) | Before this pass | After this pass |
+|---|---|---|
+| `check` | 0.012 s · 7 MB | 0.013 s · 7 MB |
+| `check-data` | 0.939 s · 362 MB | 1.031 s · 362 MB |
+| `import` (200,000 rows) | 4.283 s · 1409 MB | 4.203 s · 1185 MB |
+| `query` (`code=...`, replay) | 0.797 s · 358 MB | 0.835 s · 358 MB |
+| `test` (4 questions) | 3.203 s · 363 MB | 1.315 s · 388 MB |
+| `show-record` | 1.025 s · 561 MB | 0.075 s · 36 MB |
+| Impact report | 11.271 s · 18 MB | 5.911 s · 18 MB |
+| MCP `run_questions` (4 questions) | 3.137 s · 362 MB | 1.177 s · 364 MB |
+
+On the 7-record shop example every command finished in 0.25 s or less after the pass; the slowest was the impact report at 0.246 s, and peak working set was at most 18 MB. The unchanged `check-data`, `query`, and import times are within run-to-run variation on this machine. The speed-ups reuse one record snapshot across competency questions, load records once for MCP `run_questions`, look up one record through an existing index in `show-record`, and consume imported rows instead of cloning them. These numbers describe one machine and one synthetic project, not a guarantee; see [Phase 1 benchmark](phase1-benchmark.md#v011-command-benchmark).
+
 Each measurement records the hardware, the size of the data, and the version of the tool.
 
 ### Import size and speed

@@ -27,6 +27,8 @@ The methods throw an `Error` whose `code` says what refused the call:
 Record queries are available on a `Project.open` instance. Filters use `field=value`, `field~text`, or comparisons such as `age>=18`; `follow` includes one level of related records, and `asOf` takes an RFC 3339 timestamp.
 Query results use JavaScript property names such as `validFrom`, `validTo`, and `updatedAt`. The generated TypeScript declarations describe the query options and result shape.
 
+`runQuestions()` runs the competency questions in `competency-questions.json` beside the design, as `lattice test` does, and returns `{ passed, questions }`. Each question has its `number` from 1, `question`, `passed`, and the `expected` and `actual` rows. It needs a design opened from a file or folder; `Project.fromText` has no question file to read.
+
 The package also installs the `lattice` command, with the same commands and exit codes as the Rust binary. `runCli(args, { stdout, stderr })` runs the command in the current process and returns its exit code. The two callbacks receive the output in the order the command wrote it, and when they are not given the output goes to the process's own streams.
 
 ## Build and test

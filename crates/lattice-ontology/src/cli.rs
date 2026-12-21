@@ -730,6 +730,10 @@ fn check(path: &Path, console: &mut Console<'_>) -> u8 {
     } else {
         path.to_path_buf()
     };
+    if !file.exists() {
+        warn_missing_design(path, &file, console);
+        return 2;
+    }
     let loaded = match load_file(&file) {
         Ok(loaded) => loaded,
         Err(error) => {
@@ -975,6 +979,21 @@ fn diff_designs(old: &Path, new: &Path, fail_on_breaking: bool, console: &mut Co
     }
 }
 
+/// A folder with no ontology.yaml gets the fix; a named file that is missing keeps the plain read error.
+fn warn_missing_design(path: &Path, file: &Path, console: &mut Console<'_>) {
+    if path.is_dir() {
+        console.warn_line(format!(
+            "lattice: no {} here. Run this inside a project folder, or create one with `lattice init <folder>`.",
+            file.display()
+        ));
+    } else {
+        console.warn_line(format!(
+            "lattice: cannot read {}: no such file",
+            file.display()
+        ));
+    }
+}
+
 /// Reads a design: the file, or the ontology.yaml in the folder. A design with errors is printed as `check` prints
 /// it, and exit code 1 is returned. A file that cannot be read is exit code 2.
 fn read_design(path: &Path, console: &mut Console<'_>) -> Result<Schema, u8> {
@@ -983,6 +1002,10 @@ fn read_design(path: &Path, console: &mut Console<'_>) -> Result<Schema, u8> {
     } else {
         path.to_path_buf()
     };
+    if !file.exists() {
+        warn_missing_design(path, &file, console);
+        return Err(2);
+    }
     let loaded = match load_file(&file) {
         Ok(loaded) => loaded,
         Err(error) => {

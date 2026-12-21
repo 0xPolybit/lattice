@@ -54,6 +54,8 @@ export declare class Project {
   classInfo(name: string): ClassInfo
   /** Query records stored beside this project's schema. */
   queryRecords(className: string, options?: RecordQueryOptions | undefined | null): Array<RecordQueryResult>
+  /** Runs the competency questions in `competency-questions.json` beside the design, as `lattice test` does. */
+  runQuestions(): QuestionReport
   /** The differences from this design to `other`. Both designs must have no errors. */
   diff(other: Project): Array<DesignChange>
   /**
@@ -166,6 +168,21 @@ export interface FollowedQueryResult {
   validFrom: string | null
   validTo: string | null
   updatedAt: string
+}
+
+/** The outcome of every competency question. `passed` is true only when all of them pass. */
+export interface QuestionReport {
+  passed: boolean
+  questions: Array<QuestionResult>
+}
+
+/** One question: its number from 1, its text, whether it passed, and the expected and actual rows. */
+export interface QuestionResult {
+  number: number
+  question: string
+  passed: boolean
+  expected: any
+  actual: any
 }
 
 /** Filters and relation targets to include in a record query. */

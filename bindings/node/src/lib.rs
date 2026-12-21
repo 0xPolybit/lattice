@@ -326,6 +326,29 @@ impl Project {
         Ok(records.into_iter().map(query_record_js).collect())
     }
 
+    /// Runs the competency questions in `competency-questions.json` beside the design, as `lattice test` does.
+    #[napi]
+    pub fn run_questions(&self, env: Env) -> Result<QuestionReport> {
+        let report = self
+            .inner
+            .run_questions()
+            .map_err(|error| project_error(&env, error))?;
+        Ok(QuestionReport {
+            passed: report.passed,
+            questions: report
+                .questions
+                .into_iter()
+                .map(|question| QuestionResult {
+                    number: question.number as u32,
+                    question: question.question,
+                    passed: question.passed,
+                    expected: question.expected,
+                    actual: question.actual,
+                })
+                .collect(),
+        })
+    }
+
     /// The differences from this design to `other`. Both designs must have no errors.
     #[napi]
     pub fn diff(&self, env: Env, other: &Project) -> Result<Vec<DesignChange>> {
@@ -650,4 +673,21 @@ fn open_error(env: &Env, error: OpenError) -> Error {
             throw(env, file_code(source.kind()), &message, None)
         }
     }
+}
+
+/// The outcome of every competency question. `passed` is true only when all of them pass.
+#[napi(object)]
+pub struct QuestionReport {
+    pub passed: bool,
+    pub questions: Vec<QuestionResult>,
+}
+
+/// One question: its number from 1, its text, whether it passed, and the expected and actual rows.
+#[napi(object)]
+pub struct QuestionResult {
+    pub number: u32,
+    pub question: String,
+    pub passed: bool,
+    pub expected: serde_json::Value,
+    pub actual: serde_json::Value,
 }

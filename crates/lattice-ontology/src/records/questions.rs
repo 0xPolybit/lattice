@@ -1,13 +1,15 @@
 //! Competency questions: saved record queries whose rows must match expected values.
 //! The `lattice test` command and the read-only MCP tool both run them through here.
 
+use std::collections::BTreeMap;
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::{
-    query_records_read_only, query_records_with_accelerator, Accelerator, QueryOptions, RecordError,
+    load_project_records, query_records_from_snapshot, query_records_with_cached_snapshot,
+    Accelerator, QueryOptions, QueryRecord, RecordError, Replay,
 };
 use crate::schema::Schema;
 
@@ -50,46 +52,115 @@ pub(crate) fn read_suite(path: &Path) -> Result<QuestionSuite, String> {
 }
 
 #[derive(Serialize)]
-pub(crate) struct QuestionResult {
-    pub(crate) number: usize,
-    pub(crate) question: String,
-    pub(crate) passed: bool,
-    pub(crate) expected: Value,
-    pub(crate) actual: Value,
+pub struct QuestionResult {
+    pub number: usize,
+    pub question: String,
+    pub passed: bool,
+    pub expected: Value,
+    pub actual: Value,
 }
 
-/// Runs one question. `None` reads the logs only; `Some` uses the given accelerator, as `lattice test` does.
+/// Every question's outcome. `passed` is true only when all questions pass.
+#[derive(Serialize)]
+pub struct QuestionReport {
+    pub passed: bool,
+    pub questions: Vec<QuestionResult>,
+}
+
+/// Runs the suite in `file` in order. `None` loads the logs once and reads only, which MCP needs;
+/// `Some` uses the accelerator per question, as `lattice test` does.
+pub(crate) fn run_suite(
+    project_dir: &Path,
+    schema: &Schema,
+    file: &Path,
+    accelerator: Option<Accelerator>,
+) -> Result<QuestionReport, String> {
+    let suite = read_suite(file)?;
+    let mut questions = Vec::new();
+    match accelerator {
+        None => {
+            let snapshot = load_project_records(project_dir, schema, None)
+                .map_err(|error| format!("question 1 could not run: {error}"))?;
+            for (index, item) in suite.questions.into_iter().enumerate() {
+                let result = run_question_in_snapshot(schema, &snapshot, index + 1, item)
+                    .map_err(|error| format!("question {} could not run: {error}", index + 1))?;
+                questions.push(result);
+            }
+        }
+        Some(accelerator) => {
+            let mut snapshot = None;
+            for (index, item) in suite.questions.into_iter().enumerate() {
+                let result = run_question(
+                    project_dir,
+                    schema,
+                    index + 1,
+                    item,
+                    accelerator,
+                    &mut snapshot,
+                )
+                .map_err(|error| format!("question {} could not run: {error}", index + 1))?;
+                questions.push(result);
+            }
+        }
+    }
+    Ok(QuestionReport {
+        passed: questions.iter().all(|question| question.passed),
+        questions,
+    })
+}
+
+/// Runs one question against a snapshot that was already loaded.
+fn run_question_in_snapshot(
+    schema: &Schema,
+    snapshot: &BTreeMap<String, Replay>,
+    number: usize,
+    item: Question,
+) -> Result<QuestionResult, RecordError> {
+    let options = QueryOptions {
+        filters: item.query.filters.clone(),
+        follow: item.query.follow.clone(),
+        as_of: None,
+    };
+    let rows = query_records_from_snapshot(snapshot, schema, &item.query.class, &options)?;
+    Ok(question_outcome(number, item, rows))
+}
+
+/// Runs one question with `accelerator`, reusing `snapshot` across calls when the index cannot
+/// serve it, as `lattice test` does.
 pub(crate) fn run_question(
     project_dir: &Path,
     schema: &Schema,
     number: usize,
     item: Question,
-    accelerator: Option<Accelerator>,
+    accelerator: Accelerator,
+    snapshot: &mut Option<BTreeMap<String, Replay>>,
 ) -> Result<QuestionResult, RecordError> {
     let options = QueryOptions {
-        filters: item.query.filters,
-        follow: item.query.follow,
+        filters: item.query.filters.clone(),
+        follow: item.query.follow.clone(),
         as_of: None,
     };
-    let rows = match accelerator {
-        Some(accelerator) => query_records_with_accelerator(
-            project_dir,
-            schema,
-            &item.query.class,
-            &options,
-            accelerator,
-        )?,
-        None => query_records_read_only(project_dir, schema, &item.query.class, &options)?,
-    };
+    let rows = query_records_with_cached_snapshot(
+        project_dir,
+        schema,
+        &item.query.class,
+        &options,
+        accelerator,
+        snapshot,
+    )?;
+    Ok(question_outcome(number, item, rows))
+}
+
+fn question_outcome(number: usize, item: Question, rows: Vec<QueryRecord>) -> QuestionResult {
     let actual = serde_json::to_value(rows).expect("query records serialize");
     let expected = Value::Array(item.expected);
-    Ok(QuestionResult {
+    QuestionResult {
         number,
         question: item.question,
         passed: question_matches(&actual, &expected),
         expected,
         actual,
-    })
+    }
 }
 
 fn question_matches(actual: &Value, expected: &Value) -> bool {

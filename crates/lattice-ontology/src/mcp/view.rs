@@ -8,18 +8,12 @@ use serde::Serialize;
 
 use crate::export::Format;
 use crate::project::{Project, ProjectError};
-use crate::records::{read_suite, run_question, QueryOptions, QuestionResult, QUESTION_FILE};
+use crate::records::{run_suite, QueryOptions, QUESTION_FILE};
 use crate::report::{render, summary};
 use crate::Severity;
 
 const PROJECT_FILE: &str = "ontology.yaml";
 const PROJECT_DIR: &str = ".";
-
-#[derive(Serialize)]
-struct QuestionReport {
-    passed: bool,
-    questions: Vec<QuestionResult>,
-}
 
 #[derive(Serialize)]
 struct SchemaListing {
@@ -120,17 +114,12 @@ impl ProjectView {
         let Some(schema) = project.schema() else {
             return Err(ProjectError::Invalid(project.report().clone()).to_string());
         };
-        let suite = read_suite(Path::new(QUESTION_FILE))?;
-        let mut questions = Vec::new();
-        for (index, item) in suite.questions.into_iter().enumerate() {
-            let result = run_question(Path::new(PROJECT_DIR), schema, index + 1, item, None)
-                .map_err(|error| format!("question {} could not run: {error}", index + 1))?;
-            questions.push(result);
-        }
-        encode(&QuestionReport {
-            passed: questions.iter().all(|question| question.passed),
-            questions,
-        })
+        encode(&run_suite(
+            Path::new(PROJECT_DIR),
+            schema,
+            Path::new(QUESTION_FILE),
+            None,
+        )?)
     }
 }
 

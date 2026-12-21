@@ -5,3 +5,5 @@ target/
 /.tools/
 /.venv-linkml/
 /.venv-python/
+# Derived caches from running the examples
+examples/*/.lattice/

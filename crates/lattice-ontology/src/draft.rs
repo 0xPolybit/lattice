@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fmt;
-use std::io::{self, BufRead};
+use std::io::{self, BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
@@ -233,9 +233,24 @@ pub(crate) struct DraftSummary {
 
 fn load_documents(project_dir: &Path) -> Result<(PathBuf, Vec<Document>), DraftError> {
     let ingest_path = project_dir.join(".lattice/ingest/documents.jsonl");
-    let input_text = std::fs::read_to_string(&ingest_path)
+    let file = std::fs::File::open(&ingest_path)
         .map_err(|source| error(&ingest_path, format!("cannot read documents: {source}")))?;
-    let documents = parse_documents(&ingest_path, &input_text)?;
+    let mut documents = Vec::new();
+    let mut document_ids = BTreeSet::new();
+    for (index, line) in BufReader::new(file).lines().enumerate() {
+        let line =
+            line.map_err(|source| error(&ingest_path, format!("cannot read documents: {source}")))?;
+        push_document(
+            &ingest_path,
+            &line,
+            index,
+            &mut documents,
+            &mut document_ids,
+        )?;
+    }
+    if documents.is_empty() {
+        return Err(error(&ingest_path, "no ingested documents were found"));
+    }
     Ok((ingest_path, documents))
 }
 
@@ -699,38 +714,50 @@ pub(crate) struct Rejected {
     evidence: Vec<Evidence>,
 }
 
+#[cfg(test)]
 fn parse_documents(path: &Path, input: &str) -> Result<Vec<Document>, DraftError> {
     let mut documents = Vec::new();
     let mut document_ids = BTreeSet::new();
     for (index, line) in input.lines().enumerate() {
-        let mut document: Document = serde_json::from_str(line).map_err(|source| {
-            error(
-                path,
-                format!("line {} is invalid JSON: {source}", index + 1),
-            )
-        })?;
-        if document.id.is_empty() || document.source.is_empty() {
-            return Err(error(
-                path,
-                format!(
-                    "line {} must have non-empty id and source fields",
-                    index + 1
-                ),
-            ));
-        }
-        if !document_ids.insert(document.id.clone()) {
-            return Err(error(
-                path,
-                format!("line {} repeats document id '{}'", index + 1, document.id),
-            ));
-        }
-        document.line_starts = line_starts(&document.text);
-        documents.push(document);
+        push_document(path, line, index, &mut documents, &mut document_ids)?;
     }
     if documents.is_empty() {
         return Err(error(path, "no ingested documents were found"));
     }
     Ok(documents)
+}
+
+fn push_document(
+    path: &Path,
+    line: &str,
+    index: usize,
+    documents: &mut Vec<Document>,
+    document_ids: &mut BTreeSet<String>,
+) -> Result<(), DraftError> {
+    let mut document: Document = serde_json::from_str(line).map_err(|source| {
+        error(
+            path,
+            format!("line {} is invalid JSON: {source}", index + 1),
+        )
+    })?;
+    if document.id.is_empty() || document.source.is_empty() {
+        return Err(error(
+            path,
+            format!(
+                "line {} must have non-empty id and source fields",
+                index + 1
+            ),
+        ));
+    }
+    if !document_ids.insert(document.id.clone()) {
+        return Err(error(
+            path,
+            format!("line {} repeats document id '{}'", index + 1, document.id),
+        ));
+    }
+    document.line_starts = line_starts(&document.text);
+    documents.push(document);
+    Ok(())
 }
 
 fn collect_candidates(

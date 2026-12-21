@@ -203,3 +203,7 @@ Run `lattice test` in a project containing `competency-questions.json`, or pass 
 The query runs against the current project records. Expected objects select the fields to compare. Arrays require the same length and order as query results, including followed records. A mismatch prints expected and actual results and exits 1. Invalid questions or query errors exit 1, and file or storage errors exit 2. The query may create the normal derived record index.
 
 Use `lattice test --question-numbers` to report each outcome by its position in the question file, starting at 1. This omits question text and record values from the outcome lines. The [pull request impact report](35-ontology-impact.md) uses those numbers in shared reports.
+
+### Competency questions in libraries
+
+Python's `Project.run_questions()`, Node's `Project.runQuestions()`, and Rust's `Project::run_questions()` run the same questions as `lattice test` for a design opened from a file or folder, using the same index. They return a report with `passed` (true only when every question passes) and `questions` in file order, each with `number`, `question`, `passed`, `expected`, and `actual`. A missing or invalid question file or a question that cannot run is an error whose message names the file or question. Python returns dictionaries, Node returns the object described in `index.d.ts`, and Rust returns `QuestionReport`. `from_text` / `fromText` has no folder beside the design, so it cannot run questions.

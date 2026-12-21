@@ -133,3 +133,43 @@ fn show_record_json_includes_the_links() {
     assert_eq!(value["linked_from"][0]["class"], "Order");
     assert_eq!(value["linked_from"][0]["relation"], "customer");
 }
+
+#[test]
+fn show_record_uses_an_existing_index_and_does_not_build_one() {
+    let scratch = Scratch::new();
+    let project = shop(&scratch);
+    let index = project.join(".lattice").join("records-index.bin");
+
+    let (code, before, stderr) = run(
+        &project,
+        &["show-record", "Order", "o1", "--format", "json"],
+    );
+    assert_eq!(code, 0, "{before}{stderr}");
+    assert!(
+        !index.exists(),
+        "show-record must not build the query index"
+    );
+
+    let (code, _, stderr) = run(
+        &project,
+        &[
+            "query",
+            "Order",
+            "--where",
+            "status=paid",
+            "--format",
+            "json",
+        ],
+    );
+    assert_eq!(code, 0, "{stderr}");
+    assert!(index.is_file(), "the equality query builds the index");
+
+    let (code, after, stderr) = run(
+        &project,
+        &["show-record", "Order", "o1", "--format", "json"],
+    );
+    assert_eq!(code, 0, "{after}{stderr}");
+    assert_eq!(after, before);
+    let (code, _, _) = run(&project, &["show-record", "Order", "nope"]);
+    assert_eq!(code, 1);
+}
