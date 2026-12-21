@@ -26,10 +26,10 @@ Features that exist but stop short of the workflow above.
 
 - [ ] **Drafting from more than text.** `draft` reads text documents only. It should also read the columns and sample rows of a CSV or JSON file, so a draft can propose classes, keys, and mappings from tabular data.
 - [ ] **Asking before guessing.** When `draft` is unsure, for example whether `pending` and `waiting` mean the same thing, it should write a multiple-choice question with a recommended answer to the draft bundle, and `review` should ask it first.
-- [ ] **Better review.** `review` is a terminal prompt with up to three quotes per proposal. Order proposals by how many records each one affects, show where each quote sits in its document, and keep a record of rejected proposals so they don't return.
-- [ ] **More document formats.** Add Parquet, WebVTT transcripts, and JSON Lines tables to `ingest`.
-- [ ] **A way to look at records.** `lattice show` and the Markdown export cover the schema only. A local, read-only record browser would help people check what a draft produced.
-- [ ] **Importing several sources.** `lattice import` takes one file at a time. Support a project-level import list so a refresh runs the same files in the same order.
+- [x] **Better review.** `review` is a terminal prompt with up to three quotes per proposal. Order proposals by how many records each one affects, show where each quote sits in its document, and keep a record of rejected proposals so they don't return.
+- [ ] **More document formats.** Add Parquet, WebVTT transcripts, and JSON Lines tables to `ingest`. WebVTT and JSON Lines are done; Parquet is still open.
+- [x] **A way to look at records.** `lattice show` and the Markdown export cover the schema only. A local, read-only record browser would help people check what a draft produced.
+- [x] **Importing several sources.** `lattice import` takes one file at a time. Support a project-level import list so a refresh runs the same files in the same order.
 - [ ] **Published packages.** The Python and Node bindings exist but aren't published, and only a Windows x64 CLI is released. Add macOS and Linux builds, then PyPI and npm packages.
 
 ## 3. What to add
