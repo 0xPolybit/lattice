@@ -1644,3 +1644,60 @@ fn forget_confirms_lists_the_file_and_removes_only_the_selected_record_history()
     assert_eq!(std::fs::read(&log).unwrap(), before_missing);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn import_unique_checks_follow_records_that_change_or_already_exist() {
+    let dir = shop_copy("import-unique-index");
+    let (code, out, err) = run_in(
+        &dir,
+        &[
+            "add",
+            "record",
+            "Customer",
+            "c-1",
+            "--attrs",
+            r#"{"name":"Ada Lovelace","email":"ada@example.org"}"#,
+        ],
+    );
+    assert_eq!(code, 0, "{out}{err}");
+
+    // c-1 gives up ada@example.org, so c-2 may take it in the same batch.
+    std::fs::write(
+        dir.join("customers.csv"),
+        "id,name,email\nc-1,Ada,grace@example.org\nc-2,Grace,ada@example.org\n",
+    )
+    .unwrap();
+    let (code, out, err) = run_in(
+        &dir,
+        &[
+            "import",
+            "customers.csv",
+            "--as",
+            "Customer",
+            "--id-column",
+            "id",
+        ],
+    );
+    assert_eq!(code, 0, "{out}{err}");
+
+    // grace@example.org is now held by c-1, so a new record cannot take it.
+    std::fs::write(
+        dir.join("more.csv"),
+        "id,name,email\nc-3,Hopper,grace@example.org\n",
+    )
+    .unwrap();
+    let (code, out, err) = run_in(
+        &dir,
+        &[
+            "import",
+            "more.csv",
+            "--as",
+            "Customer",
+            "--id-column",
+            "id",
+        ],
+    );
+    assert_eq!(code, 1, "{out}{err}");
+    assert!(err.contains("unique attribute 'email'"), "{err}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
