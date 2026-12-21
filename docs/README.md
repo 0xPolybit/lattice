@@ -57,6 +57,7 @@ For implementation progress, the Phase 03 verification record, and remaining ext
 45. [36 · Catch a changed answer in the shop](36-shop-quickstart.md)
 46. [37 · Foundry roadmap](37-foundry-roadmap.md)
 47. [38 · Positioning plan](38-positioning-plan.md)
+48. [39 · v0.1.1 plan](39-v0.1.1-plan.md)
 
 ## Conventions
 
