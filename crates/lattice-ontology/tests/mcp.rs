@@ -342,7 +342,7 @@ fn protocol_handshake_lists_tools_and_reports_standard_errors() {
     assert_eq!(initialized["serverInfo"]["name"], "lattice");
     assert_eq!(responses[1]["result"], json!({}));
     let tools = responses[2]["result"]["tools"].as_array().unwrap();
-    assert_eq!(tools.len(), 6);
+    assert_eq!(tools.len(), 7);
     for tool in tools {
         assert!(tool["name"].is_string());
         assert!(tool["description"]
@@ -396,7 +396,7 @@ fn protocol_handshake_lists_tools_and_reports_standard_errors() {
 }
 
 #[test]
-fn tools_list_is_the_exact_six_tool_read_only_allowlist() {
+fn tools_list_is_the_exact_seven_tool_read_only_allowlist() {
     let input = format!(
         "{}\n",
         serde_json::to_string(&request(1, "tools/list", json!({}))).unwrap()
@@ -418,7 +418,8 @@ fn tools_list_is_the_exact_six_tool_read_only_allowlist() {
             "check_schema",
             "query_records",
             "export_schema",
-            "draft_proposals"
+            "draft_proposals",
+            "run_questions"
         ]
     );
     for tool in tools {
@@ -683,7 +684,7 @@ fn mcp_sources_cannot_reach_write_model_review_or_lock_apis() {
         );
     }
     assert!(tools.contains("enum Tool"));
-    assert!(tools.contains("const ALL: [Tool; 6]"));
+    assert!(tools.contains("const ALL: [Tool; 7]"));
     assert!(tools.contains("ToolAccess::ReadOnly"));
 
     let forbidden_in_boundary = [
@@ -1219,4 +1220,56 @@ fn local_imports_follow_lock_rules_read_only_and_uncached_git_imports_error() {
     assert!(text.contains("the design has errors"), "{text}");
     assert_eq!(snapshot(&git_app), git_before);
     assert!(!git_app.join(".lattice").exists());
+}
+
+const SHOP_QUESTIONS: &str = r#"{
+  "questions": [
+    {
+      "question": "Which orders are pending?",
+      "query": {"class": "Order", "where": ["status=pending"]},
+      "expected": [{"id": "o-1"}]
+    },
+    {
+      "question": "Which orders are paid?",
+      "query": {"class": "Order", "where": ["status=paid"]},
+      "expected": [{"id": "o-1"}]
+    }
+  ]
+}"#;
+
+#[test]
+fn run_questions_reports_each_outcome_read_only() {
+    let scratch = Scratch::new("run-questions");
+    write_shop_project(scratch.path());
+    std::fs::write(
+        scratch.path().join("competency-questions.json"),
+        SHOP_QUESTIONS,
+    )
+    .unwrap();
+    let before = snapshot(scratch.path());
+
+    let (is_error, text) = run_tool(scratch.path(), "run_questions", json!({}));
+    assert!(!is_error, "{text}");
+    let report: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(report["passed"], false);
+    let questions = report["questions"].as_array().unwrap();
+    assert_eq!(questions.len(), 2);
+    assert_eq!(questions[0]["number"], 1);
+    assert_eq!(questions[0]["question"], "Which orders are pending?");
+    assert_eq!(questions[0]["passed"], true);
+    assert_eq!(questions[1]["number"], 2);
+    assert_eq!(questions[1]["passed"], false);
+    assert_eq!(questions[1]["expected"], json!([{"id": "o-1"}]));
+    assert_eq!(questions[1]["actual"][0]["id"], "o-2");
+    assert_unchanged_read_only(scratch.path(), &before);
+
+    std::fs::remove_file(scratch.path().join("competency-questions.json")).unwrap();
+    let before = snapshot(scratch.path());
+    let (is_error, text) = run_tool(scratch.path(), "run_questions", json!({}));
+    assert!(is_error, "{text}");
+    assert!(
+        text.contains("cannot read 'competency-questions.json'"),
+        "{text}"
+    );
+    assert_unchanged_read_only(scratch.path(), &before);
 }
