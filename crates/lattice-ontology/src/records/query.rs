@@ -311,6 +311,23 @@ fn query_snapshot(
     ))
 }
 
+/// Run a query against a snapshot the caller already loaded.
+pub(crate) fn query_records_from_snapshot(
+    snapshot: &BTreeMap<String, Replay>,
+    schema: &Schema,
+    class_name: &str,
+    options: &QueryOptions,
+) -> Result<Vec<QueryRecord>, RecordError> {
+    let prepared = prepare_query(schema, class_name, options)?;
+    Ok(query_from_snapshot(
+        snapshot,
+        schema,
+        &prepared.candidate_classes,
+        &prepared.filters,
+        &prepared.follow,
+    ))
+}
+
 /// Run the same query against the JSONL logs without taking the project lock or reading or writing
 /// the rebuildable index. Used by read-only callers such as the MCP server.
 pub(crate) fn query_records_read_only(

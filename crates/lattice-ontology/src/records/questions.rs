@@ -1,13 +1,15 @@
 //! Competency questions: saved record queries whose rows must match expected values.
 //! The `lattice test` command and the read-only MCP tool both run them through here.
 
+use std::collections::BTreeMap;
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::{
-    query_records_read_only, query_records_with_accelerator, Accelerator, QueryOptions, RecordError,
+    load_project_records, query_records_from_snapshot, query_records_with_accelerator, Accelerator,
+    QueryOptions, QueryRecord, RecordError, Replay,
 };
 use crate::schema::Schema;
 
@@ -65,7 +67,8 @@ pub struct QuestionReport {
     pub questions: Vec<QuestionResult>,
 }
 
-/// Runs the suite in `file` in order. `None` reads the logs only, which MCP needs; `Some` uses the accelerator.
+/// Runs the suite in `file` in order. `None` loads the logs once and reads only, which MCP needs;
+/// `Some` uses the accelerator per question, as `lattice test` does.
 pub(crate) fn run_suite(
     project_dir: &Path,
     schema: &Schema,
@@ -73,16 +76,42 @@ pub(crate) fn run_suite(
     accelerator: Option<Accelerator>,
 ) -> Result<QuestionReport, String> {
     let suite = read_suite(file)?;
+    let snapshot = match accelerator {
+        Some(_) => None,
+        None => Some(
+            load_project_records(project_dir, schema, None)
+                .map_err(|error| format!("question 1 could not run: {error}"))?,
+        ),
+    };
     let mut questions = Vec::new();
     for (index, item) in suite.questions.into_iter().enumerate() {
-        let result = run_question(project_dir, schema, index + 1, item, accelerator)
-            .map_err(|error| format!("question {} could not run: {error}", index + 1))?;
+        let result = match &snapshot {
+            Some(snapshot) => run_question_in_snapshot(schema, snapshot, index + 1, item),
+            None => run_question(project_dir, schema, index + 1, item, accelerator),
+        }
+        .map_err(|error| format!("question {} could not run: {error}", index + 1))?;
         questions.push(result);
     }
     Ok(QuestionReport {
         passed: questions.iter().all(|question| question.passed),
         questions,
     })
+}
+
+/// Runs one question against a snapshot that was already loaded.
+fn run_question_in_snapshot(
+    schema: &Schema,
+    snapshot: &BTreeMap<String, Replay>,
+    number: usize,
+    item: Question,
+) -> Result<QuestionResult, RecordError> {
+    let options = QueryOptions {
+        filters: item.query.filters.clone(),
+        follow: item.query.follow.clone(),
+        as_of: None,
+    };
+    let rows = query_records_from_snapshot(snapshot, schema, &item.query.class, &options)?;
+    Ok(question_outcome(number, item, rows))
 }
 
 /// Runs one question. `None` reads the logs only; `Some` uses the given accelerator, as `lattice test` does.
@@ -94,8 +123,8 @@ pub(crate) fn run_question(
     accelerator: Option<Accelerator>,
 ) -> Result<QuestionResult, RecordError> {
     let options = QueryOptions {
-        filters: item.query.filters,
-        follow: item.query.follow,
+        filters: item.query.filters.clone(),
+        follow: item.query.follow.clone(),
         as_of: None,
     };
     let rows = match accelerator {
@@ -106,17 +135,21 @@ pub(crate) fn run_question(
             &options,
             accelerator,
         )?,
-        None => query_records_read_only(project_dir, schema, &item.query.class, &options)?,
+        None => super::query_records_read_only(project_dir, schema, &item.query.class, &options)?,
     };
+    Ok(question_outcome(number, item, rows))
+}
+
+fn question_outcome(number: usize, item: Question, rows: Vec<QueryRecord>) -> QuestionResult {
     let actual = serde_json::to_value(rows).expect("query records serialize");
     let expected = Value::Array(item.expected);
-    Ok(QuestionResult {
+    QuestionResult {
         number,
         question: item.question,
         passed: question_matches(&actual, &expected),
         expected,
         actual,
-    })
+    }
 }
 
 fn question_matches(actual: &Value, expected: &Value) -> bool {
