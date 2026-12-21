@@ -1,7 +1,8 @@
 <div align="center">
   <img src="assets/brand/lattice-mark-github-dark.svg" width="64" alt="Lattice mark" />
   <h1>Lattice</h1>
-  <p><strong>Design, validate, and query ontologies in plain YAML.</strong></p>
+  <p><strong>Tests for what your data means.</strong></p>
+  <p>Write down what your business data means, check every record against it, and catch wrong answers before they ship.</p>
   <p>
     <a href="https://github.com/0xPolybit/lattice/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/0xPolybit/lattice/actions/workflows/ci.yml/badge.svg?branch=main" /></a>
     <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/github/license/0xPolybit/lattice" /></a>
@@ -10,19 +11,29 @@
 
 ![Lattice checking a shop ontology and showing the Order class](assets/brand/demo.gif)
 
-Lattice helps developers describe the things in a domain and how they connect. For example, a shop ontology can define customers, products, and orders, along with the attributes and relationships that belong to each. Lattice checks that model, validates records against it, and exports it for other tools.
+## Valid data can still give the wrong answer
 
-The core is written in Rust and provides a command-line interface and Rust, Python, and Node APIs. Projects live in ordinary files and can be used locally without a server or model provider.
+Order `ord-101` in a shop has already shipped. An update marks it as `pending`. That is an allowed status, so every record still passes validation. But the answer to "Which orders are still waiting for payment?" is now wrong.
+
+Lattice keeps that question with its expected answer, next to a written definition of what an order, a customer, and a status mean. When a change makes the answer wrong, `lattice test` fails, and the [impact report](docs/35-ontology-impact.md) on the pull request shows which questions changed. [Run the shop checks yourself](docs/36-shop-quickstart.md) or [watch the 14-second demo](assets/brand/shop-checks.mp4).
+
+## Who it is for
+
+Engineers and data teams who keep their work in Git and CI, especially teams connecting AI assistants to company data. Lattice runs on your machine, keeps everything in ordinary files, and needs no server, account, or model provider.
+
+**Why it matters, in one paragraph for the people who approve tools:** every company has words like "customer" and "paid order" that teams, reports, and AI tools interpret differently. Lattice is a version-controlled rulebook for those words. It checks the data against the rulebook and re-checks the answers the business depends on whenever something changes. A wrong answer is caught when a change is proposed, not after a customer sees it. The rulebook lives in files the company owns, and every change to it is reviewed.
 
 ## Features
 
-- **Model and validate** classes, attributes, relations, inheritance, enums, and constraints in YAML. Check records and relationships against your model.
-- **Test the answers** your model returns with competency questions: `lattice test` checks them locally, and the read-only MCP server can run them for an agent too. See which questions change in a pull request.
-- **Work with records** using append-only JSONL storage, CSV and JSON import (`import --all` repeats a saved list of imports), queries, `show-record` to see one record and what links to it, historical views, and deletion tools.
-- **Reuse and share** ontology definitions through locked local paths, Git revisions, and installed Python or npm packages.
+- **Test the answers.** Save the questions your business depends on, with their expected answers. `lattice test` checks them locally and in CI, and the pull request impact report shows which questions a change affects.
+- **Define what your data means.** Describe the things in your domain, such as customers, orders, and products, along with their fields, links, allowed values, and rules, in one YAML file. Lattice checks every record against it.
+- **Start from what you already have.** Draft a first version from documents, CSV, JSON, and JSON Lines tables, and WebVTT transcripts. Drafting runs offline by default or with a model provider you configure. Every suggestion shows its source quote and needs a person's approval before it is applied. Rejected suggestions are remembered.
+- **Give AI assistants the same definitions.** `lattice mcp` lets an assistant read the schema, query records, and run the saved questions. It cannot change anything.
+- **Work with records** using append-only JSONL files, CSV and JSON import (`import --all` repeats a saved list of imports), queries, `show-record` to see one record and what links to it, historical views, and deletion tools. Optional SQLite acceleration is available through a Cargo feature.
+- **Reuse and share** definitions through locked local paths, Git revisions, and installed Python or npm packages.
 - **Export** to OWL/Turtle, SHACL, JSON Schema, LinkML, Python dataclasses, TypeScript interfaces, and Markdown.
-- **Draft from documents** using offline heuristics or a configured model provider. Heuristic drafting also turns CSV, JSON, and JSON Lines tables and WebVTT transcripts into classes and attributes, asks when a reference only nearly matches a class, and remembers rejected suggestions. Review proposals and their source evidence before applying them.
-- **Connect tools** through a read-only MCP server or an explicit source plugin. Optional SQLite acceleration and local read-only SPARQL queries are available through Cargo features.
+
+The core is written in Rust and provides a command-line interface and Rust, Python, and Node APIs. In Lattice's docs, a written definition of a domain is called an *ontology*.
 
 ## Installation
 
@@ -43,8 +54,6 @@ cargo install --git https://github.com/0xPolybit/lattice.git --locked
 To build from a checkout, run `cargo install --path crates/lattice-ontology --locked` at the repository root. The [installation guide](docs/10-install-and-distribution.md) covers source builds and the Python and Node bindings.
 
 ## Quick start
-
-See how Lattice catches a wrong answer even when every record is valid. [Run the shop checks locally](docs/36-shop-quickstart.md) or [watch the 14-second demo](assets/brand/shop-checks.mp4).
 
 Create a sample shop project, check its schema, and export it:
 
