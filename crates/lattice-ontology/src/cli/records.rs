@@ -869,6 +869,12 @@ fn string_arg(args: &ArgMatches, key: &str) -> String {
 
 pub(super) fn test_questions(args: &ArgMatches, console: &mut Console<'_>) -> u8 {
     let path = string_arg(args, "file");
+    if !Path::new(&path).exists() {
+        console.warn_line(format!(
+            "lattice: no {path} here. Write your questions in that file (see examples/shop/competency-questions.json), or run from the project folder."
+        ));
+        return 2;
+    }
     let text = match std::fs::read_to_string(&path) {
         Ok(text) => text,
         Err(error) => {

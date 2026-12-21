@@ -329,3 +329,19 @@ fn fmt_refuses_a_file_with_errors_and_leaves_it_alone() {
     );
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn a_folder_without_an_ontology_says_how_to_fix_it() {
+    let dir = std::env::temp_dir().join(format!("lattice-empty-folder-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_lattice"))
+        .arg("check")
+        .current_dir(&dir)
+        .output()
+        .expect("the lattice binary runs");
+    let _ = std::fs::remove_dir_all(&dir);
+    assert_eq!(output.status.code(), Some(2));
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("lattice init"), "{stderr}");
+}
