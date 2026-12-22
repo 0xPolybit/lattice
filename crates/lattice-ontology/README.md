@@ -53,7 +53,7 @@ lattice query Order --where status=pending --follow customer
 ```
 
 The `data/` folder stores records as readable JSON Lines files. See
-[the data guide](../../docs/05-data-and-storage.md) for import, query, history,
+[the records guide](../../docs/records.md) for import, query, history,
 and deletion behavior.
 
 To ingest text documents and create a grounded ontology draft, run `lattice ingest ./policies`, then choose a provider:
@@ -100,7 +100,7 @@ Node libraries are not implemented yet.
 formats cannot express every Lattice rule; those exports explain what they
 cannot represent and refuse to produce incomplete output.
 
-See the [export format reference](../../docs/export-formats.md) for what each
+See the [export guide](../../docs/export.md) for what each
 format includes, what it leaves out, and the limits it checks.
 
 ## Build and test
@@ -120,13 +120,9 @@ The packages are not published yet.
 
 ## More help
 
-- [Shop tutorial](../../docs/16-shop-tutorial.md): create and change a schema.
-- [Schema language](../../docs/04-schema-language.md): classes, attributes,
-  relations, and constraints.
-- [Command and API reference](../../docs/07-commands-and-api.md): CLI options
-  and library examples.
-- [Roadmap](../../docs/13-roadmap-and-decisions.md): what is implemented and
-  what is planned.
+- [Tutorial](../../docs/tutorial.md): create and change a schema.
+- [Schema language](../../docs/schema.md): classes, attributes, relations, and constraints.
+- [Command line](../../docs/cli.md) and [libraries](../../docs/libraries.md).
 
 Local files, ChatGPT and Slack exports, Git revisions, and PDF text can be
 ingested with `lattice ingest`. Heuristic and model-assisted drafting and

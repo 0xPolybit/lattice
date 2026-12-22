@@ -3,7 +3,7 @@
 These fictional fixtures show two installed ontology packages and a consumer project that
 imports both ecosystems. They are read by `scripts/test_packages.py` for offline package-sharing
 checks; no registry, publishing, or package code execution is involved. See
-[docs/21-packages.md](../../docs/21-packages.md) for the user and team guide.
+[docs/sharing.md](../../docs/sharing.md) for the guide.
 
 - `python-package/`: the pure-data Python package `acme-people-ontology` version `1.2.0`. Its
   static `lattice.ontology` entry point names `acme_people/ontology/ontology.yaml`, and the

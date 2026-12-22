@@ -1,0 +1,79 @@
+# Records
+
+A record is one actual thing: a customer, an order. Records live in `data/`, one JSON Lines file per class (`data/customer.jsonl`). These files are the source of truth, and Git can track and diff them.
+
+## Create and update
+
+```sh
+lattice add record Customer cust-001 --attrs '{"name":"Ada Lovelace","email":"ada@example.org"}'
+lattice add record Customer cust-001 --attrs '{"name":"Ada King"}'
+```
+
+The first command creates the record. The second changes only `name`; `email` keeps its value.
+
+## Link records
+
+```sh
+lattice link Order ord-100 customer cust-001
+lattice link Order ord-100 items book-001
+lattice unlink Order ord-100 items book-001
+```
+
+A relation with `many: false` holds one target, so a new link replaces the old one. A `many: true` relation holds a set.
+
+## Look at one record
+
+```sh
+lattice show-record Customer cust-001
+lattice show-record Customer cust-001 --format json
+lattice show-record Customer cust-001 --as-of 2026-12-31T00:00:00Z
+```
+
+It shows the attributes, the links, where the values came from, the last change, and the records that link to this one.
+
+## Delete and forget
+
+| Command | What happens |
+|---|---|
+| `lattice delete Customer cust-001` | Hides the record. Its history stays in the file, and earlier views still show it. |
+| `lattice forget Customer cust-001` | Removes every line about the record, after you confirm. Add `--yes` in scripts. |
+
+`forget` does not rewrite Git history, and it does not remove links that other records hold to the forgotten one; `check-data` reports those.
+
+## Check everything
+
+```sh
+lattice check-data
+```
+
+Each write is checked as you make it: the class, the attribute names and types, allowed values, patterns, limits, and uniqueness. Some things can only be checked once you are done, so `check-data` also reports:
+
+- required attributes and relations that are still missing
+- links to records that do not exist or were deleted
+
+Records can be added in any order, so you may link to a record before you create it.
+
+## The file format
+
+Each line is one operation. Lattice adds lines and does not edit them.
+
+```json
+{"op":"put","class":"Customer","id":"cust-001","attrs":{"name":"Ada Lovelace","email":"ada@example.org"},"at":"2026-11-28T09:00:00Z","source":"import:customers.csv#row=1"}
+{"op":"link","class":"Order","id":"ord-100","relation":"customer","to":"cust-001","at":"2026-11-28T09:05:01Z"}
+```
+
+| Field | Used by | Meaning |
+|---|---|---|
+| `op` | all | `put`, `link`, `unlink`, or `delete` |
+| `class`, `id` | all | The record. An `id` is unique within its class. |
+| `attrs` | `put` | The values to set |
+| `relation`, `to` | `link`, `unlink` | The relation and the target's `id` |
+| `at` | all | When the change was made (RFC 3339 with a time zone) |
+| `source` | optional | Where the value came from |
+| `valid_from`, `valid_to` | optional | Dates (`YYYY-MM-DD`) for when the fact holds in the world |
+
+You can edit these files by hand. Files are UTF-8, each line is at most 1 MiB, and many-valued attributes are JSON arrays. Lattice refuses to write to a log with a bad line and tells you which line to fix.
+
+## History
+
+Because nothing is overwritten, you can ask what Lattice knew at an earlier time with `--as-of` on [`query`](query.md) and `show-record`. It applies only the lines whose `at` is at or before that time.

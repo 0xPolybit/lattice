@@ -40,6 +40,17 @@ Without a written definition, each report, service, and assistant guesses what a
 
 Rules cannot catch everything. If an update marks a shipped order as `pending`, the record is still valid, but "Which orders are waiting for payment?" now has a wrong answer. Save that question with its expected answer, and `lattice test` fails when a change alters it.
 
+## What a project looks like
+
+```text
+shop/
+├── ontology.yaml                the definitions: classes, attributes, relations
+├── data/                        the records, one file per class
+│   ├── customer.jsonl
+│   └── order.jsonl
+└── competency-questions.json    questions with their expected answers (optional)
+```
+
 ## Next
 
-Follow the [shop quickstart](36-shop-quickstart.md), then read the [schema language](04-schema-language.md).
+Follow the [quickstart](quickstart.md), then read the [schema language](schema.md).

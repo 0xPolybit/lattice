@@ -1,6 +1,6 @@
 //! The canonical layout: how `lattice fmt` writes a design, and how it checks its own work.
 //!
-//! The layout is fixed. Keys follow the order in docs/04, indentation is two spaces, and mappings
+//! The layout is fixed. Keys follow the order in docs/schema.md, indentation is two spaces, and mappings
 //! are written in block style. A list of text is written on one line when that line is at most
 //! 80 characters wide, and otherwise one item per line. A text value is quoted only when it needs
 //! quotes, or when YAML would read it as something other than text, such as null, a boolean, a

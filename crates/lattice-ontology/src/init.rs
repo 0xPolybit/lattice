@@ -1,4 +1,4 @@
-//! Creating a project folder from a starter template: the work behind `lattice init` (docs/07).
+//! Creating a project folder from a starter template: the work behind `lattice init` (docs/cli.md).
 
 use std::fmt;
 use std::path::{Path, PathBuf};

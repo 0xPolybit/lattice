@@ -8,7 +8,7 @@ readme = "README.md"
 homepage = "https://github.com/0xPolybit/lattice"
 repository = "https://github.com/0xPolybit/lattice"
 documentation = "https://docs.rs/lattice-ontology"
-# Not published yet. The first release reserves the name (docs/14, ADR-014).
+# Not published yet. The first release reserves the name (ADR-014).
 publish = false
 
 [features]

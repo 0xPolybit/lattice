@@ -45,7 +45,7 @@ export function SiteFooter() {
       </a>
       <p>Tests for what your data means.</p>
       <div className="footer-links">
-        <a href={docHref("36-shop-quickstart")}>Quickstart</a>
+        <a href={docHref("quickstart")}>Quickstart</a>
         <a href={docHref("README")}>Docs</a>
         <a href={github + "/blob/main/LICENSE"}>MIT License</a>
         <a href={github} rel="noreferrer" target="_blank">

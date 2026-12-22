@@ -1,4 +1,4 @@
-//! The SHACL export: Turtle shapes, following the mapping table in docs/04.
+//! The SHACL export: Turtle shapes, following the mapping table in docs/export.md.
 //!
 //! A class is a node shape, named `ClassShape`, that targets the instances of its class with
 //! `sh:targetClass`. The node shape has one property shape for each attribute and relation of the class,

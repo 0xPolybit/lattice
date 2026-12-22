@@ -44,7 +44,7 @@ function HomePage() {
             <a className={buttonVariants()} href="#start">
               Install Lattice
             </a>
-            <a className={buttonVariants({ variant: "outline" })} href={docHref("36-shop-quickstart")}>
+            <a className={buttonVariants({ variant: "outline" })} href={docHref("quickstart")}>
               Read the quickstart
             </a>
           </div>
@@ -57,7 +57,7 @@ function HomePage() {
           <p className="demo-note">
             This is the Lattice Explorer over a snapshot of the shop example. <code>lattice explore</code> opens it on
             your own project from v0.2.0; until then,{" "}
-            <a href={docHref("41-explorer")}>build it from source</a>.
+            <a href={docHref("explorer")}>build it from source</a>.
           </p>
         </section>
 
@@ -103,10 +103,10 @@ function HomePage() {
               </div>
             </div>
             <div className="steps-actions">
-              <a className="text-link" href={docHref("36-shop-quickstart")}>
+              <a className="text-link" href={docHref("quickstart")}>
                 Follow the shop quickstart
               </a>
-              <a className="text-link" href={docHref("35-ontology-impact")}>
+              <a className="text-link" href={docHref("ci")}>
                 Add an impact report to CI
               </a>
             </div>
@@ -155,15 +155,15 @@ function HomePage() {
                 </a>
               </div>
               <p className="start-links">
-                <a className="text-link" href={docHref("10-install-and-distribution")}>
+                <a className="text-link" href={docHref("install")}>
                   Install guide
                 </a>
                 {" · "}
-                <a className="text-link" href={github + "/blob/main/docs/10-install-and-distribution.md#building-from-source"}>
+                <a className="text-link" href={docHref("install", "build-from-source")}>
                   Build from source
                 </a>
                 {" · "}
-                <a className="text-link" href={docHref("36-shop-quickstart")}>
+                <a className="text-link" href={docHref("quickstart")}>
                   Shop quickstart
                 </a>
               </p>

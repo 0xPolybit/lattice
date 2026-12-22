@@ -1,5 +1,5 @@
 //! `lattice diff`: compares two versions of a design, and sorts each change into breaking,
-//! additive, or cosmetic (docs/06).
+//! additive, or cosmetic (docs/ci.md).
 //!
 //! A breaking change can make a record, or a program that uses the old design, fail. An additive
 //! change only adds something that old records and programs can ignore. A cosmetic change alters

@@ -4,7 +4,7 @@ Lattice is a Rust project for designing and using ontologies. Contributions to c
 
 ## Get started
 
-Install a current stable Rust toolchain and Python 3, then clone the repository and run `python scripts/test_local.py` from the root. This checks the Rust workspace and examples. See [installation and distribution](docs/10-install-and-distribution.md) for the Python and Node bindings.
+Install a current stable Rust toolchain and Python 3, then clone the repository and run `python scripts/test_local.py` from the root. This checks the Rust workspace and examples. See [installation](docs/install.md) for the Python and Node bindings.
 
 Pick an open issue or describe the change in a new issue. Keep changes focused, follow the existing style, and update documentation when behavior changes. For a bug, include a regression test where practical.
 

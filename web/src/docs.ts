@@ -21,8 +21,7 @@ const loaderBySlug = new Map(Object.entries(loaders).map(([path, load]) => [slug
 const loaded = new Map<string, DocPage>();
 
 function toPage(slug: string, content: string): DocPage {
-  // Files keep their numbers so that links keep working; readers do not need them.
-  const title = content.match(/^#\s+(?:\d+\s*·\s*)?(.+)$/m)?.[1]?.trim() ?? slug;
+  const title = content.match(/^#\s+(.+)$/m)?.[1]?.trim() ?? slug;
   return { slug, title, content };
 }
 
@@ -121,7 +120,7 @@ function parseSidebar(): SidebarGroup[] {
     const heading = line.match(/^##\s+(.+)$/);
     if (heading) {
       const title = heading[1].trim();
-      if (["Start here", "Guides", "Reference", "Concepts", "Project"].includes(title)) {
+      if (["Getting started", "Guides", "Reference"].includes(title)) {
         current = { title, items: [] };
         groups.push(current);
       } else {

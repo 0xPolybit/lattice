@@ -1,7 +1,7 @@
 //! The `lattice` command line, as a function of the library. The binary runs it, and so does the Python
 //! package, so that each command gives the same output and exit code in each of them.
 //!
-//! Exit codes (docs/07): 0 when there are no errors, 1 when the check finds errors, and 2 when the command
+//! Exit codes (docs/cli.md): 0 when there are no errors, 1 when the check finds errors, and 2 when the command
 //! is used wrongly, a file cannot be read, or the output cannot be written.
 
 use std::ffi::OsString;

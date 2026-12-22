@@ -1,6 +1,6 @@
 # YAML parser spike (ADR-011)
 
-**Status:** throwaway experiment. Not part of the product. Its result is recorded in [ADR-011](../../docs/14-decisions.md) and in [RESULTS.md](RESULTS.md).
+**Status:** throwaway experiment. Not part of the product. Its result is recorded in ADR-011 and in [RESULTS.md](RESULTS.md).
 
 **Question.** Which YAML crate should the Lattice schema reader use: `saphyr` 0.4.1 or `yaml-rust2` 0.13.2? Both are MIT OR Apache-2.0.
 
@@ -23,7 +23,7 @@ Checks marked **required** decide the outcome. Checks marked **info** are record
 
 | ID | Required | What it tests |
 |---|---|---|
-| E1 | yes | The shop example from [docs/04](../../docs/04-schema-language.md) reads into the right values: text stays text, `true` is a boolean, `min: 0` is an integer, and the `#` in a URL is not a comment. |
+| E1 | yes | The shop example from [the schema language](../../docs/schema.md) reads into the right values: text stays text, `true` is a boolean, `min: 0` is an integer, and the `#` in a URL is not a comment. |
 | E2 | yes | The same file with CRLF line endings (Windows) gives the same values at the same positions. |
 | E3 | yes | The position of a misspelled value (`Custmer`) is reported exactly: line and column. |
 | E3b | yes | The keys `version` (line 2, column 1) and `customer` are reported at their exact positions. Added after run 1; see below. |

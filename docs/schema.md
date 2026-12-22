@@ -1,0 +1,183 @@
+# Schema language
+
+`ontology.yaml` describes your domain: classes, their attributes, and the relations between them.
+
+## A complete example
+
+```yaml
+name: shop
+version: 0.1.0
+description: A small online shop.
+namespace: https://example.org/shop#
+
+enums:
+  OrderStatus:
+    values: [pending, paid, shipped, cancelled]
+
+classes:
+  Customer:
+    description: A person or company that buys from the shop.
+    synonyms: [client, buyer]
+    attributes:
+      name:  {type: string, required: true}
+      email: {type: string, required: true, unique: true, pattern: "^[^@]+@[^@]+$"}
+
+  Product:
+    description: Something the shop sells.
+    attributes:
+      sku:   {type: string, required: true, unique: true}
+      price: {type: decimal, required: true, unit: EUR, min: 0}
+
+  Order:
+    description: A purchase made by one customer.
+    attributes:
+      placed_at: {type: datetime, required: true}
+      status:    {type: OrderStatus, required: true}
+    relations:
+      customer: {to: Customer, required: true}   # exactly one customer
+      items:    {to: Product, many: true}        # zero or more products
+```
+
+## Top-level keys
+
+| Key | Required | Meaning |
+|---|---|---|
+| `name` | yes | Lowercase letters, digits, and hyphens |
+| `version` | yes | A semantic version, such as `0.1.0` |
+| `description` | no | One or two sentences |
+| `namespace` | for OWL and SHACL | A base address ending in `#` or `/` |
+| `imports` | no | [Shared ontologies](sharing.md) |
+| `enums` | no | Named lists of allowed values |
+| `classes` | yes | At least one class |
+
+## Classes
+
+| Key | Meaning |
+|---|---|
+| `description` | Recommended; used by exports and drafting |
+| `synonyms` | Other names for the class |
+| `examples` | Example instances, as text |
+| `is_a` | One parent class, local or imported |
+| `abstract` | `true` for a base class that has no records of its own |
+| `attributes` | Values such as text, numbers, and dates |
+| `relations` | Links to other classes |
+| `iri` | A permanent identifier that survives renaming |
+| `deprecated` | A note saying what to use instead |
+
+## Attributes
+
+```yaml
+price: {type: decimal, required: true, min: 0, unit: EUR}
+tags:  {type: string, many: true}
+```
+
+| Key | Meaning |
+|---|---|
+| `type` | Required: `string`, `integer`, `decimal`, `boolean`, `date`, `datetime`, or an enum's name |
+| `required` | Every record must have a value |
+| `unique` | No two records share a value, including subclasses. Not with `many`. |
+| `many` | Holds a list |
+| `pattern` | A regular expression the text must match |
+| `min`, `max` | Limits for numbers |
+| `unit` | A label such as `EUR`; documentation only, no conversion |
+| `description`, `synonyms`, `examples`, `iri`, `deprecated` | As for classes |
+
+Dates are written `2026-01-31`. Date-times need a time zone: `2026-01-31T09:00:00Z`.
+
+## Relations
+
+```yaml
+customer: {to: Customer, required: true}
+```
+
+| Key | Meaning |
+|---|---|
+| `to` | Required: the target class. Records of its subclasses also qualify. |
+| `many` | Allows several targets |
+| `required` | Needs at least one target |
+| `inverse` | A name for the reverse direction, such as `orders` |
+| `description`, `iri`, `deprecated` | As for classes |
+
+| `many` | `required` | Means |
+|---|---|---|
+| no | yes | exactly one |
+| no | no | zero or one |
+| yes | no | zero or more |
+| yes | yes | one or more |
+
+## Enums
+
+```yaml
+enums:
+  Priority:
+    description: How soon it is needed.
+    values: [low, high]
+```
+
+To give a value an identifier or a deprecation note, write it as `- name: low` with `iri` or `deprecated` under it.
+
+## Inheritance
+
+```yaml
+classes:
+  Party:
+    abstract: true
+    attributes:
+      name: {type: string, required: true}
+  Company:
+    is_a: Party
+    attributes:
+      tax_id: {type: string, unique: true}
+```
+
+`Company` has `name` and `tax_id`. A child that declares a member with the same name replaces the inherited one.
+
+## Names
+
+- Classes and enums: `CamelCase`
+- Attributes, relations, and enum values: `snake_case`
+- `id`, `op`, `at`, `source`, and `class` cannot name attributes or relations
+
+## What the language cannot express
+
+| You want | Do this instead |
+|---|---|
+| A relation with its own facts (a start date) | Make it a class with two relations |
+| Two parents | Use one parent and a relation |
+| Conditional rules ("if paid, needs a date") | Check them in your own code |
+| Unit conversion, or OWL reasoning | Use another tool on the [export](export.md) |
+
+A file is limited to 1 MiB and 64 levels of nesting. YAML anchors, aliases, tags, and multiple documents are not allowed.
+
+## Errors and warnings
+
+`lattice check` says where the problem is and, where it can, how to fix it:
+
+```text
+error[LAT-E002]: relation 'customer' on class 'Order' points to 'Custmer', which is not a class
+  --> ./ontology.yaml:30:22
+   |
+30 |       customer: {to: Custmer, required: true}
+   |                      ^^^^^^^
+help: did you mean 'Customer'?
+```
+
+Errors fail the check. Warnings and hints do not. `lattice fmt` rewrites the file in a standard layout.
+
+| Code | Problem |
+|---|---|
+| LAT-E001, E002 | Unknown type, or unknown class in `to` or `is_a` |
+| LAT-E003, E014 | A duplicate name or key |
+| LAT-E004 | Inheritance cycle |
+| LAT-E005 | Enum with no values or duplicates |
+| LAT-E006, E007 | Invalid `pattern`, or `min` above `max` |
+| LAT-E008 | `unique` with `many` |
+| LAT-E009 | An import that cannot be used, or a missing or out-of-date lock |
+| LAT-E010 to E013 | Not valid YAML or UTF-8, too large, a disallowed YAML feature, or nested too deeply |
+| LAT-E015 to E017 | A missing key, a wrong kind of value, or an unknown key |
+| LAT-E018, E019 | Invalid `name` or `version`, or a reserved name |
+| LAT-E020 | An export format cannot express the design |
+| LAT-E021, E022 | An invalid IRI or deprecation note, or a bad mapping |
+| LAT-W001, W002 | Naming convention, or a class with no description |
+| LAT-W003 | `unit` on a non-number |
+| LAT-H001 | A class or enum nothing uses |

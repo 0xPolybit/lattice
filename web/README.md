@@ -15,7 +15,7 @@ Create a production build with `npm run build` and preview it with `npm run prev
 
 ## Documentation
 
-`docs/*.md` and `docs/README.md` are the single source of truth for the documentation. The site imports them at build time, turns the guide list in `docs/README.md` into the sidebar, adds a table of contents from each page's headings, and rewrites relative links between guides to `/docs/<guide>/` routes. Relative links to repository files and unrendered docs (such as archived material under `docs/later/`) point to GitHub. Fenced code blocks render through the AffectUI Code Block.
+`docs/*.md` and `docs/README.md` are the single source of truth for the documentation. The site imports them at build time, turns the guide list in `docs/README.md` into the sidebar, adds a table of contents from each page's headings, and rewrites relative links between guides to `/docs/<guide>/` routes. Relative links to repository files and other files point to GitHub. Fenced code blocks render through the AffectUI Code Block.
 
 ## Base path and deployment
 
@@ -25,4 +25,4 @@ The shop demo runs the explorer page over two snapshots taken from `lattice expl
 
 ## Design and third-party components
 
-See the [design system](../DESIGN.md) and THIRD_PARTY_NOTICES.md. The brand guide is ../docs/branding.md; its SVG marks live in ../assets/brand/. The code block is copied from https://github.com/flohoeller/affectui, pinned to commit 8578488f55a905fd9707ae38783ec2dfef5e2f3b (MIT, vendor/affectui/LICENSE).
+See the [design system](../DESIGN.md) and THIRD_PARTY_NOTICES.md. The SVG brand marks live in ../assets/brand/. The code block is copied from https://github.com/flohoeller/affectui, pinned to commit 8578488f55a905fd9707ae38783ec2dfef5e2f3b (MIT, vendor/affectui/LICENSE).

@@ -1,4 +1,4 @@
-//! The error-hint gate. The roadmap asks that at least 90% of the error cases in the test set carry a hint (docs/13).
+//! The error-hint gate. The roadmap asks that at least 90% of the error cases in the test set carry a hint (the v0 roadmap).
 //! This gate asks for all of them. The checker gives every error a hint, so a single error without one is the
 //! regression that the gate exists to catch, and a floor of 90% would let a tenth of them through.
 //!

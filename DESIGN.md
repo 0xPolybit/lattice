@@ -69,7 +69,7 @@ The dot background behind the hero is a CSS gradient; it needs no component.
 
 ### Before copying from a gallery
 
-The project accepts only permissive licences ([ADR-013](docs/14-decisions.md#adr-013--licence-and-dependencies)). Checked on 2026-12-22; check again before copying.
+The project accepts only permissive licences (MIT, Apache-2.0, BSD, ISC, and similar; fonts also OFL-1.1). Checked on 2026-12-22; check again before copying.
 
 | Library | Licence | Verdict |
 |---|---|---|
@@ -87,6 +87,14 @@ It is compiled into the CLI, so it stays small: the same tokens and Manrope, pla
 
 Text contrast of at least 4.5:1 in both themes, a visible focus ring, everything reachable by keyboard, no meaning by colour alone, no sideways page scrolling at 390px.
 
-## Mark and voice
+## Mark
 
-See the [brand guide](docs/branding.md).
+A 3-by-3 grid of connected points with a larger orange centre, for the shared model. Files are in `assets/brand/`: `lattice-mark.svg` for light surfaces, `lattice-mark-light.svg` for dark ones, and `lattice-mark-github-dark.svg` on `#0d1117`. Keep one grid cell of clear space. Do not skew, rotate, or add a shadow.
+
+## Voice
+
+- Tagline: "Tests for what your data means." Name the category, ontology, right below it, with an example.
+- Say what Lattice does in the first sentence. Use sentence case and short, concrete labels.
+- Use the product's words: class, attribute, relation, constraint, check, export.
+- State a limit plainly when it changes what a developer can do. Do not describe planned features as available, or claim speed or scale without measurements.
+- Prefer examples from the shop over invented customers or usage numbers.

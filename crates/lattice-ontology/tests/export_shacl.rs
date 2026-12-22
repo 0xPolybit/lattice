@@ -1,4 +1,4 @@
-//! Tests for the SHACL export: the mapping in docs/04, the golden file for the shop example, the shapes
+//! Tests for the SHACL export: the mapping in docs/export.md, the golden file for the shop example, the shapes
 //! read back by oxttl, and the designs that SHACL cannot take, which are refused.
 
 use std::collections::BTreeMap;

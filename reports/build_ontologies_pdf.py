@@ -20,7 +20,7 @@ from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, PageBreak, 
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / 'reports' / 'ontologies-and-lattice.md'
-OUTPUT = ROOT / 'docs' / 'ontologies-and-lattice.pdf'
+OUTPUT = ROOT / 'reports' / 'ontologies-and-lattice.pdf'
 
 FONT_DIR = Path(r'C:\Windows\Fonts')
 pdfmetrics.registerFont(TTFont('DejaVu', str(FONT_DIR / 'arial.ttf')))

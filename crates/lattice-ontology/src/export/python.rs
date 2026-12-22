@@ -1,4 +1,4 @@
-//! The Python export: dataclasses, following the mapping table in docs/04.
+//! The Python export: dataclasses, following the mapping table in docs/export.md.
 //!
 //! An enum is a `str` and `Enum` subclass whose members are the design's values. A class is a dataclass
 //! with keyword-only fields, so the order of the fields and their defaults never clash, and a child class

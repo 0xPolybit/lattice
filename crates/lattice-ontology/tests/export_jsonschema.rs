@@ -1,4 +1,4 @@
-//! Tests for the JSON Schema export: the mapping in docs/04, the golden file for the shop example,
+//! Tests for the JSON Schema export: the mapping in docs/export.md, the golden file for the shop example,
 //! the output parsed as JSON, and the designs that JSON Schema would read differently, which are
 //! refused.
 

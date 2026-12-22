@@ -104,7 +104,7 @@ export default function DocsPage({ slug }: { slug: string }) {
           <h1>That guide was not found.</h1>
           <p>
             The page may have moved. Start from the <a href={docHref("README")}>documentation overview</a> or the{" "}
-            <a href={docHref("36-shop-quickstart")}>shop quickstart</a>.
+            <a href={docHref("quickstart")}>shop quickstart</a>.
           </p>
         </main>
         <SiteFooter />
