@@ -33,7 +33,7 @@ pub(crate) fn show_record(
     id: &str,
     as_of: Option<String>,
 ) -> Result<Option<RecordView>, RecordError> {
-    crate::query::class(schema, class).map_err(|error| RecordError::at(0, error.to_string()))?;
+    crate::query::class(schema, class).map_err(super::query::unknown_class)?;
     let as_of = as_of
         .as_deref()
         .map(|value| {

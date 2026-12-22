@@ -1701,3 +1701,32 @@ fn import_unique_checks_follow_records_that_change_or_already_exist() {
     assert!(err.contains("unique attribute 'email'"), "{err}");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn a_misspelled_name_is_answered_with_the_likely_one() {
+    let dir = shop_copy("typos");
+    for (args, hint) in [
+        (&["query", "Ordr"][..], "did you mean 'Order'?"),
+        (
+            &["query", "Order", "--where", "stats=paid"][..],
+            "did you mean 'status'?",
+        ),
+        (
+            &["query", "Order", "--follow", "custmer"][..],
+            "did you mean 'customer'?",
+        ),
+        (
+            &["show-record", "Ordr", "ord-100"][..],
+            "did you mean 'Order'?",
+        ),
+        (
+            &["import", "x.csv", "--as", "Ordr", "--id-column", "id"][..],
+            "did you mean 'Order'?",
+        ),
+    ] {
+        let (code, _, err) = run_in(&dir, args);
+        assert_ne!(code, 0, "{args:?}");
+        assert!(err.contains(hint), "{args:?}: {err}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}

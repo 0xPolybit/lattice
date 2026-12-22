@@ -170,12 +170,7 @@ fn finish_import(
 }
 
 fn importable_class(schema: &Schema, class_name: &str) -> Result<ClassInfo, RecordError> {
-    let class = query::class(schema, class_name).map_err(|error| {
-        let help = error
-            .help()
-            .map_or_else(String::new, |help| format!("; help: {help}"));
-        RecordError::at(0, format!("{error}{help}"))
-    })?;
+    let class = query::class(schema, class_name).map_err(super::query::unknown_class)?;
     if class.is_abstract {
         return Err(RecordError::at(
             0,

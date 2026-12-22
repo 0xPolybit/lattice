@@ -498,7 +498,57 @@ fn command() -> Command {
         );
     #[cfg(feature = "sparql")]
     let command = command.subcommand(sparql::command());
-    command
+    let help = grouped_help(&command);
+    command.help_template(help)
+}
+
+/// The groups of `lattice --help`, as in docs/cli.md. A test keeps every command in one of them.
+const GROUPS: [(&str, &[&str]); 4] = [
+    (
+        "The ontology",
+        &["init", "check", "show", "fmt", "add", "diff", "export"],
+    ),
+    (
+        "Records",
+        &[
+            "link",
+            "unlink",
+            "delete",
+            "forget",
+            "check-data",
+            "show-record",
+            "import",
+            "query",
+            "test",
+            "explore",
+        ],
+    ),
+    ("Drafting", &["ingest", "draft", "review"]),
+    (
+        "Sharing and integration",
+        &["lock", "pkg", "mcp", "sparql", "help"],
+    ),
+];
+
+/// Clap lists all commands under one heading, so the list is written here from their descriptions.
+fn grouped_help(command: &Command) -> String {
+    let mut help = String::from("{about}\n\n{usage-heading} {usage}\n");
+    for (title, names) in GROUPS {
+        help.push_str(&format!("\n{title}:\n"));
+        for name in names {
+            // `sparql` exists only in some builds, and clap adds `help` itself.
+            let about = match command.find_subcommand(name) {
+                Some(found) => found.get_about().map(ToString::to_string),
+                None => (*name == "help")
+                    .then(|| "Print this message or the help of a command".to_string()),
+            };
+            if let Some(about) = about {
+                help.push_str(&format!("  {name:<12} {about}\n"));
+            }
+        }
+    }
+    help.push_str("\nOptions:\n{options}");
+    help
 }
 
 fn ingest_from_args(args: &ArgMatches, console: &mut Console<'_>) -> u8 {
@@ -732,9 +782,7 @@ fn mcp_server(console: &mut Console<'_>) -> u8 {
 fn explore(args: &ArgMatches, console: &mut Console<'_>) -> u8 {
     let file = Path::new("ontology.yaml");
     if !file.is_file() {
-        console.warn_line(
-            "lattice: no ontology.yaml in this folder. Run `lattice init <name>` to make a project.",
-        );
+        warn_missing_design(Path::new("."), file, console);
         return 2;
     }
     let port = *args.get_one::<u16>("port").expect("port has a default");
@@ -1029,7 +1077,7 @@ fn warn_missing_design(path: &Path, file: &Path, console: &mut Console<'_>) {
     if path.is_dir() {
         console.warn_line(format!(
             "lattice: no {} here. Run this inside a project folder, or create one with `lattice init <folder>`.",
-            file.display()
+            file.strip_prefix(".").unwrap_or(file).display()
         ));
     } else {
         console.warn_line(format!(
@@ -1103,6 +1151,24 @@ fn export_design(format_name: &str, console: &mut Console<'_>) -> u8 {
             console.warn_line(format!("ontology.yaml: {}", summary(&problems)));
             console.warn_line("lattice export did not write anything.");
             1
+        }
+    }
+}
+
+#[cfg(test)]
+mod help_tests {
+    use super::{command, GROUPS};
+
+    #[test]
+    fn every_command_is_in_a_help_group() {
+        for sub in command().get_subcommands() {
+            assert!(
+                GROUPS
+                    .iter()
+                    .any(|(_, names)| names.contains(&sub.get_name())),
+                "add '{}' to a group in GROUPS",
+                sub.get_name()
+            );
         }
     }
 }
