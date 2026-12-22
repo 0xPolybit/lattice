@@ -1,5 +1,6 @@
 import { Command } from "cmdk";
 import { useEffect, useState } from "react";
+import { LoadError } from "./LoadError";
 import { docHref, loadAllDocs, readingOrder, type DocPage } from "./docs";
 
 const listed = new Set(readingOrder.map((item) => item.href));
@@ -29,6 +30,7 @@ export default function DocsSearch() {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [pages, setPages] = useState<DocPage[] | null>(null);
+  const [failed, setFailed] = useState(false);
   const results = pages ? find(pages, query) : [];
 
   useEffect(() => {
@@ -43,7 +45,7 @@ export default function DocsSearch() {
 
   // The pages are fetched only when someone is about to search.
   useEffect(() => {
-    if (open && !pages) void loadAllDocs().then(setPages);
+    if (open && !pages) loadAllDocs().then(setPages, () => setFailed(true));
   }, [open, pages]);
 
   const go = (slug: string) => {
@@ -67,7 +69,8 @@ export default function DocsSearch() {
       >
         <Command.Input onValueChange={setQuery} placeholder="Search the documentation" value={query} />
         <Command.List>
-          {query ? <Command.Empty>{pages ? "No results" : "Loading…"}</Command.Empty> : null}
+          {failed ? <LoadError what="Search" /> : null}
+          {query && !failed ? <Command.Empty>{pages ? "No results" : "Loading…"}</Command.Empty> : null}
           {results.map(({ page, snippet }) => (
             <Command.Item key={page.slug} onSelect={() => go(page.slug)} value={page.slug}>
               <strong>{page.title}</strong>

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { keyOf, type Api, type Checks, type Edge, type Key, type Node, type Project, type Questions } from "./api";
-import { ClassDetails, show } from "./Details";
+import { ClassDetails, Failure, show } from "./Details";
 import Graph from "./Graph";
 
 function useData<T>(api: Api, route: string, version: number) {
@@ -95,9 +95,19 @@ function missing(from: unknown[], other: unknown[]): string[] {
   return ids(from).filter((id) => !present.has(id));
 }
 
-export function QuestionsPage({ api, version, open }: { api: Api; version: number; open: (key: Key) => void }) {
+export function QuestionsPage({
+  api,
+  version,
+  open,
+  retry,
+}: {
+  api: Api;
+  version: number;
+  open: (key: Key) => void;
+  retry: () => void;
+}) {
   const { data, error } = useData<Questions>(api, "questions", version);
-  if (error) return <p className="banner">{error}</p>;
+  if (error) return <Failure message={error} retry={retry} />;
   if (!data) return <p className="page muted">Running the questions…</p>;
   const failed = data.questions.filter((item) => !item.passed).length;
   return (
@@ -156,9 +166,19 @@ export function QuestionsPage({ api, version, open }: { api: Api; version: numbe
   );
 }
 
-export function ChecksPage({ api, version, open }: { api: Api; version: number; open: (key: Key) => void }) {
+export function ChecksPage({
+  api,
+  version,
+  open,
+  retry,
+}: {
+  api: Api;
+  version: number;
+  open: (key: Key) => void;
+  retry: () => void;
+}) {
   const { data, error } = useData<Checks>(api, "checks", version);
-  if (error) return <p className="banner">{error}</p>;
+  if (error) return <Failure message={error} retry={retry} />;
   if (!data) return <p className="page muted">Checking…</p>;
   // Data findings name a record as 'Class:id', which becomes a button that opens it.
   const linked = (message: string) =>

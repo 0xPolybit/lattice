@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { keyOf, type Api, type Detail, type Edge, type GraphData, type Key, type Node, type Project, type RecordRow } from "./api";
-import { RecordDetails, show } from "./Details";
+import { Failure, RecordDetails, show } from "./Details";
 import Graph from "./Graph";
 
 const PAGE = 50;
@@ -41,6 +41,7 @@ export default function Explorer({
   colorOf,
   version,
   target,
+  retry,
 }: {
   api: Api;
   project: Project;
@@ -49,6 +50,7 @@ export default function Explorer({
   version: number;
   /** A record that another page asked to open. */
   target: Key | null;
+  retry: () => void;
 }) {
   const [view, setView] = useState<"graph" | "records">("graph");
   const [search, setSearch] = useState("");
@@ -63,6 +65,8 @@ export default function Explorer({
   const [selected, setSelected] = useState<Key | null>(target);
   const [detail, setDetail] = useState<Detail | null>(null);
   const [error, setError] = useState("");
+  const [loaded, setLoaded] = useState(false);
+  const [detailError, setDetailError] = useState("");
 
   const asOf = date ? `${date}T23:59:59Z` : undefined;
   const fail = useCallback((reason: Error) => setError(reason.message), []);
@@ -79,15 +83,16 @@ export default function Explorer({
           if (!live) return;
           setGraph(data);
           setGone(new Set());
+          setLoaded(true);
           setError("");
         })
-        .catch(fail);
+        .catch((reason: Error) => live && setError(reason.message));
     }, 200);
     return () => {
       live = false;
       clearTimeout(timer);
     };
-  }, [api, search, hidden, asOf, version, target, fail]);
+  }, [api, search, hidden, asOf, version, target]);
 
   useEffect(() => {
     if (view !== "records") return;
@@ -100,17 +105,22 @@ export default function Explorer({
       limit: PAGE,
       as_of: asOf,
     })
-      .then((data) => live && setTable(data))
-      .catch(fail);
+      .then((data) => {
+        if (!live) return;
+        setTable(data);
+        setError("");
+      })
+      .catch((reason: Error) => live && setError(reason.message));
     return () => {
       live = false;
     };
-  }, [api, view, tableClass, hidden, search, offset, asOf, version, fail]);
+  }, [api, view, tableClass, hidden, search, offset, asOf, version]);
 
   useEffect(() => setOffset(0), [tableClass, hidden, search, asOf]);
 
   useEffect(() => {
     let live = true;
+    setDetailError("");
     if (!selected) {
       setDetail(null);
       return;
@@ -118,7 +128,11 @@ export default function Explorer({
     api<Detail>("record", { class: selected.class, id: selected.id, as_of: asOf })
       .then((data) => live && setDetail(data))
       // The record may not exist at the chosen date.
-      .catch(() => live && setDetail(null));
+      .catch((reason: Error) => {
+        if (!live) return;
+        setDetail(null);
+        setDetailError(reason.message);
+      });
     return () => {
       live = false;
     };
@@ -217,17 +231,18 @@ export default function Explorer({
               : `${table.total} records`}
           </span>
         </div>
-        {error || project.record_error ? (
-          <p className="banner" role="alert">
-            {error || project.record_error}
-          </p>
-        ) : null}
+        {error || project.record_error ? <Failure message={error || project.record_error!} retry={retry} /> : null}
         {view === "graph" ? (
           <>
             {visible.nodes.length < graph.total ? (
               <p className="note">Showing a sample. Search, or select a record and show its links, to see more.</p>
             ) : null}
-            {visible.nodes.length === 0 ? <p className="empty">No records to show.</p> : null}
+            {!loaded && !error ? (
+              <p className="empty" role="status">
+                Loading records…
+              </p>
+            ) : null}
+            {loaded && visible.nodes.length === 0 ? <p className="empty">No records to show.</p> : null}
             <Graph
               colorOf={colorOf}
               edges={visible.edges}
@@ -318,6 +333,8 @@ export default function Explorer({
             }}
             onSelect={setSelected}
           />
+        ) : detailError ? (
+          <Failure message={detailError} retry={retry} />
         ) : (
           <p className="empty">Select a record to see its attributes and links.</p>
         )}

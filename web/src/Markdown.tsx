@@ -25,6 +25,9 @@ const LANGUAGES: Record<string, string> = {
   json: "json",
   python: "python",
   py: "python",
+  powershell: "powershell",
+  yaml: "yaml",
+  yml: "yaml",
 };
 
 const LANGUAGE_LABELS: Record<string, string> = {

@@ -16,9 +16,9 @@ Both themes follow the reader's system setting. Variable names are shadcn/ui's, 
 | `--muted-foreground` | #6B625C | #B3AAA4 | Supporting text |
 | `--border` | #E9E4E0 | #2D2825 | Hairlines |
 | `--secondary`, `--accent` | #F4F1EE | #231F1C | Hover and selection |
-| `--primary` | #FF5C00 | #FF5C00 | Primary action, focus ring, selection marks |
+| `--primary` | #FF5C00 | #FF5C00 | Primary action, selection marks |
 | `--primary-foreground` | #1C0A00 | #1C0A00 | Text on orange |
-| `--link` | #B03F00 | #FF8A47 | Orange text: links, current page |
+| `--link` | #B03F00 | #FF8A47 | Orange text: links, current page, focus ring |
 | `--pass`, `--fail` | #0B6B3A, #B4232A | #6FD39B, #FF8F94 | Results, always with words |
 
 Rules:

@@ -5,6 +5,7 @@ import { buttonVariants } from "./components/ui/button";
 import { Tabs } from "./components/ui/tabs";
 import { copied } from "./lib/utils";
 import DocsPage from "./DocsPage";
+import { LoadBoundary } from "./LoadError";
 import { SiteFooter, SiteHeader } from "./SiteChrome";
 import { base, docHref, github } from "./docs";
 import shopYaml from "../../examples/shop/ontology.yaml?raw";
@@ -67,9 +68,11 @@ function HomePage() {
         </section>
 
         <section aria-label="Live demo" className="demo-section section-wrap" id="demo">
-          <Suspense fallback={<p>Loading the demo…</p>}>
-            <LiveDemo />
-          </Suspense>
+          <LoadBoundary what="The demo">
+            <Suspense fallback={<p>Loading the demo…</p>}>
+              <LiveDemo />
+            </Suspense>
+          </LoadBoundary>
           <p className="demo-note">
             This is the Lattice Explorer over a snapshot of the shop example. <code>lattice explore</code> opens it on
             your own project from v0.2.0; until then,{" "}

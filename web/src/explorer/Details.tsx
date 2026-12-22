@@ -7,6 +7,17 @@ export function show(value: unknown): string {
   return String(value);
 }
 
+export function Failure({ message, retry }: { message: string; retry: () => void }) {
+  return (
+    <div className="banner" role="alert">
+      <span>{message}</span>
+      <button onClick={retry} type="button">
+        Try again
+      </button>
+    </div>
+  );
+}
+
 function Links({
   direction,
   links,

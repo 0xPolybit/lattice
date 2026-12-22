@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Drawer } from "vaul";
 import DocsSearch from "./DocsSearch";
 import { cachedDoc, docHref, hasDoc, loadDoc, readingOrder, sidebar, type DocPage, type SidebarGroup } from "./docs";
+import { LoadError } from "./LoadError";
 import { renderMarkdown, type TocEntry } from "./Markdown";
 import { SiteFooter, SiteHeader } from "./SiteChrome";
 
@@ -64,8 +65,9 @@ function Toc({ entries }: { entries: TocEntry[] }) {
 export default function DocsPage({ slug }: { slug: string }) {
   const currentSlug = slug === "" || slug === "README" ? "README" : slug;
   const [page, setPage] = useState<DocPage | undefined>(() => cachedDoc(currentSlug));
+  const [failed, setFailed] = useState(false);
   useEffect(() => {
-    void loadDoc(currentSlug).then(setPage);
+    loadDoc(currentSlug).then(setPage, () => setFailed(true));
   }, [currentSlug]);
   const currentHref = docHref(currentSlug);
   const rendered = useMemo(
@@ -85,9 +87,9 @@ export default function DocsPage({ slug }: { slug: string }) {
     return (
       <div className="site-shell docs-shell">
         <SiteHeader />
-        <p className="docs-not-found" role="status">
-          Loading…
-        </p>
+        <div className="docs-not-found">
+          {failed ? <LoadError what="This page" /> : <p role="status">Loading…</p>}
+        </div>
       </div>
     );
   }

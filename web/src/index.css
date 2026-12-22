@@ -39,7 +39,7 @@
   }
 
   :focus-visible {
-    outline: 2px solid var(--primary);
+    outline: 2px solid var(--link);
     outline-offset: 3px;
   }
 
@@ -402,6 +402,16 @@
   gap: 3rem;
 }
 
+.load-error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
 /* Code blocks are dark in both themes. */
 .ui-codec {
   --ui-codec-bg: #17120f;
@@ -683,8 +693,8 @@
 .doc-block pre {
   overflow-x: auto;
   padding: 1rem;
-  background: #111a28;
-  color: #e8edf3;
+  background: #17120f;
+  color: #f1ebe7;
   font-family: var(--code-font); /* taste-skill-ignore: code block fallback */
   font-size: 0.85rem;
   line-height: 1.55;
