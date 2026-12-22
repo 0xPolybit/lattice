@@ -10,7 +10,7 @@
 //! - exactly one document, and keys that are text, not lists or mappings.
 //!
 //! The tree is built from saphyr's event parser. No library loader is used, because the
-//! loaders overflow the stack on deeply nested block collections (see `spikes/yaml-parser`).
+//! loaders overflow the stack on deeply nested block collections.
 
 use std::collections::HashSet;
 

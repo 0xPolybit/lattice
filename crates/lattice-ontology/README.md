@@ -96,7 +96,7 @@ Node libraries are not implemented yet.
 ## Export formats
 
 `lattice export FORMAT` writes to standard output. The available formats are
-`jsonschema`, `owl`, `shacl`, `python`, `typescript`, and `markdown`. Some
+`jsonschema`, `owl`, `shacl`, `python`, `typescript`, `markdown`, and `linkml`. Some
 formats cannot express every Lattice rule; those exports explain what they
 cannot represent and refuse to produce incomplete output.
 
@@ -127,5 +127,5 @@ The packages are not published yet.
 Local files, ChatGPT and Slack exports, Git revisions, and PDF text can be
 ingested with `lattice ingest`. Heuristic and model-assisted drafting and
 evidence-backed proposal review are available through `lattice draft` and
-`lattice review`. Direct local ontology imports are supported with `lattice
-lock`; package imports remain planned.
+`lattice review`. Local, pinned Git, and installed Python or npm package
+imports are locked with `lattice lock`; see [sharing](../../docs/sharing.md).

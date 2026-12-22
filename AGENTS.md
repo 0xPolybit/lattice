@@ -6,7 +6,7 @@ Lattice lets users define ontologies in YAML, validate and query local records, 
 
 - `crates/lattice-ontology/src/` contains the Rust library and CLI. Integration tests and export goldens are in `crates/lattice-ontology/tests/`.
 - `bindings/python/` and `bindings/node/` are separate binding workspaces with their own lockfiles and tests. Changes to shared APIs or dependencies may affect both.
-- `examples/shop/`, `examples/clinic/`, and `examples/package-share/` contain worked projects and fixtures. `evaluation/` contains drafting evaluation material.
+- `examples/shop/`, `examples/clinic/`, and `examples/package-share/` contain worked projects and fixtures.
 - `plugins/local-wiki/` is a separate reference source plugin. `web/` is the landing site, not the core application.
 - `docs/` is user documentation only: how to use Lattice, with examples. The website renders it, and `docs/README.md` is its index and sidebar. Do not add plans, research, or development notes there. Start with `docs/schema.md`, `docs/records.md`, and `docs/cli.md`. Earlier plans and decision records (the `ADR-NNN` references in code) are in Git history: `git show f2f1ba5:docs/14-decisions.md`.
 
