@@ -35,7 +35,7 @@
 
   a {
     color: inherit;
-    text-underline-offset: 0.18em;
+    text-underline-offset: 0.2em;
   }
 
   :focus-visible {
@@ -64,6 +64,23 @@
 
 .site-shell {
   overflow: clip;
+}
+
+/* The first thing Tab reaches, shown only while it has focus. */
+.skip-link {
+  position: absolute;
+  z-index: 60;
+  top: -100px;
+  left: 1rem;
+  padding: 0.5rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--card);
+  font-weight: 600;
+}
+
+.skip-link:focus {
+  top: 1rem;
 }
 
 /* Header and footer */
@@ -173,12 +190,17 @@
   min-width: 0;
 }
 
-.benchmark-tables {
-  display: grid;
-  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
-  align-items: start;
-  gap: 1.5rem;
-  margin-block: 1.5rem;
+.benchmark-more {
+  margin-block: 1rem;
+}
+
+.benchmark-more summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.benchmark-more table {
+  margin-top: 0.75rem;
 }
 
 .benchmark-table {
@@ -186,6 +208,11 @@
   border-collapse: collapse;
   font-size: 0.875rem;
   font-variant-numeric: tabular-nums;
+}
+
+.section-wrap > .benchmark-table {
+  max-width: 40rem;
+  margin-block: 1.5rem;
 }
 
 .benchmark-table caption {
@@ -208,12 +235,6 @@
 
 .benchmark-table tbody th {
   font-weight: 600;
-}
-
-@media (max-width: 800px) {
-  .benchmark-tables {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }
 
 /* The dots are the lattice of the mark, fading out below the text. */
@@ -687,7 +708,7 @@
   color: var(--link);
   text-decoration: underline;
   text-decoration-thickness: 0.06em;
-  text-underline-offset: 0.16em;
+  text-underline-offset: 0.2em;
 }
 
 @media (hover: hover) and (pointer: fine) {

@@ -74,6 +74,11 @@ export function renderMarkdown(
   slug: string,
 ): { content: ReactNode; toc: TocEntry[] } {
   const tokens = marked.lexer(markdown);
+  // Curly quotes in prose. Code is a different kind of token, so commands keep straight ones.
+  marked.walkTokens(tokens, (token) => {
+    if (token.type !== "text" || "tokens" in token) return;
+    token.text = token.text.replace(/(\w)'(?=\w)/g, "$1’").replace(/"([^"]+)"/g, "“$1”");
+  });
   const used = new Map<string, number>();
   const toc: TocEntry[] = [];
   const content: ReactNode[] = [];

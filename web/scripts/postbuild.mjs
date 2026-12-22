@@ -14,10 +14,14 @@ if (!existsSync(index)) {
 // GitHub Pages serves static files. Give every docs route its own index.html, holding that page's
 // title, description, and text, so that it can be read without running the script. 404.html covers
 // unknown paths.
-cpSync(index, join(dist, "404.html"));
 const docsDist = join(dist, "docs");
 const docsSource = resolve(webRoot, "..", "docs");
-const template = readFileSync(index, "utf8");
+const home = readFileSync(index, "utf8");
+// An unknown address is not a copy of the home page.
+writeFileSync(join(dist, "404.html"), home.replace(/\s*<link rel="canonical"[^>]*>/, ""));
+// The no-script text is about the home page only.
+const template = home.replace(/\s*<noscript>[\s\S]*?<\/noscript>/, "");
+const site = "https://0xpolybit.github.io/lattice/";
 const base = process.env.VITE_BASE ?? "/";
 const github = "https://github.com/0xPolybit/lattice";
 
@@ -56,6 +60,14 @@ for (const file of readdirSync(docsSource)) {
     .replace('<div id="root"></div>', () => `<div id="root"><main class="docs-prerender">${html}</main></div>`);
   if (description) {
     page = page.replace(/(<meta\s+name="description"\s+content=")[^"]*"/, (_match, start) => `${start}${escape(description)}"`);
+  }
+  const url = `${site}docs/${slug === "README" ? "" : `${slug}/`}`;
+  page = page
+    .replace(/(<link rel="canonical" href=")[^"]*/, (_match, start) => start + url)
+    .replace(/(<meta property="og:url" content=")[^"]*/, (_match, start) => start + url)
+    .replace(/(<meta property="og:title" content=")[^"]*/, (_match, start) => `${start}${escape(title)} – Lattice`);
+  if (description) {
+    page = page.replace(/(<meta property="og:description" content=")[^"]*/, (_match, start) => start + escape(description));
   }
   const folder = slug === "README" ? docsDist : join(docsDist, slug);
   mkdirSync(folder, { recursive: true });

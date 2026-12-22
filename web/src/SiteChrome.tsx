@@ -16,6 +16,9 @@ export function SiteHeader({ onHome = false, children }: { onHome?: boolean; chi
   const section = (id: string) => (onHome ? `#${id}` : `${base}#${id}`);
   return (
     <header className="site-header mx-auto flex w-full max-w-[1440px] items-center justify-between gap-4 px-5 py-5 sm:px-8 lg:px-12">
+      <a className="skip-link" href="#top">
+        Skip to content
+      </a>
       <a aria-label="Lattice home" className="brand-lockup" href={onHome ? "#top" : base}>
         <Mark size={32} />
         <span>Lattice</span>
@@ -23,7 +26,6 @@ export function SiteHeader({ onHome = false, children }: { onHome?: boolean; chi
       <nav aria-label="Main navigation" className="main-nav">
         <a href={section("demo")}>Demo</a>
         <a href={section("workflow")}>How it works</a>
-        <a href={section("ontology")}>What is an ontology?</a>
         <a href={section("performance")}>Benchmarks</a>
         <a href={docHref("README")}>Docs</a>
       </nav>

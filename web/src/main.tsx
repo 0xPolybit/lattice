@@ -2,7 +2,7 @@ import "@fontsource-variable/manrope";
 import "@fontsource-variable/geist-mono";
 import React from "react";
 import ReactDOM from "react-dom/client";
-import App, { parseDocSlug } from "./App";
+import App, { loadDocsPage, parseDocSlug } from "./App";
 import { loadDoc } from "./docs";
 import "./index.css";
 
@@ -10,7 +10,7 @@ import "./index.css";
 // over, so that it is not replaced by a loading message.
 const slug = parseDocSlug(window.location.pathname);
 // A failure here is reported by the docs page itself.
-if (slug !== null) await loadDoc(slug).catch(() => {});
+if (slug !== null) await Promise.all([loadDoc(slug), loadDocsPage()]).catch(() => {});
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>

@@ -62,13 +62,19 @@ function Toc({ entries }: { entries: TocEntry[] }) {
   );
 }
 
-export default function DocsPage({ slug }: { slug: string }) {
+export default function DocsPage({ slug, hash }: { slug: string; hash: string }) {
   const currentSlug = slug === "" || slug === "README" ? "README" : slug;
   const [page, setPage] = useState<DocPage | undefined>(() => cachedDoc(currentSlug));
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     loadDoc(currentSlug).then(setPage, () => setFailed(true));
   }, [currentSlug]);
+  // Runs once the text is there, so that an anchor exists to scroll to.
+  useEffect(() => {
+    if (!page) return;
+    if (!hash) return window.scrollTo({ top: 0, behavior: "instant" });
+    requestAnimationFrame(() => document.getElementById(decodeURIComponent(hash.slice(1)))?.scrollIntoView());
+  }, [page, hash]);
   const currentHref = docHref(currentSlug);
   const rendered = useMemo(
     () => (page ? renderMarkdown(page.content, currentSlug) : null),
