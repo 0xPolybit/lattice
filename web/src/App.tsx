@@ -9,7 +9,7 @@ import { SiteFooter, SiteHeader } from "./SiteChrome";
 import { base, docHref, github } from "./docs";
 import shopYaml from "../../examples/shop/ontology.yaml?raw";
 
-const version = "v0.1.1";
+const version = "v0.2.0";
 const releaseUrl = `${github}/releases/tag/${version}`;
 const windowsDownload = `${github}/releases/download/${version}/lattice-windows-x64.zip`;
 const sourceInstall = `git clone ${github}
@@ -76,8 +76,7 @@ function HomePage() {
           </LoadBoundary>
           <p className="demo-note">
             This is the Lattice Explorer over a snapshot of the shop example. <code>lattice explore</code> opens it on
-            your own project from v0.2.0; until then,{" "}
-            <a href={docHref("explorer")}>build it from source</a>.
+            your own project: <a href={docHref("explorer")}>read the guide</a>.
           </p>
         </section>
 
@@ -214,7 +213,6 @@ function HomePage() {
           <h2 id="performance-title">Performance benchmarks</h2>
           <p>
             Validating one million records took 2.06 seconds and peaked at 670 MiB in the build tested for v0.2.0.
-            The download above is v0.1.1.
           </p>
             <table className="benchmark-table">
               <caption>Load and filter 10,000 items in a fresh process</caption>

@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.2.0 (not released)
+## v0.2.0
 
 - Rewrite the documentation as user guides with examples. Plans, research, and decision records are no longer in `docs/`; they remain in Git history.
 - Remove research notes, internal reports, experiments, and the drafting evaluation from the repository.

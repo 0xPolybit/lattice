@@ -7,12 +7,10 @@ Lattice is one command, `lattice`. Install the Windows release, or build from so
 Run this in PowerShell. No Rust toolchain is needed.
 
 ```powershell
-& ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/0xPolybit/lattice/v0.1.1/scripts/install-windows.ps1'))) -Version v0.1.1
+& ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/0xPolybit/lattice/v0.2.0/scripts/install-windows.ps1'))) -Version v0.2.0
 ```
 
-The script downloads the ZIP and its SHA-256 checksum from the [release page](https://github.com/0xPolybit/lattice/releases/tag/v0.1.1), verifies them, copies `lattice.exe` into your local app data, and adds that folder to your user `PATH`. Open a new terminal afterwards.
-
-The v0.1.1 release does not have `lattice explore`. Build from source to use it.
+The script downloads the ZIP and its SHA-256 checksum from the [release page](https://github.com/0xPolybit/lattice/releases/tag/v0.2.0), verifies them, copies `lattice.exe` into your local app data, and adds that folder to your user `PATH`. Open a new terminal afterwards.
 
 ## Build from source
 

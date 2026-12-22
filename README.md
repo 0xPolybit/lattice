@@ -27,7 +27,7 @@ Engineers and data teams who keep their work in Git and CI, especially teams con
 - **Test the answers.** Save the questions your business depends on, with their expected answers. `lattice test` checks them locally and in CI, and the pull request impact report shows which questions a change affects.
 - **Define what your data means.** Describe the things in your domain, such as customers, orders, and products, along with their fields, links, allowed values, and rules, in one YAML file. Lattice checks every record against it.
 - **Start from what you already have.** Draft a first version from documents, CSV, JSON, and JSON Lines tables, and WebVTT transcripts. Drafting runs offline by default or with a model provider you configure. Every suggestion shows its source quote and needs a person's approval before it is applied. Rejected suggestions are remembered.
-- **Look at it in a browser.** `lattice explore` shows records as a graph or a table, the ontology, question results, and check findings. It is read-only and stays on your machine ([guide](docs/explorer.md); build from source until the next release).
+- **Look at it in a browser.** `lattice explore` shows records as a graph or a table, the ontology, question results, and check findings. It is read-only and stays on your machine ([guide](docs/explorer.md)).
 - **Give AI assistants the same definitions.** `lattice mcp` lets an assistant read the schema, query records, and run the saved questions. It cannot change anything.
 - **Work with records** using append-only JSONL files, CSV and JSON import (`import --all` repeats a saved list of imports), queries, `show-record` to see one record and what links to it, historical views, and deletion tools. Optional SQLite acceleration is available through a Cargo feature.
 - **Reuse and share** definitions through locked local paths, Git revisions, and installed Python or npm packages.
@@ -37,13 +37,13 @@ The core is written in Rust and provides a command-line interface and Rust, Pyth
 
 ## Installation
 
-**Windows x64** · Install the [v0.1.1 CLI release](https://github.com/0xPolybit/lattice/releases/tag/v0.1.1) from PowerShell. No Rust toolchain is required.
+**Windows x64** · Install the [v0.2.0 CLI release](https://github.com/0xPolybit/lattice/releases/tag/v0.2.0) from PowerShell. No Rust toolchain is required.
 
 ```powershell
-& ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/0xPolybit/lattice/v0.1.1/scripts/install-windows.ps1'))) -Version v0.1.1
+& ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/0xPolybit/lattice/v0.2.0/scripts/install-windows.ps1'))) -Version v0.2.0
 ```
 
-You can also [download the ZIP](https://github.com/0xPolybit/lattice/releases/download/v0.1.1/lattice-windows-x64.zip) and verify its [SHA-256 checksum](https://github.com/0xPolybit/lattice/releases/download/v0.1.1/lattice-windows-x64.zip.sha256).
+You can also [download the ZIP](https://github.com/0xPolybit/lattice/releases/download/v0.2.0/lattice-windows-x64.zip) and verify its [SHA-256 checksum](https://github.com/0xPolybit/lattice/releases/download/v0.2.0/lattice-windows-x64.zip.sha256).
 
 **Source build** · Install the CLI from Git with a current stable Rust toolchain.
 
