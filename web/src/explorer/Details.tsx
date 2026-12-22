@@ -10,11 +10,13 @@ export function show(value: unknown): string {
 function Links({
   direction,
   links,
+  counts,
   colorOf,
   onSelect,
 }: {
   direction: "in" | "out";
   links: Link[];
+  counts: Record<string, number>;
   colorOf: (name: string) => string;
   onSelect: (node: Node) => void;
 }) {
@@ -26,10 +28,10 @@ function Links({
         <h4>
           <span aria-hidden="true">{direction === "in" ? "← " : "→ "}</span>
           <span className="sr-only">{direction === "in" ? "Linked from, by " : "Links to, by "}</span>
-          <code>{relation}</code> <span className="count">{group.length}</span>
+          <code>{relation}</code> <span className="count">{counts[relation]}</span>
         </h4>
         <ul>
-          {group.slice(0, 50).map((link) => (
+          {group.map((link) => (
             <li key={link.class + link.id}>
               <button className="row-button" onClick={() => onSelect(link)} type="button">
                 <span className="swatch" style={{ background: colorOf(link.class) }} />
@@ -39,7 +41,7 @@ function Links({
             </li>
           ))}
         </ul>
-        {group.length > 50 ? <p className="muted">{group.length - 50} more not shown</p> : null}
+        {counts[relation] > group.length ? <p className="muted">{counts[relation] - group.length} more not shown</p> : null}
       </div>
     );
   });
@@ -119,8 +121,8 @@ export function RecordDetails({
       <section>
         <h3>Relationships</h3>
         {detail.out.length + detail.in.length === 0 ? <p className="muted">No links.</p> : null}
-        <Links colorOf={colorOf} direction="out" links={detail.out} onSelect={onSelect} />
-        <Links colorOf={colorOf} direction="in" links={detail.in} onSelect={onSelect} />
+        <Links colorOf={colorOf} counts={detail.out_counts} direction="out" links={detail.out} onSelect={onSelect} />
+        <Links colorOf={colorOf} counts={detail.in_counts} direction="in" links={detail.in} onSelect={onSelect} />
       </section>
     </>
   );

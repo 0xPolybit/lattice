@@ -57,7 +57,15 @@ export type RecordRow = Key & {
   updated_at: string;
 };
 
-export type Detail = { record: Omit<RecordRow, "label">; label: string; out: Link[]; in: Link[] };
+export type Detail = {
+  record: Omit<RecordRow, "label">;
+  label: string;
+  /** The first records of each relation; the counts include the ones not sent. */
+  out: Link[];
+  in: Link[];
+  out_counts: Record<string, number>;
+  in_counts: Record<string, number>;
+};
 
 export type Questions = {
   passed: boolean;

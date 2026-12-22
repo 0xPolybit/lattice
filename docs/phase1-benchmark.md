@@ -70,6 +70,22 @@ The shop example stayed at 0.25 s or less for every command after the pass (impa
 
 The gains come from reading records once per question suite instead of once per question (MCP `run_questions` and `test`), looking up one record through an existing query index in `show-record` without building one, consuming imported rows instead of cloning each event, and reading drafted documents line by line. `check-data` and the replay path for `query` still read the whole JSONL log once, as before.
 
+## Explorer
+
+`lattice explore`, release build, on a generated project of one million `Item` records, each linked to one of 1,000 `Group` records (2 million log operations). One run on 2026-12-22, Windows 11, on the development machine.
+
+| Request | Time |
+|---|---|
+| First load, which reads every log | 4.5 s |
+| Project summary after that | 0.08 s |
+| Graph sample of 60 records | 0.04 s |
+| Table page of 50 records | 0.08 s |
+| Search for one ID | 0.47 s |
+| One record with its links | 0.01 s |
+| Checks | 1.5 s |
+
+Peak memory was 3,548 MB; `lattice check-data` on the same project peaked at 3,482 MB.
+
 ## Reproduce
 
 From the repository root:

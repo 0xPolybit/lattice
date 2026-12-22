@@ -20,6 +20,7 @@ These describe current behaviour. Check them first.
 12. [Export format reference](export-formats.md)
 13. [Install and distribution](10-install-and-distribution.md)
 14. [Security and privacy](11-security-and-privacy.md)
+15. [Explorer: look at your data in a browser](41-explorer.md)
 
 ## Background
 

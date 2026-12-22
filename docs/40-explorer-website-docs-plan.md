@@ -1,6 +1,6 @@
 # 40 · Explorer, website, and docs plan
 
-> **Status:** proposal (2026-12-22). The demo fix and the ontology wording are merged (PR #23). The explorer, docs, and website redesign are not started.
+> **Status:** proposal (2026-12-22). The demo fix and the ontology wording are merged (PR #23). The explorer is done on this branch. The docs and website redesign are not started.
 
 Four parts: say "ontology" where people first meet the project, add a local web interface for looking at an ontology and its records, redesign the docs, and redesign the website around the new interface. Each checkbox group is one or more commits on this branch.
 
@@ -56,7 +56,7 @@ Editing, approving drafts, an assistant or chat page, connectors, workspaces, si
 
 - **Server.** The CLI serves the built page and a small JSON API: project and counts, records by class, one record with its links, questions, and checks. Every route reads through the existing `Project` and record functions, so results match the CLI.
 - **Large projects.** Never send the whole dataset. The graph starts with a small sample and expands on request; the table is paged. Hold one loaded snapshot and reload it when the files change, since rebuilding links for each click would be slow at a million records.
-- **Page.** React and the Geist fonts, as in `web/`, with a small permissively licensed layout library (`d3-force`, ISC). Light and dark themes.
+- **Page.** React, as in `web/`, with system fonts (the Geist licence is not on the ADR-013 list) and a small permissively licensed layout library (`d3-force`, ISC). Light and dark themes.
 - **Packaging.** The built page is embedded in the binary. It has to be committed, because `cargo install --git` has no Node build step. CI rebuilds it and fails if the committed copy is out of date.
 
 ### Safety
@@ -75,12 +75,12 @@ Records can hold private data, and any website open in the same browser can send
 
 ### Steps
 
-- [ ] ADR-024, and the security guide updated with the rules above.
-- [ ] `lattice explore`: server, JSON API, and tests for each safety rule, for results matching the CLI, and for leaving the project folder unchanged.
-- [ ] Page shell, Classes pane, Records table, and Details pane.
-- [ ] Graph view.
-- [ ] Ontology, Questions, and Checks pages.
-- [ ] Committed build and its CI check, a user guide, and a timing on the million-record benchmark in the [benchmark record](phase1-benchmark.md).
+- [x] ADR-024, and the security guide updated with the rules above.
+- [x] `lattice explore`: server, JSON API, and tests for each safety rule, for results matching the CLI, and for leaving the project folder unchanged.
+- [x] Page shell, Classes pane, Records table, and Details pane.
+- [x] Graph view.
+- [x] Ontology, Questions, and Checks pages.
+- [x] Committed build and its CI check, a user guide, and a timing on the million-record benchmark in the [benchmark record](phase1-benchmark.md).
 
 ## 4. Docs
 

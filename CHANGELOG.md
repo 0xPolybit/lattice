@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.2.0 (not released)
+
+- Add `lattice explore`, a read-only web page over one project that only this machine can reach.
+
 ## v0.1.1
 
 - Polish the first-run path: clearer missing-file messages that name the file and fix, ignored example caches, and updated roadmap status.

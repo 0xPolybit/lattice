@@ -18,11 +18,21 @@ use crate::report::summary;
 use crate::schema::Schema;
 
 const PAGE_LIMIT: usize = 500;
+/// How many records linked by one relation are sent with a record; the rest are only counted.
+const LINKS_SHOWN: usize = 50;
 
 type Key = (String, String);
 
 /// A link to or from a record: the relation name and the record at the other end.
 type Link = (String, Key);
+
+/// Where a link comes from, kept small because there is one for every link: positions in
+/// `Loaded::classes` and `Loaded::relations`, and the record ID.
+struct Source {
+    class: u32,
+    relation: u32,
+    id: Box<str>,
+}
 
 type Stamp = Vec<(PathBuf, u64, Option<SystemTime>)>;
 
@@ -38,8 +48,14 @@ struct Loaded {
     /// Why the records cannot be read, if they cannot. The lists below are then empty.
     record_error: Option<String>,
     records: BTreeMap<String, Replay>,
-    outgoing: HashMap<Key, Vec<Link>>,
-    incoming: HashMap<Key, Vec<Link>>,
+    /// For each class, the class that each of its relations points to.
+    targets: BTreeMap<String, BTreeMap<String, String>>,
+    classes: Vec<String>,
+    relations: Vec<String>,
+    /// The links that end at each record, by class position and ID. Outgoing links are read from
+    /// the record itself when they are asked for.
+    incoming: HashMap<(u32, Box<str>), Vec<Source>>,
+    link_counts: BTreeMap<String, usize>,
 }
 
 impl View {
@@ -126,46 +142,26 @@ impl View {
                 Err(error) => (BTreeMap::new(), Some(error.to_string())),
             },
         };
-        let mut outgoing: HashMap<Key, Vec<Link>> = HashMap::new();
-        let mut incoming: HashMap<Key, Vec<Link>> = HashMap::new();
-        if let Some(schema) = project.schema() {
-            for (class, state) in &records {
-                let targets = relation_targets(schema, class);
-                for record in state.live_records() {
-                    for (relation, ids) in &record.relations {
-                        let Some(expected) = targets.get(relation) else {
-                            continue;
-                        };
-                        for id in ids {
-                            let TargetResolution::Live { class: found } =
-                                resolve_target(schema, &records, expected, id)
-                            else {
-                                continue;
-                            };
-                            let from = (class.clone(), record.id.clone());
-                            let to = (found, id.clone());
-                            outgoing
-                                .entry(from.clone())
-                                .or_default()
-                                .push((relation.clone(), to.clone()));
-                            incoming
-                                .entry(to)
-                                .or_default()
-                                .push((relation.clone(), from));
-                        }
-                    }
-                }
-            }
-        }
-        self.loaded = Some(Loaded {
+        let classes: Vec<String> = records.keys().cloned().collect();
+        let mut loaded = Loaded {
             stamp,
             as_of: as_of.map(str::to_string),
+            targets: project.schema().map_or_else(BTreeMap::new, |schema| {
+                classes
+                    .iter()
+                    .map(|class| (class.clone(), relation_targets(schema, class)))
+                    .collect()
+            }),
             project,
             record_error,
             records,
-            outgoing,
-            incoming,
-        });
+            classes,
+            relations: Vec::new(),
+            incoming: HashMap::new(),
+            link_counts: BTreeMap::new(),
+        };
+        loaded.index_links();
+        self.loaded = Some(loaded);
         Ok(())
     }
 }
@@ -260,6 +256,80 @@ impl Loaded {
         self.records.values().flat_map(Replay::live_records)
     }
 
+    fn class_position(&self, class: &str) -> u32 {
+        self.classes
+            .binary_search_by(|name| name.as_str().cmp(class))
+            .map_or(u32::MAX, |position| position as u32)
+    }
+
+    /// The links from a record to live records, by relation name and ID.
+    fn outgoing(&self, record: &Record) -> Vec<Link> {
+        let (Some(schema), Some(targets)) =
+            (self.project.schema(), self.targets.get(&record.class))
+        else {
+            return Vec::new();
+        };
+        let mut links = Vec::new();
+        for (relation, ids) in &record.relations {
+            let Some(expected) = targets.get(relation) else {
+                continue;
+            };
+            for id in ids {
+                if let TargetResolution::Live { class } =
+                    resolve_target(schema, &self.records, expected, id)
+                {
+                    links.push((relation.clone(), (class, id.clone())));
+                }
+            }
+        }
+        links
+    }
+
+    fn index_links(&mut self) {
+        let mut incoming: HashMap<(u32, Box<str>), Vec<Source>> = HashMap::new();
+        let mut relations: Vec<String> = Vec::new();
+        let mut link_counts: BTreeMap<String, usize> = BTreeMap::new();
+        for record in self.live() {
+            for (relation, (class, id)) in self.outgoing(record) {
+                let position = relations
+                    .iter()
+                    .position(|name| *name == relation)
+                    .unwrap_or_else(|| {
+                        relations.push(relation.clone());
+                        relations.len() - 1
+                    });
+                incoming
+                    .entry((self.class_position(&class), id.into()))
+                    .or_default()
+                    .push(Source {
+                        class: self.class_position(&record.class),
+                        relation: position as u32,
+                        id: record.id.as_str().into(),
+                    });
+                *link_counts.entry(relation).or_default() += 1;
+            }
+        }
+        self.incoming = incoming;
+        self.relations = relations;
+        self.link_counts = link_counts;
+    }
+
+    fn incoming<'a>(&'a self, key: &Key) -> impl Iterator<Item = Link> + 'a {
+        self.incoming
+            .get(&(self.class_position(&key.0), key.1.as_str().into()))
+            .into_iter()
+            .flatten()
+            .map(|source| {
+                (
+                    self.relations[source.relation as usize].clone(),
+                    (
+                        self.classes[source.class as usize].clone(),
+                        source.id.to_string(),
+                    ),
+                )
+            })
+    }
+
     fn node(&self, key: &Key) -> Value {
         let text = self.record(&key.0, &key.1).map_or(key.1.as_str(), label);
         json!({ "class": key.0, "id": key.1, "label": text })
@@ -291,19 +361,15 @@ impl Loaded {
                     .collect()
             })
             .unwrap_or_default();
-        let mut relations: BTreeMap<&str, usize> = BTreeMap::new();
-        for (relation, _) in self.outgoing.values().flatten() {
-            *relations.entry(relation).or_default() += 1;
-        }
         json!({
             "name": schema.map(|schema| schema.name.as_ref().map(|name| name.value.as_str())),
             "errors": self.project.report().has_errors(),
             "record_error": self.record_error,
             "classes": classes,
             "enums": enums,
-            "relations": relations,
+            "relations": self.link_counts,
             "records": self.live().count(),
-            "links": relations.values().sum::<usize>(),
+            "links": self.link_counts.values().sum::<usize>(),
         })
     }
 
@@ -341,41 +407,48 @@ impl Loaded {
     fn detail(&self, class: &str, id: &str) -> Option<Value> {
         let record = self.record(class, id)?;
         let key = (class.to_string(), id.to_string());
-        let links = |map: &HashMap<Key, Vec<Link>>| -> Vec<Value> {
-            map.get(&key)
-                .into_iter()
-                .flatten()
-                .map(|(relation, other)| {
-                    let mut node = self.node(other);
-                    node["relation"] = json!(relation);
-                    node
-                })
-                .collect()
-        };
+        // Each side lists a few records per relation and counts them all.
+        let side =
+            |links: &mut dyn Iterator<Item = Link>| -> (Vec<Value>, BTreeMap<String, usize>) {
+                let mut shown = Vec::new();
+                let mut counts: BTreeMap<String, usize> = BTreeMap::new();
+                for (relation, other) in links {
+                    let count = counts.entry(relation.clone()).or_default();
+                    *count += 1;
+                    if *count <= LINKS_SHOWN {
+                        let mut node = self.node(&other);
+                        node["relation"] = json!(relation);
+                        shown.push(node);
+                    }
+                }
+                (shown, counts)
+            };
+        let (out, out_counts) = side(&mut self.outgoing(record).into_iter());
+        let (linked_from, in_counts) = side(&mut self.incoming(&key));
         Some(json!({
             "record": query_record(record, BTreeMap::new()),
             "label": label(record),
-            "out": links(&self.outgoing),
-            "in": links(&self.incoming),
+            "out": out,
+            "in": linked_from,
+            "out_counts": out_counts,
+            "in_counts": in_counts,
         }))
     }
 
     /// The nodes, and the links that join two of them, with the ends given as node positions.
     fn graph(&self, keys: &[Key], total: usize) -> Value {
         let position: HashMap<&Key, usize> = keys.iter().zip(0..).collect();
-        let edges: Vec<Value> = keys
-            .iter()
-            .enumerate()
-            .flat_map(|(from, key)| {
-                let position = &position;
-                self.outgoing.get(key).into_iter().flatten().filter_map(
-                    move |(relation, target)| {
-                        let to = *position.get(target)?;
-                        Some(json!({ "from": from, "to": to, "relation": relation }))
-                    },
-                )
-            })
-            .collect();
+        let mut edges = Vec::new();
+        for (from, key) in keys.iter().enumerate() {
+            let Some(record) = self.record(&key.0, &key.1) else {
+                continue;
+            };
+            for (relation, target) in self.outgoing(record) {
+                if let Some(to) = position.get(&target) {
+                    edges.push(json!({ "from": from, "to": to, "relation": relation }));
+                }
+            }
+        }
         json!({
             "nodes": keys.iter().map(|key| self.node(key)).collect::<Vec<_>>(),
             "edges": edges,
@@ -383,11 +456,13 @@ impl Loaded {
         })
     }
 
-    fn linked<'a>(&'a self, key: &Key) -> impl Iterator<Item = &'a Key> {
-        [self.outgoing.get(key), self.incoming.get(key)]
+    /// The records one link away, in either direction.
+    fn linked<'a>(&'a self, key: &Key) -> impl Iterator<Item = Key> + 'a {
+        self.record(&key.0, &key.1)
+            .map(|record| self.outgoing(record))
+            .unwrap_or_default()
             .into_iter()
-            .flatten()
-            .flatten()
+            .chain(self.incoming(key))
             .map(|(_, other)| other)
     }
 
@@ -419,7 +494,7 @@ impl Loaded {
                 found = true;
                 let key = (record.class.clone(), record.id.clone());
                 let neighbours = self.linked(&key).filter(|other| shown(&other.0)).take(5);
-                for next in std::iter::once(&key).chain(neighbours) {
+                for next in std::iter::once(key.clone()).chain(neighbours) {
                     if keys.len() < limit && seen.insert(next.clone()) {
                         keys.push(next.clone());
                     }
@@ -432,11 +507,11 @@ impl Loaded {
     fn neighbors(&self, class: &str, id: &str, limit: usize) -> Option<Value> {
         self.record(class, id)?;
         let center = (class.to_string(), id.to_string());
-        let mut seen = HashSet::from([&center]);
+        let mut seen = HashSet::from([center.clone()]);
         let mut keys = vec![center.clone()];
         for other in self.linked(&center) {
-            if keys.len() < limit && seen.insert(other) {
-                keys.push(other.clone());
+            if keys.len() < limit && seen.insert(other.clone()) {
+                keys.push(other);
             }
         }
         let total = keys.len();

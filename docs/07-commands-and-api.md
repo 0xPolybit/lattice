@@ -29,6 +29,7 @@ Usage: `lattice <command> [options]`
 | `draft` | Proposes a grounded ontology from ingested documents using heuristics or a chat model | `lattice draft --provider ollama --model llama3.1` | 2 · heuristic and model providers implemented |
 | `review` | Reviews evidence-backed proposals and adds confirmed items to `ontology.yaml` | `lattice review draft/` | 2 · implemented |
 | `mcp` | Runs the read-only MCP server over standard input and output | `lattice mcp` | 03 · implemented |
+| `explore` | Serves a read-only web page over the project on this machine ([guide](41-explorer.md)); `--port` and `--no-open` are optional | `lattice explore` | 0.2 · on `main` |
 | `pkg add`, `pkg check`, `pkg update` | Adds an installed package import, verifies package locks read-only, or refreshes one direct package and its transitive lock entries | `lattice pkg add acme-hr-ontology --constraint '^2.1.0'` · `lattice pkg check` · `lattice pkg update acme-hr-ontology` | 03 · implemented |
 
 `ingest` also reads local WebVTT transcripts (`.vtt`), one line per turn, and JSON Lines files (`.jsonl`); Parquet is not supported. See [08 · AI drafting](08-ai-drafting.md).
