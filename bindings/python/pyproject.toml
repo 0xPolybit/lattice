@@ -5,7 +5,7 @@ build-backend = "maturin"
 [project]
 name = "lattice-ontology"
 version = "0.1.1"
-description = "Check plain-YAML data designs against your records and run the same tests as the Lattice command line."
+description = "Ontology toolkit: check records against a plain-YAML definition of your data, and test the answers, with the same results as the lattice command line."
 readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT"
