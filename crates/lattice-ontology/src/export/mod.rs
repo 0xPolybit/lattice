@@ -1,5 +1,5 @@
 //! `lattice export`: writes a design in a format that other tools read. Each format is written from
-//! the schema model, following the mapping table in docs/04.
+//! the schema model, following the mapping table in docs/export.md.
 //!
 //! Before a format is written, the design is checked for what that format cannot express. Each
 //! problem is a diagnostic, LAT-E020, with its place in the file, and nothing is written.
@@ -29,7 +29,7 @@ pub enum Format {
 }
 
 impl Format {
-    /// Every format, in the order docs/07 lists them.
+    /// Every format, in the order docs/cli.md lists them.
     pub const ALL: [Format; 7] = [
         Format::Owl,
         Format::Shacl,

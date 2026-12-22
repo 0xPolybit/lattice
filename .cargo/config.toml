@@ -1,0 +1,10 @@
+# Keep build folders small: no debug info, symbols, or incremental cache. This covers the bindings too.
+# For a debugger or a named backtrace, override one run: CARGO_PROFILE_DEV_DEBUG=true CARGO_PROFILE_DEV_STRIP=false
+[profile.dev]
+debug = false
+strip = true
+incremental = false
+
+# Windows writes a .pdb file beside every binary even when stripped; this stops that.
+[target.'cfg(all(windows, target_env = "msvc"))']
+rustflags = ["-C", "link-arg=/DEBUG:NONE"]

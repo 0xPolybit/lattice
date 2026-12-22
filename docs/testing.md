@@ -1,0 +1,80 @@
+# Test the answers
+
+Records can all be valid while an answer is wrong. **Competency questions** are the questions your business depends on, saved with their expected answers. `lattice test` runs them.
+
+## Write the questions
+
+Put `competency-questions.json` in the project folder. This one is for `examples/shop` in the repository:
+
+```json
+{
+  "questions": [
+    {
+      "question": "Which orders are still waiting for payment?",
+      "query": {"class": "Order", "where": ["status=pending"]},
+      "expected": [{"id": "ord-100", "attrs": {"status": "pending"}}]
+    },
+    {
+      "question": "Who placed the order waiting for payment?",
+      "query": {"class": "Order", "where": ["status=pending"], "follow": ["customer"]},
+      "expected": [
+        {"id": "ord-100", "followed": {"customer": [{"id": "cust-ada"}]}}
+      ]
+    }
+  ]
+}
+```
+
+`query` takes a `class` and optional `where` and `follow` lists, the same as [`lattice query`](query.md).
+
+## How answers are compared
+
+- Only the fields you write in `expected` are compared. Leave out timestamps and anything you do not care about.
+- A list must have the same length and order as the result. Results are ordered by class, then id.
+- An empty list, `[]`, asserts that nothing matches.
+
+## Run them
+
+```sh
+lattice test
+```
+
+```text
+PASS Which orders are still waiting for payment?
+PASS Who placed the order waiting for payment?
+```
+
+A failure prints both sides, here shortened:
+
+```text
+FAIL Which orders are still waiting for payment?
+Expected: [{"attrs":{"status":"pending"},"id":"ord-100"}]
+Actual: [{... "id":"ord-100" ...},{... "id":"ord-101" ...}]
+```
+
+| Exit code | Meaning |
+|---|---|
+| 0 | Every question passed |
+| 1 | A question failed or is invalid |
+| 2 | A file could not be read |
+
+Other forms:
+
+```sh
+lattice test path/to/questions.json
+lattice test --question-numbers
+```
+
+`--question-numbers` prints `FAIL question 2` with no question text or record values, which is safer in shared logs.
+
+## What makes a good question
+
+- A report, a service, or a person relies on it.
+- It would give a different answer if the data or a definition were wrong.
+- Its expected answer is small enough to read.
+
+`examples/shop` has five working questions.
+
+## Next
+
+[Check changes in CI](ci.md).

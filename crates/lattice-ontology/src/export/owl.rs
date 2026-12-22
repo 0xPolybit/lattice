@@ -1,4 +1,4 @@
-//! The OWL export: Turtle, following the mapping table in docs/04.
+//! The OWL export: Turtle, following the mapping table in docs/export.md.
 //!
 //! A class is an `owl:Class`. An enum is a class whose values are listed with `owl:oneOf`, and each
 //! value is an individual. A scalar attribute is an `owl:DatatypeProperty` with an XSD range. A

@@ -1,4 +1,4 @@
-//! Tests for the OWL export: the mapping in docs/04, the golden file for the shop example, the output
+//! Tests for the OWL export: the mapping in docs/export.md, the golden file for the shop example, the output
 //! parsed as Turtle by a second parser, and the designs that OWL cannot take, which are refused.
 
 use std::collections::BTreeMap;

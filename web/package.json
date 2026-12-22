@@ -8,19 +8,30 @@
   },
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build && node scripts/postbuild.mjs",
+    "build": "tsc -b && vite build && node scripts/postbuild.mjs && npm run build:explorer",
     "preview": "vite preview",
-    "typecheck": "tsc -b --pretty"
+    "typecheck": "tsc -b --pretty",
+    "build:explorer": "vite build -c vite.explorer.config.ts"
   },
   "dependencies": {
-    "@fontsource-variable/geist": "5.3.0",
+    "@base-ui/react": "1.10.0",
     "@fontsource-variable/geist-mono": "5.3.0",
+    "@fontsource-variable/manrope": "5.3.2",
+    "@number-flow/react": "0.6.2",
+    "class-variance-authority": "0.7.1",
+    "clsx": "2.1.1",
+    "cmdk": "1.1.1",
+    "d3-force": "3.0.0",
     "marked": "18.4.2",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "sonner": "2.0.8",
+    "tailwind-merge": "3.7.3",
+    "vaul": "1.1.2"
   },
   "devDependencies": {
     "@tailwindcss/vite": "4.3.5",
+    "@types/d3-force": "3.0.10",
     "@types/node": "24.10.0",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",

@@ -1,4 +1,4 @@
-//! Tests for the Python export: the mapping in docs/04, the golden file for the shop example, the exact text
+//! Tests for the Python export: the mapping in docs/export.md, the golden file for the shop example, the exact text
 //! of a small design, and the names that Python cannot take, which are refused.
 
 use std::path::Path;

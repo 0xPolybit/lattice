@@ -1,0 +1,107 @@
+import { useEffect, useState } from "react";
+import lightMark from "../../../assets/brand/lattice-mark-light.svg";
+import mark from "../../../assets/brand/lattice-mark.svg";
+import type { Api, Key, Project } from "./api";
+import Explorer from "./Explorer";
+import { ChecksPage, OntologyPage, QuestionsPage } from "./Pages";
+
+const PAGES = ["Explorer", "Ontology", "Questions", "Checks"] as const;
+
+// Chosen to stay apart under common colour blindness. Every mark also has a text label.
+const PALETTE = ["#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4", "#008300", "#4a3aa7", "#e34948"];
+
+/** `start` and `embedded` are for a host page, which has its own `main` element. */
+export default function App({
+  api,
+  start = "Explorer",
+  embedded = false,
+}: {
+  api: Api;
+  start?: (typeof PAGES)[number];
+  embedded?: boolean;
+}) {
+  const Content = embedded ? "div" : "main";
+  const [page, setPage] = useState(start);
+  const [project, setProject] = useState<Project | null>(null);
+  const [version, setVersion] = useState(0);
+  const [target, setTarget] = useState<Key | null>(null);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    api<Project>("project")
+      .then((value) => {
+        setProject(value);
+        setError("");
+      })
+      .catch((reason: Error) => setError(reason.message));
+  }, [api, version]);
+
+  if (!project) {
+    return (
+      <div className="lx">
+        <p className="page" role="status">
+          {error || "Loading…"}
+        </p>
+      </div>
+    );
+  }
+
+  const colorOf = (name: string) =>
+    PALETTE[Math.max(0, project.classes.findIndex((item) => item.name === name)) % PALETTE.length];
+  const open = (key: Key) => {
+    setTarget(key);
+    setPage("Explorer");
+  };
+
+  return (
+    <div className="lx">
+      <nav aria-label="Pages" className="rail">
+        <p className="brand">
+          <picture>
+            <source media="(prefers-color-scheme: dark)" srcSet={lightMark} />
+            <img alt="" height="28" src={mark} width="28" />
+          </picture>
+          Lattice
+        </p>
+        <p className="project-name">{project.name ?? "Unnamed project"}</p>
+        <ul>
+          {PAGES.map((name) => (
+            <li key={name}>
+              <button aria-current={page === name ? "page" : undefined} onClick={() => setPage(name)} type="button">
+                {name}
+              </button>
+            </li>
+          ))}
+        </ul>
+        <button className="refresh" onClick={() => setVersion(version + 1)} type="button">
+          Refresh
+        </button>
+        <p className="muted">Read-only. Change the files to change the data.</p>
+      </nav>
+      <Content className="content">
+        {error ? (
+          <p className="banner" role="alert">
+            {error}
+          </p>
+        ) : null}
+        {project.errors && page !== "Checks" ? (
+          <p className="banner" role="alert">
+            The ontology has errors.{" "}
+            <button className="text-button" onClick={() => setPage("Checks")} type="button">
+              See the checks
+            </button>
+          </p>
+        ) : null}
+        {page === "Explorer" ? (
+          <Explorer api={api} colorOf={colorOf} project={project} target={target} version={version} />
+        ) : page === "Ontology" ? (
+          <OntologyPage colorOf={colorOf} project={project} />
+        ) : page === "Questions" ? (
+          <QuestionsPage api={api} open={open} version={version} />
+        ) : (
+          <ChecksPage api={api} open={open} version={version} />
+        )}
+      </Content>
+    </div>
+  );
+}

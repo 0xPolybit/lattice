@@ -1,4 +1,4 @@
-//! Tests for the rules in docs/04. Each test names the codes it expects.
+//! Tests for the rules in docs/schema.md. Each test names the codes it expects.
 
 use std::path::Path;
 

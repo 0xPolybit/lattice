@@ -1,0 +1,74 @@
+# Install
+
+Lattice is one command, `lattice`. Install the Windows release, or build from source on any system with Rust.
+
+## Windows x64 release
+
+Run this in PowerShell. No Rust toolchain is needed.
+
+```powershell
+& ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/0xPolybit/lattice/v0.1.1/scripts/install-windows.ps1'))) -Version v0.1.1
+```
+
+The script downloads the ZIP and its SHA-256 checksum from the [release page](https://github.com/0xPolybit/lattice/releases/tag/v0.1.1), verifies them, copies `lattice.exe` into your local app data, and adds that folder to your user `PATH`. Open a new terminal afterwards.
+
+The v0.1.1 release does not have `lattice explore`. Build from source to use it.
+
+## Build from source
+
+You need a current stable Rust toolchain. On Windows you also need the Microsoft C++ build tools. The first build takes several minutes.
+
+```sh
+cargo install --git https://github.com/0xPolybit/lattice.git --locked
+```
+
+Or from a clone, which also gives you the example projects:
+
+```sh
+git clone https://github.com/0xPolybit/lattice.git
+cd lattice
+cargo install --path crates/lattice-ontology --locked
+```
+
+To replace an older copy, add `--force`.
+
+## Check the install
+
+```sh
+lattice --version
+lattice --help
+```
+
+## Python and Node libraries
+
+The libraries are not on PyPI or npm yet. Build them from a clone.
+
+```sh
+# Python 3.10 or later. This also installs the lattice command.
+python -m pip install ./bindings/python
+```
+
+```sh
+# Node 20.17 or later
+cd bindings/node
+npm ci
+npm run build
+
+# then, in your application folder
+npm install /path/to/lattice/bindings/node
+```
+
+See [Python, Node, and Rust](libraries.md) for how to use them.
+
+## Optional features
+
+Two features are off unless you build with them.
+
+| Feature | What it adds | Build |
+|---|---|---|
+| `sqlite` | A SQLite cache for repeated [queries](query.md) | `cargo install --path crates/lattice-ontology --locked --features sqlite` |
+| `sparql` | [SPARQL queries](export.md#sparql) over the ontology | `cargo install --path crates/lattice-ontology --locked --features sparql` |
+
+## Uninstall
+
+If you installed with Cargo, run `cargo uninstall lattice-ontology`. With pip, run `pip uninstall lattice-ontology`. For the Windows installer, delete `%LOCALAPPDATA%\Lattice` and remove its `bin` folder from your `PATH`.

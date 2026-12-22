@@ -8,7 +8,7 @@ readme = "README.md"
 homepage = "https://github.com/0xPolybit/lattice"
 repository = "https://github.com/0xPolybit/lattice"
 documentation = "https://docs.rs/lattice-ontology"
-# Not published yet. The first release reserves the name (docs/14, ADR-014).
+# Not published yet. The first release reserves the name (ADR-014).
 publish = false
 
 [features]
@@ -37,6 +37,8 @@ ureq = { version = "2.12", default-features = false, features = ["json", "tls"] 
 url = "2"
 # Content-addressed per-project draft response cache.
 blake3 = "1"
+# The per-run token of `lattice explore` (ADR-024). Already built as a dependency of TLS.
+getrandom = "0.2"
 # Parses a namespace as an IRI (RFC 3987), so that a name can be joined to it. Licence: MIT OR Apache-2.0.
 oxiri = "0.2.11"
 serde = { version = "1", features = ["derive"] }

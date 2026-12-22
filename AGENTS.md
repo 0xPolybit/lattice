@@ -6,16 +6,17 @@ Lattice lets users define ontologies in YAML, validate and query local records, 
 
 - `crates/lattice-ontology/src/` contains the Rust library and CLI. Integration tests and export goldens are in `crates/lattice-ontology/tests/`.
 - `bindings/python/` and `bindings/node/` are separate binding workspaces with their own lockfiles and tests. Changes to shared APIs or dependencies may affect both.
-- `examples/shop/`, `examples/clinic/`, and `examples/package-share/` contain worked projects and fixtures. `evaluation/` contains drafting evaluation material.
+- `examples/shop/`, `examples/clinic/`, and `examples/package-share/` contain worked projects and fixtures.
 - `plugins/local-wiki/` is a separate reference source plugin. `web/` is the landing site, not the core application.
-- `docs/` contains user guides, architecture, decisions, research, and historical plans. Start with `README.md`, `docs/04-schema-language.md`, `docs/05-data-and-storage.md`, and `docs/07-commands-and-api.md` for current behavior. Use `docs/14-decisions.md` for decisions and `docs/README.md` to find other material. Plans and archived `docs/later/` material may describe proposals rather than implemented features; check the code and current guides before relying on them.
+- `docs/` is user documentation only: how to use Lattice, with examples. The website renders it, and `docs/README.md` is its index and sidebar. Do not add plans, research, or development notes there. Start with `docs/schema.md`, `docs/records.md`, and `docs/cli.md`. Earlier plans and decision records (the `ADR-NNN` references in code) are in Git history: `git show f2f1ba5:docs/14-decisions.md`.
 
 ## Product boundaries
 
 - JSONL files are authoritative for records. The optional `sqlite` feature provides a derived cache; preserve data integrity and existing record semantics when changing storage.
 - `sparql` is an optional local, read-only schema query feature. MCP exposes read-only tools. Plugins run as explicitly selected, unsandboxed processes, and hosted model calls require per-run consent. Consult the relevant guides before changing these boundaries.
 - CLI, Rust APIs, and language bindings should agree on shared behavior. Keep authored schema files distinct from resolved imports, and preserve compatibility and documented export limitations when touching imports or exporters.
-- Registry packages and prebuilt releases are not yet published. Do not assume a planned integration or external service is available. Read `docs/10-install-and-distribution.md` and `docs/28-release-readiness.md` for distribution status.
+- The Windows x64 CLI is released on GitHub (v0.1.1); registry packages are not published. Do not assume a planned integration or external service is available. See `docs/install.md`.
+- Ask the owner before publishing to PyPI, npm, or crates.io, changing the licence, adding a dependency that is not permissively licensed (`deny.toml`), turning hosted models on by default, or changing what Lattice deliberately does not do.
 
 ## Verification
 

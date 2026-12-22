@@ -1,0 +1,7 @@
+/* For the page that `lattice explore` serves. A host that embeds the explorer sizes it itself. */
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}

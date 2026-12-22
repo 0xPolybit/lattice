@@ -1,0 +1,546 @@
+@import "../tokens.css";
+
+/* Only the Latin subset, so that the embedded page stays small. Other scripts use the system font. */
+@font-face {
+  font-family: "Manrope Variable";
+  font-style: normal;
+  font-weight: 200 800;
+  src: url("@fontsource-variable/manrope/files/manrope-latin-wght-normal.woff2") format("woff2");
+}
+
+.lx {
+  position: relative;
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  height: 100%;
+  background: var(--background);
+  color: var(--foreground);
+  font: 14px/1.5 "Manrope Variable", system-ui, sans-serif;
+}
+
+.lx * {
+  box-sizing: border-box;
+}
+
+.lx h2,
+.lx h3,
+.lx h4,
+.lx p,
+.lx ul,
+.lx dl,
+.lx dd {
+  margin: 0;
+  padding: 0;
+}
+
+.lx ul {
+  list-style: none;
+}
+
+.lx h2 {
+  font-size: 1.3rem;
+}
+
+.lx h3 {
+  margin: 16px 0 6px;
+  color: var(--muted-foreground);
+  font-size: 0.85rem;
+}
+
+.lx button,
+.lx input,
+.lx select {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--card);
+  color: inherit;
+  font: inherit;
+  padding: 5px 10px;
+}
+
+.lx input[type="checkbox"] {
+  padding: 0;
+}
+
+.lx button {
+  cursor: pointer;
+}
+
+.lx button:hover:not(:disabled) {
+  background: var(--secondary);
+}
+
+.lx button:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+
+.lx :focus-visible {
+  outline: 2px solid var(--link);
+  outline-offset: 2px;
+}
+
+.lx .content {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+}
+
+.lx .rail {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px 12px;
+  border-right: 1px solid var(--border);
+  background: var(--card);
+}
+
+.lx .brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 1.1rem;
+  font-weight: 650;
+}
+
+.lx .project-name {
+  overflow-wrap: anywhere;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.lx .rail ul button {
+  width: 100%;
+  border-color: transparent;
+  text-align: left;
+}
+
+.lx .rail button[aria-current] {
+  background: var(--secondary);
+  color: var(--link);
+  font-weight: 600;
+}
+
+.lx .refresh {
+  margin-top: auto;
+}
+
+.lx .explorer {
+  display: grid;
+  flex: 1;
+  grid-template-columns: 240px minmax(0, 1fr) 320px;
+  min-height: 0;
+}
+
+.lx .pane {
+  overflow: auto;
+  padding: 12px;
+  background: var(--card);
+}
+
+.lx .classes {
+  border-right: 1px solid var(--border);
+}
+
+.lx .classes > input {
+  width: 100%;
+}
+
+.lx .details {
+  border-left: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+
+.lx .main {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+}
+
+.lx .toolbar input[type="search"] {
+  flex-basis: 200px;
+  min-width: 170px;
+}
+
+.lx .toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.lx .switch button {
+  border-radius: 0;
+}
+
+.lx .switch button[aria-pressed="true"],
+.lx .row-button[aria-pressed="true"] {
+  background: var(--secondary);
+  font-weight: 600;
+}
+
+.lx .field {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted-foreground);
+}
+
+.lx .grow {
+  flex: 1;
+  min-width: 120px;
+  text-align: left;
+}
+
+.lx .muted,
+.lx .count {
+  color: var(--muted-foreground);
+}
+
+.lx .count {
+  font-variant-numeric: tabular-nums;
+}
+
+.lx .swatch {
+  display: inline-block;
+  flex: none;
+  width: 11px;
+  height: 11px;
+}
+
+.lx .class-row,
+.lx .row-button {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 6px;
+}
+
+.lx .class-row .grow,
+.lx .row-button .grow {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lx .row-button {
+  border-color: transparent;
+}
+
+.lx .text-button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--link);
+  text-align: left;
+  text-decoration: underline;
+}
+
+.lx .banner,
+.lx .note,
+.lx .empty {
+  margin: 8px 12px;
+}
+
+.lx .banner {
+  padding: 8px 12px;
+  border: 1px solid var(--fail);
+  border-radius: 6px;
+  color: var(--fail);
+}
+
+.lx .note,
+.lx .empty {
+  color: var(--muted-foreground);
+}
+
+.lx .graph {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+
+.lx .graph svg {
+  display: block;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.lx .graph text {
+  fill: var(--foreground);
+  font-size: 11px;
+  paint-order: stroke;
+  stroke: var(--background);
+  stroke-width: 3px;
+  text-anchor: middle;
+}
+
+.lx .edge line {
+  stroke: var(--muted-foreground);
+  stroke-opacity: 0.55;
+}
+
+.lx .graph .edge text {
+  fill: var(--muted-foreground);
+  font-size: 9px;
+}
+
+.lx .edge.lit line {
+  stroke: var(--foreground);
+  stroke-opacity: 1;
+  stroke-width: 1.6;
+}
+
+.lx .arrow {
+  fill: var(--muted-foreground);
+}
+
+.lx .node {
+  cursor: pointer;
+}
+
+.lx .node:focus-visible {
+  outline: none;
+}
+
+.lx .node:focus-visible rect:first-child {
+  stroke: var(--link);
+  stroke-width: 4px;
+}
+
+.lx .ring {
+  fill: none;
+  stroke: var(--foreground);
+  stroke-width: 2px;
+}
+
+.lx .graph-tools {
+  position: absolute;
+  bottom: 12px;
+  left: 12px;
+  display: flex;
+  gap: 4px;
+}
+
+.lx .details-head {
+  display: grid;
+  gap: 4px;
+}
+
+.lx .kind {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted-foreground);
+}
+
+.lx .actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.lx .details dl > div {
+  padding: 6px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.lx .link-group h4 {
+  margin: 8px 0 2px;
+  font-weight: 500;
+}
+
+.lx .table-wrap {
+  overflow: auto;
+  padding: 10px 12px;
+}
+
+.lx table {
+  width: 100%;
+  margin-top: 8px;
+  border-collapse: collapse;
+  background: var(--card);
+}
+
+.lx th,
+.lx td {
+  max-width: 280px;
+  overflow: hidden;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lx tr[aria-selected="true"] {
+  background: var(--secondary);
+}
+
+.lx .pager {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 10px;
+}
+
+.lx .page {
+  overflow: auto;
+  padding: 20px 24px;
+}
+
+.lx .page > * + * {
+  margin-top: 10px;
+}
+
+.lx .cards li {
+  margin-top: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--card);
+  overflow-wrap: anywhere;
+}
+
+.lx .cards summary {
+  cursor: pointer;
+}
+
+.lx .badge {
+  display: inline-block;
+  margin-right: 8px;
+  padding: 0 8px;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  font-size: 0.8rem;
+}
+
+.lx .pass {
+  color: var(--pass);
+}
+
+.lx .fail {
+  color: var(--fail);
+}
+
+.lx .compare {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 12px;
+  margin-top: 8px;
+}
+
+.lx .compare pre {
+  max-height: 260px;
+  overflow: auto;
+  margin: 4px 0 0;
+  font-size: 12px;
+}
+
+.lx .sr-only {
+  position: absolute;
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+}
+
+@media (max-width: 1000px) {
+  .lx {
+    display: block;
+    overflow: auto;
+  }
+
+  .lx .rail {
+    flex-flow: row wrap;
+    align-items: center;
+    border-right: 0;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .lx .rail ul {
+    display: flex;
+    flex-wrap: wrap;
+  }
+
+  .lx .refresh {
+    margin: 0;
+  }
+
+  .lx .rail > .muted {
+    display: none;
+  }
+
+  .lx .explorer {
+    display: block;
+  }
+
+  .lx .classes,
+  .lx .details {
+    border: 0;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .lx .graph {
+    height: 60vh;
+    flex: none;
+  }
+}
+
+/* Shapes, as in DESIGN.md: pills for navigation and buttons, soft corners elsewhere. */
+.lx button,
+.lx .rail ul button,
+.lx .project-name,
+.lx input[type="search"] {
+  border-radius: 999px;
+}
+
+.lx select,
+.lx input[type="date"],
+.lx .row-button,
+.lx .class-row {
+  border-radius: 10px;
+}
+
+.lx .switch {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+}
+
+.lx .switch button {
+  border: 0;
+  border-radius: 999px;
+}
+
+.lx .cards li,
+.lx .banner {
+  border-radius: 14px;
+}
+
+.lx .rail button[aria-current]::before {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 8px;
+  border-radius: 50%;
+  background: var(--primary);
+  content: "";
+  vertical-align: middle;
+}

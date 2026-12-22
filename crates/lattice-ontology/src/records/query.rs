@@ -860,7 +860,7 @@ fn matching_targets<'a>(
         .collect()
 }
 
-pub(super) fn query_record(
+pub(crate) fn query_record(
     record: &Record,
     followed: BTreeMap<String, Vec<FollowedRecord>>,
 ) -> QueryRecord {

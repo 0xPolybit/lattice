@@ -1,29 +1,1375 @@
 {
   "original": {
-    "validation": "Record data is valid.",
-    "pending": [
-      "ord-100"
-    ],
-    "questions": [
-      "PASS question 1",
-      "PASS question 2",
-      "PASS question 3",
-      "PASS question 4",
-      "PASS question 5"
+    "project": {
+      "classes": [
+        {
+          "abstract": false,
+          "attributes": [
+            {
+              "description": null,
+              "many": false,
+              "max": null,
+              "min": null,
+              "name": "name",
+              "pattern": null,
+              "required": true,
+              "type": "string",
+              "unique": false,
+              "unit": null
+            },
+            {
+              "description": null,
+              "many": false,
+              "max": null,
+              "min": null,
+              "name": "email",
+              "pattern": "^[^@]+@[^@]+$",
+              "required": true,
+              "type": "string",
+              "unique": true,
+              "unit": null
+            }
+          ],
+          "count": 2,
+          "description": "A person or company that buys from the shop.",
+          "name": "Customer",
+          "parent": null,
+          "relations": [],
+          "synonyms": [
+            "client",
+            "buyer"
+          ]
+        },
+        {
+          "abstract": false,
+          "attributes": [
+            {
+              "description": null,
+              "many": false,
+              "max": null,
+              "min": null,
+              "name": "sku",
+              "pattern": null,
+              "required": true,
+              "type": "string",
+              "unique": true,
+              "unit": null
+            },
+            {
+              "description": null,
+              "many": false,
+              "max": null,
+              "min": "0",
+              "name": "price",
+              "pattern": null,
+              "required": true,
+              "type": "decimal",
+              "unique": false,
+              "unit": "EUR"
+            }
+          ],
+          "count": 3,
+          "description": "Something the shop sells.",
+          "name": "Product",
+          "parent": null,
+          "relations": [],
+          "synonyms": []
+        },
+        {
+          "abstract": false,
+          "attributes": [
+            {
+              "description": null,
+              "many": false,
+              "max": null,
+              "min": null,
+              "name": "placed_at",
+              "pattern": null,
+              "required": true,
+              "type": "datetime",
+              "unique": false,
+              "unit": null
+            },
+            {
+              "description": null,
+              "many": false,
+              "max": null,
+              "min": null,
+              "name": "status",
+              "pattern": null,
+              "required": true,
+              "type": "OrderStatus",
+              "unique": false,
+              "unit": null
+            }
+          ],
+          "count": 2,
+          "description": "A purchase made by one customer.",
+          "name": "Order",
+          "parent": null,
+          "relations": [
+            {
+              "description": null,
+              "many": false,
+              "name": "customer",
+              "required": true,
+              "target": "Customer"
+            },
+            {
+              "description": null,
+              "many": true,
+              "name": "items",
+              "required": false,
+              "target": "Product"
+            }
+          ],
+          "synonyms": []
+        }
+      ],
+      "enums": [
+        {
+          "description": null,
+          "name": "OrderStatus",
+          "values": [
+            "pending",
+            "paid",
+            "shipped",
+            "cancelled"
+          ]
+        }
+      ],
+      "errors": false,
+      "links": 5,
+      "name": "shop",
+      "record_error": null,
+      "records": 7,
+      "relations": {
+        "customer": 2,
+        "items": 3
+      }
+    },
+    "questions": {
+      "passed": true,
+      "questions": [
+        {
+          "actual": [
+            {
+              "attrs": {
+                "placed_at": "2026-12-01T10:05:00Z",
+                "status": "pending"
+              },
+              "class": "Order",
+              "followed": {},
+              "id": "ord-100",
+              "relations": {
+                "customer": [
+                  "cust-ada"
+                ],
+                "items": [
+                  "book-001",
+                  "book-002"
+                ]
+              },
+              "source": "example:shop",
+              "updated_at": "2026-12-01T10:05:03Z",
+              "valid_from": null,
+              "valid_to": null
+            }
+          ],
+          "class": "Order",
+          "expected": [
+            {
+              "attrs": {
+                "status": "pending"
+              },
+              "id": "ord-100"
+            }
+          ],
+          "number": 1,
+          "passed": true,
+          "question": "Which orders are still waiting for payment?"
+        },
+        {
+          "actual": [
+            {
+              "attrs": {
+                "placed_at": "2026-12-01T10:05:00Z",
+                "status": "pending"
+              },
+              "class": "Order",
+              "followed": {
+                "customer": [
+                  {
+                    "attrs": {
+                      "email": "ada@example.test",
+                      "name": "Ada Lovelace"
+                    },
+                    "class": "Customer",
+                    "id": "cust-ada",
+                    "relations": {},
+                    "source": "example:shop",
+                    "updated_at": "2026-12-01T10:00:00Z",
+                    "valid_from": null,
+                    "valid_to": null
+                  }
+                ],
+                "items": [
+                  {
+                    "attrs": {
+                      "price": 19.95,
+                      "sku": "BOOK-001"
+                    },
+                    "class": "Product",
+                    "id": "book-001",
+                    "relations": {},
+                    "source": "example:shop",
+                    "updated_at": "2026-12-01T10:00:00Z",
+                    "valid_from": null,
+                    "valid_to": null
+                  },
+                  {
+                    "attrs": {
+                      "price": 8.5,
+                      "sku": "BOOK-002"
+                    },
+                    "class": "Product",
+                    "id": "book-002",
+                    "relations": {},
+                    "source": "example:shop",
+                    "updated_at": "2026-12-01T10:00:00Z",
+                    "valid_from": null,
+                    "valid_to": null
+                  }
+                ]
+              },
+              "id": "ord-100",
+              "relations": {
+                "customer": [
+                  "cust-ada"
+                ],
+                "items": [
+                  "book-001",
+                  "book-002"
+                ]
+              },
+              "source": "example:shop",
+              "updated_at": "2026-12-01T10:05:03Z",
+              "valid_from": null,
+              "valid_to": null
+            }
+          ],
+          "class": "Order",
+          "expected": [
+            {
+              "followed": {
+                "customer": [
+                  {
+                    "attrs": {
+                      "name": "Ada Lovelace"
+                    },
+                    "id": "cust-ada"
+                  }
+                ],
+                "items": [
+                  {
+                    "attrs": {
+                      "sku": "BOOK-001"
+                    },
+                    "id": "book-001"
+                  },
+                  {
+                    "attrs": {
+                      "sku": "BOOK-002"
+                    },
+                    "id": "book-002"
+                  }
+                ]
+              },
+              "id": "ord-100"
+            }
+          ],
+          "number": 2,
+          "passed": true,
+          "question": "Who placed the order waiting for payment, and which products are in it?"
+        },
+        {
+          "actual": [
+            {
+              "attrs": {
+                "price": 19.95,
+                "sku": "BOOK-001"
+              },
+              "class": "Product",
+              "followed": {},
+              "id": "book-001",
+              "relations": {},
+              "source": "example:shop",
+              "updated_at": "2026-12-01T10:00:00Z",
+              "valid_from": null,
+              "valid_to": null
+            }
+          ],
+          "class": "Product",
+          "expected": [
+            {
+              "attrs": {
+                "price": 19.95
+              },
+              "id": "book-001"
+            }
+          ],
+          "number": 3,
+          "passed": true,
+          "question": "Which products cost more than 10 euros?"
+        },
+        {
+          "actual": [
+            {
+              "attrs": {
+                "email": "ada@example.test",
+                "name": "Ada Lovelace"
+              },
+              "class": "Customer",
+              "followed": {},
+              "id": "cust-ada",
+              "relations": {},
+              "source": "example:shop",
+              "updated_at": "2026-12-01T10:00:00Z",
+              "valid_from": null,
+              "valid_to": null
+            },
+            {
+              "attrs": {
+                "email": "grace@example.test",
+                "name": "Grace Hopper"
+              },
+              "class": "Customer",
+              "followed": {},
+              "id": "cust-grace",
+              "relations": {},
+              "source": "example:shop",
+              "updated_at": "2026-12-01T10:00:00Z",
+              "valid_from": null,
+              "valid_to": null
+            }
+          ],
+          "class": "Customer",
+          "expected": [
+            {
+              "id": "cust-ada"
+            },
+            {
+              "id": "cust-grace"
+            }
+          ],
+          "number": 4,
+          "passed": true,
+          "question": "Which customers have an example.test email address?"
+        },
+        {
+          "actual": [
+            {
+              "attrs": {
+                "placed_at": "2026-12-02T11:30:00Z",
+                "status": "shipped"
+              },
+              "class": "Order",
+              "followed": {},
+              "id": "ord-101",
+              "relations": {
+                "customer": [
+                  "cust-grace"
+                ],
+                "items": [
+                  "notebook-001"
+                ]
+              },
+              "source": "example:shop",
+              "updated_at": "2026-12-02T11:30:02Z",
+              "valid_from": null,
+              "valid_to": null
+            }
+          ],
+          "class": "Order",
+          "expected": [
+            {
+              "attrs": {
+                "status": "shipped"
+              },
+              "id": "ord-101"
+            }
+          ],
+          "number": 5,
+          "passed": true,
+          "question": "Which orders shipped on or after December 1, 2026?"
+        }
+      ]
+    },
+    "checks": {
+      "design": [],
+      "errors": [],
+      "record_error": null,
+      "summary": "0 errors, 0 warnings, 0 hints",
+      "warnings": []
+    },
+    "records": [
+      {
+        "in": [
+          {
+            "class": "Order",
+            "id": "ord-100",
+            "label": "ord-100",
+            "relation": "customer"
+          }
+        ],
+        "in_counts": {
+          "customer": 1
+        },
+        "label": "Ada Lovelace",
+        "out": [],
+        "out_counts": {},
+        "record": {
+          "attrs": {
+            "email": "ada@example.test",
+            "name": "Ada Lovelace"
+          },
+          "class": "Customer",
+          "followed": {},
+          "id": "cust-ada",
+          "relations": {},
+          "source": "example:shop",
+          "updated_at": "2026-12-01T10:00:00Z",
+          "valid_from": null,
+          "valid_to": null
+        }
+      },
+      {
+        "in": [
+          {
+            "class": "Order",
+            "id": "ord-101",
+            "label": "ord-101",
+            "relation": "customer"
+          }
+        ],
+        "in_counts": {
+          "customer": 1
+        },
+        "label": "Grace Hopper",
+        "out": [],
+        "out_counts": {},
+        "record": {
+          "attrs": {
+            "email": "grace@example.test",
+            "name": "Grace Hopper"
+          },
+          "class": "Customer",
+          "followed": {},
+          "id": "cust-grace",
+          "relations": {},
+          "source": "example:shop",
+          "updated_at": "2026-12-01T10:00:00Z",
+          "valid_from": null,
+          "valid_to": null
+        }
+      },
+      {
+        "in": [],
+        "in_counts": {},
+        "label": "ord-100",
+        "out": [
+          {
+            "class": "Customer",
+            "id": "cust-ada",
+            "label": "Ada Lovelace",
+            "relation": "customer"
+          },
+          {
+            "class": "Product",
+            "id": "book-001",
+            "label": "book-001",
+            "relation": "items"
+          },
+          {
+            "class": "Product",
+            "id": "book-002",
+            "label": "book-002",
+            "relation": "items"
+          }
+        ],
+        "out_counts": {
+          "customer": 1,
+          "items": 2
+        },
+        "record": {
+          "attrs": {
+            "placed_at": "2026-12-01T10:05:00Z",
+            "status": "pending"
+          },
+          "class": "Order",
+          "followed": {},
+          "id": "ord-100",
+          "relations": {
+            "customer": [
+              "cust-ada"
+            ],
+            "items": [
+              "book-001",
+              "book-002"
+            ]
+          },
+          "source": "example:shop",
+          "updated_at": "2026-12-01T10:05:03Z",
+          "valid_from": null,
+          "valid_to": null
+        }
+      },
+      {
+        "in": [],
+        "in_counts": {},
+        "label": "ord-101",
+        "out": [
+          {
+            "class": "Customer",
+            "id": "cust-grace",
+            "label": "Grace Hopper",
+            "relation": "customer"
+          },
+          {
+            "class": "Product",
+            "id": "notebook-001",
+            "label": "notebook-001",
+            "relation": "items"
+          }
+        ],
+        "out_counts": {
+          "customer": 1,
+          "items": 1
+        },
+        "record": {
+          "attrs": {
+            "placed_at": "2026-12-02T11:30:00Z",
+            "status": "shipped"
+          },
+          "class": "Order",
+          "followed": {},
+          "id": "ord-101",
+          "relations": {
+            "customer": [
+              "cust-grace"
+            ],
+            "items": [
+              "notebook-001"
+            ]
+          },
+          "source": "example:shop",
+          "updated_at": "2026-12-02T11:30:02Z",
+          "valid_from": null,
+          "valid_to": null
+        }
+      },
+      {
+        "in": [
+          {
+            "class": "Order",
+            "id": "ord-100",
+            "label": "ord-100",
+            "relation": "items"
+          }
+        ],
+        "in_counts": {
+          "items": 1
+        },
+        "label": "book-001",
+        "out": [],
+        "out_counts": {},
+        "record": {
+          "attrs": {
+            "price": 19.95,
+            "sku": "BOOK-001"
+          },
+          "class": "Product",
+          "followed": {},
+          "id": "book-001",
+          "relations": {},
+          "source": "example:shop",
+          "updated_at": "2026-12-01T10:00:00Z",
+          "valid_from": null,
+          "valid_to": null
+        }
+      },
+      {
+        "in": [
+          {
+            "class": "Order",
+            "id": "ord-100",
+            "label": "ord-100",
+            "relation": "items"
+          }
+        ],
+        "in_counts": {
+          "items": 1
+        },
+        "label": "book-002",
+        "out": [],
+        "out_counts": {},
+        "record": {
+          "attrs": {
+            "price": 8.5,
+            "sku": "BOOK-002"
+          },
+          "class": "Product",
+          "followed": {},
+          "id": "book-002",
+          "relations": {},
+          "source": "example:shop",
+          "updated_at": "2026-12-01T10:00:00Z",
+          "valid_from": null,
+          "valid_to": null
+        }
+      },
+      {
+        "in": [
+          {
+            "class": "Order",
+            "id": "ord-101",
+            "label": "ord-101",
+            "relation": "items"
+          }
+        ],
+        "in_counts": {
+          "items": 1
+        },
+        "label": "notebook-001",
+        "out": [],
+        "out_counts": {},
+        "record": {
+          "attrs": {
+            "price": 4.0,
+            "sku": "NOTE-001"
+          },
+          "class": "Product",
+          "followed": {},
+          "id": "notebook-001",
+          "relations": {},
+          "source": "example:shop",
+          "updated_at": "2026-12-01T10:00:00Z",
+          "valid_from": null,
+          "valid_to": null
+        }
+      }
     ]
   },
   "changed": {
-    "validation": "Record data is valid.",
-    "pending": [
-      "ord-100",
-      "ord-101"
-    ],
-    "questions": [
-      "FAIL question 1",
-      "FAIL question 2",
-      "PASS question 3",
-      "PASS question 4",
-      "FAIL question 5"
+    "project": {
+      "classes": [
+        {
+          "abstract": false,
+          "attributes": [
+            {
+              "description": null,
+              "many": false,
+              "max": null,
+              "min": null,
+              "name": "name",
+              "pattern": null,
+              "required": true,
+              "type": "string",
+              "unique": false,
+              "unit": null
+            },
+            {
+              "description": null,
+              "many": false,
+              "max": null,
+              "min": null,
+              "name": "email",
+              "pattern": "^[^@]+@[^@]+$",
+              "required": true,
+              "type": "string",
+              "unique": true,
+              "unit": null
+            }
+          ],
+          "count": 2,
+          "description": "A person or company that buys from the shop.",
+          "name": "Customer",
+          "parent": null,
+          "relations": [],
+          "synonyms": [
+            "client",
+            "buyer"
+          ]
+        },
+        {
+          "abstract": false,
+          "attributes": [
+            {
+              "description": null,
+              "many": false,
+              "max": null,
+              "min": null,
+              "name": "sku",
+              "pattern": null,
+              "required": true,
+              "type": "string",
+              "unique": true,
+              "unit": null
+            },
+            {
+              "description": null,
+              "many": false,
+              "max": null,
+              "min": "0",
+              "name": "price",
+              "pattern": null,
+              "required": true,
+              "type": "decimal",
+              "unique": false,
+              "unit": "EUR"
+            }
+          ],
+          "count": 3,
+          "description": "Something the shop sells.",
+          "name": "Product",
+          "parent": null,
+          "relations": [],
+          "synonyms": []
+        },
+        {
+          "abstract": false,
+          "attributes": [
+            {
+              "description": null,
+              "many": false,
+              "max": null,
+              "min": null,
+              "name": "placed_at",
+              "pattern": null,
+              "required": true,
+              "type": "datetime",
+              "unique": false,
+              "unit": null
+            },
+            {
+              "description": null,
+              "many": false,
+              "max": null,
+              "min": null,
+              "name": "status",
+              "pattern": null,
+              "required": true,
+              "type": "OrderStatus",
+              "unique": false,
+              "unit": null
+            }
+          ],
+          "count": 2,
+          "description": "A purchase made by one customer.",
+          "name": "Order",
+          "parent": null,
+          "relations": [
+            {
+              "description": null,
+              "many": false,
+              "name": "customer",
+              "required": true,
+              "target": "Customer"
+            },
+            {
+              "description": null,
+              "many": true,
+              "name": "items",
+              "required": false,
+              "target": "Product"
+            }
+          ],
+          "synonyms": []
+        }
+      ],
+      "enums": [
+        {
+          "description": null,
+          "name": "OrderStatus",
+          "values": [
+            "pending",
+            "paid",
+            "shipped",
+            "cancelled"
+          ]
+        }
+      ],
+      "errors": false,
+      "links": 5,
+      "name": "shop",
+      "record_error": null,
+      "records": 7,
+      "relations": {
+        "customer": 2,
+        "items": 3
+      }
+    },
+    "questions": {
+      "passed": false,
+      "questions": [
+        {
+          "actual": [
+            {
+              "attrs": {
+                "placed_at": "2026-12-01T10:05:00Z",
+                "status": "pending"
+              },
+              "class": "Order",
+              "followed": {},
+              "id": "ord-100",
+              "relations": {
+                "customer": [
+                  "cust-ada"
+                ],
+                "items": [
+                  "book-001",
+                  "book-002"
+                ]
+              },
+              "source": "example:shop",
+              "updated_at": "2026-12-01T10:05:03Z",
+              "valid_from": null,
+              "valid_to": null
+            },
+            {
+              "attrs": {
+                "placed_at": "2026-12-02T11:30:00Z",
+                "status": "pending"
+              },
+              "class": "Order",
+              "followed": {},
+              "id": "ord-101",
+              "relations": {
+                "customer": [
+                  "cust-grace"
+                ],
+                "items": [
+                  "notebook-001"
+                ]
+              },
+              "source": "example:shop",
+              "updated_at": "2026-12-03T00:00:00Z",
+              "valid_from": null,
+              "valid_to": null
+            }
+          ],
+          "class": "Order",
+          "expected": [
+            {
+              "attrs": {
+                "status": "pending"
+              },
+              "id": "ord-100"
+            }
+          ],
+          "number": 1,
+          "passed": false,
+          "question": "Which orders are still waiting for payment?"
+        },
+        {
+          "actual": [
+            {
+              "attrs": {
+                "placed_at": "2026-12-01T10:05:00Z",
+                "status": "pending"
+              },
+              "class": "Order",
+              "followed": {
+                "customer": [
+                  {
+                    "attrs": {
+                      "email": "ada@example.test",
+                      "name": "Ada Lovelace"
+                    },
+                    "class": "Customer",
+                    "id": "cust-ada",
+                    "relations": {},
+                    "source": "example:shop",
+                    "updated_at": "2026-12-01T10:00:00Z",
+                    "valid_from": null,
+                    "valid_to": null
+                  }
+                ],
+                "items": [
+                  {
+                    "attrs": {
+                      "price": 19.95,
+                      "sku": "BOOK-001"
+                    },
+                    "class": "Product",
+                    "id": "book-001",
+                    "relations": {},
+                    "source": "example:shop",
+                    "updated_at": "2026-12-01T10:00:00Z",
+                    "valid_from": null,
+                    "valid_to": null
+                  },
+                  {
+                    "attrs": {
+                      "price": 8.5,
+                      "sku": "BOOK-002"
+                    },
+                    "class": "Product",
+                    "id": "book-002",
+                    "relations": {},
+                    "source": "example:shop",
+                    "updated_at": "2026-12-01T10:00:00Z",
+                    "valid_from": null,
+                    "valid_to": null
+                  }
+                ]
+              },
+              "id": "ord-100",
+              "relations": {
+                "customer": [
+                  "cust-ada"
+                ],
+                "items": [
+                  "book-001",
+                  "book-002"
+                ]
+              },
+              "source": "example:shop",
+              "updated_at": "2026-12-01T10:05:03Z",
+              "valid_from": null,
+              "valid_to": null
+            },
+            {
+              "attrs": {
+                "placed_at": "2026-12-02T11:30:00Z",
+                "status": "pending"
+              },
+              "class": "Order",
+              "followed": {
+                "customer": [
+                  {
+                    "attrs": {
+                      "email": "grace@example.test",
+                      "name": "Grace Hopper"
+                    },
+                    "class": "Customer",
+                    "id": "cust-grace",
+                    "relations": {},
+                    "source": "example:shop",
+                    "updated_at": "2026-12-01T10:00:00Z",
+                    "valid_from": null,
+                    "valid_to": null
+                  }
+                ],
+                "items": [
+                  {
+                    "attrs": {
+                      "price": 4.0,
+                      "sku": "NOTE-001"
+                    },
+                    "class": "Product",
+                    "id": "notebook-001",
+                    "relations": {},
+                    "source": "example:shop",
+                    "updated_at": "2026-12-01T10:00:00Z",
+                    "valid_from": null,
+                    "valid_to": null
+                  }
+                ]
+              },
+              "id": "ord-101",
+              "relations": {
+                "customer": [
+                  "cust-grace"
+                ],
+                "items": [
+                  "notebook-001"
+                ]
+              },
+              "source": "example:shop",
+              "updated_at": "2026-12-03T00:00:00Z",
+              "valid_from": null,
+              "valid_to": null
+            }
+          ],
+          "class": "Order",
+          "expected": [
+            {
+              "followed": {
+                "customer": [
+                  {
+                    "attrs": {
+                      "name": "Ada Lovelace"
+                    },
+                    "id": "cust-ada"
+                  }
+                ],
+                "items": [
+                  {
+                    "attrs": {
+                      "sku": "BOOK-001"
+                    },
+                    "id": "book-001"
+                  },
+                  {
+                    "attrs": {
+                      "sku": "BOOK-002"
+                    },
+                    "id": "book-002"
+                  }
+                ]
+              },
+              "id": "ord-100"
+            }
+          ],
+          "number": 2,
+          "passed": false,
+          "question": "Who placed the order waiting for payment, and which products are in it?"
+        },
+        {
+          "actual": [
+            {
+              "attrs": {
+                "price": 19.95,
+                "sku": "BOOK-001"
+              },
+              "class": "Product",
+              "followed": {},
+              "id": "book-001",
+              "relations": {},
+              "source": "example:shop",
+              "updated_at": "2026-12-01T10:00:00Z",
+              "valid_from": null,
+              "valid_to": null
+            }
+          ],
+          "class": "Product",
+          "expected": [
+            {
+              "attrs": {
+                "price": 19.95
+              },
+              "id": "book-001"
+            }
+          ],
+          "number": 3,
+          "passed": true,
+          "question": "Which products cost more than 10 euros?"
+        },
+        {
+          "actual": [
+            {
+              "attrs": {
+                "email": "ada@example.test",
+                "name": "Ada Lovelace"
+              },
+              "class": "Customer",
+              "followed": {},
+              "id": "cust-ada",
+              "relations": {},
+              "source": "example:shop",
+              "updated_at": "2026-12-01T10:00:00Z",
+              "valid_from": null,
+              "valid_to": null
+            },
+            {
+              "attrs": {
+                "email": "grace@example.test",
+                "name": "Grace Hopper"
+              },
+              "class": "Customer",
+              "followed": {},
+              "id": "cust-grace",
+              "relations": {},
+              "source": "example:shop",
+              "updated_at": "2026-12-01T10:00:00Z",
+              "valid_from": null,
+              "valid_to": null
+            }
+          ],
+          "class": "Customer",
+          "expected": [
+            {
+              "id": "cust-ada"
+            },
+            {
+              "id": "cust-grace"
+            }
+          ],
+          "number": 4,
+          "passed": true,
+          "question": "Which customers have an example.test email address?"
+        },
+        {
+          "actual": [],
+          "class": "Order",
+          "expected": [
+            {
+              "attrs": {
+                "status": "shipped"
+              },
+              "id": "ord-101"
+            }
+          ],
+          "number": 5,
+          "passed": false,
+          "question": "Which orders shipped on or after December 1, 2026?"
+        }
+      ]
+    },
+    "checks": {
+      "design": [],
+      "errors": [],
+      "record_error": null,
+      "summary": "0 errors, 0 warnings, 0 hints",
+      "warnings": []
+    },
+    "records": [
+      {
+        "in": [
+          {
+            "class": "Order",
+            "id": "ord-100",
+            "label": "ord-100",
+            "relation": "customer"
+          }
+        ],
+        "in_counts": {
+          "customer": 1
+        },
+        "label": "Ada Lovelace",
+        "out": [],
+        "out_counts": {},
+        "record": {
+          "attrs": {
+            "email": "ada@example.test",
+            "name": "Ada Lovelace"
+          },
+          "class": "Customer",
+          "followed": {},
+          "id": "cust-ada",
+          "relations": {},
+          "source": "example:shop",
+          "updated_at": "2026-12-01T10:00:00Z",
+          "valid_from": null,
+          "valid_to": null
+        }
+      },
+      {
+        "in": [
+          {
+            "class": "Order",
+            "id": "ord-101",
+            "label": "ord-101",
+            "relation": "customer"
+          }
+        ],
+        "in_counts": {
+          "customer": 1
+        },
+        "label": "Grace Hopper",
+        "out": [],
+        "out_counts": {},
+        "record": {
+          "attrs": {
+            "email": "grace@example.test",
+            "name": "Grace Hopper"
+          },
+          "class": "Customer",
+          "followed": {},
+          "id": "cust-grace",
+          "relations": {},
+          "source": "example:shop",
+          "updated_at": "2026-12-01T10:00:00Z",
+          "valid_from": null,
+          "valid_to": null
+        }
+      },
+      {
+        "in": [],
+        "in_counts": {},
+        "label": "ord-100",
+        "out": [
+          {
+            "class": "Customer",
+            "id": "cust-ada",
+            "label": "Ada Lovelace",
+            "relation": "customer"
+          },
+          {
+            "class": "Product",
+            "id": "book-001",
+            "label": "book-001",
+            "relation": "items"
+          },
+          {
+            "class": "Product",
+            "id": "book-002",
+            "label": "book-002",
+            "relation": "items"
+          }
+        ],
+        "out_counts": {
+          "customer": 1,
+          "items": 2
+        },
+        "record": {
+          "attrs": {
+            "placed_at": "2026-12-01T10:05:00Z",
+            "status": "pending"
+          },
+          "class": "Order",
+          "followed": {},
+          "id": "ord-100",
+          "relations": {
+            "customer": [
+              "cust-ada"
+            ],
+            "items": [
+              "book-001",
+              "book-002"
+            ]
+          },
+          "source": "example:shop",
+          "updated_at": "2026-12-01T10:05:03Z",
+          "valid_from": null,
+          "valid_to": null
+        }
+      },
+      {
+        "in": [],
+        "in_counts": {},
+        "label": "ord-101",
+        "out": [
+          {
+            "class": "Customer",
+            "id": "cust-grace",
+            "label": "Grace Hopper",
+            "relation": "customer"
+          },
+          {
+            "class": "Product",
+            "id": "notebook-001",
+            "label": "notebook-001",
+            "relation": "items"
+          }
+        ],
+        "out_counts": {
+          "customer": 1,
+          "items": 1
+        },
+        "record": {
+          "attrs": {
+            "placed_at": "2026-12-02T11:30:00Z",
+            "status": "pending"
+          },
+          "class": "Order",
+          "followed": {},
+          "id": "ord-101",
+          "relations": {
+            "customer": [
+              "cust-grace"
+            ],
+            "items": [
+              "notebook-001"
+            ]
+          },
+          "source": "example:shop",
+          "updated_at": "2026-12-03T00:00:00Z",
+          "valid_from": null,
+          "valid_to": null
+        }
+      },
+      {
+        "in": [
+          {
+            "class": "Order",
+            "id": "ord-100",
+            "label": "ord-100",
+            "relation": "items"
+          }
+        ],
+        "in_counts": {
+          "items": 1
+        },
+        "label": "book-001",
+        "out": [],
+        "out_counts": {},
+        "record": {
+          "attrs": {
+            "price": 19.95,
+            "sku": "BOOK-001"
+          },
+          "class": "Product",
+          "followed": {},
+          "id": "book-001",
+          "relations": {},
+          "source": "example:shop",
+          "updated_at": "2026-12-01T10:00:00Z",
+          "valid_from": null,
+          "valid_to": null
+        }
+      },
+      {
+        "in": [
+          {
+            "class": "Order",
+            "id": "ord-100",
+            "label": "ord-100",
+            "relation": "items"
+          }
+        ],
+        "in_counts": {
+          "items": 1
+        },
+        "label": "book-002",
+        "out": [],
+        "out_counts": {},
+        "record": {
+          "attrs": {
+            "price": 8.5,
+            "sku": "BOOK-002"
+          },
+          "class": "Product",
+          "followed": {},
+          "id": "book-002",
+          "relations": {},
+          "source": "example:shop",
+          "updated_at": "2026-12-01T10:00:00Z",
+          "valid_from": null,
+          "valid_to": null
+        }
+      },
+      {
+        "in": [
+          {
+            "class": "Order",
+            "id": "ord-101",
+            "label": "ord-101",
+            "relation": "items"
+          }
+        ],
+        "in_counts": {
+          "items": 1
+        },
+        "label": "notebook-001",
+        "out": [],
+        "out_counts": {},
+        "record": {
+          "attrs": {
+            "price": 4.0,
+            "sku": "NOTE-001"
+          },
+          "class": "Product",
+          "followed": {},
+          "id": "notebook-001",
+          "relations": {},
+          "source": "example:shop",
+          "updated_at": "2026-12-01T10:00:00Z",
+          "valid_from": null,
+          "valid_to": null
+        }
+      }
     ]
   }
 }

@@ -1,4 +1,4 @@
-//! Tests for the TypeScript export: the mapping in docs/04, the golden file for the shop example, the exact
+//! Tests for the TypeScript export: the mapping in docs/export.md, the golden file for the shop example, the exact
 //! text of a small design, and the names that TypeScript cannot take, which are refused.
 //!
 //! The type-checking test is ignored by default: it needs Node and the TypeScript compiler, see its comment.

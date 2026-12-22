@@ -1,0 +1,66 @@
+# Query
+
+`lattice query` lists the records of a class that match your filters.
+
+```sh
+lattice query Order
+lattice query Order --where status=pending --follow customer
+lattice query Customer --where 'name~Ada' --format json
+lattice query Order --where 'placed_at>=2026-12-01T00:00:00Z' --where status=shipped
+```
+
+Quote any filter that contains `>`, `<`, or spaces, so the shell passes it through.
+
+## Filters
+
+| Filter | Matches |
+|---|---|
+| `status=pending` | equal |
+| `name~Ada` | text containing `Ada` |
+| `price>10`, `price>=10`, `price<10`, `price<=10` | comparisons |
+
+Repeat `--where` to require all of them. For a `many` attribute, a record matches when any value matches. Querying a class includes its subclasses.
+
+## Follow relations
+
+`--follow customer` adds the linked records to each result, one step deep. Repeat it for more relations.
+
+## Output
+
+| `--format` | Output |
+|---|---|
+| `table` (default) | Tab-separated, one record a line |
+| `json` | An array of records |
+| `csv` | The same fields, with nested values as JSON |
+
+A JSON result:
+
+```json
+[
+  {
+    "class": "Order",
+    "id": "ord-100",
+    "attrs": {"placed_at": "2026-01-15T10:00:00Z", "status": "pending"},
+    "relations": {"customer": ["cust-001"], "items": ["book-001"]},
+    "source": null,
+    "valid_from": null,
+    "valid_to": null,
+    "updated_at": "2026-12-22T10:58:52.4234261Z",
+    "followed": {}
+  }
+]
+```
+
+## Look back in time
+
+```sh
+lattice query Order --where status=pending --as-of 2026-12-31T00:00:00Z
+```
+
+This reads only the changes made at or before that moment.
+
+## Speed
+
+A selective equality filter builds an index in `.lattice/` the first time after your data changes, and later queries reuse it. It is only a cache: you can delete it at any time.
+
+A [`sqlite` build](install.md#optional-features) adds `--accelerator sqlite`, which keeps the same cache in a SQLite file. Results are identical.

@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.2.0 (not released)
+
+- Rewrite the documentation as user guides with examples. Plans, research, and decision records are no longer in `docs/`; they remain in Git history.
+- Remove research notes, internal reports, experiments, and the drafting evaluation from the repository.
+- A new [design system](DESIGN.md) for the website, docs, and explorer: orange on warm neutrals, Manrope, and rounded shapes, with docs search on Ctrl or Command K.
+- Add `lattice explore`, a read-only web page over one project that only this machine can reach.
+
 ## v0.1.1
 
 - Polish the first-run path: clearer missing-file messages that name the file and fix, ignored example caches, and updated roadmap status.
@@ -7,7 +14,7 @@
 - Speed up competency questions in `lattice test` and the read-only MCP `run_questions` tool, `show-record` lookups, large imports, and drafting. Add the command benchmark suite and run it with a time limit in the local check.
 - Split the documentation index into current guides, background, and history, and redesign the website with a `/docs/` section rendered from `docs/` and a GitHub Pages workflow.
 
-## Unreleased
+## v0.1.0
 
 - Rehearse a compiler-free Windows x64 CLI install from a checksummed GitHub release archive.
 

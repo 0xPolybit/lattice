@@ -1,4 +1,4 @@
-//! The checker: the rules in docs/04 that need the whole schema, such as whether a class that a
+//! The checker: the rules in docs/schema.md that need the whole schema, such as whether a class that a
 //! relation names exists. Each rule reports at the position of the value it is about.
 
 use std::collections::{HashMap, HashSet};

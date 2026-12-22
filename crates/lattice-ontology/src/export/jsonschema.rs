@@ -1,5 +1,5 @@
 //! The JSON Schema export: draft 2020-12, with one `$defs` entry for each enum and each class. The
-//! mapping follows the table in docs/04. `unique` cannot be written in JSON Schema, so it is not
+//! mapping follows the table in docs/schema.md. `unique` cannot be written in JSON Schema, so it is not
 //! written here, and `lattice check` still enforces it on records.
 
 use super::{flag, with_notes, ABSTRACT_NOTE};

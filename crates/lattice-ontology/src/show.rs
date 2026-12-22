@@ -208,7 +208,7 @@ fn flags(attribute: &Attribute) -> String {
     words.join(", ")
 }
 
-/// How many targets a relation allows, in the words used by docs/04.
+/// How many targets a relation allows, in the words used by docs/schema.md.
 fn meaning(relation: &Relation) -> String {
     let words = match (
         is_set(relation.many.as_ref()),

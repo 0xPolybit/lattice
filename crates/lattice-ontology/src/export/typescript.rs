@@ -1,4 +1,4 @@
-//! The TypeScript export: interfaces and union types, following the mapping table in docs/04.
+//! The TypeScript export: interfaces and union types, following the mapping table in docs/export.md.
 //!
 //! An enum is a union of its values as string literals. A class is an interface, and a child class extends
 //! its parent. A scalar attribute is typed `string`, `number`, or `boolean`. A date or a datetime is a

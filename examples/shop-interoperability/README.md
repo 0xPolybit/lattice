@@ -39,6 +39,4 @@ With RDFLib 7.6.0 installed, run from the repository root with the path to a bui
 python -B scripts/test_shop_interoperability.py --binary /path/to/lattice
 ```
 
-The same script runs against the freshly installed CLI in Windows core CI. See the [walkthrough protocol and AI proxy results](../../docs/31-shop-developer-walkthrough.md).
-
-For JSON-LD record export and the expected graph, see the [shop JSON-LD prototype](../../docs/30-interoperability-contracts.md#json-ld-11-record-projection).
+The same script runs against the freshly installed CLI in Windows core CI.

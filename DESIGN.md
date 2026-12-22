@@ -1,0 +1,100 @@
+# Lattice design system
+
+For the website, the docs, and the explorer (`lattice explore`). **Minimalist, rounded, professional:** one accent colour, one typeface, plenty of space, no decoration that does not help a reader.
+
+The values live in [web/src/tokens.css](web/src/tokens.css). Change them there, not in a component.
+
+## Colour
+
+Both themes follow the reader's system setting. Variable names are shadcn/ui's, so copied components work unchanged.
+
+| Variable | Light | Dark | Use |
+|---|---|---|---|
+| `--background` | #FBFAF9 | #0F0D0C | Page |
+| `--card` | #FFFFFF | #171412 | Cards, panes, dialogs |
+| `--foreground` | #1A1512 | #F7F4F2 | Text |
+| `--muted-foreground` | #6B625C | #B3AAA4 | Supporting text |
+| `--border` | #E9E4E0 | #2D2825 | Hairlines |
+| `--secondary`, `--accent` | #F4F1EE | #231F1C | Hover and selection |
+| `--primary` | #FF5C00 | #FF5C00 | Primary action, focus ring, selection marks |
+| `--primary-foreground` | #1C0A00 | #1C0A00 | Text on orange |
+| `--link` | #B03F00 | #FF8A47 | Orange text: links, current page |
+| `--pass`, `--fail` | #0B6B3A, #B4232A | #6FD39B, #FF8F94 | Results, always with words |
+
+Rules:
+
+- **Never put white text on #FF5C00.** It is about 3:1. Use `--primary-foreground`.
+- **Never set text in #FF5C00 on a light page.** Use `--link`.
+- One orange element should lead each screen. Do not use orange for long text or large fills.
+- Code blocks are dark in both themes.
+- The explorer's graph has its own class colours, chosen to stay apart under common colour blindness, and labels every node.
+
+## Type
+
+**Manrope** (variable, SIL Open Font License) for everything that is read; **Geist Mono** for code, commands, and file names. Both are bundled, so there is no request to a font service. The explorer embeds only Manrope's Latin subset, about 25 KB, and uses the system monospace font.
+
+| Role | Size | Weight |
+|---|---|---|
+| Page title | clamp(2.5rem, 6vw, 4.25rem), tracking -0.04em | 750 |
+| Section title | clamp(1.7rem, 3vw, 2.4rem), tracking -0.03em | 700 |
+| Body | 16–17px, line height 1.6 | 400 |
+| Labels and buttons | 0.875–0.95rem | 600 |
+
+Sentence case everywhere.
+
+## Shape and space
+
+- Radius: buttons, search, and navigation items are pills (`999px`); cards, panes, and code blocks `--radius` (16px); inputs and small controls 10px.
+- Separate with space and a 1px border. Shadows only on things that float: dialogs, drawers, toasts.
+- Spacing in steps of 4px. Sections sit 5rem apart on wide screens, 3.5rem on phones.
+- Motion only shows a change: the demo's count, a drawer, a toast. Respect `prefers-reduced-motion`.
+
+## Components
+
+Own the source, in `web/src/components/ui`, shadcn style: `cva` variants, `cn` to merge classes, Tailwind utilities on the tokens. `web/components.json` lets `npx shadcn add` write there. Before writing a component, pick a library with Emil Kowalski's `pick-ui-library` skill.
+
+| Need | Use | Where |
+|---|---|---|
+| Buttons | shadcn/ui button | Home, demo |
+| Tabs, dialogs, menus, popovers | [Base UI](https://base-ui.com) | Install tabs |
+| Command menu | [cmdk](https://cmdk.paco.me) | Docs search, Ctrl or ⌘ + K |
+| Bottom drawer | [Vaul](https://vaul.emilkowal.ski) | Docs menu on phones |
+| Toasts | [Sonner](https://sonner.emilkowal.ski) | Copy confirmation |
+| Changing numbers | [NumberFlow](https://number-flow.barvian.me) | Demo score |
+| Code blocks | AffectUI, in `web/vendor` | Home, docs |
+
+[Radix](https://www.radix-ui.com) arrives with cmdk and Vaul. Use Base UI for new primitives so that there is one choice.
+
+The dot background behind the hero is a CSS gradient; it needs no component.
+
+### Before copying from a gallery
+
+The project accepts only permissive licences (MIT, Apache-2.0, BSD, ISC, and similar; fonts also OFL-1.1). Checked on 2026-12-22; check again before copying.
+
+| Library | Licence | Verdict |
+|---|---|---|
+| shadcn/ui, Base UI, Radix, Sonner, Vaul, cmdk, NumberFlow, Magic UI | MIT | May be used |
+| RareUI | MIT with the Commons Clause and a required visible credit | Not allowed |
+| Aceternity UI | No open-source grant found | Not allowed |
+| 21st.dev | Set by each component's author | Only a component that states a permissive licence |
+| Beautiful UI (beautifului.dev) | Not verified | Verify first; its parts are for AI chat and agent screens |
+
+## The explorer
+
+It is compiled into the CLI, so it stays small: the same tokens and Manrope, plain elements, React, and d3-force. None of the component libraries above.
+
+## Accessibility
+
+Text contrast of at least 4.5:1 in both themes, a visible focus ring, everything reachable by keyboard, no meaning by colour alone, no sideways page scrolling at 390px.
+
+## Mark
+
+A 3-by-3 grid of connected points with a larger orange centre, for the shared model. Files are in `assets/brand/`: `lattice-mark.svg` for light surfaces, `lattice-mark-light.svg` for dark ones, and `lattice-mark-github-dark.svg` on `#0d1117`. Keep one grid cell of clear space. Do not skew, rotate, or add a shadow.
+
+## Voice
+
+- Tagline: "Tests for what your data means." Name the category, ontology, right below it, with an example.
+- Say what Lattice does in the first sentence. Use sentence case and short, concrete labels.
+- Use the product's words: class, attribute, relation, constraint, check, export.
+- State a limit plainly when it changes what a developer can do. Do not describe planned features as available, or claim speed or scale without measurements.
+- Prefer examples from the shop over invented customers or usage numbers.
