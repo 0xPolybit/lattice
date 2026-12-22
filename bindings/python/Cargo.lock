@@ -433,6 +433,7 @@ dependencies = [
  "blake3",
  "clap",
  "csv",
+ "getrandom 0.2.17",
  "oxiri",
  "regex",
  "saphyr-parser",
