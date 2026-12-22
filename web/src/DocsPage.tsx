@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Drawer } from "vaul";
 import DocsSearch from "./DocsSearch";
 import { cachedDoc, docHref, hasDoc, loadDoc, readingOrder, sidebar, type DocPage, type SidebarGroup } from "./docs";
+import { LoadError } from "./LoadError";
 import { renderMarkdown, type TocEntry } from "./Markdown";
 import { SiteFooter, SiteHeader } from "./SiteChrome";
 
@@ -48,31 +49,54 @@ function SidebarGroups({
   );
 }
 
-function Toc({ entries }: { entries: TocEntry[] }) {
+function Toc({ entries, current }: { entries: TocEntry[]; current?: string }) {
   if (entries.length === 0) return null;
   return (
     <ul>
       {entries.map((entry) => (
         <li className={entry.depth === 3 ? "toc-sub" : undefined} key={entry.id}>
-          <a href={`#${entry.id}`}>{entry.text}</a>
+          <a aria-current={entry.id === current ? "location" : undefined} href={`#${entry.id}`}>
+            {entry.text}
+          </a>
         </li>
       ))}
     </ul>
   );
 }
 
-export default function DocsPage({ slug }: { slug: string }) {
+export default function DocsPage({ slug, hash }: { slug: string; hash: string }) {
   const currentSlug = slug === "" || slug === "README" ? "README" : slug;
   const [page, setPage] = useState<DocPage | undefined>(() => cachedDoc(currentSlug));
+  const [failed, setFailed] = useState(false);
   useEffect(() => {
-    void loadDoc(currentSlug).then(setPage);
+    loadDoc(currentSlug).then(setPage, () => setFailed(true));
   }, [currentSlug]);
-  const currentHref = docHref(currentSlug);
+  // Runs once the text is there, so that an anchor exists to scroll to.
+  useEffect(() => {
+    if (!page) return;
+    // Braces throughout: newer browsers return a Promise from scrolling, which React would take for a cleanup.
+    if (!hash) {
+      window.scrollTo({ top: 0, behavior: "instant" });
+    } else {
+      requestAnimationFrame(() => document.getElementById(decodeURIComponent(hash.slice(1)))?.scrollIntoView());
+    }
+  }, [page, hash]);
   const rendered = useMemo(
     () => (page ? renderMarkdown(page.content, currentSlug) : null),
     [page, currentSlug],
   );
-
+  // The current section is the last heading that has passed the top of the window.
+  const [section, setSection] = useState<string>();
+  useEffect(() => {
+    const update = () => {
+      const passed = rendered?.toc.filter((entry) => (document.getElementById(entry.id)?.getBoundingClientRect().top ?? 1e9) < 120);
+      setSection(passed?.at(-1)?.id ?? rendered?.toc[0]?.id);
+    };
+    update();
+    window.addEventListener("scroll", update, { passive: true });
+    return () => window.removeEventListener("scroll", update);
+  }, [rendered]);
+  const currentHref = docHref(currentSlug);
   useEffect(() => {
     document.title = page
       ? page.title.toLowerCase().includes("lattice")
@@ -85,9 +109,9 @@ export default function DocsPage({ slug }: { slug: string }) {
     return (
       <div className="site-shell docs-shell">
         <SiteHeader />
-        <p className="docs-not-found" role="status">
-          Loading…
-        </p>
+        <div className="docs-not-found">
+          {failed ? <LoadError what="This page" /> : <p role="status">Loading…</p>}
+        </div>
       </div>
     );
   }
@@ -161,7 +185,7 @@ export default function DocsPage({ slug }: { slug: string }) {
           {rendered.toc.length > 0 ? (
             <>
               <h2>On this page</h2>
-              <Toc entries={rendered.toc} />
+              <Toc current={section} entries={rendered.toc} />
             </>
           ) : null}
         </aside>

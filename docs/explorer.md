@@ -32,3 +32,7 @@ Press **Refresh** after changing files. The graph starts with up to 60 records; 
 Only your machine can reach the page, and it writes nothing. The address holds a token made for that run: anyone who has it while the command runs can read your records, so do not share it.
 
 The command keeps the whole project in memory, about as much as `lattice check-data` uses.
+
+## Next
+
+[Save a question](testing.md) so that it shows on the Questions page.

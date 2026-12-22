@@ -31,7 +31,7 @@ Run commands inside a project folder. `lattice <command> --help` shows every opt
 | `lattice import --all` | Runs `imports.json` |
 | `lattice query <CLASS>` | [Queries](query.md) (`--where`, `--follow`, `--as-of`, `--format`) |
 | `lattice test [FILE]` | Runs [competency questions](testing.md) (`--question-numbers`) |
-| `lattice explore` | Opens the [browser view](explorer.md) (`--port`, `--no-open`) |
+| `lattice explore` | Opens the [browser view](explorer.md) (`--port`, `--no-open`). From v0.2.0, or a source build. |
 
 ## Drafting
 

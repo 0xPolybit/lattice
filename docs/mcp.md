@@ -47,3 +47,7 @@ The server writes no files, calls no model, opens no network connection, and run
 The assistant **can read every record**, and may send what it reads to its model provider. Connect only projects you are willing to share with that provider.
 
 It handles one request at a time and returns complete results without paging, so narrow large queries with filters. A query made while another command is writing can fail; retry it. Run `lattice lock` yourself if imports changed.
+
+## Next
+
+[Read what stays private](security.md).

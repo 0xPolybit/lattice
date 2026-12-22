@@ -25,6 +25,9 @@ const LANGUAGES: Record<string, string> = {
   json: "json",
   python: "python",
   py: "python",
+  powershell: "powershell",
+  yaml: "yaml",
+  yml: "yaml",
 };
 
 const LANGUAGE_LABELS: Record<string, string> = {
@@ -55,7 +58,7 @@ function plainText(tokens: Token[] | undefined): string {
     .join("");
 }
 
-function slugify(text: string): string {
+export function slugify(text: string): string {
   const id = text
     .toLowerCase()
     .normalize("NFKD")
@@ -66,11 +69,21 @@ function slugify(text: string): string {
   return id || "section";
 }
 
+function copyLink(id: string) {
+  const { origin, pathname } = window.location;
+  void navigator.clipboard.writeText(`${origin}${pathname}#${id}`).then(copied);
+}
+
 export function renderMarkdown(
   markdown: string,
   slug: string,
 ): { content: ReactNode; toc: TocEntry[] } {
   const tokens = marked.lexer(markdown);
+  // Curly quotes in prose. Code is a different kind of token, so commands keep straight ones.
+  marked.walkTokens(tokens, (token) => {
+    if (token.type !== "text" || "tokens" in token) return;
+    token.text = token.text.replace(/(\w)'(?=\w)/g, "$1’").replace(/"([^"]+)"/g, "“$1”");
+  });
   const used = new Map<string, number>();
   const toc: TocEntry[] = [];
   const content: ReactNode[] = [];
@@ -97,6 +110,11 @@ export function renderMarkdown(
           `h${level}`,
           { id, key: `heading-${index}` },
           createElement("span", { dangerouslySetInnerHTML: { __html: inline } }),
+          level > 1 ? (
+            <button aria-label={`Copy a link to ${text}`} className="heading-link" onClick={() => copyLink(id)} type="button">
+              #
+            </button>
+          ) : null,
         ),
       );
       return;

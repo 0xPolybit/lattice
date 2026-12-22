@@ -172,19 +172,21 @@ export function CodeBlock({
 
 /* ---------- The colorizer ---------- */
 
-type Lang = "js" | "json" | "bash" | "python";
+type Lang = "js" | "json" | "bash" | "python" | "yaml";
 
 const ALIASES: Record<string, Lang> = {
   ts: "js", tsx: "js", typescript: "js", js: "js", jsx: "js", javascript: "js", mjs: "js", cjs: "js",
   json: "json", jsonc: "json",
-  bash: "bash", sh: "bash", shell: "bash", zsh: "bash", console: "bash",
+  bash: "bash", sh: "bash", shell: "bash", zsh: "bash", console: "bash", powershell: "bash",
+  yaml: "yaml", yml: "yaml",
   python: "python", py: "python",
 };
 
 const NAMES: Record<string, string> = {
   ts: "TypeScript", typescript: "TypeScript", tsx: "TSX", js: "JavaScript", javascript: "JavaScript", jsx: "JSX",
   mjs: "JavaScript", cjs: "JavaScript", json: "JSON", jsonc: "JSON", bash: "Bash", sh: "Shell", shell: "Shell",
-  zsh: "Zsh", console: "Terminal", python: "Python", py: "Python",
+  zsh: "Zsh", console: "Terminal", python: "Python", py: "Python", powershell: "PowerShell",
+  yaml: "YAML", yml: "YAML",
 };
 
 const resolve = (language?: string): Lang | null => (language ? ALIASES[language.toLowerCase()] ?? null : null);
@@ -220,6 +222,14 @@ const RULES: Record<Lang, [Kind, string][]> = {
     ["kw", `\\b(?:if|then|else|elif|fi|for|in|do|done|while|until|case|esac|function|return|export|local|readonly|unset|exit)\\b`],
     // The command: the first word of a line or after a pipe, ;, && or $( – but not NAME=value
     ["fn", `(?<=^[ \\t]*|[|;&(][ \\t]*)[A-Za-z_.\\/~][\\w.\\/~+-]*(?![\\w=])`],
+  ],
+  // Added for Lattice.
+  yaml: [
+    ["com", `(?<![^\\s])#[^\\n]*`],
+    ["key", `(?<=^[ \\t]*(?:-[ \\t]+)?|[{,][ \\t]*)[A-Za-z_][\\w.-]*(?=:(?:\\s|$))`],
+    ["str", `(?<![\\w])(?:"(?:[^"\\\\\\n]|\\\\.)*"?|'[^'\\n]*'?)`],
+    ["lit", `(?<=(?:[:,-][ \\t]+|\\[))(?:true|false|null)(?=[ \\t]*(?:$|[,\\]}#]))`],
+    ["num", `(?<=(?:[:,-][ \\t]+|\\[))-?\\d+(?:\\.\\d+)?(?=[ \\t]*(?:$|[,\\]}#]))`],
   ],
   python: [
     ["com", `#[^\\n]*`],

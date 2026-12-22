@@ -4,7 +4,7 @@ import { CodeBlock } from "../vendor/affectui/code-block-clean";
 import { buttonVariants } from "./components/ui/button";
 import { Tabs } from "./components/ui/tabs";
 import { copied } from "./lib/utils";
-import DocsPage from "./DocsPage";
+import { LoadBoundary } from "./LoadError";
 import { SiteFooter, SiteHeader } from "./SiteChrome";
 import { base, docHref, github } from "./docs";
 import shopYaml from "../../examples/shop/ontology.yaml?raw";
@@ -26,8 +26,10 @@ export function parseDocSlug(pathname: string): string | null {
   return null;
 }
 
-// The explorer is only needed on the home page, so it is a separate download.
+// Each page is a separate download: the explorer for the home page, search and Markdown for the docs.
 const LiveDemo = lazy(() => import("./LiveDemo"));
+export const loadDocsPage = () => import("./DocsPage");
+const DocsPage = lazy(loadDocsPage);
 
 const recordBenchmarks = [
   ["Validate 1 million items", "5.753 → 2.056", "1,696.8 → 669.9"],
@@ -67,9 +69,11 @@ function HomePage() {
         </section>
 
         <section aria-label="Live demo" className="demo-section section-wrap" id="demo">
-          <Suspense fallback={<p>Loading the demo…</p>}>
-            <LiveDemo />
-          </Suspense>
+          <LoadBoundary what="The demo">
+            <Suspense fallback={<p>Loading the demo…</p>}>
+              <LiveDemo />
+            </Suspense>
+          </LoadBoundary>
           <p className="demo-note">
             This is the Lattice Explorer over a snapshot of the shop example. <code>lattice explore</code> opens it on
             your own project from v0.2.0; until then,{" "}
@@ -154,65 +158,6 @@ function HomePage() {
           />
         </section>
 
-        <section aria-labelledby="performance-title" className="section-wrap" id="performance">
-          <h2 id="performance-title">Performance benchmarks</h2>
-          <p>
-            Validating one million records took 2.06 seconds and peaked at 670 MiB in the build tested for v0.2.0.
-            The download below is v0.1.1.
-          </p>
-          <div className="benchmark-tables">
-            <table className="benchmark-table">
-              <caption>Earlier build (9477429) → v0.2.0 development build</caption>
-              <thead>
-                <tr>
-                  <th scope="col">Operation</th>
-                  <th scope="col">Time (s)</th>
-                  <th scope="col">Peak memory (MiB)</th>
-                </tr>
-              </thead>
-              <tbody>
-                {recordBenchmarks.map(([operation, time, memory]) => (
-                  <tr key={operation}>
-                    <th scope="row">{operation}</th>
-                    <td>{time}</td>
-                    <td>{memory}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            <table className="benchmark-table">
-              <caption>Load and filter 10,000 items in a fresh process</caption>
-              <thead>
-                <tr>
-                  <th scope="col">Tool</th>
-                  <th scope="col">Time (ms)</th>
-                  <th scope="col">Peak memory (MiB)</th>
-                </tr>
-              </thead>
-              <tbody>
-                {lookupBenchmarks.map(([tool, time, memory]) => (
-                  <tr key={tool}>
-                    <th scope="row">{tool}</th>
-                    <td>{time}</td>
-                    <td>{memory}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <p>
-            Measured on one Windows x64 machine with three runs per case. Time is the median including process startup.
-            Memory is the highest peak working set. The CSV import builds were timed in separate sessions.
-          </p>
-          <p>
-            The three tools returned the same 100 IDs. Lattice loaded JSONL and YAML and emitted full records.
-            PyOxigraph and RDFLib loaded N-Triples and returned IDs through SPARQL.
-          </p>
-          <a className="text-link" href={`${github}/blob/0e89d0fa31ba5a75f9eb41c36f335a46ef5439dc/scripts/PERFORMANCE.md`}>
-            Benchmark methodology and reproduction steps
-          </a>
-        </section>
-
         <section aria-labelledby="start-title" className="section-wrap" id="start">
           <div className="split">
             <div>
@@ -263,6 +208,66 @@ function HomePage() {
               />
             </div>
           </div>
+        </section>
+
+        <section aria-labelledby="performance-title" className="section-wrap" id="performance">
+          <h2 id="performance-title">Performance benchmarks</h2>
+          <p>
+            Validating one million records took 2.06 seconds and peaked at 670 MiB in the build tested for v0.2.0.
+            The download above is v0.1.1.
+          </p>
+            <table className="benchmark-table">
+              <caption>Load and filter 10,000 items in a fresh process</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Tool</th>
+                  <th scope="col">Time (ms)</th>
+                  <th scope="col">Peak memory (MiB)</th>
+                </tr>
+              </thead>
+              <tbody>
+                {lookupBenchmarks.map(([tool, time, memory]) => (
+                  <tr key={tool}>
+                    <th scope="row">{tool}</th>
+                    <td>{time}</td>
+                    <td>{memory}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          <details className="benchmark-more">
+            <summary>Show all measurements</summary>
+            <table className="benchmark-table">
+              <caption>Earlier build (9477429) → v0.2.0 development build</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Operation</th>
+                  <th scope="col">Time (s)</th>
+                  <th scope="col">Peak memory (MiB)</th>
+                </tr>
+              </thead>
+              <tbody>
+                {recordBenchmarks.map(([operation, time, memory]) => (
+                  <tr key={operation}>
+                    <th scope="row">{operation}</th>
+                    <td>{time}</td>
+                    <td>{memory}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </details>
+          <p>
+            Measured on one Windows x64 machine with three runs per case. Time is the median including process startup.
+            Memory is the highest peak working set. The CSV import builds were timed in separate sessions.
+          </p>
+          <p>
+            The three tools returned the same 100 IDs. Lattice loaded JSONL and YAML and emitted full records.
+            PyOxigraph and RDFLib loaded N-Triples and returned IDs through SPARQL.
+          </p>
+          <a className="text-link" href={`${github}/blob/0e89d0fa31ba5a75f9eb41c36f335a46ef5439dc/scripts/PERFORMANCE.md`}>
+            Benchmark methodology and reproduction steps
+          </a>
         </section>
       </main>
       <SiteFooter />
@@ -317,19 +322,17 @@ function App() {
   const slug = parseDocSlug(url.pathname);
   const hash = url.hash;
 
-  useEffect(() => {
-    if (slug === null) return;
-    if (hash) {
-      const id = decodeURIComponent(hash.slice(1));
-      requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView());
-    } else {
-      window.scrollTo(0, 0);
-    }
-  }, [slug, hash]);
-
   return (
     <>
-      {slug !== null ? <DocsPage key={slug} slug={slug} /> : <HomePage />}
+      {slug !== null ? (
+        <LoadBoundary key={slug} what="This page">
+          <Suspense>
+            <DocsPage hash={hash} slug={slug} />
+          </Suspense>
+        </LoadBoundary>
+      ) : (
+        <HomePage />
+      )}
       <Toaster position="bottom-center" theme="system" toastOptions={{ className: "toast" }} />
     </>
   );

@@ -17,7 +17,8 @@ export default function LiveDemo() {
     <>
       <div className="demo-bar">
         <p>
-          Order <code>ord-101</code> has shipped. Mark it pending: the data stays valid, and the answers go wrong.
+          Change one status and watch a correct answer turn wrong. Order <code>ord-101</code> has shipped: mark it pending,
+          and the data stays valid.
         </p>
         <Button onClick={() => setChanged(!changed)} size="sm">
           {changed ? "Restore shipped status" : "Mark shipped order as pending"}

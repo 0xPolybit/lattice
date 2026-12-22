@@ -18,6 +18,7 @@ use super::validation::Operand;
 use super::{load_snapshot, parse_timestamp, Record, RecordError, RecordIndex, Replay};
 use crate::query::{self, AttributeInfo};
 use crate::schema::{self, Schema};
+use crate::show::ShowError;
 
 /// Internal accelerator choice. The public `QueryOptions` shape is intentionally unchanged.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -93,12 +94,25 @@ struct PreparedQuery {
     as_of: Option<OffsetDateTime>,
 }
 
+/// A class lookup that failed, with its hint.
+pub(super) fn unknown_class(error: ShowError) -> RecordError {
+    let help = error
+        .help()
+        .map_or_else(String::new, |help| format!("; {help}"));
+    RecordError::at(0, format!("{error}{help}"))
+}
+
+fn did_you_mean<'a>(name: &str, known: impl Iterator<Item = &'a str>) -> String {
+    crate::names::closest(name, known)
+        .map_or_else(String::new, |close| format!("; did you mean '{close}'?"))
+}
+
 fn prepare_query(
     schema: &Schema,
     class_name: &str,
     options: &QueryOptions,
 ) -> Result<PreparedQuery, RecordError> {
-    query::class(schema, class_name).map_err(|error| RecordError::at(0, error.to_string()))?;
+    query::class(schema, class_name).map_err(unknown_class)?;
     let candidate_classes = schema
         .classes
         .iter()
@@ -106,7 +120,7 @@ fn prepare_query(
         .map(|class| {
             query::class(schema, &class.name.value)
                 .map(|info| (class.name.value.clone(), info))
-                .map_err(|error| RecordError::at(0, error.to_string()))
+                .map_err(unknown_class)
         })
         .collect::<Result<Vec<_>, _>>()?;
     let filters = options
@@ -121,11 +135,16 @@ fn prepare_query(
             .filter(|attribute| attribute.name == filter.field)
             .collect::<Vec<_>>();
         if matching_attributes.is_empty() {
+            let known = candidate_classes
+                .iter()
+                .flat_map(|(_, info)| &info.attributes)
+                .map(|attribute| attribute.name.as_str());
             return Err(RecordError::at(
                 0,
                 format!(
-                    "unknown attribute '{}' on class '{class_name}'",
-                    filter.field
+                    "unknown attribute '{}' on class '{class_name}'{}",
+                    filter.field,
+                    did_you_mean(&filter.field, known)
                 ),
             ));
         }
@@ -148,9 +167,16 @@ fn prepare_query(
                 .iter()
                 .any(|candidate| candidate.name == *relation)
         }) {
+            let known = candidate_classes
+                .iter()
+                .flat_map(|(_, info)| &info.relations)
+                .map(|candidate| candidate.name.as_str());
             return Err(RecordError::at(
                 0,
-                format!("unknown relation '{relation}' on class '{class_name}'"),
+                format!(
+                    "unknown relation '{relation}' on class '{class_name}'{}",
+                    did_you_mean(relation, known)
+                ),
             ));
         }
     }

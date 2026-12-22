@@ -7,6 +7,29 @@ export function show(value: unknown): string {
   return String(value);
 }
 
+export function Failure({ message, retry }: { message: string; retry: () => void }) {
+  return (
+    <div className="banner" role="alert">
+      <span>{message}</span>
+      <button onClick={retry} type="button">
+        Try again
+      </button>
+    </div>
+  );
+}
+
+/** Keeps both ends of a long id, which is where ids usually differ. */
+export const shortId = (id: string) => (id.length > 28 ? `${id.slice(0, 14)}…${id.slice(-12)}` : id);
+
+/** A date for reading, with the exact time on hover. */
+function When({ value }: { value: string }) {
+  return (
+    <time dateTime={value} title={value}>
+      {new Date(value).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}
+    </time>
+  );
+}
+
 function Links({
   direction,
   links,
@@ -78,13 +101,14 @@ export function RecordDetails({
           <button
             className="text-button"
             onClick={() => navigator.clipboard.writeText(record.id).then(() => setCopied(record.id))}
+            title={record.id}
             type="button"
           >
-            <code>{record.id}</code> {copied === record.id ? "copied" : "copy"}
+            <code>{shortId(record.id)}</code> {copied === record.id ? "copied" : "copy"}
           </button>
         </p>
         <p className="muted">
-          Updated {record.updated_at}
+          Updated <When value={record.updated_at} />
           {record.source ? ` · from ${record.source}` : ""}
         </p>
         <div className="actions">

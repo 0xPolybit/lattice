@@ -93,3 +93,7 @@ lattice review draft/ --accept-all
 ```
 
 `--accept-all` accepts everything that qualifies but still asks before writing. A quote proves the words are in your documents, not that the proposal is right.
+
+## Next
+
+[Read more kinds of documents](sources.md), then [check your records](records.md).

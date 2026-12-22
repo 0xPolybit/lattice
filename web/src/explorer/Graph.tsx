@@ -60,7 +60,8 @@ export default function Graph({
   useEffect(() => setBox(fit(points)), [points]);
 
   const svg = useRef<SVGSVGElement>(null);
-  const drag = useRef<Point | null>(null);
+  // Screen positions of the fingers or mouse button that are down on the background.
+  const pointers = useRef(new Map<number, Point>());
 
   const zoom = (factor: number, at?: Point) => {
     setBox((old) => {
@@ -90,6 +91,25 @@ export default function Graph({
     return () => element.removeEventListener("wheel", wheel);
   }, []);
 
+  const release = (event: { pointerId: number }) => pointers.current.delete(event.pointerId);
+
+  /** One pointer drags the picture; two drag and pinch it. */
+  const move = (event: { pointerId: number; clientX: number; clientY: number }) => {
+    const old = pointers.current.get(event.pointerId);
+    if (!old) return;
+    const now = { x: event.clientX, y: event.clientY };
+    pointers.current.set(event.pointerId, now);
+    const count = pointers.current.size;
+    const from = toGraph(old.x, old.y);
+    const to = toGraph(now.x, now.y);
+    setBox((box) => ({ ...box, x: box.x + (from.x - to.x) / count, y: box.y + (from.y - to.y) / count }));
+    const other = [...pointers.current].find(([id]) => id !== event.pointerId)?.[1];
+    if (!other) return;
+    const apart = Math.hypot(now.x - other.x, now.y - other.y);
+    const before = Math.hypot(old.x - other.x, old.y - other.y);
+    if (apart > 0 && before > 0) zoom(before / apart, toGraph((now.x + other.x) / 2, (now.y + other.y) / 2));
+  };
+
   const near = new Set(
     edges
       .filter((edge) => keyOf(nodes[edge.from]) === selected || keyOf(nodes[edge.to]) === selected)
@@ -104,15 +124,11 @@ export default function Graph({
         onPointerDown={(event) => {
           if ((event.target as Element).closest(".node")) return;
           event.currentTarget.setPointerCapture(event.pointerId);
-          drag.current = toGraph(event.clientX, event.clientY);
+          pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
         }}
-        onPointerMove={(event) => {
-          if (!drag.current) return;
-          const now = toGraph(event.clientX, event.clientY);
-          const start = drag.current;
-          setBox((old) => ({ ...old, x: old.x + start.x - now.x, y: old.y + start.y - now.y }));
-        }}
-        onPointerUp={() => (drag.current = null)}
+        onPointerCancel={release}
+        onPointerMove={move}
+        onPointerUp={release}
         ref={svg}
         role="group"
         viewBox={`${box.x} ${box.y} ${box.w} ${box.h}`}
@@ -175,6 +191,7 @@ export default function Graph({
         <button onClick={() => setBox(fit(points))} type="button">
           Fit
         </button>
+        {onExpand ? <span className="muted hint">Double-click a record to show its links</span> : null}
       </div>
     </div>
   );

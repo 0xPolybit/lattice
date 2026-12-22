@@ -14,6 +14,9 @@
   --pass: #0b6b3a;
   --fail: #b4232a;
   --radius: 16px;
+  --motion-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --motion-fast: 150ms;
+  --motion-medium: 200ms;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -27,5 +30,25 @@
     --link: #ff8a47;
     --pass: #6fd39b;
     --fail: #ff8f94;
+  }
+}
+
+/* In the base layer, so that utility classes can override it. A button, or a link that looks like one
+   (`press`), gives way a little when pressed. Full-width rows stay still. */
+@layer base {
+  :where(button, .press) {
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+    transition: scale var(--motion-fast) var(--motion-out);
+  }
+
+  :where(button, .press):where(:active:not(:disabled, .row-button)) {
+    scale: 0.97;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    :where(button, .press) {
+      transition: none;
+    }
   }
 }

@@ -78,4 +78,8 @@ Importing a row for an existing id updates that record.
 
 ## Large files
 
-The whole file is held in memory: about 4 KB a row in one measurement, so a million rows needs roughly 4 GB. Split very large files.
+An import keeps the records it is writing in memory until it finishes. In one measurement on Windows, a million customer rows (a 56 MB file) took 8 seconds and peaked at about 1.3 GB. Split files that would not fit.
+
+## Next
+
+[Query what you imported](query.md), and [save the answers that must not change](testing.md).

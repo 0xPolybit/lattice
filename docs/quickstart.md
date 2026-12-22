@@ -2,7 +2,7 @@
 
 In five minutes you will create a small shop, add records, query them, and catch a bad value. [Install Lattice](install.md) first. The commands use a Unix shell or PowerShell 7.3 or later.
 
-## 1. Create a project
+## Step 1 of 5: Create a project
 
 ```sh
 lattice init shop --template shop
@@ -31,7 +31,7 @@ Order
     items     -> Product   zero or more
 ```
 
-## 2. Add records
+## Step 2 of 5: Add records
 
 ```sh
 lattice add record Customer cust-001 --attrs '{"name":"Ada Lovelace","email":"ada@example.org"}'
@@ -57,7 +57,7 @@ lattice check-data
 Record data is valid.
 ```
 
-## 3. Ask questions
+## Step 3 of 5: Ask questions
 
 ```sh
 lattice query Order --where status=pending --follow customer
@@ -74,7 +74,7 @@ Linked from:
   Order ord-100 (via customer)
 ```
 
-## 4. Watch a bad value get refused
+## Step 4 of 5: Watch a bad value get refused
 
 ```sh
 lattice add record Order ord-101 --attrs '{"status":"sent"}'
@@ -86,7 +86,7 @@ lattice: record 'Order:ord-101' attribute 'status' is not a valid value of enum 
 
 Nothing is written. A second customer with Ada's email is refused too, because `email` is `unique`.
 
-## 5. Save a question
+## Step 5 of 5: Save a question
 
 Create `competency-questions.json` in the project folder:
 
@@ -112,8 +112,10 @@ PASS Which orders are still waiting for payment?
 
 If a later change makes a different order look pending, this fails, even though every record is still valid.
 
+You now have a shop with a written definition, records checked against it, and a question that guards the answer.
+
 ## Next
 
 - [Model your own domain](tutorial.md)
 - [Test the answers](testing.md) and [run the checks on pull requests](ci.md)
-- [Open the project in a browser](explorer.md)
+- [Open the project in a browser](explorer.md) (from v0.2.0, or a source build)

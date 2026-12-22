@@ -2,8 +2,10 @@ import { useEffect, useState } from "react";
 import lightMark from "../../../assets/brand/lattice-mark-light.svg";
 import mark from "../../../assets/brand/lattice-mark.svg";
 import type { Api, Key, Project } from "./api";
+import { Failure } from "./Details";
 import Explorer from "./Explorer";
 import { ChecksPage, OntologyPage, QuestionsPage } from "./Pages";
+import Status from "./Status";
 
 const PAGES = ["Explorer", "Ontology", "Questions", "Checks"] as const;
 
@@ -36,12 +38,18 @@ export default function App({
       .catch((reason: Error) => setError(reason.message));
   }, [api, version]);
 
+  const retry = () => setVersion((old) => old + 1);
+
   if (!project) {
     return (
       <div className="lx">
-        <p className="page" role="status">
-          {error || "Loading…"}
-        </p>
+        {error ? (
+          <Failure message={error} retry={retry} />
+        ) : (
+          <p className="page" role="status">
+            Loading…
+          </p>
+        )}
       </div>
     );
   }
@@ -73,17 +81,13 @@ export default function App({
             </li>
           ))}
         </ul>
-        <button className="refresh" onClick={() => setVersion(version + 1)} type="button">
+        <button className="refresh" onClick={retry} type="button">
           Refresh
         </button>
         <p className="muted">Read-only. Change the files to change the data.</p>
       </nav>
       <Content className="content">
-        {error ? (
-          <p className="banner" role="alert">
-            {error}
-          </p>
-        ) : null}
+        {error ? <Failure message={error} retry={retry} /> : null}
         {project.errors && page !== "Checks" ? (
           <p className="banner" role="alert">
             The ontology has errors.{" "}
@@ -92,14 +96,15 @@ export default function App({
             </button>
           </p>
         ) : null}
+        {page === "Explorer" ? <Status api={api} go={setPage} version={version} /> : null}
         {page === "Explorer" ? (
-          <Explorer api={api} colorOf={colorOf} project={project} target={target} version={version} />
+          <Explorer api={api} colorOf={colorOf} project={project} retry={retry} target={target} version={version} />
         ) : page === "Ontology" ? (
           <OntologyPage colorOf={colorOf} project={project} />
         ) : page === "Questions" ? (
-          <QuestionsPage api={api} open={open} version={version} />
+          <QuestionsPage api={api} open={open} retry={retry} version={version} />
         ) : (
-          <ChecksPage api={api} open={open} version={version} />
+          <ChecksPage api={api} open={open} retry={retry} version={version} />
         )}
       </Content>
     </div>

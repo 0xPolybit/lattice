@@ -64,3 +64,7 @@ This reads only the changes made at or before that moment.
 A selective equality filter builds an index in `.lattice/` the first time after your data changes, and later queries reuse it. It is only a cache: you can delete it at any time.
 
 A [`sqlite` build](install.md#optional-features) adds `--accelerator sqlite`, which keeps the same cache in a SQLite file. Results are identical.
+
+## Next
+
+[Turn a query into a test](testing.md).
