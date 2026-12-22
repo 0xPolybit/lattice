@@ -1,5 +1,6 @@
 //! Record queries over a locked project snapshot.
 
+use std::borrow::Cow;
 use std::cmp::Ordering;
 use std::collections::BTreeMap;
 use std::fs::File;
@@ -13,6 +14,7 @@ use time::OffsetDateTime;
 
 #[cfg(feature = "sqlite")]
 use super::sqlite_index::SqliteIndex;
+use super::validation::Operand;
 use super::{load_snapshot, parse_timestamp, Record, RecordError, RecordIndex, Replay};
 use crate::query::{self, AttributeInfo};
 use crate::schema::{self, Schema};
@@ -186,11 +188,11 @@ fn query_from_snapshot(
         let Some(state) = snapshot.get(candidate_class) else {
             continue;
         };
+        let Some(filters) = class_filters(filters, &class_info.attributes, schema) else {
+            continue;
+        };
         for record in state.live_records() {
-            if !filters
-                .iter()
-                .all(|filter| record_matches(filter, record, &class_info.attributes, schema))
-            {
+            if !filters.iter().all(|filter| filter.matches(record)) {
                 continue;
             }
             let mut followed = BTreeMap::new();
@@ -623,10 +625,9 @@ fn query_from_index(
         else {
             continue;
         };
-        if !filters
-            .iter()
-            .all(|filter| record_matches(filter, &record, &class_info.attributes, schema))
-        {
+        let matches = class_filters(filters, &class_info.attributes, schema)
+            .is_some_and(|filters| filters.iter().all(|filter| filter.matches(&record)));
+        if !matches {
             continue;
         }
         let mut followed = BTreeMap::new();
@@ -720,40 +721,57 @@ fn parse_filter(text: &str) -> Result<Filter, RecordError> {
     })
 }
 
-fn record_matches(
-    filter: &Filter,
-    record: &Record,
-    attributes: &[AttributeInfo],
+/// A filter with its value read as the type the attribute has in one class.
+struct ClassFilter<'a> {
+    attribute: &'a AttributeInfo,
+    operator: Operator,
+    expected: Operand<'static>,
+}
+
+/// The filters for the records of one class, or `None` when no record of the class can match.
+fn class_filters<'a>(
+    filters: &[Filter],
+    attributes: &'a [AttributeInfo],
     schema: &Schema,
-) -> bool {
-    let Some(attribute) = attributes.iter().find(|item| item.name == filter.field) else {
-        return false;
-    };
-    let Some(value) = record.attrs.get(&filter.field) else {
-        return false;
-    };
-    let Ok(expected) = parse_filter_value(schema, attribute, &filter.value) else {
-        return false;
-    };
-    if filter.operator == Operator::Contains {
-        return values(value, attribute.many).any(|value| {
-            value
-                .as_str()
-                .zip(expected.as_str())
-                .is_some_and(|(value, query)| value.contains(query))
-        });
+) -> Option<Vec<ClassFilter<'a>>> {
+    filters
+        .iter()
+        .map(|filter| {
+            let attribute = attributes.iter().find(|item| item.name == filter.field)?;
+            let expected = parse_filter_value(schema, attribute, &filter.value).ok()?;
+            Some(ClassFilter {
+                attribute,
+                operator: filter.operator,
+                expected: Operand::new(Cow::Owned(expected), &attribute.ty),
+            })
+        })
+        .collect()
+}
+
+impl ClassFilter<'_> {
+    fn matches(&self, record: &Record) -> bool {
+        let Some(value) = record.attrs.get(&self.attribute.name) else {
+            return false;
+        };
+        values(value, self.attribute.many).any(|value| {
+            if self.operator == Operator::Contains {
+                return value
+                    .as_str()
+                    .zip(self.expected.value.as_str())
+                    .is_some_and(|(value, query)| value.contains(query));
+            }
+            let ordering =
+                Operand::new(Cow::Borrowed(value), &self.attribute.ty).compare(&self.expected);
+            match self.operator {
+                Operator::Equal => ordering == Ordering::Equal,
+                Operator::Greater => ordering == Ordering::Greater,
+                Operator::GreaterEqual => ordering != Ordering::Less,
+                Operator::Less => ordering == Ordering::Less,
+                Operator::LessEqual => ordering != Ordering::Greater,
+                Operator::Contains => false,
+            }
+        })
     }
-    values(value, attribute.many).any(|value| {
-        let ordering = super::validation::typed_compare(value, &expected, &attribute.ty);
-        match filter.operator {
-            Operator::Equal => ordering == Ordering::Equal,
-            Operator::Greater => ordering == Ordering::Greater,
-            Operator::GreaterEqual => ordering != Ordering::Less,
-            Operator::Less => ordering == Ordering::Less,
-            Operator::LessEqual => ordering != Ordering::Greater,
-            Operator::Contains => false,
-        }
-    })
 }
 
 fn valid_operator(attribute: &AttributeInfo, operator: Operator) -> bool {

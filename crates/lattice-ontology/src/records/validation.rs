@@ -1,5 +1,6 @@
 //! Schema-aware checks for record write events.
 
+use std::borrow::Cow;
 use std::cell::RefCell;
 use std::cmp::Ordering;
 use std::collections::hash_map::Entry;
@@ -7,11 +8,12 @@ use std::collections::HashMap;
 
 use regex::Regex;
 use serde_json::Value;
+use time::OffsetDateTime;
 
 use super::index::canonical_value;
 use super::{Record, RecordError, RecordEvent, RecordOperation, Replay};
 use crate::query::{self, AttributeInfo, ClassInfo};
-use crate::schema::{self, Schema};
+use crate::schema::{self, Number, Schema};
 use crate::show::ancestors;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -611,41 +613,51 @@ fn typed_equal(left: &Value, right: &Value, ty: &str) -> bool {
 }
 
 pub(crate) fn typed_compare(left: &Value, right: &Value, ty: &str) -> Ordering {
-    if matches!(ty, "integer" | "decimal") {
-        let (Some(left), Some(right)) = (left.as_number(), right.as_number()) else {
-            return left.to_string().cmp(&right.to_string());
-        };
-        let (Ok(left), Ok(right)) = (
-            schema::parse_number(&left.to_string()),
-            schema::parse_number(&right.to_string()),
-        ) else {
-            return left.to_string().cmp(&right.to_string());
-        };
-        return left.compare(&right);
-    }
+    Operand::new(Cow::Borrowed(left), ty).compare(&Operand::new(Cow::Borrowed(right), ty))
+}
 
-    if ty == "datetime" {
-        let parsed = |value: &Value| {
-            value
+/// A value read once for comparisons with other values of the same schema type.
+pub(crate) struct Operand<'a> {
+    pub(crate) value: Cow<'a, Value>,
+    parsed: Parsed,
+}
+
+enum Parsed {
+    Number(Box<Number>),
+    Time(OffsetDateTime),
+    /// The value is compared as it is written.
+    Plain,
+}
+
+impl<'a> Operand<'a> {
+    pub(crate) fn new(value: Cow<'a, Value>, ty: &str) -> Self {
+        let parsed = match ty {
+            "integer" | "decimal" => value
+                .as_number()
+                .and_then(|number| schema::parse_number(&number.to_string()).ok())
+                .map(|number| Parsed::Number(Box::new(number))),
+            "datetime" => value
                 .as_str()
                 .and_then(|text| super::parse_timestamp(text).ok())
+                .map(Parsed::Time),
+            _ => None,
         };
-        if let (Some(left), Some(right)) = (parsed(left), parsed(right)) {
-            return left.cmp(&right);
+        Self {
+            value,
+            parsed: parsed.unwrap_or(Parsed::Plain),
         }
     }
 
-    match ty {
-        "boolean" => match (left.as_bool(), right.as_bool()) {
-            (Some(left), Some(right)) => left.cmp(&right),
-            _ => left.to_string().cmp(&right.to_string()),
-        },
-        "string" | "date" => match (left.as_str(), right.as_str()) {
-            (Some(left), Some(right)) => left.cmp(right),
-            _ => left.to_string().cmp(&right.to_string()),
-        },
-        _ if left.is_string() && right.is_string() => left.as_str().cmp(&right.as_str()),
-        _ => left.to_string().cmp(&right.to_string()),
+    pub(crate) fn compare(&self, other: &Operand<'_>) -> Ordering {
+        match (&self.parsed, &other.parsed) {
+            (Parsed::Number(left), Parsed::Number(right)) => left.compare(right),
+            (Parsed::Time(left), Parsed::Time(right)) => left.cmp(right),
+            _ => match (&*self.value, &*other.value) {
+                (Value::Bool(left), Value::Bool(right)) => left.cmp(right),
+                (Value::String(left), Value::String(right)) => left.cmp(right),
+                (left, right) => left.to_string().cmp(&right.to_string()),
+            },
+        }
     }
 }
 

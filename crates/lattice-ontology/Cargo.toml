@@ -58,6 +58,8 @@ oxigraph = { version = "=0.5.14", optional = true, default-features = false }
 # The parser types Oxigraph already uses, for pre-execution refusal of update, network, and
 # custom-function forms (ADR-023). Pinned to the version Oxigraph uses.
 spargebra = { version = "=0.4.9", optional = true }
+# The allocator of the command line, not of the library.
+mimalloc = "0.1"
 
 [target.'cfg(windows)'.dependencies]
 # Reads how many names a file has on Windows, which the standard library does not offer yet.

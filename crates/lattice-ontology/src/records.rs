@@ -41,7 +41,7 @@ use std::fmt;
 use std::fs::{self, File};
 use std::io::{BufRead, BufReader, Cursor};
 use std::path::Path;
-use std::sync::{Arc, LazyLock};
+use std::sync::{mpsc, Arc, LazyLock};
 
 use serde::de::{self, MapAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize};
@@ -822,46 +822,155 @@ pub fn replay<R: BufRead>(
         warnings: Vec::new(),
     };
     let mut latest_at: Option<OffsetDateTime> = None;
-    let mut line = Vec::new();
-    let mut line_number = 0usize;
     let mut reader = reader;
+    let mut apply = |events: ParsedBatch| -> Result<(), RecordError> {
+        for (line_number, event) in events {
+            let event = event?;
+            if latest_at.is_some_and(|latest| event.at < latest) {
+                state.warnings.push(ReplayWarning {
+                    line: line_number,
+                    message: "the 'at' timestamp is earlier than a preceding line".to_string(),
+                });
+            }
+            if latest_at.is_none_or(|latest| event.at > latest) {
+                latest_at = Some(event.at);
+            }
+            if as_of.is_some_and(|cutoff| event.at > cutoff) {
+                continue;
+            }
+            apply_event(&mut state.records, event, &relation_many, line_number);
+        }
+        Ok(())
+    };
 
-    loop {
-        line.clear();
-        let read = read_bounded_line(&mut reader, &mut line, line_number.saturating_add(1))?;
-        if !read {
-            break;
-        }
-        line_number += 1;
-        if line.ends_with(b"\n") {
-            line.pop();
-        }
-        if line.ends_with(b"\r") {
-            line.pop();
-        }
-        if line_number == 1 && line.starts_with(&[0xef, 0xbb, 0xbf]) {
-            line.drain(..3);
-        }
-        let line = std::str::from_utf8(&line).map_err(|error| {
-            RecordError::at(line_number, format!("record line is not UTF-8: {error}"))
-        })?;
-
-        let event = RecordEvent::parse(line, expected_class, line_number)?;
-        if latest_at.is_some_and(|latest| event.at < latest) {
-            state.warnings.push(ReplayWarning {
-                line: line_number,
-                message: "the 'at' timestamp is earlier than a preceding line".to_string(),
-            });
-        }
-        if latest_at.is_none_or(|latest| event.at > latest) {
-            latest_at = Some(event.at);
-        }
-        if as_of.is_some_and(|cutoff| event.at > cutoff) {
-            continue;
-        }
-        apply_event(&mut state.records, event, &relation_many, line_number);
+    let first = read_batch(&mut reader, 1);
+    if first.last {
+        apply(parse_batch(first, expected_class))?;
+        return Ok(state);
     }
+
+    // Parsing is most of the work, so a long log is parsed on several threads. Batches are taken
+    // back in the order they were read, which keeps the result and the first error the same.
+    let workers = std::thread::available_parallelism()
+        .map_or(1, usize::from)
+        .min(MAX_REPLAY_WORKERS);
+    std::thread::scope(|scope| {
+        let mut lanes = Vec::with_capacity(workers);
+        for _ in 0..workers {
+            let (send_batch, batches) = mpsc::sync_channel::<LineBatch>(2);
+            let (send_events, events) = mpsc::sync_channel(2);
+            scope.spawn(move || {
+                for batch in batches {
+                    if send_events
+                        .send(parse_batch(batch, expected_class))
+                        .is_err()
+                    {
+                        break;
+                    }
+                }
+            });
+            lanes.push((send_batch, events));
+        }
+
+        let mut next = Some(first);
+        let (mut sent, mut received) = (0usize, 0usize);
+        loop {
+            while sent - received < workers * 2 {
+                let Some(batch) = next.take() else { break };
+                if !batch.last {
+                    next = Some(read_batch(&mut reader, batch.first_line + batch.lines));
+                }
+                lanes[sent % workers]
+                    .0
+                    .send(batch)
+                    .expect("a parser runs until its batches end");
+                sent += 1;
+            }
+            if sent == received {
+                return Ok(());
+            }
+            let events = lanes[received % workers]
+                .1
+                .recv()
+                .expect("a parser returns every batch");
+            received += 1;
+            apply(events)?;
+        }
+    })?;
     Ok(state)
+}
+
+/// Complete lines of a class log, up to a batch size, for one parser.
+struct LineBatch {
+    bytes: Vec<u8>,
+    first_line: usize,
+    lines: usize,
+    /// Why the line after this batch could not be read.
+    error: Option<RecordError>,
+    /// Whether the log ends with this batch.
+    last: bool,
+}
+
+/// One event or error per line, with its line number. Nothing follows an error.
+type ParsedBatch = Vec<(usize, Result<RecordEvent, RecordError>)>;
+
+const REPLAY_BATCH_BYTES: usize = 64 * 1024;
+const MAX_REPLAY_WORKERS: usize = 4;
+
+fn read_batch<R: BufRead>(reader: &mut R, first_line: usize) -> LineBatch {
+    let mut batch = LineBatch {
+        bytes: Vec::new(),
+        first_line,
+        lines: 0,
+        error: None,
+        last: false,
+    };
+    let mut line = Vec::new();
+    while !batch.last && batch.bytes.len() < REPLAY_BATCH_BYTES {
+        line.clear();
+        match read_bounded_line(reader, &mut line, first_line + batch.lines) {
+            Ok(true) => {
+                batch.bytes.extend_from_slice(&line);
+                batch.lines += 1;
+            }
+            Ok(false) => batch.last = true,
+            Err(error) => {
+                batch.error = Some(error);
+                batch.last = true;
+            }
+        }
+    }
+    batch
+}
+
+fn parse_batch(batch: LineBatch, expected_class: &str) -> ParsedBatch {
+    let mut events = Vec::with_capacity(batch.lines + 1);
+    for (index, line) in batch
+        .bytes
+        .split_inclusive(|byte| *byte == b'\n')
+        .enumerate()
+    {
+        let line_number = batch.first_line + index;
+        let line = line.strip_suffix(b"\n").unwrap_or(line);
+        let mut line = line.strip_suffix(b"\r").unwrap_or(line);
+        if line_number == 1 {
+            line = line.strip_prefix(b"\xef\xbb\xbf").unwrap_or(line);
+        }
+        let event = std::str::from_utf8(line)
+            .map_err(|error| {
+                RecordError::at(line_number, format!("record line is not UTF-8: {error}"))
+            })
+            .and_then(|line| RecordEvent::parse(line, expected_class, line_number));
+        let failed = event.is_err();
+        events.push((line_number, event));
+        if failed {
+            return events;
+        }
+    }
+    if let Some(error) = batch.error {
+        events.push((batch.first_line + batch.lines, Err(error)));
+    }
+    events
 }
 
 fn read_bounded_line<R: BufRead>(
@@ -1524,6 +1633,50 @@ mod tests {
             assert!(validate_date(date, "valid_from", 1).is_err(), "{date}");
         }
         assert!(validate_date("2026-01-01", "valid_from", 1).is_ok());
+    }
+
+    /// A log of many parser batches must replay as if it were read line by line.
+    #[test]
+    fn a_long_log_replays_in_order_and_reports_its_first_error() {
+        let line = |index: usize| {
+            format!(
+                r#"{{"op":"put","class":"Order","id":"o-{}","attrs":{{"status":"s{index}"}},"at":"2026-11-28T09:00:{:02}Z"}}"#,
+                index % 700,
+                if index == 6_000 { 0 } else { 1 }
+            )
+        };
+        let mut lines: Vec<String> = (1..=8_000).map(line).collect();
+        let log = format!("\u{feff}{}\r\n", lines.join("\r\n"));
+        assert!(log.len() > 8 * REPLAY_BATCH_BYTES);
+
+        let replayed = replay_order(&log, None);
+        assert_eq!(replayed.records.len(), 700);
+        for last in 7_301..=8_000 {
+            let record = &replayed.records[&format!("o-{}", last % 700)];
+            assert_eq!(record.attrs["status"], format!("s{last}"));
+            assert_eq!(record.updated_line, last);
+        }
+        let warnings: Vec<_> = replayed.warnings.iter().map(|item| item.line).collect();
+        assert_eq!(warnings, [6_000]);
+
+        lines[7_500] = "x".repeat(MAX_RECORD_LINE_BYTES + 1);
+        for (index, message) in [(7_499, "invalid JSON"), (3_000, "must not be empty")] {
+            let error = |lines: &[String]| {
+                let log = lines.join("\n");
+                replay(Cursor::new(log), "Order", &shop_schema(), None).unwrap_err()
+            };
+            if index == 7_499 {
+                let oversized = error(&lines);
+                assert_eq!(oversized.line, 7_501);
+                assert!(oversized.message.contains("byte limit"), "{oversized}");
+                lines[index] = "{".to_string();
+            } else {
+                lines[index] = lines[index].replace("o-201", "");
+            }
+            let first = error(&lines);
+            assert_eq!(first.line, index + 1);
+            assert!(first.message.contains(message), "{first}");
+        }
     }
 
     #[test]

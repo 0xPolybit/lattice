@@ -280,6 +280,9 @@ pub(crate) fn append_import_rows(
         }
     }
 
+    // The rewrite holds the whole log in memory, so release the record state first.
+    drop(current);
+    drop(unique);
     if !staged.is_empty() {
         replace_log_bytes(project_dir, log_name, &staged)?;
     }

@@ -1,14 +1,11 @@
 //! Whole-project validation for loaded record state.
 
+use std::borrow::Cow;
 use std::cell::OnceCell;
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
-use serde_json::Value;
-
-use super::validation::{
-    resolve_target, typed_compare, validate_attribute_value, TargetResolution,
-};
+use super::validation::{resolve_target, validate_attribute_value, Operand, TargetResolution};
 use super::{Record, Replay};
 use crate::query::{self, AttributeInfo, RelationInfo};
 use crate::schema::Schema;
@@ -220,7 +217,7 @@ fn check_unique_attributes(
             if !checked.insert((attribute.owner.clone(), attribute.name.clone())) {
                 continue;
             }
-            let mut values: Vec<(&Record, &Value)> = records
+            let mut values: Vec<(&Record, Operand<'_>)> = records
                 .iter()
                 .filter(|(candidate, _)| {
                     super::validation::class_is_or_subclass(schema, candidate, &attribute.owner)
@@ -239,12 +236,12 @@ fn check_unique_attributes(
                     let value = record.attrs.get(&attribute.name)?;
                     validate_attribute_value(schema, &record.class, &record.id, attribute, value)
                         .is_ok()
-                        .then_some((record, value))
+                        .then(|| (record, Operand::new(Cow::Borrowed(value), &attribute.ty)))
                 })
                 .collect();
-            values.sort_by(|(_, left), (_, right)| typed_compare(left, right, &attribute.ty));
+            values.sort_by(|(_, left), (_, right)| left.compare(right));
             for pair in values.windows(2) {
-                if typed_compare(pair[0].1, pair[1].1, &attribute.ty) == Ordering::Equal {
+                if pair[0].1.compare(&pair[1].1) == Ordering::Equal {
                     let left_line = attribute_line(pair[0].0, &attribute.name);
                     let right_line = attribute_line(pair[1].0, &attribute.name);
                     errors.push(format!(
