@@ -22,7 +22,7 @@ pub(crate) use check::check_data;
 pub(crate) use import::{import_file, ImportMode};
 pub(crate) use index::RecordIndex;
 pub(crate) use query::{
-    query_records, query_records_from_snapshot, query_records_read_only,
+    query_record, query_records, query_records_from_snapshot, query_records_read_only,
     query_records_with_accelerator, query_records_with_cached_snapshot, Accelerator,
 };
 pub use query::{FollowedRecord, QueryOptions, QueryRecord};
@@ -32,6 +32,7 @@ pub(crate) use store::{
     append_event, append_import_rows, forget_record, load_snapshot, StoreError,
 };
 pub(crate) use validation::parse_attributes_json;
+pub(crate) use validation::{resolve_target, TargetResolution};
 pub(crate) use view::{show_record, RecordView};
 
 use std::collections::{BTreeMap, BTreeSet};

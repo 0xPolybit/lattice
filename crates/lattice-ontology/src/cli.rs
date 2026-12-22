@@ -157,6 +157,7 @@ where
         Some(("draft", sub)) => draft_from_args(sub, console),
         Some(("review", sub)) => review_from_args(sub, console),
         Some(("mcp", _)) => mcp_server(console),
+        Some(("explore", sub)) => explore(sub, console),
         #[cfg(feature = "sparql")]
         Some(("sparql", sub)) => sparql::from_args(sub, console),
         Some(("pkg", sub)) => pkg::pkg_from_args(sub, console),
@@ -452,6 +453,24 @@ fn command() -> Command {
             Command::new("mcp")
                 .about("Run a read-only MCP server over standard input and output"),
         )
+        .subcommand(
+            Command::new("explore")
+                .about("Look at the ontology and records in a browser, read-only, on this machine")
+                .arg(
+                    Arg::new("port")
+                        .long("port")
+                        .value_name("PORT")
+                        .value_parser(clap::value_parser!(u16))
+                        .default_value("0")
+                        .help("Local port to listen on (default: any free port)"),
+                )
+                .arg(
+                    Arg::new("no-open")
+                        .long("no-open")
+                        .action(ArgAction::SetTrue)
+                        .help("Print the address without opening a browser"),
+                ),
+        )
         .subcommand(pkg::pkg_command())
         .subcommand(
             Command::new("review")
@@ -704,6 +723,32 @@ fn mcp_server(console: &mut Console<'_>) -> u8 {
         Ok(()) => 0,
         Err(error) => {
             console.warn_line(format!("lattice: cannot exchange MCP messages: {error}"));
+            2
+        }
+    }
+}
+
+/// Serves the project in the current folder until the process is stopped.
+fn explore(args: &ArgMatches, console: &mut Console<'_>) -> u8 {
+    let file = Path::new("ontology.yaml");
+    if !file.is_file() {
+        console.warn_line(
+            "lattice: no ontology.yaml in this folder. Run `lattice init <name>` to make a project.",
+        );
+        return 2;
+    }
+    let port = *args.get_one::<u16>("port").expect("port has a default");
+    let open = !args.get_flag("no-open");
+    let result = crate::explore::serve(PathBuf::from("."), port, open, &mut |url| {
+        console.say_line(format!("Lattice Explorer: {url}"));
+        console
+            .say_line("It is read-only and only this machine can reach it. Press Ctrl+C to stop.");
+        console.flush_stdout();
+    });
+    match result {
+        Ok(()) => 0,
+        Err(error) => {
+            console.warn_line(format!("lattice: cannot start the explorer: {error}"));
             2
         }
     }

@@ -1,0 +1,248 @@
+//! `lattice explore`: the safety rules of ADR-024, agreement with the command line, and no writes.
+
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::TcpStream;
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
+
+use serde_json::Value;
+
+const LATTICE: &str = env!("CARGO_BIN_EXE_lattice");
+
+/// A running explorer over a copy of the shop example. Dropping it stops the server.
+struct Explorer {
+    child: Child,
+    project: PathBuf,
+    address: String,
+    token: String,
+}
+
+impl Drop for Explorer {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+        let _ = std::fs::remove_dir_all(&self.project);
+    }
+}
+
+impl Explorer {
+    fn start(label: &str) -> Explorer {
+        let project =
+            std::env::temp_dir().join(format!("lattice-explore-{label}-{}", std::process::id()));
+        let shop = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/shop");
+        std::fs::create_dir_all(project.join("data")).unwrap();
+        for file in [
+            "ontology.yaml",
+            "competency-questions.json",
+            "data/customer.jsonl",
+            "data/order.jsonl",
+            "data/product.jsonl",
+        ] {
+            std::fs::copy(shop.join(file), project.join(file)).unwrap();
+        }
+        let mut child = Command::new(LATTICE)
+            .args(["explore", "--no-open"])
+            .current_dir(&project)
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut line = String::new();
+        BufReader::new(child.stdout.take().unwrap())
+            .read_line(&mut line)
+            .unwrap();
+        let url = line.trim().split("http://").nth(1).unwrap().to_string();
+        let (address, token) = url.split_once("/#token=").unwrap();
+        Explorer {
+            child,
+            project,
+            address: address.to_string(),
+            token: token.to_string(),
+        }
+    }
+
+    fn send(&self, request: String) -> (u16, String, String) {
+        let mut stream = TcpStream::connect(&self.address).unwrap();
+        stream.write_all(request.as_bytes()).unwrap();
+        let mut response = String::new();
+        stream.read_to_string(&mut response).unwrap();
+        let (head, body) = response.split_once("\r\n\r\n").unwrap();
+        let status = head.split(' ').nth(1).unwrap().parse().unwrap();
+        (status, head.to_lowercase(), body.to_string())
+    }
+
+    fn request(&self, method: &str, path: &str, host: &str, token: &str) -> (u16, String, String) {
+        self.send(format!(
+            "{method} {path} HTTP/1.1\r\nHost: {host}\r\nX-Lattice-Token: {token}\r\n\r\n"
+        ))
+    }
+
+    fn json(&self, path: &str) -> Value {
+        let (status, _, body) = self.request("GET", path, &self.address, &self.token);
+        assert_eq!(status, 200, "{path}: {body}");
+        serde_json::from_str(&body).unwrap()
+    }
+
+    fn files(&self) -> Vec<(PathBuf, Vec<u8>)> {
+        let mut files = Vec::new();
+        let mut folders = vec![self.project.clone()];
+        while let Some(folder) = folders.pop() {
+            for entry in std::fs::read_dir(folder).unwrap() {
+                let path = entry.unwrap().path();
+                if path.is_dir() {
+                    files.push((path.clone(), Vec::new()));
+                    folders.push(path);
+                } else {
+                    files.push((path.clone(), std::fs::read(&path).unwrap()));
+                }
+            }
+        }
+        files.sort();
+        files
+    }
+}
+
+#[test]
+fn only_a_local_get_with_the_token_reads_data() {
+    let explorer = Explorer::start("safety");
+    let host = explorer.address.clone();
+    let token = explorer.token.clone();
+
+    assert!(host.starts_with("127.0.0.1:"));
+    assert_eq!(token.len(), 32);
+    for bad in ["", "0", &token[1..]] {
+        assert_eq!(explorer.request("GET", "/api/project", &host, bad).0, 401);
+    }
+    // The token is not accepted from the address, where a log or a referrer could keep it.
+    let in_query = format!("/api/project?token={token}");
+    assert_eq!(explorer.request("GET", &in_query, &host, "").0, 401);
+    assert_eq!(
+        explorer
+            .request("GET", "/api/project", "evil.example", &token)
+            .0,
+        403
+    );
+    assert_eq!(explorer.send("GET / HTTP/1.1\r\n\r\n".to_string()).0, 403);
+    for method in ["POST", "PUT", "DELETE", "OPTIONS"] {
+        assert_eq!(
+            explorer.request(method, "/api/project", &host, &token).0,
+            405
+        );
+    }
+    let port = host.rsplit(':').next().unwrap();
+    let localhost = format!("localhost:{port}");
+    assert_eq!(
+        explorer
+            .request("GET", "/api/project", &localhost, &token)
+            .0,
+        200
+    );
+
+    let (status, head, _) = explorer.request("GET", "/", &host, "");
+    assert_eq!(status, 200);
+    assert!(head.contains("content-security-policy: default-src 'none'"));
+    assert!(!head.contains("access-control-allow"));
+    assert_eq!(
+        explorer
+            .request("GET", "/../ontology.yaml", &host, &token)
+            .0,
+        404
+    );
+}
+
+#[test]
+fn answers_match_the_command_line_and_nothing_is_written() {
+    let explorer = Explorer::start("answers");
+    let before = explorer.files();
+
+    let project = explorer.json("/api/project");
+    assert_eq!(project["records"], 7);
+    assert_eq!(project["classes"][2]["name"], "Order");
+    assert!(project["relations"]["customer"].as_u64().unwrap() > 0);
+
+    let orders = explorer.json("/api/records?class=Order&limit=500");
+    let found = explorer.json("/api/records?class=Order&q=ord-101");
+    assert_eq!(found["total"], 1);
+
+    let order = explorer.json("/api/record?class=Order&id=ord-101");
+    let customer = &order["out"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|link| link["relation"] == "customer")
+        .unwrap()
+        .clone();
+    let back = explorer.json(&format!(
+        "/api/record?class=Customer&id={}",
+        customer["id"].as_str().unwrap()
+    ));
+    assert!(back["in"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|link| link["id"] == "ord-101"));
+
+    let graph = explorer.json("/api/graph?limit=5");
+    assert_eq!(graph["nodes"].as_array().unwrap().len(), 5);
+    assert_eq!(graph["total"], 7);
+    assert!(!graph["edges"].as_array().unwrap().is_empty());
+    let hidden = explorer.json("/api/graph?hide=Order&hide=Product");
+    assert!(hidden["nodes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|node| node["class"] == "Customer"));
+    let around = explorer.json("/api/neighbors?class=Order&id=ord-101");
+    assert_eq!(around["nodes"][0]["id"], "ord-101");
+
+    let questions = explorer.json("/api/questions");
+    assert_eq!(questions["passed"], true);
+    assert!(questions["questions"][0]["class"].is_string());
+    let checks = explorer.json("/api/checks");
+    assert_eq!(checks["errors"], serde_json::json!([]));
+
+    let (status, _, _) = explorer.request(
+        "GET",
+        "/api/records?as_of=yesterday",
+        &explorer.address,
+        &explorer.token,
+    );
+    assert_eq!(status, 400);
+    let past = explorer.json("/api/records?as_of=2000-01-01T00:00:00Z");
+    assert_eq!(past["total"], 0);
+
+    assert_eq!(explorer.files(), before, "the explorer changed the project");
+
+    let output = Command::new(LATTICE)
+        .args(["query", "Order"])
+        .current_dir(&explorer.project)
+        .output()
+        .unwrap();
+    let cli: Vec<String> = String::from_utf8(output.stdout)
+        .unwrap()
+        .lines()
+        .skip(1)
+        .map(|line| line.split('\t').nth(1).unwrap().to_string())
+        .collect();
+    let rows: Vec<&str> = orders["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| row["id"].as_str().unwrap())
+        .collect();
+    assert!(!cli.is_empty());
+    assert_eq!(rows, cli);
+}
+
+#[test]
+fn a_changed_log_is_read_again() {
+    let explorer = Explorer::start("reload");
+    assert_eq!(explorer.json("/api/records?class=Customer")["total"], 2);
+    let added = Command::new(LATTICE)
+        .args(["add", "record", "Customer", "cust-900", "--attrs"])
+        .arg(r#"{"name":"New","email":"new@example.org"}"#)
+        .current_dir(&explorer.project)
+        .output()
+        .unwrap();
+    assert!(added.status.success());
+    assert_eq!(explorer.json("/api/records?class=Customer")["total"], 3);
+}
