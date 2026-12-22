@@ -1,12 +1,12 @@
 # 40 · Explorer, website, and docs plan
 
-> **Status:** proposal (2026-12-22). Nothing here is implemented yet.
+> **Status:** proposal (2026-12-22). The demo fix and the ontology wording are merged (PR #23). The explorer, docs, and website redesign are not started.
 
 Four parts: say "ontology" where people first meet the project, add a local web interface for looking at an ontology and its records, redesign the docs, and redesign the website around the new interface. Each checkbox group is one or more commits on this branch.
 
 ## 1. Fix first
 
-- [ ] **The home page demo is unreadable on the live site.** The result card sits in a light section and inherits dark text (`#172235`) on its own dark background (`#182437`), so the card looks empty. Set the card's text colour in `web/src/index.css`. This is worth shipping before the redesign.
+- [x] **The home page demo is unreadable on the live site.** The result card sits in a light section and inherits dark text (`#172235`) on its own dark background (`#182437`), so the card looks empty. Set the card's text colour in `web/src/index.css`. This is worth shipping before the redesign.
 
 ## 2. Say what Lattice is: an ontology tool
 
@@ -18,9 +18,9 @@ Proposed README opening:
 >
 > Lattice is an open-source ontology toolkit. An ontology is a written definition of the things your business deals with, such as customers, orders, and products, and how they relate. Write yours in YAML, check every record against it, and catch wrong answers before they ship.
 
-- [ ] Update the README opening, and move the definition up from the end of Features. Add the explorer to Features only when it works.
-- [ ] Use the same category wording in the site title and description, the crate, Python, and Node package descriptions, and the [brand guide](branding.md), whose short description is out of date.
-- [ ] Record the wording change in the positioning plan.
+- [x] Update the README opening, and move the definition up from the end of Features. Add the explorer to Features only when it works.
+- [x] Use the same category wording in the site title and description, the crate, Python, and Node package descriptions, and the [brand guide](branding.md), whose short description is out of date.
+- [x] Record the wording change in the positioning plan.
 - [ ] Owner step: update the GitHub description and add the `ontology` topic.
 
 ## 3. Lattice Explorer: the web interface
