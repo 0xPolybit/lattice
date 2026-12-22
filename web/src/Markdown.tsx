@@ -1,6 +1,7 @@
 import { createElement, type ReactNode } from "react";
 import { marked, type Token, type Tokens } from "marked";
 import { CodeBlock } from "../vendor/affectui/code-block-clean";
+import { copied } from "./lib/utils";
 import { rewriteHtml } from "./docs";
 
 export type TocEntry = {
@@ -110,6 +111,7 @@ export function renderMarkdown(
       content.push(
         <div className="doc-code" key={`code-${index}`}>
           <CodeBlock
+            onCopy={copied}
             code={code.text}
             filename={label}
             language={language}

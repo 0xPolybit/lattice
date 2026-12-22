@@ -1,5 +1,9 @@
 import { lazy, Suspense, useEffect, useState } from "react";
+import { Toaster } from "sonner";
 import { CodeBlock } from "../vendor/affectui/code-block-clean";
+import { buttonVariants } from "./components/ui/button";
+import { Tabs } from "./components/ui/tabs";
+import { copied } from "./lib/utils";
 import DocsPage from "./DocsPage";
 import { SiteFooter, SiteHeader } from "./SiteChrome";
 import { base, docHref, github } from "./docs";
@@ -8,6 +12,9 @@ import shopYaml from "../../examples/shop/ontology.yaml?raw";
 const version = "v0.1.1";
 const releaseUrl = `${github}/releases/tag/${version}`;
 const windowsDownload = `${github}/releases/download/${version}/lattice-windows-x64.zip`;
+const sourceInstall = `git clone ${github}
+cd lattice
+cargo install --path crates/lattice-ontology --locked`;
 const windowsInstall = `& ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/0xPolybit/lattice/${version}/scripts/install-windows.ps1'))) -Version ${version}`;
 
 export function parseDocSlug(pathname: string): string | null {
@@ -34,10 +41,10 @@ function HomePage() {
             against it, and catch wrong answers before they ship.
           </p>
           <div className="actions">
-            <a className="action-primary" href="#start">
+            <a className={buttonVariants()} href="#start">
               Install Lattice
             </a>
-            <a className="text-link" href={docHref("36-shop-quickstart")}>
+            <a className={buttonVariants({ variant: "outline" })} href={docHref("36-shop-quickstart")}>
               Read the quickstart
             </a>
           </div>
@@ -121,22 +128,29 @@ function HomePage() {
               Read the short explanation
             </a>
           </div>
-          <CodeBlock code={shopYaml} filename="examples/shop/ontology.yaml" language="yaml" maxHeight="26rem" wrap />
+          <CodeBlock
+            code={shopYaml}
+            filename="examples/shop/ontology.yaml"
+            language="yaml"
+            maxHeight="26rem"
+            onCopy={copied}
+            wrap
+          />
         </section>
 
         <section aria-labelledby="start-title" className="section-wrap" id="start">
           <div className="split">
             <div>
-              <h2 id="start-title">Install Lattice on Windows.</h2>
+              <h2 id="start-title">Install Lattice.</h2>
               <p>
                 The {version} CLI runs on Windows x64 without a Rust toolchain. Install it in PowerShell or download
                 the ZIP. Build from source on macOS and Linux.
               </p>
               <div className="actions">
-                <a className="action-primary" href={windowsDownload}>
+                <a className={buttonVariants()} href={windowsDownload}>
                   Download for Windows x64
                 </a>
-                <a className="action-secondary" href={releaseUrl}>
+                <a className={buttonVariants({ variant: "outline" })} href={releaseUrl}>
                   Release notes and checksum
                 </a>
               </div>
@@ -155,7 +169,23 @@ function HomePage() {
               </p>
             </div>
             <div>
-              <CodeBlock code={windowsInstall} filename="PowerShell" language="bash" maxHeight="12rem" wrap />
+              <Tabs
+                items={[
+                  {
+                    name: "Windows",
+                    content: (
+                      <CodeBlock code={windowsInstall} filename="PowerShell" language="bash" onCopy={copied} wrap />
+                    ),
+                  },
+                  {
+                    name: "From source",
+                    content: (
+                      <CodeBlock code={sourceInstall} filename="Needs Rust" language="bash" onCopy={copied} wrap />
+                    ),
+                  },
+                ]}
+                label="Ways to install"
+              />
             </div>
           </div>
         </section>
@@ -222,10 +252,12 @@ function App() {
     }
   }, [slug, hash]);
 
-  if (slug !== null) {
-    return <DocsPage key={slug} slug={slug} />;
-  }
-  return <HomePage />;
+  return (
+    <>
+      {slug !== null ? <DocsPage key={slug} slug={slug} /> : <HomePage />}
+      <Toaster position="bottom-center" theme="system" toastOptions={{ className: "toast" }} />
+    </>
+  );
 }
 
 export default App;

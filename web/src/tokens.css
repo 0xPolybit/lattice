@@ -1,35 +1,31 @@
-/* The colours of the site, the docs, and the explorer, in both themes. See docs/branding.md. */
+/* The colours and shapes of the site, the docs, and the explorer. See DESIGN.md. */
 :root {
   color-scheme: light dark;
-  --bg: #f4f6f8;
-  --panel: #ffffff;
-  --text: #172235;
-  --muted: #55637a;
-  --line: #dce2e9;
-  --hover: #e9edf2;
-  --accent: #8f3158;
-  --on-accent: #ffffff;
+  --background: #fbfaf9;
+  --card: #ffffff;
+  --foreground: #1a1512;
+  --muted-foreground: #6b625c;
+  --border: #e9e4e0;
+  --secondary: #f4f1ee;
+  --accent: var(--secondary);
+  --primary: #ff5c00;
+  --primary-foreground: #1c0a00;
+  --link: #b03f00;
   --pass: #0b6b3a;
-  --fail: #a3213a;
+  --fail: #b4232a;
+  --radius: 16px;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #0d1117;
-    --panel: #141b26;
-    --text: #f4f6f8;
-    --muted: #aab5c3;
-    --line: #273245;
-    --hover: #202e42;
-    --accent: #f09abd;
-    --on-accent: #172235;
+    --background: #0f0d0c;
+    --card: #171412;
+    --foreground: #f7f4f2;
+    --muted-foreground: #b3aaa4;
+    --border: #2d2825;
+    --secondary: #231f1c;
+    --link: #ff8a47;
     --pass: #6fd39b;
-    --fail: #ff8fa3;
-  }
-
-  /* The dark mark, turned light; the rose centre keeps its hue. */
-  .brand img,
-  .brand-mark {
-    filter: invert(1) hue-rotate(180deg);
+    --fail: #ff8f94;
   }
 }

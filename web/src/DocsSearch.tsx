@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { Command } from "cmdk";
+import { useEffect, useState } from "react";
 import { docHref, loadAllDocs, readingOrder, type DocPage } from "./docs";
 
 const listed = new Set(readingOrder.map((item) => item.href));
@@ -25,37 +26,56 @@ function find(pages: DocPage[], query: string) {
 }
 
 export default function DocsSearch() {
+  const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [pages, setPages] = useState<DocPage[] | null>(null);
   const results = pages ? find(pages, query) : [];
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key.toLowerCase() !== "k" || !(event.ctrlKey || event.metaKey)) return;
+      event.preventDefault();
+      setOpen((old) => !old);
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, []);
+
+  // The pages are fetched only when someone is about to search.
+  useEffect(() => {
+    if (open && !pages) void loadAllDocs().then(setPages);
+  }, [open, pages]);
+
+  const go = (slug: string) => {
+    setOpen(false);
+    window.history.pushState(null, "", docHref(slug));
+    window.dispatchEvent(new PopStateEvent("popstate"));
+  };
+
   return (
-    <div className="docs-search" role="search">
-      <input
-        aria-label="Search the documentation"
-        onChange={(event) => setQuery(event.target.value)}
-        // The pages are fetched only when someone is about to search.
-        onFocus={() => pages ?? void loadAllDocs().then(setPages)}
-        placeholder="Search docs"
-        type="search"
-        value={query}
-      />
-      {query ? (
-        <>
-          <p aria-live="polite" className="docs-search-count">
-            {pages ? `${results.length || "No"} results` : "Loading…"}
-          </p>
-          <ul>
-            {results.map(({ page, snippet }) => (
-              <li key={page.slug}>
-                <a href={docHref(page.slug)}>
-                  <strong>{page.title}</strong>
-                  <span>{snippet}</span>
-                </a>
-              </li>
-            ))}
-          </ul>
-        </>
-      ) : null}
-    </div>
+    <>
+      <button className="search-trigger" onClick={() => setOpen(true)} type="button">
+        Search docs <kbd>Ctrl K</kbd>
+      </button>
+      <Command.Dialog
+        contentClassName="search-dialog"
+        label="Search the documentation"
+        onOpenChange={setOpen}
+        open={open}
+        overlayClassName="overlay"
+        shouldFilter={false}
+      >
+        <Command.Input onValueChange={setQuery} placeholder="Search the documentation" value={query} />
+        <Command.List>
+          {query ? <Command.Empty>{pages ? "No results" : "Loading…"}</Command.Empty> : null}
+          {results.map(({ page, snippet }) => (
+            <Command.Item key={page.slug} onSelect={() => go(page.slug)} value={page.slug}>
+              <strong>{page.title}</strong>
+              <span>{snippet}</span>
+            </Command.Item>
+          ))}
+        </Command.List>
+      </Command.Dialog>
+    </>
   );
 }

@@ -56,7 +56,7 @@ Editing, approving drafts, an assistant or chat page, connectors, workspaces, si
 
 - **Server.** The CLI serves the built page and a small JSON API: project and counts, records by class, one record with its links, questions, and checks. Every route reads through the existing `Project` and record functions, so results match the CLI.
 - **Large projects.** Never send the whole dataset. The graph starts with a small sample and expands on request; the table is paged. Hold one loaded snapshot and reload it when the files change, since rebuilding links for each click would be slow at a million records.
-- **Page.** React, as in `web/`, with system fonts (the Geist licence is not on the ADR-013 list) and a small permissively licensed layout library (`d3-force`, ISC). Light and dark themes.
+- **Page.** React, as in `web/`, with Manrope, per the [design system](../DESIGN.md) and a small permissively licensed layout library (`d3-force`, ISC). Light and dark themes.
 - **Packaging.** The built page is embedded in the binary. It has to be committed, because `cargo install --git` has no Node build step. CI rebuilds it and fails if the committed copy is out of date.
 
 ### Safety

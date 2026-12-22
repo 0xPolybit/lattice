@@ -170,6 +170,8 @@
 
 **Implementation update (2026-12-05).** `webpki-roots`, used by the optional HTTPS model client, is licensed under [CDLA-Permissive-2.0](https://cdla.dev/permissive-2-0/). This permissive licence was added to the accepted dependency list. `blake3`'s declared licence also offers an Apache-2.0 option.
 
+**Amended 2026-12-22.** The SIL Open Font License 1.1 is accepted for fonts only, so that the website and the explorer built into the CLI can use Manrope, the project's typeface ([design system](../DESIGN.md)). Its notice travels with the font.
+
 **Why.** Permissive licences are simple for users and for companies that adopt the tool. Unicode-3.0 is also a permissive licence: its only conditions are to keep the copyright and licence notices.
 
 **Alternatives rejected.** *Copyleft dependencies.* They would limit how the tool can be used. *Copying code from Ontexus.* Its PolyForm Noncommercial licence forbids it. *Allowing one crate by name.* It would need an exception list to maintain, for one compile-time dependency.

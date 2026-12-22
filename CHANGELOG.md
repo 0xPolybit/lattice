@@ -2,6 +2,7 @@
 
 ## v0.2.0 (not released)
 
+- A new [design system](DESIGN.md) for the website, docs, and explorer: orange on warm neutrals, Manrope, and rounded shapes, with docs search on Ctrl or Command K.
 - Add `lattice explore`, a read-only web page over one project that only this machine can reach.
 
 ## v0.1.1

@@ -1,6 +1,6 @@
 # Lattice website
 
-The repository landing page and documentation site are a Vite + React site. It uses Tailwind CSS for layout, locally bundled Geist fonts, source components from AffectUI, and `marked` to render the Markdown guides from `docs/` at build time.
+The repository landing page and documentation site are a Vite + React site. It follows the [design system](../DESIGN.md): Tailwind CSS, locally bundled Manrope and Geist Mono, shadcn-style components, and `marked` to render the Markdown guides from `docs/` at build time.
 
 ## Run locally
 
@@ -25,4 +25,4 @@ The shop demo runs the explorer page over two snapshots taken from `lattice expl
 
 ## Design and third-party components
 
-The brand is documented in ../docs/branding.md; its SVG marks live in ../assets/brand/. The Code Block and Button components are copied from https://github.com/flohoeller/affectui, pinned to commit 8578488f55a905fd9707ae38783ec2dfef5e2f3b. AffectUI is MIT licensed; see THIRD_PARTY_NOTICES.md and vendor/affectui/LICENSE.
+See the [design system](../DESIGN.md) and THIRD_PARTY_NOTICES.md. The brand guide is ../docs/branding.md; its SVG marks live in ../assets/brand/. The code block is copied from https://github.com/flohoeller/affectui, pinned to commit 8578488f55a905fd9707ae38783ec2dfef5e2f3b (MIT, vendor/affectui/LICENSE).

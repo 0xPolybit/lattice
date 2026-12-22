@@ -1,5 +1,6 @@
+import NumberFlow from "@number-flow/react";
 import { useMemo, useState } from "react";
-import { Button } from "../vendor/affectui/button-clean";
+import { Button } from "./components/ui/button";
 import snapshots from "./data/shop-demo.json";
 import { demoApi, type Snapshot } from "./demoApi";
 import App from "./explorer/App";
@@ -18,11 +19,11 @@ export default function LiveDemo() {
         <p>
           Order <code>ord-101</code> has shipped. Mark it pending: the data stays valid, and the answers go wrong.
         </p>
-        <Button onClick={() => setChanged(!changed)} variant="primary">
+        <Button onClick={() => setChanged(!changed)} size="sm">
           {changed ? "Restore shipped status" : "Mark shipped order as pending"}
         </Button>
         <p aria-live="polite" className={failed ? "fail" : "pass"}>
-          {failed ? `${failed} of ${questions.length} questions failed` : `All ${questions.length} questions passed`}
+          <NumberFlow value={questions.length - failed} /> of {questions.length} questions passed
         </p>
       </div>
       {/* Scrolling must move the page, so only ctrl+wheel and pinch reach the graph's zoom. */}

@@ -9,6 +9,7 @@ const brandAssets = fileURLToPath(new URL("../assets", import.meta.url));
 export default defineConfig({
   base: process.env.VITE_BASE ?? "/",
   plugins: [react(), tailwindcss()],
+  resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
   publicDir: brandAssets,
   server: {
     fs: {

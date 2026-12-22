@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { Drawer } from "vaul";
 import DocsSearch from "./DocsSearch";
 import { cachedDoc, docHref, hasDoc, loadDoc, readingOrder, sidebar, type DocPage, type SidebarGroup } from "./docs";
 import { renderMarkdown, type TocEntry } from "./Markdown";
@@ -113,20 +114,27 @@ export default function DocsPage({ slug }: { slug: string }) {
 
   return (
     <div className="site-shell docs-shell">
-      <SiteHeader />
+      <SiteHeader>
+        <DocsSearch />
+      </SiteHeader>
       <div className="docs-layout">
         <aside className="docs-sidebar">
-          <DocsSearch />
           <SidebarGroups currentHref={currentHref} groups={sidebar} />
         </aside>
         <main className="docs-main" id="top">
-          <div className="docs-mobile-search">
-            <DocsSearch />
-          </div>
-          <details className="docs-mobile-nav">
-            <summary>Docs menu</summary>
-            <SidebarGroups currentHref={currentHref} groups={sidebar} />
-          </details>
+          <Drawer.Root>
+            <Drawer.Trigger className="docs-menu">Docs menu</Drawer.Trigger>
+            <Drawer.Portal>
+              <Drawer.Overlay className="overlay" />
+              <Drawer.Content aria-describedby={undefined} className="drawer">
+                <Drawer.Handle />
+                <Drawer.Title className="sr-only">Documentation pages</Drawer.Title>
+                <div className="drawer-scroll">
+                  <SidebarGroups currentHref={currentHref} groups={sidebar} />
+                </div>
+              </Drawer.Content>
+            </Drawer.Portal>
+          </Drawer.Root>
           {rendered.toc.length > 0 ? (
             <details className="docs-mobile-toc">
               <summary>On this page</summary>

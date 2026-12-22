@@ -1,4 +1,4 @@
-import "@fontsource-variable/geist";
+import "@fontsource-variable/manrope";
 import "@fontsource-variable/geist-mono";
 import React from "react";
 import ReactDOM from "react-dom/client";

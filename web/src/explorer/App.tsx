@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import lightMark from "../../../assets/brand/lattice-mark-light.svg";
 import mark from "../../../assets/brand/lattice-mark.svg";
 import type { Api, Key, Project } from "./api";
 import Explorer from "./Explorer";
@@ -56,7 +57,10 @@ export default function App({
     <div className="lx">
       <nav aria-label="Pages" className="rail">
         <p className="brand">
-          <img alt="" height="28" src={mark} width="28" />
+          <picture>
+            <source media="(prefers-color-scheme: dark)" srcSet={lightMark} />
+            <img alt="" height="28" src={mark} width="28" />
+          </picture>
           Lattice
         </p>
         <p className="project-name">{project.name ?? "Unnamed project"}</p>
