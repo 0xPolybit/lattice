@@ -21,7 +21,7 @@ Create a production build with `npm run build` and preview it with `npm run prev
 
 `VITE_BASE` sets the public base path (default `/`). `.github/workflows/pages.yml` builds with `VITE_BASE=/lattice/` for the default GitHub Pages project address and deploys `web/dist` on pushes to `main`. For a custom domain, change that workflow value to `/` (or configure a `CNAME` file and keep the matching base).
 
-The shop demo runs the explorer page over two snapshots taken from `lattice explore` (`src/demoApi.ts` answers its requests). To refresh them after changing the shop fixture or CLI output, run `python scripts/capture_shop_demo.py --binary path/to/lattice` from the repository root. Core CI checks that the committed capture matches the installed CLI. A [14-second MP4](../assets/brand/shop-checks.mp4) shows the same workflow for launch posts.
+The shop demo runs the explorer page over two snapshots taken from `lattice explore` (`src/demoApi.ts` answers its requests). To refresh them after changing the shop fixture or CLI output, run `python scripts/capture_shop_demo.py --binary path/to/lattice` from the repository root. Core CI checks that the committed capture matches the installed CLI.
 
 ## Design and third-party components
 

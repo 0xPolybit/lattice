@@ -10,13 +10,11 @@
   </p>
 </div>
 
-![Lattice checking a shop ontology and showing the Order class](assets/brand/demo.gif)
-
 ## Valid data can still give the wrong answer
 
 Order `ord-101` in a shop has already shipped. An update marks it as `pending`. That is an allowed status, so every record still passes validation. But the answer to "Which orders are still waiting for payment?" is now wrong.
 
-Lattice keeps that question with its expected answer, next to a written definition of what an order, a customer, and a status mean. When a change makes the answer wrong, `lattice test` fails, and the [impact report](docs/ci.md#impact-report) on the pull request shows which questions changed. [Run the shop checks yourself](docs/quickstart.md) or [watch the 14-second demo](assets/brand/shop-checks.mp4).
+Lattice keeps that question with its expected answer, next to a written definition of what an order, a customer, and a status mean. When a change makes the answer wrong, `lattice test` fails, and the [impact report](docs/ci.md#impact-report) on the pull request shows which questions changed. [Run the shop checks yourself](docs/quickstart.md).
 
 ## Who it is for
 
