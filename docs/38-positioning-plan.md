@@ -9,7 +9,7 @@
 - **Audience:** engineers and data teams who already work in Git and CI, especially teams connecting AI assistants to company data. They can adopt Lattice today without a purchase or a server.
 - **Front door:** the shop demo. Every record is valid, yet "Which orders are still waiting for payment?" returns the wrong orders, and Lattice fails the change.
 - **Executive story:** one paragraph that a technical champion uses to get approval. It is not the headline.
-- **Wording:** no "ontology" in headlines, taglines, or package descriptions. The docs keep the word, where it is accurate.
+- **Wording:** the headline and tagline stay plain. The line below them and the package descriptions call Lattice an ontology toolkit and define the term with an example. This replaces the earlier rule that kept "ontology" out (changed by the owner, 2026-12-22).
 
 ## Why not an executive-first image yet
 
@@ -26,7 +26,7 @@ The README leads with "Tests for what your data means," the shop example, who La
 A visitor should see one message wherever they land.
 
 - [ ] **Website** (`web/`): replace "Ontology design" in the hero and footer with the tagline, and put the shop demo first.
-- [ ] **Package descriptions:** `crates/lattice-ontology/Cargo.toml`, `bindings/python/pyproject.toml`, and `bindings/node/package.json` describe "ontology design". Change them to the tagline. They are user-facing once packages are published.
+- [ ] **Package descriptions:** `crates/lattice-ontology/Cargo.toml`, `bindings/python/pyproject.toml`, and `bindings/node/package.json` describe "ontology design". Change them to the current wording above. They are user-facing once packages are published.
 - [ ] **Docs index** (`docs/README.md`): its opening describes Lattice as "a small tool for designing ontologies" under a long status line. Open with the position, and move the phase history lower.
 - [ ] **GitHub repository description and topics:** these need the owner's account. Suggested description: "Tests for what your data means: define your business data in YAML, check records, and catch wrong answers in CI."
 - [ ] **Demo alt text:** the README GIF's alt text says "shop ontology". Describe what the GIF shows.
