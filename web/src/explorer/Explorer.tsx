@@ -1,9 +1,23 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { keyOf, type Api, type Detail, type Edge, type GraphData, type Key, type Node, type Project, type RecordRow } from "./api";
-import { Failure, RecordDetails, show } from "./Details";
+import { Failure, RecordDetails, shortId, show } from "./Details";
 import Graph from "./Graph";
 
 const PAGE = 50;
+const NUMBER = /^(integer|float|number|decimal)$/;
+/** The width at which the explorer's three columns fit, as in explorer.css. */
+const WIDE = "(min-width: 1001px)";
+
+function useWide() {
+  const [wide, setWide] = useState(() => window.matchMedia(WIDE).matches);
+  useEffect(() => {
+    const query = window.matchMedia(WIDE);
+    const update = () => setWide(query.matches);
+    query.addEventListener("change", update);
+    return () => query.removeEventListener("change", update);
+  }, []);
+  return wide;
+}
 
 /** Joins two parts of the graph, keeping one copy of each node and link. */
 function merge(old: GraphData, more: GraphData): GraphData {
@@ -67,6 +81,14 @@ export default function Explorer({
   const [error, setError] = useState("");
   const [loaded, setLoaded] = useState(false);
   const [detailError, setDetailError] = useState("");
+  const wide = useWide();
+  const none = project.records === 0 ? (
+    <>
+      This project has no records yet. Add one with <code>lattice add record</code>.
+    </>
+  ) : (
+    "No records match."
+  );
 
   const asOf = date ? `${date}T23:59:59Z` : undefined;
   const fail = useCallback((reason: Error) => setError(reason.message), []);
@@ -156,6 +178,9 @@ export default function Explorer({
   return (
     <div className="explorer">
       <aside aria-label="Classes and relations" className="pane classes">
+        {/* Beside the graph it is always open; on a narrow screen it starts closed, under the graph. */}
+        <details open={wide}>
+          <summary>Classes and relations</summary>
         <input
           aria-label="Filter classes and relations"
           onChange={(event) => setFilter(event.target.value)}
@@ -202,6 +227,7 @@ export default function Explorer({
               </li>
             ))}
         </ul>
+        </details>
       </aside>
 
       <section aria-label="Records" className="main">
@@ -243,7 +269,7 @@ export default function Explorer({
                 Loading records…
               </p>
             ) : null}
-            {loaded && visible.nodes.length === 0 ? <p className="empty">No records to show.</p> : null}
+            {loaded && visible.nodes.length === 0 ? <p className="empty">{none}</p> : null}
             <Graph
               colorOf={colorOf}
               edges={visible.edges}
@@ -270,7 +296,7 @@ export default function Explorer({
                   <th scope="col">ID</th>
                   {tableClass ? (
                     columns.map((column) => (
-                      <th key={column.name} scope="col">
+                      <th className={NUMBER.test(column.type) ? "number" : undefined} key={column.name} scope="col">
                         {column.name}
                       </th>
                     ))
@@ -286,13 +312,13 @@ export default function Explorer({
                 {table.rows.map((row) => (
                   <tr aria-selected={selected !== null && keyOf(selected) === keyOf(row)} key={keyOf(row)}>
                     <th scope="row">
-                      <button className="text-button" onClick={() => setSelected(row)} type="button">
-                        {row.id}
+                      <button className="text-button" onClick={() => setSelected(row)} title={row.id} type="button">
+                        {shortId(row.id)}
                       </button>
                     </th>
                     {tableClass ? (
                       columns.map((column) => (
-                        <td key={column.name}>{column.name in row.attrs ? show(row.attrs[column.name]) : ""}</td>
+                        <td className={NUMBER.test(column.type) ? "number" : undefined} key={column.name}>{column.name in row.attrs ? show(row.attrs[column.name]) : ""}</td>
                       ))
                     ) : (
                       <>
@@ -306,6 +332,7 @@ export default function Explorer({
                 ))}
               </tbody>
             </table>
+            {table.total === 0 && !error ? <p className="empty">{none}</p> : null}
             <div className="pager">
               <button disabled={offset === 0} onClick={() => setOffset(offset - PAGE)} type="button">
                 Previous

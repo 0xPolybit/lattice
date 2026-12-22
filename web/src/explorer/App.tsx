@@ -5,6 +5,7 @@ import type { Api, Key, Project } from "./api";
 import { Failure } from "./Details";
 import Explorer from "./Explorer";
 import { ChecksPage, OntologyPage, QuestionsPage } from "./Pages";
+import Status from "./Status";
 
 const PAGES = ["Explorer", "Ontology", "Questions", "Checks"] as const;
 
@@ -95,6 +96,7 @@ export default function App({
             </button>
           </p>
         ) : null}
+        {page === "Explorer" ? <Status api={api} go={setPage} version={version} /> : null}
         {page === "Explorer" ? (
           <Explorer api={api} colorOf={colorOf} project={project} retry={retry} target={target} version={version} />
         ) : page === "Ontology" ? (

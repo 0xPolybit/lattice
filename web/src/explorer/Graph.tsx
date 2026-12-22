@@ -191,6 +191,7 @@ export default function Graph({
         <button onClick={() => setBox(fit(points))} type="button">
           Fit
         </button>
+        {onExpand ? <span className="muted hint">Double-click a record to show its links</span> : null}
       </div>
     </div>
   );

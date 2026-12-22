@@ -116,7 +116,11 @@ export function QuestionsPage({
       {data.questions.length === 0 ? (
         <p>
           This project has no questions yet. Save them with their expected rows in{" "}
-          <code>competency-questions.json</code>.
+          <code>competency-questions.json</code>, as the{" "}
+          <a href="https://0xpolybit.github.io/lattice/docs/testing/" rel="noreferrer" target="_blank">
+            testing guide
+          </a>{" "}
+          shows.
         </p>
       ) : (
         <p className={failed ? "fail" : "pass"}>
