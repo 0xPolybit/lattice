@@ -995,6 +995,52 @@ mod tests {
     }
 
     #[test]
+    fn imported_unique_values_follow_the_declaration_a_class_uses() {
+        let (schema, report) = load_text(
+            "name: import-unique\nversion: 0.1.0\nclasses:\n  Person:\n    attributes:\n      \
+             code: {type: string, unique: true}\n      badge: {type: integer, unique: true}\n  \
+             Guest:\n    is_a: Person\n    attributes:\n      code: {type: string}\n",
+        );
+        assert!(!report.has_errors(), "{}", crate::report::summary(&report));
+        let schema = schema.unwrap();
+        let root = empty_path("unique-declarations");
+        std::fs::create_dir_all(root.join("data")).unwrap();
+        std::fs::write(
+            root.join("data/guest.jsonl"),
+            "{\"op\":\"put\",\"class\":\"Guest\",\"id\":\"g-1\",\"attrs\":{\"code\":\"a\",\"badge\":7},\
+             \"at\":\"2026-11-28T09:00:00Z\"}\n",
+        )
+        .unwrap();
+        let rows = root.join("people.csv");
+        std::fs::write(
+            &rows,
+            "id,code,badge\np-1,a,1\np-2,a,2\np-3,b,7.0\np-4,c,1\n",
+        )
+        .unwrap();
+
+        let report = import_file(
+            &root,
+            &schema,
+            &rows,
+            "Person",
+            "id",
+            &BTreeMap::new(),
+            ImportMode::Skip,
+        )
+        .unwrap();
+
+        // Guest declares its own `code`, so its value does not block p-1. It inherits `badge`.
+        assert_eq!(report.imported_rows, 1);
+        let failed: Vec<_> = report
+            .row_errors
+            .iter()
+            .map(|(row, message)| (*row, message.split('\'').nth(1).unwrap()))
+            .collect();
+        assert_eq!(failed, [(2, "code"), (3, "badge"), (4, "badge")]);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
     fn csv_rows_use_schema_types_maps_relations_and_source_rows() {
         let schema = schema();
         let path = empty_path("rows.csv");

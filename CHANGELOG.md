@@ -6,6 +6,8 @@
 - Remove research notes, internal reports, experiments, and the drafting evaluation from the repository.
 - A new [design system](DESIGN.md) for the website, docs, and explorer: orange on warm neutrals, Manrope, and rounded shapes, with docs search on Ctrl or Command K.
 - Add `lattice explore`, a read-only web page over one project that only this machine can reach.
+- Check, query, and import records faster and with less memory.
+- Fix `lattice import` rejecting a value as a duplicate because a subclass that redeclares the attribute already uses it. Unique numbers, dates, and timestamps no longer make large imports slow.
 
 ## v0.1.1
 

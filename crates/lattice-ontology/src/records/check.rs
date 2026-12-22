@@ -1,14 +1,15 @@
 //! Whole-project validation for loaded record state.
 
+use std::cell::OnceCell;
 use std::cmp::Ordering;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use serde_json::Value;
 
 use super::validation::{
     resolve_target, typed_compare, validate_attribute_value, TargetResolution,
 };
-use super::{Record, RecordEvent, RecordOperation, Replay};
+use super::{Record, Replay};
 use crate::query::{self, AttributeInfo, RelationInfo};
 use crate::schema::Schema;
 
@@ -70,31 +71,26 @@ fn check_record_attributes(
     attributes: &BTreeMap<String, AttributeInfo>,
     errors: &mut Vec<String>,
 ) {
-    for (name, value) in &record.attrs {
+    for (index, (name, value)) in record.attrs.iter().enumerate() {
+        let line = record
+            .attribute_lines
+            .get(index)
+            .copied()
+            .unwrap_or(record.updated_line);
         let Some(attribute) = attributes.get(name) else {
             errors.push(record_error(
                 record,
-                record
-                    .attribute_lines
-                    .get(name)
-                    .copied()
-                    .unwrap_or(record.updated_line),
+                line,
                 &format!("has unknown attribute '{name}'"),
             ));
             continue;
         };
-        let event = validation_event(record);
-        if let Err(error) = validate_attribute_value(schema, &event, attribute, value) {
+        if let Err(error) =
+            validate_attribute_value(schema, &record.class, &record.id, attribute, value)
+        {
             errors.push(format!(
                 "{}: {}",
-                record_log_location(
-                    record,
-                    record
-                        .attribute_lines
-                        .get(name)
-                        .copied()
-                        .unwrap_or(record.updated_line)
-                ),
+                record_log_location(record, line),
                 error.message
             ));
         }
@@ -125,15 +121,13 @@ fn check_record_relations(
         if !relations.contains_key(name) {
             errors.push(record_error(
                 record,
-                record
-                    .relation_lines
-                    .get(name)
-                    .copied()
-                    .unwrap_or(record.updated_line),
+                relation_line(record, name),
                 &format!("has unknown relation '{name}'"),
             ));
         }
     }
+    // Built on the first broken link, because a record can have very many links.
+    let target_lines = OnceCell::new();
     for relation in relations.values() {
         let targets = record.relations.get(&relation.name);
         let targets = targets.into_iter().flat_map(|targets| targets.iter());
@@ -146,13 +140,22 @@ fn check_record_relations(
             ));
         }
         for target_id in target_ids {
-            let line = record
-                .relation_target_lines
-                .get(&(relation.name.clone(), target_id.clone()))
+            let target = resolve_target(schema, records, &relation.target, target_id);
+            if matches!(target, TargetResolution::Live { .. }) {
+                continue;
+            }
+            let line = target_lines
+                .get_or_init(|| {
+                    record
+                        .relation_target_lines
+                        .iter()
+                        .map(|(name, target, line)| ((&**name, &**target), *line))
+                        .collect::<HashMap<_, _>>()
+                })
+                .get(&(relation.name.as_str(), target_id.as_str()))
                 .copied()
-                .or_else(|| record.relation_lines.get(&relation.name).copied())
-                .unwrap_or(record.updated_line);
-            match resolve_target(schema, records, &relation.target, target_id) {
+                .unwrap_or_else(|| relation_line(record, &relation.name));
+            match target {
                 TargetResolution::Missing => errors.push(record_error(
                     record,
                     line,
@@ -234,7 +237,7 @@ fn check_unique_attributes(
                 .flat_map(|state| state.live_records())
                 .filter_map(|record| {
                     let value = record.attrs.get(&attribute.name)?;
-                    validate_attribute_value(schema, &validation_event(record), attribute, value)
+                    validate_attribute_value(schema, &record.class, &record.id, attribute, value)
                         .is_ok()
                         .then_some((record, value))
                 })
@@ -242,18 +245,8 @@ fn check_unique_attributes(
             values.sort_by(|(_, left), (_, right)| typed_compare(left, right, &attribute.ty));
             for pair in values.windows(2) {
                 if typed_compare(pair[0].1, pair[1].1, &attribute.ty) == Ordering::Equal {
-                    let left_line = pair[0]
-                        .0
-                        .attribute_lines
-                        .get(&attribute.name)
-                        .copied()
-                        .unwrap_or(pair[0].0.updated_line);
-                    let right_line = pair[1]
-                        .0
-                        .attribute_lines
-                        .get(&attribute.name)
-                        .copied()
-                        .unwrap_or(pair[1].0.updated_line);
+                    let left_line = attribute_line(pair[0].0, &attribute.name);
+                    let right_line = attribute_line(pair[1].0, &attribute.name);
                     errors.push(format!(
                         "{} and {} share unique attribute '{}' declared on class '{}'",
                         record_location(pair[0].0, left_line),
@@ -265,6 +258,23 @@ fn check_unique_attributes(
             }
         }
     }
+}
+
+fn attribute_line(record: &Record, name: &str) -> usize {
+    record
+        .attrs
+        .keys()
+        .position(|key| key == name)
+        .and_then(|index| record.attribute_lines.get(index).copied())
+        .unwrap_or(record.updated_line)
+}
+
+fn relation_line(record: &Record, name: &str) -> usize {
+    record
+        .relation_lines
+        .iter()
+        .find(|(relation, _)| **relation == *name)
+        .map_or(record.updated_line, |(_, line)| *line)
 }
 
 fn record_location(record: &Record, line: usize) -> String {
@@ -284,20 +294,6 @@ fn record_log_location(record: &Record, line: usize) -> String {
 
 fn record_error(record: &Record, line: usize, message: &str) -> String {
     format!("{} {message}", record_location(record, line))
-}
-
-fn validation_event(record: &Record) -> RecordEvent {
-    RecordEvent {
-        op: RecordOperation::Put {
-            attrs: BTreeMap::new(),
-        },
-        class: record.class.clone(),
-        id: record.id.clone(),
-        at: record.updated_at,
-        source: record.source.clone(),
-        valid_from: record.valid_from.clone(),
-        valid_to: record.valid_to.clone(),
-    }
 }
 
 #[cfg(test)]

@@ -173,9 +173,11 @@ pub(crate) fn append_import_rows(
 ) -> Result<AppendImportReport, StoreError> {
     let _lock = project_lock(project_dir, true).map_err(StoreError::Io)?;
     let class_logs = class_log_names(schema).map_err(StoreError::Invalid)?;
+    let class = crate::query::class(schema, class_name)
+        .map_err(|error| StoreError::Invalid(RecordError::at(0, error.to_string())))?;
     let mut current =
         load_project_records(project_dir, schema, None).map_err(classify_log_error)?;
-    let mut unique = super::validation::UniqueIndex::from_records(schema, &current);
+    let mut unique = super::validation::UniqueIndex::new(schema, &class, &current);
     let log_name = class_logs.get(class_name).ok_or_else(|| {
         StoreError::Invalid(RecordError::at(0, format!("unknown class '{class_name}'")))
     })?;
@@ -231,6 +233,7 @@ pub(crate) fn append_import_rows(
             event.at = batch_at;
             if let Err(error) = super::validation::validate_import_event(
                 schema,
+                &class,
                 &event,
                 &current,
                 row_has_put && event.id == row_id,
@@ -266,11 +269,11 @@ pub(crate) fn append_import_rows(
             let id = event.id.clone();
             if let Some(state) = current.get_mut(class_name) {
                 if let Some(record) = state.records.get(&id) {
-                    unique.remove(schema, record);
+                    unique.remove(record);
                 }
                 apply_event(&mut state.records, event, &relation_many, line_number);
                 if let Some(record) = state.records.get(&id) {
-                    unique.insert(schema, record);
+                    unique.insert(&class, record);
                 }
             }
             staged_lines += 1;
