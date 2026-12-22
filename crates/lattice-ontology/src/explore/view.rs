@@ -200,14 +200,14 @@ fn relation_targets(schema: &Schema, class: &str) -> BTreeMap<String, String> {
 fn label(record: &Record) -> &str {
     ["name", "title"]
         .iter()
-        .find_map(|key| record.attrs.get(*key).and_then(Value::as_str))
+        .find_map(|key| record.attrs.get(key).and_then(Value::as_str))
         .unwrap_or(&record.id)
 }
 
 fn matches(record: &Record, needle: &str) -> bool {
     let contains = |text: &str| text.to_lowercase().contains(needle);
     contains(&record.id)
-        || record.attrs.values().any(|value| match value {
+        || record.attrs.iter().any(|(_, value)| match value {
             Value::String(text) => contains(text),
             other => contains(&other.to_string()),
         })
@@ -270,7 +270,7 @@ impl Loaded {
             return Vec::new();
         };
         let mut links = Vec::new();
-        for (relation, ids) in &record.relations {
+        for (relation, ids) in record.relations.iter() {
             let Some(expected) = targets.get(relation) else {
                 continue;
             };
@@ -278,7 +278,7 @@ impl Loaded {
                 if let TargetResolution::Live { class } =
                     resolve_target(schema, &self.records, expected, id)
                 {
-                    links.push((relation.clone(), (class, id.clone())));
+                    links.push((relation.to_string(), (class, id.clone())));
                 }
             }
         }

@@ -885,7 +885,7 @@ pub(crate) fn query_record(
     QueryRecord {
         class: record.class.clone(),
         id: record.id.clone(),
-        attrs: record.attrs.clone(),
+        attrs: record.attrs.to_map(),
         relations: relation_values(record),
         source: record.source.clone(),
         valid_from: record.valid_from.clone(),
@@ -899,7 +899,7 @@ fn followed_record(record: &Record) -> FollowedRecord {
     FollowedRecord {
         class: record.class.clone(),
         id: record.id.clone(),
-        attrs: record.attrs.clone(),
+        attrs: record.attrs.to_map(),
         relations: relation_values(record),
         source: record.source.clone(),
         valid_from: record.valid_from.clone(),
@@ -912,7 +912,7 @@ fn relation_values(record: &Record) -> BTreeMap<String, Vec<String>> {
     record
         .relations
         .iter()
-        .map(|(name, targets)| (name.clone(), targets.iter().cloned().collect()))
+        .map(|(name, targets)| (name.to_string(), targets.iter().cloned().collect()))
         .collect()
 }
 

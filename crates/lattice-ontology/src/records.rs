@@ -7,6 +7,7 @@
 mod check;
 mod import;
 mod index;
+mod members;
 mod query;
 mod questions;
 #[cfg(feature = "sqlite")]
@@ -21,6 +22,8 @@ pub(super) const SQLITE_INDEX_FILE: &str = "records-index.sqlite3";
 pub(crate) use check::check_data;
 pub(crate) use import::{import_file, ImportMode};
 pub(crate) use index::RecordIndex;
+pub(crate) use members::ClassMembers;
+pub use members::Members;
 pub(crate) use query::{
     query_record, query_records, query_records_from_snapshot, query_records_read_only,
     query_records_with_accelerator, query_records_with_cached_snapshot, Accelerator,
@@ -28,15 +31,13 @@ pub(crate) use query::{
 pub use query::{FollowedRecord, QueryOptions, QueryRecord};
 pub(crate) use questions::{run_question, run_suite, QuestionSuite, QUESTION_FILE};
 pub use questions::{QuestionReport, QuestionResult};
-pub(crate) use store::{
-    append_event, append_import_rows, forget_record, load_snapshot, StoreError,
-};
+pub(crate) use store::{append_event, forget_record, load_snapshot, ImportWriter, StoreError};
 pub(crate) use validation::parse_attributes_json;
 pub(crate) use validation::{resolve_target, TargetResolution};
 pub(crate) use view::{show_record, RecordView};
 
 use std::borrow::Cow;
-use std::collections::{btree_map, BTreeMap, BTreeSet};
+use std::collections::{btree_map, BTreeMap, BTreeSet, HashMap};
 use std::fmt;
 use std::fs::{self, File};
 use std::io::{BufRead, BufReader, Cursor};
@@ -53,7 +54,6 @@ use time::{Date, OffsetDateTime};
 
 use crate::files::link_problem;
 use crate::names;
-use crate::query as schema_query;
 use crate::schema::Schema;
 
 /// Maximum UTF-8 JSON operation size, excluding an optional LF or CRLF line ending.
@@ -64,15 +64,10 @@ pub const MAX_RECORD_LINE_BYTES: usize = 1024 * 1024;
 pub struct Record {
     pub class: String,
     pub id: String,
-    pub attrs: BTreeMap<String, Value>,
-    /// Physical log line that last set each current attribute value, in the order of `attrs`.
-    pub(crate) attribute_lines: Vec<usize>,
-    pub relations: BTreeMap<String, BTreeSet<String>>,
-    /// Physical log line that last changed each current relation.
-    pub(crate) relation_lines: Vec<(Arc<str>, usize)>,
-    /// Relation, target, and physical log line of each link, oldest first. The last entry for a
-    /// target counts. Entries of targets that were unlinked since may remain.
-    pub(crate) relation_target_lines: Vec<(Arc<str>, Box<str>, usize)>,
+    pub attrs: Members<Value>,
+    pub relations: Members<BTreeSet<String>>,
+    /// Last physical log line for each live link, grouped by relation.
+    pub(crate) relation_target_lines: Members<HashMap<Box<str>, usize>>,
     pub source: Option<String>,
     pub valid_from: Option<String>,
     pub valid_to: Option<String>,
@@ -101,11 +96,9 @@ impl Record {
         Record {
             class,
             id,
-            attrs: BTreeMap::new(),
-            attribute_lines: Vec::new(),
-            relations: BTreeMap::new(),
-            relation_lines: Vec::new(),
-            relation_target_lines: Vec::new(),
+            attrs: Members::default(),
+            relations: Members::default(),
+            relation_target_lines: Members::default(),
             source: None,
             valid_from: None,
             valid_to: None,
@@ -815,7 +808,7 @@ pub fn replay<R: BufRead>(
     schema: &Schema,
     as_of: Option<OffsetDateTime>,
 ) -> Result<Replay, RecordError> {
-    let relation_many = relation_cardinality(schema, expected_class)?;
+    let members = ClassMembers::new(schema, expected_class)?;
 
     let mut state = Replay {
         records: BTreeMap::new(),
@@ -838,7 +831,7 @@ pub fn replay<R: BufRead>(
             if as_of.is_some_and(|cutoff| event.at > cutoff) {
                 continue;
             }
-            apply_event(&mut state.records, event, &relation_many, line_number);
+            apply_event(&mut state.records, event, &members, line_number);
         }
         Ok(())
     };
@@ -1026,27 +1019,10 @@ fn read_bounded_line<R: BufRead>(
     }
 }
 
-pub(crate) fn relation_cardinality(
-    schema: &Schema,
-    class: &str,
-) -> Result<BTreeMap<Arc<str>, bool>, RecordError> {
-    let class_info = schema_query::class(schema, class)
-        .map_err(|error| RecordError::at(0, error.to_string()))?;
-    let mut relation_many = BTreeMap::new();
-    for relation in class_info.relations {
-        // A child class's declaration comes first and shadows an inherited relation of the same
-        // name. Keep the first entry in the flattened member list.
-        relation_many
-            .entry(relation.name.into())
-            .or_insert(relation.many);
-    }
-    Ok(relation_many)
-}
-
 pub(crate) fn apply_event(
     records: &mut BTreeMap<String, Record>,
     event: RecordEvent,
-    relation_many: &BTreeMap<Arc<str>, bool>,
+    members: &ClassMembers,
     line_number: usize,
 ) {
     if matches!(
@@ -1086,71 +1062,45 @@ pub(crate) fn apply_event(
 
     match event.op {
         RecordOperation::Put { attrs } => {
-            if record.attrs.is_empty() {
-                record.attribute_lines = vec![line_number; attrs.len()];
-                record.attrs = attrs;
-            } else {
-                let mut lines = BTreeMap::new();
-                for (name, line) in record.attrs.keys().zip(&record.attribute_lines) {
-                    lines.insert(name.as_str(), *line);
-                }
-                for name in attrs.keys() {
-                    lines.insert(name, line_number);
-                }
-                record.attribute_lines = lines.into_values().collect();
-                record.attrs.extend(attrs);
-            }
+            record
+                .attrs
+                .set_all(attrs, line_number, |name| members.attribute(name));
         }
         RecordOperation::Link { relation, to } => {
-            // Share the names of schema relations between records.
-            let (name, many) = match relation_many.get_key_value(relation.as_str()) {
-                Some((name, many)) => (Arc::clone(name), *many),
-                None => (Arc::from(relation.as_str()), true),
-            };
-            set_relation_line(&mut record.relation_lines, &name, line_number);
-            let targets = record.relations.entry(relation).or_default();
+            let (name, many) = members.relation(&relation);
+            let targets = record.relations.entry(&name, line_number);
+            let lines = record.relation_target_lines.entry(&name, line_number);
             if !many {
                 targets.clear();
-                record
-                    .relation_target_lines
-                    .retain(|(other, _, _)| *other != name);
+                lines.clear();
             }
-            record
-                .relation_target_lines
-                .push((name, to.as_str().into(), line_number));
+            lines.insert(to.as_str().into(), line_number);
             targets.insert(to);
         }
         RecordOperation::Unlink { relation, to } => {
-            set_relation_line(
-                &mut record.relation_lines,
-                &Arc::from(relation.as_str()),
-                line_number,
-            );
-            if let Some(targets) = record.relations.get_mut(&relation) {
+            if record.relations.get(&relation).is_some() {
+                let name = Arc::from(&*relation);
+                let targets = record.relations.entry(&name, line_number);
+                record
+                    .relation_target_lines
+                    .entry(&name, line_number)
+                    .remove(to.as_str());
                 targets.remove(&to);
                 if targets.is_empty() {
                     record.relations.remove(&relation);
+                    record.relation_target_lines.remove(&relation);
                 }
             }
         }
         RecordOperation::Delete => {
-            record.attrs.clear();
-            record.attribute_lines.clear();
-            record.relations.clear();
-            record.relation_lines.clear();
-            record.relation_target_lines.clear();
+            record.attrs = Members::default();
+            record.relations = Members::default();
+            record.relation_target_lines = Members::default();
             record.source = None;
             record.valid_from = None;
             record.valid_to = None;
             record.deleted = true;
         }
-    }
-}
-
-fn set_relation_line(lines: &mut Vec<(Arc<str>, usize)>, relation: &Arc<str>, line: usize) {
-    match lines.iter_mut().find(|(name, _)| name == relation) {
-        Some(entry) => entry.1 = line,
-        None => lines.push((Arc::clone(relation), line)),
     }
 }
 
@@ -1414,10 +1364,23 @@ mod tests {
         let order = replayed.records.get("o-1").unwrap();
         assert!(!order.deleted);
         assert_eq!(
-            order.attrs,
+            order.attrs.to_map(),
             BTreeMap::from([("status".to_string(), Value::String("paid".to_string()))])
         );
         assert!(order.relations.is_empty());
+    }
+
+    #[test]
+    fn repeated_links_keep_only_the_latest_live_source_lines() {
+        let mut log = String::new();
+        for (op, target) in [("link", "a"), ("link", "a"), ("link", "b"), ("unlink", "b")] {
+            log.push_str(&format!(r#"{{"op":"{op}","class":"Order","id":"o","relation":"items","to":"{target}","at":"2026-01-01T00:00:00Z"}}"#));
+            log.push('\n');
+        }
+        let state = replay_order(&log, None);
+        let lines = &state.records["o"].relation_target_lines["items"];
+        assert_eq!(lines.len(), 1);
+        assert_eq!(lines["a"], 2);
     }
 
     #[test]

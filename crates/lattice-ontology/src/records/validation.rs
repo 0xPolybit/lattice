@@ -673,7 +673,7 @@ mod tests {
     use std::collections::BTreeMap;
 
     use super::*;
-    use crate::records::Record;
+    use crate::records::{Members, Record};
 
     fn schema() -> Schema {
         let text = "name: validation-test\nversion: 0.1.0\nenums:\n  Status:\n    values: [open, closed]\nclasses:\n  Entry:\n    description: A record to validate.\n    attributes:\n      code: {type: string, unique: true, pattern: '^[A-Z]+$'}\n      qty: {type: integer, min: 1, max: 10}\n      amount: {type: decimal}\n      status: {type: Status}\n      day: {type: date}\n      started_at: {type: datetime}\n      enabled: {type: boolean}\n      labels: {type: string, many: true}\n      precise: {type: decimal, min: 9007199254740993}\n";
@@ -839,14 +839,12 @@ classes:
             .contains("enum"));
 
         let mut state = current();
-        let record = Record {
+        let mut record = Record {
             class: "Entry".to_string(),
             id: "e-existing".to_string(),
-            attrs: BTreeMap::from([("amount".to_string(), serde_json::json!(1))]),
-            attribute_lines: Vec::new(),
-            relations: BTreeMap::new(),
-            relation_lines: Vec::new(),
-            relation_target_lines: Vec::new(),
+            attrs: Members::default(),
+            relations: Members::default(),
+            relation_target_lines: Default::default(),
             source: None,
             valid_from: None,
             valid_to: None,
@@ -854,6 +852,7 @@ classes:
             updated_line: 1,
             deleted: false,
         };
+        *record.attrs.entry(&"amount".into(), 1) = serde_json::json!(1);
         state
             .get_mut("Entry")
             .unwrap()
@@ -864,14 +863,13 @@ classes:
             BTreeMap::from([("code".to_string(), Value::String("UNIQUE".to_string()))]),
         );
         let mut state_with_unique = state.clone();
-        state_with_unique
+        let existing = state_with_unique
             .get_mut("Entry")
             .unwrap()
             .records
             .get_mut("e-existing")
-            .unwrap()
-            .attrs
-            .insert("code".to_string(), Value::String("UNIQUE".to_string()));
+            .unwrap();
+        *existing.attrs.entry(&"code".into(), 1) = Value::String("UNIQUE".to_string());
         assert!(validate_event(&schema, &duplicate, &state_with_unique)
             .unwrap_err()
             .message

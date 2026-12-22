@@ -1,9 +1,8 @@
 //! Whole-project validation for loaded record state.
 
 use std::borrow::Cow;
-use std::cell::OnceCell;
 use std::cmp::Ordering;
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet};
 
 use super::validation::{resolve_target, validate_attribute_value, Operand, TargetResolution};
 use super::{Record, Replay};
@@ -68,12 +67,8 @@ fn check_record_attributes(
     attributes: &BTreeMap<String, AttributeInfo>,
     errors: &mut Vec<String>,
 ) {
-    for (index, (name, value)) in record.attrs.iter().enumerate() {
-        let line = record
-            .attribute_lines
-            .get(index)
-            .copied()
-            .unwrap_or(record.updated_line);
+    for (name, value) in record.attrs.iter() {
+        let line = attribute_line(record, name);
         let Some(attribute) = attributes.get(name) else {
             errors.push(record_error(
                 record,
@@ -114,7 +109,7 @@ fn check_record_relations(
     records: &BTreeMap<String, Replay>,
     errors: &mut Vec<String>,
 ) {
-    for name in record.relations.keys() {
+    for (name, _) in record.relations.iter() {
         if !relations.contains_key(name) {
             errors.push(record_error(
                 record,
@@ -124,7 +119,6 @@ fn check_record_relations(
         }
     }
     // Built on the first broken link, because a record can have very many links.
-    let target_lines = OnceCell::new();
     for relation in relations.values() {
         let targets = record.relations.get(&relation.name);
         let targets = targets.into_iter().flat_map(|targets| targets.iter());
@@ -141,15 +135,10 @@ fn check_record_relations(
             if matches!(target, TargetResolution::Live { .. }) {
                 continue;
             }
-            let line = target_lines
-                .get_or_init(|| {
-                    record
-                        .relation_target_lines
-                        .iter()
-                        .map(|(name, target, line)| ((&**name, &**target), *line))
-                        .collect::<HashMap<_, _>>()
-                })
-                .get(&(relation.name.as_str(), target_id.as_str()))
+            let line = record
+                .relation_target_lines
+                .get(&relation.name)
+                .and_then(|lines| lines.get(target_id.as_str()))
                 .copied()
                 .unwrap_or_else(|| relation_line(record, &relation.name));
             match target {
@@ -258,20 +247,11 @@ fn check_unique_attributes(
 }
 
 fn attribute_line(record: &Record, name: &str) -> usize {
-    record
-        .attrs
-        .keys()
-        .position(|key| key == name)
-        .and_then(|index| record.attribute_lines.get(index).copied())
-        .unwrap_or(record.updated_line)
+    record.attrs.line(name).unwrap_or(record.updated_line)
 }
 
 fn relation_line(record: &Record, name: &str) -> usize {
-    record
-        .relation_lines
-        .iter()
-        .find(|(relation, _)| **relation == *name)
-        .map_or(record.updated_line, |(_, line)| *line)
+    record.relations.line(name).unwrap_or(record.updated_line)
 }
 
 fn record_location(record: &Record, line: usize) -> String {
