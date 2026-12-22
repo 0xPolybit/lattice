@@ -4,7 +4,7 @@ import { cn } from "@/lib/utils";
 
 /** shadcn/ui's button, with this project's pill shape. Use `buttonVariants` to style a link. */
 export const buttonVariants = cva(
-  "inline-flex cursor-pointer items-center justify-center gap-2 rounded-full border font-semibold whitespace-nowrap no-underline transition-[filter,background-color]",
+  "press inline-flex cursor-pointer items-center justify-center gap-2 rounded-full border font-semibold whitespace-nowrap no-underline transition-[filter,background-color,scale]",
   {
     variants: {
       variant: {

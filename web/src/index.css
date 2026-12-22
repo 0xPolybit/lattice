@@ -103,10 +103,12 @@
   text-decoration: none;
 }
 
-.main-nav a:hover,
-.header-action:hover {
-  background: var(--secondary);
-  color: var(--foreground);
+@media (hover: hover) and (pointer: fine) {
+  .main-nav a:hover,
+  .header-action:hover {
+    background: var(--secondary);
+    color: var(--foreground);
+  }
 }
 
 .header-end {
@@ -142,8 +144,10 @@
   text-decoration: none;
 }
 
-.footer-links a:hover {
-  color: var(--foreground);
+@media (hover: hover) and (pointer: fine) {
+  .footer-links a:hover {
+    color: var(--foreground);
+  }
 }
 
 /* Home page */
@@ -271,8 +275,10 @@
   text-decoration: none;
 }
 
-.text-link:hover {
-  text-decoration: underline;
+@media (hover: hover) and (pointer: fine) {
+  .text-link:hover {
+    text-decoration: underline;
+  }
 }
 
 .demo-section {
@@ -479,6 +485,35 @@
   }
 }
 
+/* Touch screens: the area that takes a tap is at least 44px, and the look does not change. */
+@media (pointer: coarse) {
+  .main-nav a,
+  .header-action,
+  .search-trigger,
+  .press,
+  .text-link {
+    position: relative;
+  }
+
+  .main-nav a::before,
+  .header-action::before,
+  .search-trigger::before,
+  .press::before,
+  .text-link::before {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: max(100%, 44px);
+    height: max(100%, 44px);
+    content: "";
+    translate: -50% -50%;
+  }
+
+  .ui-codec__copy::after {
+    inset: -10px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   * {
     scroll-behavior: auto !important;
@@ -555,9 +590,11 @@
   border-radius: 999px;
 }
 
-.docs-group a:hover {
-  background: var(--secondary);
-  color: var(--foreground);
+@media (hover: hover) and (pointer: fine) {
+  .docs-group a:hover {
+    background: var(--secondary);
+    color: var(--foreground);
+  }
 }
 
 .docs-group a[aria-current="page"] {
@@ -653,8 +690,10 @@
   text-underline-offset: 0.16em;
 }
 
-.docs-article a:hover {
-  color: var(--link);
+@media (hover: hover) and (pointer: fine) {
+  .docs-article a:hover {
+    color: var(--link);
+  }
 }
 
 .docs-article :not(pre) > code {
@@ -722,10 +761,12 @@
   text-decoration: none;
 }
 
-.docs-toc a:hover,
-.docs-mobile-toc a:hover {
-  color: var(--link);
-  text-decoration: underline;
+@media (hover: hover) and (pointer: fine) {
+  .docs-toc a:hover,
+  .docs-mobile-toc a:hover {
+    color: var(--link);
+    text-decoration: underline;
+  }
 }
 
 .docs-toc .toc-sub,
@@ -735,6 +776,23 @@
 
 .docs-mobile-toc {
   display: none;
+}
+
+/* Browsers without these open the list at once. */
+.docs-mobile-toc {
+  interpolate-size: allow-keywords;
+}
+
+.docs-mobile-toc::details-content {
+  height: 0;
+  overflow: clip;
+  transition:
+    height var(--motion-medium) var(--motion-out),
+    content-visibility var(--motion-medium) allow-discrete;
+}
+
+.docs-mobile-toc[open]::details-content {
+  height: auto;
 }
 
 .docs-mobile-toc summary {
@@ -866,6 +924,7 @@
 .search-dialog [cmdk-list] {
   max-height: 60vh;
   overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 0.4rem;
 }
 
@@ -903,6 +962,7 @@
 
 .drawer-scroll {
   overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 1rem 1.25rem 2rem;
 }
 
@@ -922,8 +982,10 @@
   text-decoration: none;
 }
 
-.docs-pager a:hover {
-  border-color: var(--primary);
+@media (hover: hover) and (pointer: fine) {
+  .docs-pager a:hover {
+    border-color: var(--primary);
+  }
 }
 
 .docs-pager span {

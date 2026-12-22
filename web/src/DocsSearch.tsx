@@ -67,7 +67,7 @@ export default function DocsSearch() {
         overlayClassName="overlay"
         shouldFilter={false}
       >
-        <Command.Input onValueChange={setQuery} placeholder="Search the documentation" value={query} />
+        <Command.Input enterKeyHint="search" onValueChange={setQuery} placeholder="Search the documentation" value={query} />
         <Command.List>
           {failed ? <LoadError what="Search" /> : null}
           {query && !failed ? <Command.Empty>{pages ? "No results" : "Loading…"}</Command.Empty> : null}

@@ -216,6 +216,7 @@ export default function Explorer({
           <input
             aria-label="Search records"
             className="grow"
+            enterKeyHint="search"
             onChange={(event) => setSearch(event.target.value)}
             placeholder="Search IDs and values"
             type="search"

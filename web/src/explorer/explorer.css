@@ -67,8 +67,10 @@
   cursor: pointer;
 }
 
-.lx button:hover:not(:disabled) {
-  background: var(--secondary);
+@media (hover: hover) and (pointer: fine) {
+  .lx button:hover:not(:disabled) {
+    background: var(--secondary);
+  }
 }
 
 .lx button:disabled {
@@ -137,6 +139,7 @@
 
 .lx .pane {
   overflow: auto;
+  overscroll-behavior: contain;
   padding: 12px;
   background: var(--card);
 }
@@ -503,6 +506,25 @@
   .lx .graph {
     height: 60vh;
     flex: none;
+  }
+}
+
+/* Touch screens: controls grow to 44px, and 16px text stops iOS from zooming into a field. */
+@media (pointer: coarse) {
+  .lx button:not(.text-button),
+  .lx input:not([type="checkbox"]),
+  .lx select,
+  .lx .class-row {
+    min-height: 44px;
+  }
+
+  .lx button:not(.text-button) {
+    min-width: 44px;
+  }
+
+  .lx input,
+  .lx select {
+    font-size: 16px;
   }
 }
 

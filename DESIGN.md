@@ -47,7 +47,16 @@ Sentence case everywhere.
 - Radius: buttons, search, and navigation items are pills (`999px`); cards, panes, and code blocks `--radius` (16px); inputs and small controls 10px.
 - Separate with space and a 1px border. Shadows only on things that float: dialogs, drawers, toasts.
 - Spacing in steps of 4px. Sections sit 5rem apart on wide screens, 3.5rem on phones.
-- Motion only shows a change: the demo's count, a drawer, a toast. Respect `prefers-reduced-motion`.
+- Motion only shows a change: a press, a disclosure opening, the demo's count, a drawer, a toast. Respect `prefers-reduced-motion`.
+
+## Motion and touch
+
+The values are `--motion-out`, `--motion-fast` (150ms), and `--motion-medium` (200ms) in `tokens.css`. Nothing in the interface takes longer than 300ms.
+
+- A button, or a link styled as one, scales to 0.97 while pressed. Full-width rows do not.
+- No motion for what the keyboard drives or is used all day: docs search, the graph layout, table rows, page changes.
+- Hover styles go inside `@media (hover: hover) and (pointer: fine)`, so they do not stick after a tap.
+- On touch screens every control takes a tap over at least 44px. The website adds an invisible area around the control; the explorer makes its controls taller. Fields use 16px text.
 
 ## Components
 
