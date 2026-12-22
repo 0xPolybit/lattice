@@ -75,3 +75,7 @@ lattice sparql --query query.rq
 ```
 
 Only `SELECT` and `ASK` are allowed, with no updates or network access. A query is limited to 64 KiB, 5 seconds, 1,000 rows, and 1 MiB of output. There is no memory limit, so run only queries you have read.
+
+## Next
+
+[Reuse the ontology in another project](sharing.md).

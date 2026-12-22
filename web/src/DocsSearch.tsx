@@ -1,9 +1,43 @@
 import { Command } from "cmdk";
 import { useEffect, useState } from "react";
 import { LoadError } from "./LoadError";
+import { slugify } from "./Markdown";
 import { docHref, loadAllDocs, readingOrder, type DocPage } from "./docs";
 
 const listed = new Set(readingOrder.map((item) => item.href));
+const shortcut = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘ K" : "Ctrl K";
+// Offered when nothing matches.
+const suggestions = [
+  ["quickstart", "Quickstart"],
+  ["schema", "Schema language"],
+  ["cli", "Command line"],
+];
+const plain = (text: string) => text.replace(/\[([^\]]+)\]\([^)]+\)/g, "$1").replace(/[*`>|]/g, "");
+
+/** The first line of text that holds the word, and the anchor of the section it is in. */
+function locate(content: string, word: string) {
+  let anchor = "";
+  let code = false;
+  for (const line of content.split("\n")) {
+    if (line.startsWith("```")) code = !code;
+    const heading = !code && line.match(/^#{2,3}\s+(.+)/);
+    if (heading) anchor = slugify(plain(heading[1]).trim());
+    else if (!line.startsWith("#") && line.toLowerCase().includes(word)) return { anchor, line };
+  }
+  return { anchor: "", line: "" };
+}
+
+function Marked({ text, word }: { text: string; word: string }) {
+  const at = text.toLowerCase().indexOf(word);
+  if (at < 0) return text;
+  return (
+    <>
+      {text.slice(0, at)}
+      <mark>{text.slice(at, at + word.length)}</mark>
+      {text.slice(at + word.length)}
+    </>
+  );
+}
 
 /**
  * Pages that hold every word, with the line where the first word appears. Title matches come first,
@@ -17,10 +51,13 @@ function find(pages: DocPage[], query: string) {
     .map((page) => {
       const inTitle = words.filter((word) => page.title.toLowerCase().includes(word)).length;
       const uses = page.content.toLowerCase().split(words[0]).length - 1;
-      const line = page.content.split("\n").find((text) => !text.startsWith("#") && text.toLowerCase().includes(words[0]));
-      const snippet = (line ?? "").replace(/\[([^\]]+)\]\([^)]+\)/g, "$1").replace(/[*`>|]/g, "");
+      const { anchor, line } = locate(page.content, words[0]);
       const current = listed.has(docHref(page.slug)) ? 500 : 0;
-      return { page, score: inTitle * 1000 + current + Math.min(uses, 499), snippet: snippet.trim().slice(0, 100) };
+      // Start the snippet near the match, so that the marked word is in view.
+      const text = plain(line).trim();
+      const from = Math.max(0, text.toLowerCase().indexOf(words[0]) - 40);
+      const snippet = (from ? "…" : "") + text.slice(from, from + 100);
+      return { page, anchor, word: words[0], score: inTitle * 1000 + current + Math.min(uses, 499), snippet };
     })
     .sort((a, b) => b.score - a.score)
     .slice(0, 8);
@@ -48,16 +85,16 @@ export default function DocsSearch() {
     if (open && !pages) loadAllDocs().then(setPages, () => setFailed(true));
   }, [open, pages]);
 
-  const go = (slug: string) => {
+  const go = (slug: string, anchor = "") => {
     setOpen(false);
-    window.history.pushState(null, "", docHref(slug));
+    window.history.pushState(null, "", docHref(slug, anchor));
     window.dispatchEvent(new PopStateEvent("popstate"));
   };
 
   return (
     <>
       <button className="search-trigger" onClick={() => setOpen(true)} type="button">
-        Search docs <kbd>Ctrl K</kbd>
+        Search docs <kbd>{shortcut}</kbd>
       </button>
       <Command.Dialog
         contentClassName="search-dialog"
@@ -70,13 +107,26 @@ export default function DocsSearch() {
         <Command.Input enterKeyHint="search" onValueChange={setQuery} placeholder="Search the documentation" value={query} />
         <Command.List>
           {failed ? <LoadError what="Search" /> : null}
-          {query && !failed ? <Command.Empty>{pages ? "No results" : "Loading…"}</Command.Empty> : null}
-          {results.map(({ page, snippet }) => (
-            <Command.Item key={page.slug} onSelect={() => go(page.slug)} value={page.slug}>
+          {query && !failed && results.length === 0 ? (
+            <p className="search-status" role="status">
+              {pages ? "No results. Try one of these:" : "Loading…"}
+            </p>
+          ) : null}
+          {results.map(({ page, anchor, word, snippet }) => (
+            <Command.Item key={page.slug} onSelect={() => go(page.slug, anchor)} value={page.slug}>
               <strong>{page.title}</strong>
-              <span>{snippet}</span>
+              <span>
+                <Marked text={snippet} word={word} />
+              </span>
             </Command.Item>
           ))}
+          {query && pages && results.length === 0
+            ? suggestions.map(([slug, title]) => (
+                <Command.Item key={slug} onSelect={() => go(slug)} value={slug}>
+                  <strong>{title}</strong>
+                </Command.Item>
+              ))
+            : null}
         </Command.List>
       </Command.Dialog>
     </>

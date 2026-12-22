@@ -790,6 +790,43 @@
   }
 }
 
+.docs-toc a[aria-current] {
+  color: var(--link);
+  font-weight: 600;
+}
+
+/* Shown on hover and focus with a mouse, and always on touch screens. */
+.heading-link {
+  margin-left: 0.4rem;
+  padding: 0 0.3rem;
+  border: 0;
+  background: none;
+  color: var(--muted-foreground);
+  cursor: pointer;
+  font: inherit;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .heading-link {
+    opacity: 0;
+  }
+
+  :is(h2, h3, h4, h5, h6):hover > .heading-link,
+  .heading-link:focus-visible {
+    opacity: 1;
+  }
+}
+
+.search-status {
+  padding: 0.75rem;
+}
+
+.search-dialog mark {
+  background: none;
+  color: var(--link);
+  font-weight: 700;
+}
+
 .docs-toc .toc-sub,
 .docs-mobile-toc .toc-sub {
   padding-left: 0.85rem;
@@ -963,11 +1000,6 @@
   display: block;
   color: var(--muted-foreground);
   font-size: 0.82rem;
-}
-
-.search-dialog [cmdk-empty] {
-  padding: 1rem;
-  color: var(--muted-foreground);
 }
 
 .drawer {

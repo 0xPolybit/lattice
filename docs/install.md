@@ -39,6 +39,14 @@ lattice --version
 lattice --help
 ```
 
+## Common problems
+
+| Problem | What to do |
+|---|---|
+| The terminal does not recognise `lattice` | Open a new terminal, so that it reads the new `PATH` |
+| `linker 'link.exe' not found` while building on Windows | Install the Microsoft C++ build tools |
+| `no ontology.yaml here` | Run the command inside a project folder, or make one with `lattice init <folder>` |
+
 ## Python and Node libraries
 
 The libraries are not on PyPI or npm yet. Build them from a clone.

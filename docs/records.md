@@ -53,6 +53,15 @@ Each write is checked as you make it: the class, the attribute names and types, 
 
 Records can be added in any order, so you may link to a record before you create it.
 
+## Common problems
+
+| Message | What to do |
+|---|---|
+| `unknown attribute 'nme' on class 'Customer'; did you mean 'name'?` | Use the attribute's name from `lattice show Customer` |
+| `invalid JSON attributes object` | `--attrs` takes a JSON object in single quotes. PowerShell before 7.3 drops the double quotes inside it. |
+| `value for unique attribute 'email' already belongs to another live record` | Update that record, or use another value |
+| `record 'Order:ord-100' is missing required relation 'customer'` | Add the link with `lattice link`. It is fine to do this after adding the record. |
+
 ## The file format
 
 Each line is one operation. Lattice adds lines and does not edit them.
@@ -77,3 +86,7 @@ You can edit these files by hand. Files are UTF-8, each line is at most 1 MiB, a
 ## History
 
 Because nothing is overwritten, you can ask what Lattice knew at an earlier time with `--as-of` on [`query`](query.md) and `show-record`. It applies only the lines whose `at` is at or before that time.
+
+## Next
+
+[Import records from a file](import.md), or [query them](query.md).

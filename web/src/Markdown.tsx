@@ -58,7 +58,7 @@ function plainText(tokens: Token[] | undefined): string {
     .join("");
 }
 
-function slugify(text: string): string {
+export function slugify(text: string): string {
   const id = text
     .toLowerCase()
     .normalize("NFKD")
@@ -67,6 +67,11 @@ function slugify(text: string): string {
     .replace(/\s+/g, "-")
     .replace(/-+/g, "-");
   return id || "section";
+}
+
+function copyLink(id: string) {
+  const { origin, pathname } = window.location;
+  void navigator.clipboard.writeText(`${origin}${pathname}#${id}`).then(copied);
 }
 
 export function renderMarkdown(
@@ -105,6 +110,11 @@ export function renderMarkdown(
           `h${level}`,
           { id, key: `heading-${index}` },
           createElement("span", { dangerouslySetInnerHTML: { __html: inline } }),
+          level > 1 ? (
+            <button aria-label={`Copy a link to ${text}`} className="heading-link" onClick={() => copyLink(id)} type="button">
+              #
+            </button>
+          ) : null,
         ),
       );
       return;

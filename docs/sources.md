@@ -73,3 +73,7 @@ else:
 ```
 
 Write diagnostics to standard error. Unknown fields, duplicate ids, invalid JSON, empty output, or a non-zero exit fail the run and keep the previous file. Limits: 1 MiB a line, 4 MiB in total, and 60 seconds (change with `--plugin-timeout`).
+
+## Next
+
+[Draft an ontology](drafting.md) from what you ingested.

@@ -80,3 +80,7 @@ lattice add record Order ord-101 --attrs '{"status":"pending"}'
 lattice check-data   # passes: pending is an allowed status
 lattice test         # fails: ord-101 now looks unpaid
 ```
+
+## Next
+
+[Export the ontology](export.md) for the other tools your team uses.

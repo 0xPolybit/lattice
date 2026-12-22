@@ -138,3 +138,7 @@ mappings:
 ```
 
 `match` is `exact`, `close`, `broad`, or `narrow`, and `evidence` is required.
+
+## Next
+
+[Check ontology changes on pull requests](ci.md).
