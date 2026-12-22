@@ -55,6 +55,7 @@ These describe proposals, phase records, and research. Some are not implemented.
 - [Foundry roadmap](37-foundry-roadmap.md)
 - [Positioning plan](38-positioning-plan.md)
 - [v0.1.1 plan](39-v0.1.1-plan.md)
+- [Explorer, website, and docs plan](40-explorer-website-docs-plan.md)
 - [Phase 1 records benchmark](phase1-benchmark.md)
 - [Phase 1 AI usability report](phase1-ai-usability.md)
 - [Phase 1 human-session protocol](phase1-user-sessions.md)
