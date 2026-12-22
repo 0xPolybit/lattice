@@ -1,6 +1,6 @@
 # 06 · Packages and networks
 
-> **Status:** implemented 2026-12-16 for installed npm and PyPI packages and the single lock file · decisions: ADR-004, ADR-015, ADR-018 · practical authoring and team workflow: [21 · Packages and team sharing](21-packages.md)
+Ontology packages are resolved from installed npm and PyPI packages. For the team workflow, see [packages and team sharing](21-packages.md).
 
 An ontology can be shared like any other software. It travels in an ordinary package: an installed
 PyPI or npm package, a local folder, or a pinned Git file. Other ontologies can depend on it by name

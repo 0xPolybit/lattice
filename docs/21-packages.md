@@ -1,6 +1,6 @@
 # 21 · Packages and team sharing
 
-> **Status:** implemented 2026-12-16 · offline fixtures and automated team-sharing verification · CI passed on commit `f680466` ([run 49846639557](https://github.com/0xPolybit/lattice/actions/runs/49846639557)) · decisions: ADR-003, ADR-008, ADR-018 · verification record: [23](23-phase03-verification.md)
+Share an ontology as an ordinary npm or PyPI package, and lock what a project imports.
 
 This guide is for authors and small teams sharing ontologies as ordinary Python or npm packages. It
 shows how package metadata, imports, the committed format 3 lock, `pkg add/check/update`, package

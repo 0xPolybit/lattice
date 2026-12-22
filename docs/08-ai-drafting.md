@@ -1,6 +1,6 @@
 # 08 · AI drafting
 
-> **Status:** draft v1 (2026-12-05) · local and export ingestion, Git/PDF sources, heuristic drafting, Ollama, OpenAI-compatible models, and evidence-backed proposal review are implemented · decisions: ADR-006, ADR-007
+Drafting works offline by default. It can also use Ollama or an OpenAI-compatible model, and every proposal is reviewed against its source.
 
 Drafting helps someone who has a folder of documents but no ontology yet. It reads the documents and proposes a first design. **The tool proposes; a person decides.** Nothing is accepted automatically unless the user asks for it.
 

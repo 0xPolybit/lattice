@@ -1,6 +1,6 @@
 # 12 · Examples
 
-> **Status:** draft v1 (2026-11-28) · blueprint only · all names and packages are fictional, and output is illustrative
+These stories were written before the features, to show the intended experience. Not every command or API in them exists: `pip install lattice-ontology` does not work yet, for example. For examples that run, see the [shop tutorial](16-shop-tutorial.md) and [`examples/`](../examples/).
 
 The runnable examples used by the local and CI competency checks are [`examples/shop/`](../examples/shop/) and [`examples/clinic/`](../examples/clinic/). The clinic contains only fictional appointment-scheduling data, with no medical details. The package-sharing fixtures in [`examples/package-share/`](../examples/package-share/) show installed npm and PyPI ontology packages, a committed format 3 lock, and synthetic records checked by `scripts/test_packages.py` ([21](21-packages.md)). That runner's three-clone check is an automated local simulation, not a human team study or registry publication. For optional entailment checks with an external tool after `lattice export owl`, see [22 · External reasoner workflow](22-external-reasoner.md); Lattice does not embed or invoke a reasoner.
 

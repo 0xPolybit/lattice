@@ -1,6 +1,6 @@
 # 05 · Data and storage
 
-> **Status:** draft v1 (2026-12-17) · JSONL replay, project loading, validated writes, `check-data`, CSV/JSON import, query, forget, a rebuildable equality-query index, an optional off-by-default SQLite derived accelerator (ADR-021), and a lock-free read-only MCP query implemented · decisions: ADR-003, ADR-017, ADR-021
+Records live in append-only JSON Lines files, which are the source of truth. Indexes are rebuilt from them.
 
 Records are the things your design describes: this customer, that order. They are plain text files in your project, so git can track them, diff them, and restore them.
 

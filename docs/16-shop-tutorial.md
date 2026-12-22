@@ -1,6 +1,6 @@
 # 16 · Shop tutorial
 
-> **Status:** verified 2026-11-29 on Windows 11, with the command and the bindings built from this repository. Every output below was copied from those runs. Messages show paths with `\` on Windows and with `/` on macOS and Linux.
+Every output below was copied from real runs on Windows 11. Paths in messages use `\` on Windows and `/` on macOS and Linux.
 
 This tutorial takes you from nothing to a checked, changed, compared, and exported design of a small shop. Then it reads the same design from Python and from Node. It covers the design commands of Phase 0: `init`, `check`, `show`, `add`, `diff`, `export`, and the two bindings. It does not cover Phase 1 record commands; JSONL writes, `check-data`, CSV/JSON import, query, and forget are implemented and documented in [05 · Data and storage](05-data-and-storage.md).
 

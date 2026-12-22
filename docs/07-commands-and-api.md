@@ -1,6 +1,6 @@
 # 07 · Commands and library API
 
-> **Status:** full-version blueprint · Phase 1 features and Phase 2 source ingestion, model-assisted drafting, and proposal review are implemented. Record operations and the Phase 2 draft flow are available from the CLI; query functions are available from the Rust, Python, and Node APIs. The read-only `lattice mcp` stdio server, the offline package commands `lattice pkg add`, `pkg check`, and `pkg update` with the shared format 3 package lock, explicit opt-in source plugins (`lattice ingest --plugin`, protocol v1), and the optional off-by-default `sparql` feature with `lattice sparql --query` in feature-on builds are implemented. Phase 0 exit status is tracked in [13](13-roadmap-and-decisions.md#current-phase-0-status).
+The `lattice` command and the Rust, Python, and Node libraries. `sparql` needs a build with the `sparql` Cargo feature.
 
 The long-term goal is to make each feature available from the command line and the Rust, Python, and Node libraries. The Phase 0 section describes the schema API. Phase 1 record writes, checks, CSV/JSON import, queries, and forget are available from the CLI; query functions are also available in the Rust, Python, and Node APIs. Phase 2 ingestion, drafting, and proposal review are available from the CLI. The read-only MCP server is available from the CLI ([20](20-mcp-server.md)), and installed npm/PyPI package imports, lock verification, and package updates are available from the CLI ([06](06-packages-and-networks.md)).
 

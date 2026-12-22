@@ -1,6 +1,6 @@
 # 09 · Sources and plugins
 
-> **Status:** draft v1 (2026-12-05; updated 2026-12-17) · local files, ChatGPT and Slack export ZIPs, Git revisions, and PDF text ingestion are implemented; explicit opt-in source plugin ingestion (protocol v1) and one separate reference plugin package are implemented under ADR-022 · decisions: ADR-009, ADR-022
+Lattice reads local files, ChatGPT and Slack export ZIPs, Git revisions, and PDF text. Other sources need a plugin that you select yourself.
 
 A source is anywhere documents or records come from. Lattice reads common files and exports directly. It can also run one explicit source plugin executable chosen by the user with `lattice ingest ... --plugin <path>`. Plugins are opt-in, unsandboxed separate programs; Lattice never searches `PATH` for them, installs them, schedules them, or runs them from MCP.
 

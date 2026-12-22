@@ -1,6 +1,6 @@
 # 20 · MCP server (read-only)
 
-> **Status:** implemented 2026-12-16 · the first Phase 03 integration · decisions: ADR-017 · read-only stdio server
+`lattice mcp` gives an AI assistant read-only access to one project.
 
 `lattice mcp` runs a local Model Context Protocol (MCP) server over standard input and output. It is for an agent host that needs to inspect a Lattice project without changing it. The project is always the process working directory; no tool accepts a project or file path.
 

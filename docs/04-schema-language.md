@@ -1,7 +1,5 @@
 # 04 · Schema language
 
-> **Status:** draft v1 (2026-11-28) · blueprint only · this is the part most users will read
-
 The schema language lets you describe a domain in a YAML file. You need no knowledge of RDF or OWL. Lattice is **schema-first**: its own record checks use closed-world application rules, while the OWL export represents only the supported logical subset under OWL's open-world semantics. SHACL and Lattice constraints validate data; they do not ask an OWL reasoner to infer new facts. Every export is a documented projection, not a lossless round trip. The design goals are:
 
 - readable in two minutes;
@@ -11,7 +9,7 @@ The schema language lets you describe a domain in a YAML file. You need no knowl
 
 ## A complete example
 
-This is a small shop, the example used throughout the blueprint.
+This is a small shop, the example used throughout these docs.
 
 ```yaml
 name: shop

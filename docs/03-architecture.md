@@ -1,7 +1,5 @@
 # 03 · Architecture
 
-> **Status:** blueprint v1 (2026-11-28) · updated 2026-12-17 for the owner-directed optional off-by-default SQLite derived accelerator (ADR-021), explicit opt-in source plugins with one separate reference package (ADR-022), and the owner-directed optional off-by-default local read-only SPARQL feature over the OWL export projection only (ADR-023), alongside the single lock file, package resolution, and MCP server
-
 ## The idea in one picture
 
 ```text

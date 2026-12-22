@@ -1,7 +1,5 @@
 # 01 · Users and goals
 
-> **Status:** draft v1.1 (2026-11-28) · owner decisions applied · blueprint only
-
 ## The problem
 
 People who need a domain model usually do one of three things. They write a database schema by hand, which captures structure but not all of its intended meaning. They write RDF or OWL by hand, which captures formal semantics but is hard to learn. Or they use a broad platform whose server and operational surface are more than they need. Lattice is for people who want a small, text-based tool that is quick to learn and produces useful application and ontology artifacts. The alternatives are compared in [02](02-landscape.md) and reassessed in [17](17-ontology-research-and-product-direction.md).
