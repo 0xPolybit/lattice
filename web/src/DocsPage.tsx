@@ -1,5 +1,6 @@
-import { useEffect, useMemo } from "react";
-import { docs, docHref, sidebar, type SidebarGroup } from "./docs";
+import { useEffect, useMemo, useState } from "react";
+import DocsSearch from "./DocsSearch";
+import { cachedDoc, docHref, hasDoc, loadDoc, readingOrder, sidebar, type DocPage, type SidebarGroup } from "./docs";
 import { renderMarkdown, type TocEntry } from "./Markdown";
 import { SiteFooter, SiteHeader } from "./SiteChrome";
 
@@ -61,7 +62,10 @@ function Toc({ entries }: { entries: TocEntry[] }) {
 
 export default function DocsPage({ slug }: { slug: string }) {
   const currentSlug = slug === "" || slug === "README" ? "README" : slug;
-  const page = docs[currentSlug];
+  const [page, setPage] = useState<DocPage | undefined>(() => cachedDoc(currentSlug));
+  useEffect(() => {
+    void loadDoc(currentSlug).then(setPage);
+  }, [currentSlug]);
   const currentHref = docHref(currentSlug);
   const rendered = useMemo(
     () => (page ? renderMarkdown(page.content, currentSlug) : null),
@@ -75,6 +79,21 @@ export default function DocsPage({ slug }: { slug: string }) {
         : `${page.title} – Lattice`
       : "Docs not found – Lattice";
   }, [page]);
+
+  if (!page && hasDoc(currentSlug)) {
+    return (
+      <div className="site-shell docs-shell">
+        <SiteHeader />
+        <p className="docs-not-found" role="status">
+          Loading…
+        </p>
+      </div>
+    );
+  }
+
+  const at = readingOrder.findIndex((item) => item.href === currentHref);
+  const previous = readingOrder[at - 1];
+  const next = at < 0 ? undefined : readingOrder[at + 1];
 
   if (!page || !rendered) {
     return (
@@ -97,9 +116,13 @@ export default function DocsPage({ slug }: { slug: string }) {
       <SiteHeader />
       <div className="docs-layout">
         <aside className="docs-sidebar">
+          <DocsSearch />
           <SidebarGroups currentHref={currentHref} groups={sidebar} />
         </aside>
         <main className="docs-main" id="top">
+          <div className="docs-mobile-search">
+            <DocsSearch />
+          </div>
           <details className="docs-mobile-nav">
             <summary>Docs menu</summary>
             <SidebarGroups currentHref={currentHref} groups={sidebar} />
@@ -111,6 +134,20 @@ export default function DocsPage({ slug }: { slug: string }) {
             </details>
           ) : null}
           <article className="docs-article">{rendered.content}</article>
+          <nav aria-label="Previous and next page" className="docs-pager">
+            {previous ? (
+              <a href={previous.href}>
+                <span>Previous</span>
+                {previous.label}
+              </a>
+            ) : null}
+            {next ? (
+              <a className="docs-next" href={next.href}>
+                <span>Next</span>
+                {next.label}
+              </a>
+            ) : null}
+          </nav>
         </main>
         <aside aria-label="On this page" className="docs-toc">
           {rendered.toc.length > 0 ? (

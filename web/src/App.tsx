@@ -11,7 +11,7 @@ const releaseUrl = `${github}/releases/tag/${version}`;
 const windowsDownload = `${github}/releases/download/${version}/lattice-windows-x64.zip`;
 const windowsInstall = `& ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/0xPolybit/lattice/${version}/scripts/install-windows.ps1'))) -Version ${version}`;
 
-function parseDocSlug(pathname: string): string | null {
+export function parseDocSlug(pathname: string): string | null {
   let path = pathname;
   if (path.startsWith(base)) path = path.slice(base.length);
   path = path.replace(/^\/+|\/+$/g, "");

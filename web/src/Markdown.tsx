@@ -78,7 +78,9 @@ export function renderMarkdown(
     if (token.type === "space" || token.type === "def") return;
     if (token.type === "heading") {
       const heading = token as Tokens.Heading;
-      const text = plainText(heading.tokens).trim();
+      const text = plainText(heading.tokens)
+        .trim()
+        .replace(heading.depth === 1 ? /^\d+\s*·\s*/ : "", "");
       const base = slugify(text);
       const seen = used.get(base) ?? 0;
       used.set(base, seen + 1);
@@ -87,7 +89,8 @@ export function renderMarkdown(
         toc.push({ id, text, depth: heading.depth });
       }
       const level = Math.min(Math.max(heading.depth, 1), 6);
-      const inline = rewriteHtml(marked.parseInline(heading.text) as string, slug);
+      const source = heading.depth === 1 ? heading.text.replace(/^\d+\s*·\s*/, "") : heading.text;
+      const inline = rewriteHtml(marked.parseInline(source) as string, slug);
       content.push(
         createElement(
           `h${level}`,

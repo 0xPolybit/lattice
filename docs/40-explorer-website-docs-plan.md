@@ -1,6 +1,6 @@
 # 40 · Explorer, website, and docs plan
 
-> **Status:** proposal (2026-12-22). The demo fix and the ontology wording are merged (PR #23). The explorer is done on this branch. The docs and website redesign are not started.
+> **Status:** proposal (2026-12-22). The demo fix and the ontology wording are merged (PR #23). The explorer and docs are done on this branch. The website redesign is not started.
 
 Four parts: say "ontology" where people first meet the project, add a local web interface for looking at an ontology and its records, redesign the docs, and redesign the website around the new interface. Each checkbox group is one or more commits on this branch.
 
@@ -86,11 +86,11 @@ Records can hold private data, and any website open in the same browser can send
 
 What is wrong today: guides open with internal notes such as "blueprint only" on features that shipped; page titles carry file numbers ("04 · Schema language"); 47 files, including old plans and verification records, share one sidebar; there is no search; and each page is served as an empty shell filled in by a script that carries every document.
 
-- [ ] **Reorganise by what the reader needs.** Start here (what an ontology is, install, quickstart), Guides, Reference, and Concepts. Plans, research, and verification records leave the sidebar and stay reachable from one "Project history" page. Keep file names and URLs so existing links work.
-- [ ] **Two new pages:** "What is an ontology?" using the shop example, and the Explorer guide.
-- [ ] **Clean the guides.** Replace status notes with plain statements of what works, checked against the code. Hide file numbers in titles.
-- [ ] **Split and pre-render.** Write each page's HTML at build time with its own title and description, so it loads quickly and search engines and AI tools can read it.
-- [ ] **Search, previous and next links, and a working layout on phones.** Search uses an index built with the site, not an outside service.
+- [x] **Reorganise by what the reader needs.** Start here (what an ontology is, install, quickstart), Guides, Reference, and Concepts. Plans, research, and verification records leave the sidebar and stay reachable from one "Project history" page. Keep file names and URLs so existing links work.
+- [x] **Two new pages:** "What is an ontology?" using the shop example, and the Explorer guide.
+- [x] **Clean the guides.** Replace status notes with plain statements of what works, checked against the code. Hide file numbers in titles.
+- [x] **Split and pre-render.** Write each page's HTML at build time with its own title and description, so it loads quickly and search engines and AI tools can read it.
+- [x] **Search, previous and next links, and a working layout on phones.** Search runs in the browser over the pages built with the site, not an outside service.
 
 ## 5. Website
 

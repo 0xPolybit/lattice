@@ -1,14 +1,14 @@
-import { marked } from "marked";
+import readme from "../../docs/README.md?raw";
 
 export const github = "https://github.com/0xPolybit/lattice";
 export const repoRoot = github;
 export const base = import.meta.env.BASE_URL;
 
-const rawDocs = import.meta.glob("../../docs/*.md", {
+// The index is bundled, because every docs page shows it. Each other page is its own chunk.
+const loaders = import.meta.glob(["../../docs/*.md", "!../../docs/README.md"], {
   query: "?raw",
   import: "default",
-  eager: true,
-}) as Record<string, string>;
+}) as Record<string, () => Promise<string>>;
 
 export type DocPage = {
   slug: string;
@@ -16,14 +16,29 @@ export type DocPage = {
   content: string;
 };
 
-export const docs: Record<string, DocPage> = {};
-for (const [path, content] of Object.entries(rawDocs)) {
-  const file = path.split("/").pop() ?? path;
-  const slug = file.replace(/\.md$/, "");
-  const title =
-    content.match(/^#\s+(.+)$/m)?.[1]?.trim() ?? slug.replace(/^\d+-/, "").replace(/-/g, " ");
-  docs[slug] = { slug, title, content };
+const slugOf = (path: string) => (path.split("/").pop() ?? path).replace(/\.md$/, "");
+const loaderBySlug = new Map(Object.entries(loaders).map(([path, load]) => [slugOf(path), load]));
+const loaded = new Map<string, DocPage>();
+
+function toPage(slug: string, content: string): DocPage {
+  // Files keep their numbers so that links keep working; readers do not need them.
+  const title = content.match(/^#\s+(?:\d+\s*·\s*)?(.+)$/m)?.[1]?.trim() ?? slug;
+  return { slug, title, content };
 }
+
+loaded.set("README", toPage("README", readme));
+
+export const hasDoc = (slug: string) => slug === "README" || loaderBySlug.has(slug);
+export const cachedDoc = (slug: string) => loaded.get(slug);
+
+export async function loadDoc(slug: string): Promise<DocPage | undefined> {
+  const load = loaderBySlug.get(slug);
+  if (!loaded.has(slug) && load) loaded.set(slug, toPage(slug, await load()));
+  return loaded.get(slug);
+}
+
+export const loadAllDocs = async () =>
+  (await Promise.all(["README", ...loaderBySlug.keys()].map(loadDoc))).filter((page) => page !== undefined);
 
 export function docHref(slug: string, anchor = ""): string {
   const hash = anchor ? `#${anchor.replace(/^#/, "")}` : "";
@@ -65,7 +80,7 @@ export function resolveHref(raw: string, _currentSlug: string): { href: string; 
       if (slug === "README") {
         return { href: `${docHref("README")}${query}${hash}`, external: false };
       }
-      if (docs[slug]) {
+      if (hasDoc(slug)) {
         return { href: `${docHref(slug)}${query}${hash}`, external: false };
       }
     }
@@ -100,14 +115,13 @@ export type SidebarGroup = {
 };
 
 function parseSidebar(): SidebarGroup[] {
-  const readme = docs.README?.content ?? "";
   const groups: SidebarGroup[] = [];
   let current: SidebarGroup | undefined;
   for (const line of readme.split(/\r?\n/)) {
     const heading = line.match(/^##\s+(.+)$/);
     if (heading) {
       const title = heading[1].trim();
-      if (title === "Guides" || title === "Background" || title === "Plans and history") {
+      if (["Start here", "Guides", "Reference", "Concepts", "Project"].includes(title)) {
         current = { title, items: [] };
         groups.push(current);
       } else {
@@ -130,6 +144,5 @@ function parseSidebar(): SidebarGroup[] {
 
 export const sidebar: SidebarGroup[] = parseSidebar();
 
-export function renderInline(markdown: string): string {
-  return marked.parseInline(markdown) as string;
-}
+/** The sidebar pages in reading order, for the previous and next links. */
+export const readingOrder = sidebar.flatMap((group) => group.items).filter((item) => !item.external);
