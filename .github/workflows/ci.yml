@@ -151,3 +151,9 @@ jobs:
       - name: Build website
         working-directory: web
         run: npm run build
+
+      # The explorer page is embedded in the CLI, so the committed copy must match its source.
+      - name: Check the committed explorer page is current
+        run: |
+          git status --porcelain -- crates/lattice-ontology/explorer
+          git diff --exit-code -- crates/lattice-ontology/explorer

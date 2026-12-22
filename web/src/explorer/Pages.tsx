@@ -1,0 +1,215 @@
+import { useEffect, useMemo, useState } from "react";
+import { keyOf, type Api, type Checks, type Edge, type Key, type Node, type Project, type Questions } from "./api";
+import { ClassDetails, show } from "./Details";
+import Graph from "./Graph";
+
+function useData<T>(api: Api, route: string, version: number) {
+  const [data, setData] = useState<T | null>(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    let live = true;
+    api<T>(route)
+      .then((value) => {
+        if (!live) return;
+        setData(value);
+        setError("");
+      })
+      .catch((reason: Error) => live && setError(reason.message));
+    return () => {
+      live = false;
+    };
+  }, [api, route, version]);
+  return { data, error };
+}
+
+export function OntologyPage({ project, colorOf }: { project: Project; colorOf: (name: string) => string }) {
+  const [name, setName] = useState(project.classes[0]?.name ?? "");
+  const { nodes, edges } = useMemo(() => {
+    const nodes: Node[] = project.classes.map((item) => ({ class: item.name, id: item.name, label: item.name }));
+    const position = new Map(project.classes.map((item, index) => [item.name, index]));
+    const edges: Edge[] = project.classes.flatMap((item, from) =>
+      item.relations.flatMap((relation) => {
+        const to = position.get(relation.target);
+        return to === undefined ? [] : [{ from, to, relation: relation.name }];
+      }),
+    );
+    for (const [from, item] of project.classes.entries()) {
+      const to = item.parent === null ? undefined : position.get(item.parent);
+      if (to !== undefined) edges.push({ from, to, relation: "is a" });
+    }
+    return { nodes, edges };
+  }, [project]);
+  const info = project.classes.find((item) => item.name === name);
+  return (
+    <div className="explorer">
+      <aside aria-label="Classes and enums" className="pane classes">
+        <h3>Classes</h3>
+        <ul>
+          {project.classes.map((item) => (
+            <li key={item.name}>
+              <button
+                aria-pressed={item.name === name}
+                className="row-button"
+                onClick={() => setName(item.name)}
+                type="button"
+              >
+                <span className="swatch" style={{ background: colorOf(item.name) }} />
+                <span className="grow">{item.name}</span>
+                <span className="count">{item.count}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+        <h3>Enums</h3>
+        {project.enums.length === 0 ? <p className="muted">None.</p> : null}
+        <ul>
+          {project.enums.map((item) => (
+            <li key={item.name}>
+              <strong>{item.name}</strong>
+              <p className="muted">{item.values.join(", ")}</p>
+            </li>
+          ))}
+        </ul>
+      </aside>
+      <section aria-label="Ontology graph" className="main">
+        <Graph
+          colorOf={colorOf}
+          edges={edges}
+          nodes={nodes}
+          onSelect={(node) => setName(node.class)}
+          selected={info ? keyOf({ class: info.name, id: info.name }) : null}
+        />
+      </section>
+      <aside aria-label="Selected class" className="pane details">
+        {info ? <ClassDetails colorOf={colorOf} info={info} project={project} /> : null}
+      </aside>
+    </div>
+  );
+}
+
+/** The IDs of the rows in `from` that no row of `other` has. */
+function missing(from: unknown[], other: unknown[]): string[] {
+  const ids = (rows: unknown[]) =>
+    rows.map((row) => (row !== null && typeof row === "object" && "id" in row ? String(row.id) : show(row)));
+  const present = new Set(ids(other));
+  return ids(from).filter((id) => !present.has(id));
+}
+
+export function QuestionsPage({ api, version, open }: { api: Api; version: number; open: (key: Key) => void }) {
+  const { data, error } = useData<Questions>(api, "questions", version);
+  if (error) return <p className="banner">{error}</p>;
+  if (!data) return <p className="page muted">Running the questions…</p>;
+  const failed = data.questions.filter((item) => !item.passed).length;
+  return (
+    <div className="page">
+      <h2>Competency questions</h2>
+      {data.questions.length === 0 ? (
+        <p>
+          This project has no questions yet. Save them with their expected rows in{" "}
+          <code>competency-questions.json</code>.
+        </p>
+      ) : (
+        <p className={failed ? "fail" : "pass"}>
+          {failed ? `${failed} of ${data.questions.length} failed` : `All ${data.questions.length} passed`}
+        </p>
+      )}
+      <ul className="cards">
+        {data.questions.map((item) => (
+          <li key={item.number}>
+            <details open={!item.passed}>
+              <summary>
+                <span className={item.passed ? "badge pass" : "badge fail"}>{item.passed ? "Pass" : "Fail"}</span>
+                {item.question}
+              </summary>
+              {item.passed ? null : (
+                <>
+                  {missing(item.actual, item.expected).map((id) => (
+                    <p key={id}>
+                      Unexpected row:{" "}
+                      <button className="text-button" onClick={() => open({ class: item.class, id })} type="button">
+                        {id}
+                      </button>
+                    </p>
+                  ))}
+                  {missing(item.expected, item.actual).map((id) => (
+                    <p key={id}>
+                      Missing row: <code>{id}</code>
+                    </p>
+                  ))}
+                </>
+              )}
+              <div className="compare">
+                <div>
+                  <h4>Expected</h4>
+                  <pre>{JSON.stringify(item.expected, null, 2)}</pre>
+                </div>
+                <div>
+                  <h4>Actual</h4>
+                  <pre>{JSON.stringify(item.actual, null, 2)}</pre>
+                </div>
+              </div>
+            </details>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+export function ChecksPage({ api, version, open }: { api: Api; version: number; open: (key: Key) => void }) {
+  const { data, error } = useData<Checks>(api, "checks", version);
+  if (error) return <p className="banner">{error}</p>;
+  if (!data) return <p className="page muted">Checking…</p>;
+  // Data findings name a record as 'Class:id', which becomes a button that opens it.
+  const linked = (message: string) =>
+    message.split(/('[A-Za-z][A-Za-z0-9_]*:[^']+')/).map((part, index) => {
+      if (index % 2 === 0) return part;
+      const text = part.slice(1, -1);
+      const colon = text.indexOf(":");
+      return (
+        <button
+          className="text-button"
+          key={index}
+          onClick={() => open({ class: text.slice(0, colon), id: text.slice(colon + 1) })}
+          type="button"
+        >
+          {text}
+        </button>
+      );
+    });
+  return (
+    <div className="page">
+      <h2>Checks</h2>
+      <h3>Ontology</h3>
+      <p>{data.summary}</p>
+      <ul className="cards">
+        {data.design.map((item, index) => (
+          <li key={index}>
+            <span className={item.severity === "error" ? "badge fail" : "badge"}>{item.severity}</span>
+            <code>{item.code}</code> line {item.line}: {item.message}
+            {item.help ? <p className="muted">{item.help}</p> : null}
+          </li>
+        ))}
+      </ul>
+      <h3>Records</h3>
+      {data.record_error ? <p className="banner">{data.record_error}</p> : null}
+      {!data.record_error && data.errors.length + data.warnings.length === 0 ? (
+        <p className="pass">No problems found in the records.</p>
+      ) : null}
+      <ul className="cards">
+        {data.errors.map((message) => (
+          <li key={message}>
+            <span className="badge fail">error</span>
+            {linked(message)}
+          </li>
+        ))}
+        {data.warnings.map((message) => (
+          <li key={message}>
+            <span className="badge">warning</span>
+            {linked(message)}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}

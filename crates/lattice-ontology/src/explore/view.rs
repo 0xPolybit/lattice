@@ -67,6 +67,11 @@ impl View {
                 .and_then(|value| value.parse().ok())
                 .unwrap_or(default)
         };
+        let hidden: HashSet<&str> = query
+            .iter()
+            .filter(|(key, _)| key == "hide")
+            .map(|(_, value)| value.as_str())
+            .collect();
         self.load(param("as_of"))?;
         let project_dir = self.project_dir.clone();
         let loaded = self.loaded.as_ref().expect("the project was just loaded");
@@ -74,6 +79,7 @@ impl View {
             "project" => Some(loaded.project_summary()),
             "records" => Some(loaded.page(
                 param("class"),
+                &hidden,
                 param("q"),
                 number("offset", 0),
                 number("limit", 50).min(PAGE_LIMIT),
@@ -83,11 +89,6 @@ impl View {
                 _ => None,
             },
             "graph" => {
-                let hidden: HashSet<&str> = query
-                    .iter()
-                    .filter(|(key, _)| key == "hide")
-                    .map(|(_, value)| value.as_str())
-                    .collect();
                 Some(loaded.sample(param("q"), &hidden, number("limit", 60).min(PAGE_LIMIT)))
             }
             "neighbors" => match (param("class"), param("id")) {
@@ -309,6 +310,7 @@ impl Loaded {
     fn page(
         &self,
         class: Option<&str>,
+        hidden: &HashSet<&str>,
         search: Option<&str>,
         offset: usize,
         limit: usize,
@@ -319,6 +321,7 @@ impl Loaded {
         for record in self
             .live()
             .filter(|record| class.is_none_or(|class| record.class == class))
+            .filter(|record| !hidden.contains(record.class.as_str()))
             .filter(|record| {
                 needle
                     .as_deref()

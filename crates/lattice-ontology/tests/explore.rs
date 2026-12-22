@@ -191,6 +191,8 @@ fn answers_match_the_command_line_and_nothing_is_written() {
         .unwrap()
         .iter()
         .all(|node| node["class"] == "Customer"));
+    let listed = explorer.json("/api/records?hide=Order&hide=Product");
+    assert_eq!(listed["total"], 2);
     let around = explorer.json("/api/neighbors?class=Order&id=ord-101");
     assert_eq!(around["nodes"][0]["id"], "ord-101");
 
