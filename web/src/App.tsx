@@ -29,6 +29,22 @@ export function parseDocSlug(pathname: string): string | null {
 // The explorer is only needed on the home page, so it is a separate download.
 const LiveDemo = lazy(() => import("./LiveDemo"));
 
+const recordBenchmarks = [
+  ["Validate 1 million items", "5.753 → 2.056", "1,696.8 → 669.9"],
+  ["Indexed lookup across 1 million items", "0.488 → 0.373", "151.4 → 164.9"],
+  ["Validate 75,000 shop records", "4.026 → 0.644", "261.8 → 128.3"],
+  ["Find a customer by email", "0.967 → 0.430", "261.1 → 136.8"],
+  ["Check a schema with 3,000 classes", "0.125 → 0.098", "41.8 → 45.8"],
+  ["Export 3,000 classes to OWL", "0.257 → 0.190", "42.0 → 48.1"],
+  ["Import 200,000 CSV rows into 200,000 items", "3.537 → 2.129", "1,198.2 → 478.6"],
+];
+
+const lookupBenchmarks = [
+  ["Lattice", "36", "17.3"],
+  ["PyOxigraph 0.5.14", "322", "37.3"],
+  ["RDFLib 7.6.0", "1,405", "69.8"],
+];
+
 function HomePage() {
   return (
     <div className="site-shell">
@@ -136,6 +152,65 @@ function HomePage() {
             onCopy={copied}
             wrap
           />
+        </section>
+
+        <section aria-labelledby="performance-title" className="section-wrap" id="performance">
+          <h2 id="performance-title">Performance benchmarks</h2>
+          <p>
+            Validating one million records took 2.06 seconds and peaked at 670 MiB in the build tested for v0.2.0.
+            The download below is v0.1.1.
+          </p>
+          <div className="benchmark-tables">
+            <table className="benchmark-table">
+              <caption>Earlier build (9477429) → v0.2.0 development build</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Operation</th>
+                  <th scope="col">Time (s)</th>
+                  <th scope="col">Peak memory (MiB)</th>
+                </tr>
+              </thead>
+              <tbody>
+                {recordBenchmarks.map(([operation, time, memory]) => (
+                  <tr key={operation}>
+                    <th scope="row">{operation}</th>
+                    <td>{time}</td>
+                    <td>{memory}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <table className="benchmark-table">
+              <caption>Load and filter 10,000 items in a fresh process</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Tool</th>
+                  <th scope="col">Time (ms)</th>
+                  <th scope="col">Peak memory (MiB)</th>
+                </tr>
+              </thead>
+              <tbody>
+                {lookupBenchmarks.map(([tool, time, memory]) => (
+                  <tr key={tool}>
+                    <th scope="row">{tool}</th>
+                    <td>{time}</td>
+                    <td>{memory}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p>
+            Measured on one Windows x64 machine with three runs per case. Time is the median including process startup.
+            Memory is the highest peak working set. The CSV import builds were timed in separate sessions.
+          </p>
+          <p>
+            The three tools returned the same 100 IDs. Lattice loaded JSONL and YAML and emitted full records.
+            PyOxigraph and RDFLib loaded N-Triples and returned IDs through SPARQL.
+          </p>
+          <a className="text-link" href={`${github}/blob/0e89d0fa31ba5a75f9eb41c36f335a46ef5439dc/scripts/PERFORMANCE.md`}>
+            Benchmark methodology and reproduction steps
+          </a>
         </section>
 
         <section aria-labelledby="start-title" className="section-wrap" id="start">

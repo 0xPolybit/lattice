@@ -7,6 +7,7 @@
 mod check;
 mod import;
 mod index;
+mod members;
 mod query;
 mod questions;
 #[cfg(feature = "sqlite")]
@@ -21,6 +22,8 @@ pub(super) const SQLITE_INDEX_FILE: &str = "records-index.sqlite3";
 pub(crate) use check::check_data;
 pub(crate) use import::{import_file, ImportMode};
 pub(crate) use index::RecordIndex;
+pub(crate) use members::ClassMembers;
+pub use members::Members;
 pub(crate) use query::{
     query_record, query_records, query_records_from_snapshot, query_records_read_only,
     query_records_with_accelerator, query_records_with_cached_snapshot, Accelerator,
@@ -28,29 +31,29 @@ pub(crate) use query::{
 pub use query::{FollowedRecord, QueryOptions, QueryRecord};
 pub(crate) use questions::{run_question, run_suite, QuestionSuite, QUESTION_FILE};
 pub use questions::{QuestionReport, QuestionResult};
-pub(crate) use store::{
-    append_event, append_import_rows, forget_record, load_snapshot, StoreError,
-};
+pub(crate) use store::{append_event, forget_record, load_snapshot, ImportWriter, StoreError};
 pub(crate) use validation::parse_attributes_json;
 pub(crate) use validation::{resolve_target, TargetResolution};
 pub(crate) use view::{show_record, RecordView};
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::borrow::Cow;
+use std::collections::{btree_map, BTreeMap, BTreeSet, HashMap};
 use std::fmt;
 use std::fs::{self, File};
 use std::io::{BufRead, BufReader, Cursor};
 use std::path::Path;
+use std::sync::{mpsc, Arc, LazyLock};
 
 use serde::de::{self, MapAccess, Visitor};
-use serde::{Deserialize, Deserializer};
-use serde_json::{Map, Value};
+use serde::{Deserialize, Deserializer, Serialize};
+use serde_json::Value;
 use time::format_description::parse_borrowed as parse_format;
 use time::format_description::well_known::Rfc3339;
+use time::format_description::FormatDescriptionV3;
 use time::{Date, OffsetDateTime};
 
 use crate::files::link_problem;
 use crate::names;
-use crate::query as schema_query;
 use crate::schema::Schema;
 
 /// Maximum UTF-8 JSON operation size, excluding an optional LF or CRLF line ending.
@@ -61,14 +64,10 @@ pub const MAX_RECORD_LINE_BYTES: usize = 1024 * 1024;
 pub struct Record {
     pub class: String,
     pub id: String,
-    pub attrs: BTreeMap<String, Value>,
-    /// Physical log line that last set each current attribute value.
-    pub(crate) attribute_lines: BTreeMap<String, usize>,
-    pub relations: BTreeMap<String, BTreeSet<String>>,
-    /// Physical log line that last changed each current relation.
-    pub(crate) relation_lines: BTreeMap<String, usize>,
-    /// Physical log line that added each currently linked target.
-    pub(crate) relation_target_lines: BTreeMap<(String, String), usize>,
+    pub attrs: Members<Value>,
+    pub relations: Members<BTreeSet<String>>,
+    /// Last physical log line for each live link, grouped by relation.
+    pub(crate) relation_target_lines: Members<HashMap<Box<str>, usize>>,
     pub source: Option<String>,
     pub valid_from: Option<String>,
     pub valid_to: Option<String>,
@@ -93,15 +92,13 @@ impl PartialEq for Record {
 }
 
 impl Record {
-    fn empty(class: &str, id: &str, at: OffsetDateTime, line: usize) -> Record {
+    fn empty(class: String, id: String, at: OffsetDateTime, line: usize) -> Record {
         Record {
-            class: class.to_string(),
-            id: id.to_string(),
-            attrs: BTreeMap::new(),
-            attribute_lines: BTreeMap::new(),
-            relations: BTreeMap::new(),
-            relation_lines: BTreeMap::new(),
-            relation_target_lines: BTreeMap::new(),
+            class,
+            id,
+            attrs: Members::default(),
+            relations: Members::default(),
+            relation_target_lines: Members::default(),
             source: None,
             valid_from: None,
             valid_to: None,
@@ -172,23 +169,23 @@ impl RecordEvent {
         if id.is_empty() {
             return Err(RecordError::at(line_number, "record id must not be empty"));
         }
-        let at = parse_timestamp(&at).map_err(|message| {
+        let at = parse_timestamp(&at.0).map_err(|message| {
             RecordError::at(line_number, format!("invalid 'at' timestamp: {message}"))
         })?;
         let attrs = attrs.into_option().map(|attrs| attrs.0);
         let relation = relation.into_option();
         let to = to.into_option();
         let source = source.into_option();
-        let valid_from = valid_from
-            .into_option()
-            .map(|value| validate_date(&value, "valid_from", line_number))
-            .transpose()?;
-        let valid_to = valid_to
-            .into_option()
-            .map(|value| validate_date(&value, "valid_to", line_number))
-            .transpose()?;
+        let valid_from = valid_from.into_option();
+        if let Some(value) = &valid_from {
+            validate_date(value, "valid_from", line_number)?;
+        }
+        let valid_to = valid_to.into_option();
+        if let Some(value) = &valid_to {
+            validate_date(value, "valid_to", line_number)?;
+        }
 
-        let operation = match op.as_str() {
+        let operation = match op.0.as_ref() {
             "put" if relation.is_none() && to.is_none() => {
                 let attrs = attrs.ok_or_else(|| {
                     RecordError::at(line_number, "a 'put' operation needs an 'attrs' object")
@@ -263,56 +260,39 @@ impl RecordEvent {
             validate_date(value, "valid_to", 0)?;
         }
 
-        let mut object = Map::new();
-        let operation_name = match &self.op {
+        let mut line = EventLine {
+            at: self.at.format(&Rfc3339).map_err(|error| {
+                RecordError::at(0, format!("cannot format event time: {error}"))
+            })?,
+            attrs: None,
+            class: &self.class,
+            id: &self.id,
+            op: "delete",
+            relation: None,
+            source: self.source.as_deref(),
+            to: None,
+            valid_from: self.valid_from.as_deref(),
+            valid_to: self.valid_to.as_deref(),
+        };
+        match &self.op {
             RecordOperation::Put { attrs } => {
                 reject_object_values(attrs, 0)?;
-                object.insert(
-                    "attrs".to_string(),
-                    Value::Object(
-                        attrs
-                            .iter()
-                            .map(|(key, value)| (key.clone(), value.clone()))
-                            .collect(),
-                    ),
-                );
-                "put"
+                line.op = "put";
+                line.attrs = Some(attrs);
             }
-            RecordOperation::Link { relation, to } => {
+            RecordOperation::Link { relation, to } | RecordOperation::Unlink { relation, to } => {
                 require_event_text(relation, "relation")?;
                 require_event_text(to, "to")?;
-                object.insert("relation".to_string(), Value::String(relation.clone()));
-                object.insert("to".to_string(), Value::String(to.clone()));
-                "link"
+                line.op = match &self.op {
+                    RecordOperation::Link { .. } => "link",
+                    _ => "unlink",
+                };
+                line.relation = Some(relation);
+                line.to = Some(to);
             }
-            RecordOperation::Unlink { relation, to } => {
-                require_event_text(relation, "relation")?;
-                require_event_text(to, "to")?;
-                object.insert("relation".to_string(), Value::String(relation.clone()));
-                object.insert("to".to_string(), Value::String(to.clone()));
-                "unlink"
-            }
-            RecordOperation::Delete => "delete",
-        };
-        object.insert("op".to_string(), Value::String(operation_name.to_string()));
-        object.insert("class".to_string(), Value::String(self.class.clone()));
-        object.insert("id".to_string(), Value::String(self.id.clone()));
-        object.insert(
-            "at".to_string(),
-            Value::String(self.at.format(&Rfc3339).map_err(|error| {
-                RecordError::at(0, format!("cannot format event time: {error}"))
-            })?),
-        );
-        if let Some(source) = &self.source {
-            object.insert("source".to_string(), Value::String(source.clone()));
+            RecordOperation::Delete => {}
         }
-        if let Some(valid_from) = &self.valid_from {
-            object.insert("valid_from".to_string(), Value::String(valid_from.clone()));
-        }
-        if let Some(valid_to) = &self.valid_to {
-            object.insert("valid_to".to_string(), Value::String(valid_to.clone()));
-        }
-        let line = serde_json::to_string(&Value::Object(object))
+        let line = serde_json::to_string(&line)
             .map_err(|error| RecordError::at(0, format!("cannot encode record event: {error}")))?;
         if line.len() > MAX_RECORD_LINE_BYTES {
             return Err(RecordError::at(
@@ -324,10 +304,32 @@ impl RecordEvent {
     }
 }
 
+/// The written form of an event. The fields are in name order, which keeps written logs stable.
+#[derive(Serialize)]
+struct EventLine<'a> {
+    at: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    attrs: Option<&'a BTreeMap<String, Value>>,
+    class: &'a str,
+    id: &'a str,
+    op: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    relation: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    source: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    to: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    valid_from: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    valid_to: Option<&'a str>,
+}
+
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct RawEvent {
-    op: String,
+struct RawEvent<'a> {
+    #[serde(borrow)]
+    op: Text<'a>,
     class: String,
     id: String,
     #[serde(default)]
@@ -336,7 +338,8 @@ struct RawEvent {
     relation: Present<String>,
     #[serde(default)]
     to: Present<String>,
-    at: String,
+    #[serde(borrow)]
+    at: Text<'a>,
     #[serde(default)]
     source: Present<String>,
     #[serde(default)]
@@ -344,6 +347,10 @@ struct RawEvent {
     #[serde(default)]
     valid_to: Present<String>,
 }
+
+/// Text that is only read, borrowed from the line unless it contains an escape.
+#[derive(Debug, Deserialize)]
+struct Text<'a>(#[serde(borrow)] Cow<'a, str>);
 
 #[derive(Debug, Default)]
 enum Present<T> {
@@ -393,11 +400,15 @@ impl<'de> Deserialize<'de> for UniqueAttrs {
             {
                 let mut attrs = BTreeMap::new();
                 while let Some((name, value)) = map.next_entry::<String, Value>()? {
-                    if attrs.insert(name.clone(), value).is_some() {
-                        return Err(de::Error::custom(format!(
-                            "duplicate attribute name '{name}'"
-                        )));
-                    }
+                    match attrs.entry(name) {
+                        btree_map::Entry::Vacant(slot) => slot.insert(value),
+                        btree_map::Entry::Occupied(slot) => {
+                            return Err(de::Error::custom(format!(
+                                "duplicate attribute name '{}'",
+                                slot.key()
+                            )));
+                        }
+                    };
                 }
                 Ok(UniqueAttrs(attrs))
             }
@@ -432,7 +443,7 @@ fn require_event_text(value: &str, field: &str) -> Result<(), RecordError> {
     }
 }
 
-fn validate_date(value: &str, field: &str, line: usize) -> Result<String, RecordError> {
+fn validate_date(value: &str, field: &str, line: usize) -> Result<(), RecordError> {
     let bytes = value.as_bytes();
     if bytes.len() != 10
         || bytes[0..4].iter().any(|byte| !byte.is_ascii_digit())
@@ -446,12 +457,13 @@ fn validate_date(value: &str, field: &str, line: usize) -> Result<String, Record
             format!("invalid '{field}' date '{value}': expected YYYY-MM-DD"),
         ));
     }
-    let format = parse_format::<3>("[year]-[month]-[day]")
-        .expect("the ISO date format description is valid");
-    Date::parse(value, &format).map_err(|error| {
+    static FORMAT: LazyLock<FormatDescriptionV3<'static>> = LazyLock::new(|| {
+        parse_format::<3>("[year]-[month]-[day]").expect("the ISO date format description is valid")
+    });
+    Date::parse(value, &*FORMAT).map_err(|error| {
         RecordError::at(line, format!("invalid '{field}' date '{value}': {error}"))
     })?;
-    Ok(value.to_string())
+    Ok(())
 }
 
 fn reject_object_values(attrs: &BTreeMap<String, Value>, line: usize) -> Result<(), RecordError> {
@@ -796,53 +808,162 @@ pub fn replay<R: BufRead>(
     schema: &Schema,
     as_of: Option<OffsetDateTime>,
 ) -> Result<Replay, RecordError> {
-    let relation_many = relation_cardinality(schema, expected_class)?;
+    let members = ClassMembers::new(schema, expected_class)?;
 
     let mut state = Replay {
         records: BTreeMap::new(),
         warnings: Vec::new(),
     };
     let mut latest_at: Option<OffsetDateTime> = None;
-    let mut line = Vec::new();
-    let mut line_number = 0usize;
     let mut reader = reader;
+    let mut apply = |events: ParsedBatch| -> Result<(), RecordError> {
+        for (line_number, event) in events {
+            let event = event?;
+            if latest_at.is_some_and(|latest| event.at < latest) {
+                state.warnings.push(ReplayWarning {
+                    line: line_number,
+                    message: "the 'at' timestamp is earlier than a preceding line".to_string(),
+                });
+            }
+            if latest_at.is_none_or(|latest| event.at > latest) {
+                latest_at = Some(event.at);
+            }
+            if as_of.is_some_and(|cutoff| event.at > cutoff) {
+                continue;
+            }
+            apply_event(&mut state.records, event, &members, line_number);
+        }
+        Ok(())
+    };
 
-    loop {
-        line.clear();
-        let read = read_bounded_line(&mut reader, &mut line, line_number.saturating_add(1))?;
-        if !read {
-            break;
-        }
-        line_number += 1;
-        if line.ends_with(b"\n") {
-            line.pop();
-        }
-        if line.ends_with(b"\r") {
-            line.pop();
-        }
-        if line_number == 1 && line.starts_with(&[0xef, 0xbb, 0xbf]) {
-            line.drain(..3);
-        }
-        let line = std::str::from_utf8(&line).map_err(|error| {
-            RecordError::at(line_number, format!("record line is not UTF-8: {error}"))
-        })?;
-
-        let event = RecordEvent::parse(line, expected_class, line_number)?;
-        if latest_at.is_some_and(|latest| event.at < latest) {
-            state.warnings.push(ReplayWarning {
-                line: line_number,
-                message: "the 'at' timestamp is earlier than a preceding line".to_string(),
-            });
-        }
-        if latest_at.is_none_or(|latest| event.at > latest) {
-            latest_at = Some(event.at);
-        }
-        if as_of.is_some_and(|cutoff| event.at > cutoff) {
-            continue;
-        }
-        apply_event(&mut state.records, event, &relation_many, line_number);
+    let first = read_batch(&mut reader, 1);
+    if first.last {
+        apply(parse_batch(first, expected_class))?;
+        return Ok(state);
     }
+
+    // Parsing is most of the work, so a long log is parsed on several threads. Batches are taken
+    // back in the order they were read, which keeps the result and the first error the same.
+    let workers = std::thread::available_parallelism()
+        .map_or(1, usize::from)
+        .min(MAX_REPLAY_WORKERS);
+    std::thread::scope(|scope| {
+        let mut lanes = Vec::with_capacity(workers);
+        for _ in 0..workers {
+            let (send_batch, batches) = mpsc::sync_channel::<LineBatch>(2);
+            let (send_events, events) = mpsc::sync_channel(2);
+            scope.spawn(move || {
+                for batch in batches {
+                    if send_events
+                        .send(parse_batch(batch, expected_class))
+                        .is_err()
+                    {
+                        break;
+                    }
+                }
+            });
+            lanes.push((send_batch, events));
+        }
+
+        let mut next = Some(first);
+        let (mut sent, mut received) = (0usize, 0usize);
+        loop {
+            while sent - received < workers * 2 {
+                let Some(batch) = next.take() else { break };
+                if !batch.last {
+                    next = Some(read_batch(&mut reader, batch.first_line + batch.lines));
+                }
+                lanes[sent % workers]
+                    .0
+                    .send(batch)
+                    .expect("a parser runs until its batches end");
+                sent += 1;
+            }
+            if sent == received {
+                return Ok(());
+            }
+            let events = lanes[received % workers]
+                .1
+                .recv()
+                .expect("a parser returns every batch");
+            received += 1;
+            apply(events)?;
+        }
+    })?;
     Ok(state)
+}
+
+/// Complete lines of a class log, up to a batch size, for one parser.
+struct LineBatch {
+    bytes: Vec<u8>,
+    first_line: usize,
+    lines: usize,
+    /// Why the line after this batch could not be read.
+    error: Option<RecordError>,
+    /// Whether the log ends with this batch.
+    last: bool,
+}
+
+/// One event or error per line, with its line number. Nothing follows an error.
+type ParsedBatch = Vec<(usize, Result<RecordEvent, RecordError>)>;
+
+const REPLAY_BATCH_BYTES: usize = 64 * 1024;
+const MAX_REPLAY_WORKERS: usize = 4;
+
+fn read_batch<R: BufRead>(reader: &mut R, first_line: usize) -> LineBatch {
+    let mut batch = LineBatch {
+        bytes: Vec::new(),
+        first_line,
+        lines: 0,
+        error: None,
+        last: false,
+    };
+    let mut line = Vec::new();
+    while !batch.last && batch.bytes.len() < REPLAY_BATCH_BYTES {
+        line.clear();
+        match read_bounded_line(reader, &mut line, first_line + batch.lines) {
+            Ok(true) => {
+                batch.bytes.extend_from_slice(&line);
+                batch.lines += 1;
+            }
+            Ok(false) => batch.last = true,
+            Err(error) => {
+                batch.error = Some(error);
+                batch.last = true;
+            }
+        }
+    }
+    batch
+}
+
+fn parse_batch(batch: LineBatch, expected_class: &str) -> ParsedBatch {
+    let mut events = Vec::with_capacity(batch.lines + 1);
+    for (index, line) in batch
+        .bytes
+        .split_inclusive(|byte| *byte == b'\n')
+        .enumerate()
+    {
+        let line_number = batch.first_line + index;
+        let line = line.strip_suffix(b"\n").unwrap_or(line);
+        let mut line = line.strip_suffix(b"\r").unwrap_or(line);
+        if line_number == 1 {
+            line = line.strip_prefix(b"\xef\xbb\xbf").unwrap_or(line);
+        }
+        let event = std::str::from_utf8(line)
+            .map_err(|error| {
+                RecordError::at(line_number, format!("record line is not UTF-8: {error}"))
+            })
+            .and_then(|line| RecordEvent::parse(line, expected_class, line_number));
+        let failed = event.is_err();
+        events.push((line_number, event));
+        if failed {
+            return events;
+        }
+    }
+    if let Some(error) = batch.error {
+        events.push((batch.first_line + batch.lines, Err(error)));
+    }
+    events
 }
 
 fn read_bounded_line<R: BufRead>(
@@ -898,25 +1019,10 @@ fn read_bounded_line<R: BufRead>(
     }
 }
 
-pub(crate) fn relation_cardinality(
-    schema: &Schema,
-    class: &str,
-) -> Result<BTreeMap<String, bool>, RecordError> {
-    let class_info = schema_query::class(schema, class)
-        .map_err(|error| RecordError::at(0, error.to_string()))?;
-    let mut relation_many = BTreeMap::new();
-    for relation in class_info.relations {
-        // A child class's declaration comes first and shadows an inherited relation of the same
-        // name. Keep the first entry in the flattened member list.
-        relation_many.entry(relation.name).or_insert(relation.many);
-    }
-    Ok(relation_many)
-}
-
 pub(crate) fn apply_event(
     records: &mut BTreeMap<String, Record>,
     event: RecordEvent,
-    relation_many: &BTreeMap<String, bool>,
+    members: &ClassMembers,
     line_number: usize,
 ) {
     if matches!(
@@ -926,14 +1032,16 @@ pub(crate) fn apply_event(
     {
         return;
     }
-    let record = records
-        .entry(event.id.clone())
-        .or_insert_with(|| Record::empty(&event.class, &event.id, event.at, line_number));
+    let record = match records.entry(event.id) {
+        btree_map::Entry::Vacant(slot) => {
+            let id = slot.key().clone();
+            slot.insert(Record::empty(event.class, id, event.at, line_number))
+        }
+        btree_map::Entry::Occupied(slot) => slot.into_mut(),
+    };
 
     if let RecordOperation::Put { .. } = &event.op {
-        if record.deleted {
-            *record = Record::empty(&event.class, &event.id, event.at, line_number);
-        }
+        // A delete already cleared every other field.
         record.deleted = false;
     } else if record.deleted {
         // A delete remains effective until a later put re-creates the record.
@@ -954,43 +1062,40 @@ pub(crate) fn apply_event(
 
     match event.op {
         RecordOperation::Put { attrs } => {
-            for name in attrs.keys() {
-                record.attribute_lines.insert(name.clone(), line_number);
-            }
-            record.attrs.extend(attrs);
+            record
+                .attrs
+                .set_all(attrs, line_number, |name| members.attribute(name));
         }
         RecordOperation::Link { relation, to } => {
-            record.relation_lines.insert(relation.clone(), line_number);
-            let targets = record.relations.entry(relation.clone()).or_default();
-            if relation_many.get(&relation) == Some(&false) {
+            let (name, many) = members.relation(&relation);
+            let targets = record.relations.entry(&name, line_number);
+            let lines = record.relation_target_lines.entry(&name, line_number);
+            if !many {
                 targets.clear();
-                record
-                    .relation_target_lines
-                    .retain(|(name, _), _| name != &relation);
+                lines.clear();
             }
-            targets.insert(to.clone());
-            record
-                .relation_target_lines
-                .insert((relation, to), line_number);
+            lines.insert(to.as_str().into(), line_number);
+            targets.insert(to);
         }
         RecordOperation::Unlink { relation, to } => {
-            record.relation_lines.insert(relation.clone(), line_number);
-            if let Some(targets) = record.relations.get_mut(&relation) {
-                targets.remove(&to);
+            if record.relations.get(&relation).is_some() {
+                let name = Arc::from(&*relation);
+                let targets = record.relations.entry(&name, line_number);
                 record
                     .relation_target_lines
-                    .remove(&(relation.clone(), to.clone()));
+                    .entry(&name, line_number)
+                    .remove(to.as_str());
+                targets.remove(&to);
                 if targets.is_empty() {
                     record.relations.remove(&relation);
+                    record.relation_target_lines.remove(&relation);
                 }
             }
         }
         RecordOperation::Delete => {
-            record.attrs.clear();
-            record.attribute_lines.clear();
-            record.relations.clear();
-            record.relation_lines.clear();
-            record.relation_target_lines.clear();
+            record.attrs = Members::default();
+            record.relations = Members::default();
+            record.relation_target_lines = Members::default();
             record.source = None;
             record.valid_from = None;
             record.valid_to = None;
@@ -1259,10 +1364,23 @@ mod tests {
         let order = replayed.records.get("o-1").unwrap();
         assert!(!order.deleted);
         assert_eq!(
-            order.attrs,
+            order.attrs.to_map(),
             BTreeMap::from([("status".to_string(), Value::String("paid".to_string()))])
         );
         assert!(order.relations.is_empty());
+    }
+
+    #[test]
+    fn repeated_links_keep_only_the_latest_live_source_lines() {
+        let mut log = String::new();
+        for (op, target) in [("link", "a"), ("link", "a"), ("link", "b"), ("unlink", "b")] {
+            log.push_str(&format!(r#"{{"op":"{op}","class":"Order","id":"o","relation":"items","to":"{target}","at":"2026-01-01T00:00:00Z"}}"#));
+            log.push('\n');
+        }
+        let state = replay_order(&log, None);
+        let lines = &state.records["o"].relation_target_lines["items"];
+        assert_eq!(lines.len(), 1);
+        assert_eq!(lines["a"], 2);
     }
 
     #[test]
@@ -1477,10 +1595,51 @@ mod tests {
         for date in ["+2026-01-01", "-2026-01-01", "10000-01-01"] {
             assert!(validate_date(date, "valid_from", 1).is_err(), "{date}");
         }
-        assert_eq!(
-            validate_date("2026-01-01", "valid_from", 1).unwrap(),
-            "2026-01-01"
-        );
+        assert!(validate_date("2026-01-01", "valid_from", 1).is_ok());
+    }
+
+    /// A log of many parser batches must replay as if it were read line by line.
+    #[test]
+    fn a_long_log_replays_in_order_and_reports_its_first_error() {
+        let line = |index: usize| {
+            format!(
+                r#"{{"op":"put","class":"Order","id":"o-{}","attrs":{{"status":"s{index}"}},"at":"2026-11-28T09:00:{:02}Z"}}"#,
+                index % 700,
+                if index == 6_000 { 0 } else { 1 }
+            )
+        };
+        let mut lines: Vec<String> = (1..=8_000).map(line).collect();
+        let log = format!("\u{feff}{}\r\n", lines.join("\r\n"));
+        assert!(log.len() > 8 * REPLAY_BATCH_BYTES);
+
+        let replayed = replay_order(&log, None);
+        assert_eq!(replayed.records.len(), 700);
+        for last in 7_301..=8_000 {
+            let record = &replayed.records[&format!("o-{}", last % 700)];
+            assert_eq!(record.attrs["status"], format!("s{last}"));
+            assert_eq!(record.updated_line, last);
+        }
+        let warnings: Vec<_> = replayed.warnings.iter().map(|item| item.line).collect();
+        assert_eq!(warnings, [6_000]);
+
+        lines[7_500] = "x".repeat(MAX_RECORD_LINE_BYTES + 1);
+        for (index, message) in [(7_499, "invalid JSON"), (3_000, "must not be empty")] {
+            let error = |lines: &[String]| {
+                let log = lines.join("\n");
+                replay(Cursor::new(log), "Order", &shop_schema(), None).unwrap_err()
+            };
+            if index == 7_499 {
+                let oversized = error(&lines);
+                assert_eq!(oversized.line, 7_501);
+                assert!(oversized.message.contains("byte limit"), "{oversized}");
+                lines[index] = "{".to_string();
+            } else {
+                lines[index] = lines[index].replace("o-201", "");
+            }
+            let first = error(&lines);
+            assert_eq!(first.line, index + 1);
+            assert!(first.message.contains(message), "{first}");
+        }
     }
 
     #[test]

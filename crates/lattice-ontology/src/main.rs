@@ -4,6 +4,10 @@
 use std::io;
 use std::process::ExitCode;
 
+/// Records are many small values, which the system allocator on Windows handles slowly.
+#[global_allocator]
+static ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
+
 fn main() -> ExitCode {
     let stdout = io::stdout();
     let stderr = io::stderr();

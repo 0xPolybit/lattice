@@ -1,5 +1,6 @@
 //! Locked, append-only writes to a project's per-class JSONL logs.
 
+use std::collections::BTreeMap;
 use std::fmt;
 use std::fs::{File, OpenOptions};
 use std::io::{BufRead, Read, Seek, SeekFrom, Write};
@@ -8,11 +9,13 @@ use std::path::Path;
 use time::OffsetDateTime;
 
 use super::import::{AppendImportReport, ImportMode, ImportRow};
+use super::validation::UniqueIndex;
 use super::{
-    apply_event, class_log_names, load_project_records, relation_cardinality, RecordError,
-    RecordErrorKind, RecordEvent, RecordOperation, Replay, MAX_RECORD_LINE_BYTES,
+    apply_event, class_log_names, load_project_records, ClassMembers, RecordError, RecordErrorKind,
+    RecordEvent, RecordOperation, Replay, MAX_RECORD_LINE_BYTES,
 };
 use crate::files::link_problem;
+use crate::query::ClassInfo;
 use crate::schema::Schema;
 
 #[derive(Debug)]
@@ -45,7 +48,7 @@ pub(crate) fn load_snapshot(
     project_dir: &Path,
     schema: &Schema,
     as_of: Option<OffsetDateTime>,
-) -> Result<std::collections::BTreeMap<String, Replay>, RecordError> {
+) -> Result<BTreeMap<String, Replay>, RecordError> {
     let lock = project_lock(project_dir, false)?;
     let loaded = load_project_records(project_dir, schema, as_of);
     drop(lock);
@@ -162,125 +165,193 @@ pub(crate) fn forget_record(
     })
 }
 
-/// Validate complete imported rows against one locked snapshot and publish accepted operations
-/// with one atomic replacement. A rejected row contributes no operations.
-pub(crate) fn append_import_rows(
-    project_dir: &Path,
-    schema: &Schema,
-    class_name: &str,
-    rows: Vec<ImportRow>,
+/// Validates imported rows one at a time against one locked snapshot, and publishes the accepted
+/// operations with one atomic replacement. A rejected row contributes no operations. Nothing is
+/// written unless `publish` is called.
+pub(crate) struct ImportWriter<'a> {
+    project_dir: &'a Path,
+    schema: &'a Schema,
+    class: &'a ClassInfo,
     mode: ImportMode,
-) -> Result<AppendImportReport, StoreError> {
-    let _lock = project_lock(project_dir, true).map_err(StoreError::Io)?;
-    let class_logs = class_log_names(schema).map_err(StoreError::Invalid)?;
-    let mut current =
-        load_project_records(project_dir, schema, None).map_err(classify_log_error)?;
-    let mut unique = super::validation::UniqueIndex::from_records(schema, &current);
-    let log_name = class_logs.get(class_name).ok_or_else(|| {
-        StoreError::Invalid(RecordError::at(0, format!("unknown class '{class_name}'")))
-    })?;
-    let relation_many = relation_cardinality(schema, class_name).map_err(StoreError::Invalid)?;
-    let log_path = project_dir.join("data").join(log_name);
-    let existing_lines = count_log_lines(&log_path)?;
-    let batch_at = OffsetDateTime::now_utc();
+    /// Loaded for the first row, so an unusable input file never takes the project lock.
+    target: Option<ImportTarget<'a>>,
+    error: Option<StoreError>,
+    report: AppendImportReport,
+}
 
-    let mut report = AppendImportReport {
-        imported_rows: 0,
-        row_errors: Vec::new(),
-        stopped_on_error: false,
-    };
-    let mut staged = Vec::new();
-    let mut staged_lines = 0usize;
-    for row in rows {
-        let events = match row.result {
-            Ok(events) => events,
-            Err(message) => {
-                report.row_errors.push((row.number, message));
-                if mode == ImportMode::Fail {
-                    report.stopped_on_error = true;
-                    break;
-                }
-                continue;
-            }
+struct ImportTarget<'a> {
+    _lock: File,
+    log_name: String,
+    current: BTreeMap<String, Replay>,
+    unique: UniqueIndex<'a>,
+    members: ClassMembers,
+    batch_at: OffsetDateTime,
+    lines: usize,
+    staged: Vec<u8>,
+}
+
+impl<'a> ImportTarget<'a> {
+    fn load(
+        project_dir: &Path,
+        schema: &'a Schema,
+        class: &'a ClassInfo,
+    ) -> Result<Self, StoreError> {
+        let lock = project_lock(project_dir, true).map_err(StoreError::Io)?;
+        let log_name = class_log_names(schema)
+            .map_err(StoreError::Invalid)?
+            .remove(&class.name)
+            .ok_or_else(|| {
+                StoreError::Invalid(RecordError::at(
+                    0,
+                    format!("unknown class '{}'", class.name),
+                ))
+            })?;
+        let current =
+            load_project_records(project_dir, schema, None).map_err(classify_log_error)?;
+        Ok(ImportTarget {
+            _lock: lock,
+            unique: UniqueIndex::new(schema, class, &current),
+            members: ClassMembers::new(schema, &class.name).map_err(StoreError::Invalid)?,
+            lines: count_log_lines(&project_dir.join("data").join(&log_name))?,
+            batch_at: OffsetDateTime::now_utc(),
+            staged: Vec::new(),
+            log_name,
+            current,
+        })
+    }
+
+    /// Stage every operation of a row, or none and say why.
+    fn stage(
+        &mut self,
+        schema: &Schema,
+        class: &'a ClassInfo,
+        events: Vec<RecordEvent>,
+    ) -> Result<(), String> {
+        let Some(row_id) = events.first().map(|event| event.id.clone()) else {
+            return Err("row contains no record operations".to_string());
         };
-        if events.is_empty() {
-            report
-                .row_errors
-                .push((row.number, "row contains no record operations".to_string()));
-            if mode == ImportMode::Fail {
-                report.stopped_on_error = true;
-                break;
-            }
-            continue;
-        }
         let row_has_put = events.iter().any(|event| {
-            event.class == class_name && matches!(&event.op, RecordOperation::Put { .. })
+            event.class == class.name && matches!(&event.op, RecordOperation::Put { .. })
         });
-        let row_id = events[0].id.clone();
         let mut encoded = Vec::new();
         let mut accepted_events = Vec::with_capacity(events.len());
-        let mut row_error = None;
         for mut event in events {
-            if event.class != class_name {
-                row_error = Some(format!(
-                    "row contains class '{}' but import target is '{class_name}'",
-                    event.class
+            if event.class != class.name {
+                return Err(format!(
+                    "row contains class '{}' but import target is '{}'",
+                    event.class, class.name
                 ));
-                break;
             }
-            event.at = batch_at;
-            if let Err(error) = super::validation::validate_import_event(
+            event.at = self.batch_at;
+            super::validation::validate_import_event(
                 schema,
+                class,
                 &event,
-                &current,
+                &self.current,
                 row_has_put && event.id == row_id,
-                &unique,
-            ) {
-                row_error = Some(error.message);
-                break;
-            }
-            let line = match event.to_json_line() {
-                Ok(line) => line,
-                Err(error) => {
-                    row_error = Some(error.message);
-                    break;
-                }
-            };
+                &self.unique,
+            )
+            .map_err(|error| error.message)?;
+            let line = event.to_json_line().map_err(|error| error.message)?;
             encoded.extend_from_slice(line.as_bytes());
             encoded.push(b'\n');
             accepted_events.push(event);
         }
-        if let Some(error) = row_error {
-            report.row_errors.push((row.number, error));
-            if mode == ImportMode::Fail {
-                report.stopped_on_error = true;
-                break;
-            }
-            continue;
-        }
 
-        staged.extend_from_slice(&encoded);
-        report.imported_rows += 1;
+        self.staged.extend_from_slice(&encoded);
         for event in accepted_events {
-            let line_number = existing_lines + staged_lines + 1;
+            self.lines += 1;
             let id = event.id.clone();
-            if let Some(state) = current.get_mut(class_name) {
+            if let Some(state) = self.current.get_mut(&class.name) {
                 if let Some(record) = state.records.get(&id) {
-                    unique.remove(schema, record);
+                    self.unique.remove(record);
                 }
-                apply_event(&mut state.records, event, &relation_many, line_number);
+                apply_event(&mut state.records, event, &self.members, self.lines);
                 if let Some(record) = state.records.get(&id) {
-                    unique.insert(schema, record);
+                    self.unique.insert(class, record);
                 }
             }
-            staged_lines += 1;
+        }
+        Ok(())
+    }
+}
+
+impl<'a> ImportWriter<'a> {
+    pub(crate) fn new(
+        project_dir: &'a Path,
+        schema: &'a Schema,
+        class: &'a ClassInfo,
+        mode: ImportMode,
+    ) -> Self {
+        ImportWriter {
+            project_dir,
+            schema,
+            class,
+            mode,
+            target: None,
+            error: None,
+            report: AppendImportReport {
+                imported_rows: 0,
+                row_errors: Vec::new(),
+                stopped_on_error: false,
+            },
         }
     }
 
-    if !staged.is_empty() {
-        replace_log_bytes(project_dir, log_name, &staged)?;
+    /// Check and stage one row. Rows after a stop or a failure are ignored; `publish` reports it.
+    pub(crate) fn push(&mut self, row: ImportRow) {
+        if self.error.is_some() || self.report.stopped_on_error {
+            return;
+        }
+        if let Err(error) = self.load_target() {
+            self.error = Some(error);
+            return;
+        }
+        let target = self.target.as_mut().expect("the target was loaded above");
+        let staged = row
+            .result
+            .and_then(|events| target.stage(self.schema, self.class, events));
+        match staged {
+            Ok(()) => self.report.imported_rows += 1,
+            Err(message) => {
+                self.report.row_errors.push((row.number, message));
+                self.report.stopped_on_error = self.mode == ImportMode::Fail;
+            }
+        }
     }
-    Ok(report)
+
+    pub(crate) fn publish(mut self) -> Result<AppendImportReport, StoreError> {
+        self.load_target()?;
+        if let Some(error) = self.error {
+            return Err(error);
+        }
+        let ImportTarget {
+            _lock,
+            log_name,
+            staged,
+            current,
+            unique,
+            ..
+        } = self.target.expect("the target was loaded above");
+        // The rewrite holds the whole log in memory, so release the record state first.
+        drop(current);
+        drop(unique);
+        if !staged.is_empty() {
+            replace_log_bytes(self.project_dir, &log_name, &staged)?;
+        }
+        Ok(self.report)
+    }
+
+    fn load_target(&mut self) -> Result<(), StoreError> {
+        if self.target.is_none() && self.error.is_none() {
+            self.target = Some(ImportTarget::load(
+                self.project_dir,
+                self.schema,
+                self.class,
+            )?);
+        }
+        Ok(())
+    }
 }
 
 /// Remove the optional derived SQLite cache so forgotten operations do not survive in it.
@@ -746,13 +817,11 @@ mod tests {
         let (started_tx, started_rx) = std::sync::mpsc::channel();
         let worker = std::thread::spawn(move || {
             started_tx.send(()).unwrap();
-            append_import_rows(
-                &worker_root,
-                &worker_schema,
-                "Customer",
-                rows,
-                ImportMode::Fail,
-            )
+            let class = crate::query::class(&worker_schema, "Customer").unwrap();
+            let mut writer =
+                ImportWriter::new(&worker_root, &worker_schema, &class, ImportMode::Fail);
+            rows.into_iter().for_each(|row| writer.push(row));
+            writer.publish()
         });
         started_rx.recv().unwrap();
         let unlocked_at = OffsetDateTime::now_utc();

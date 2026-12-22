@@ -1,14 +1,11 @@
 //! Whole-project validation for loaded record state.
 
+use std::borrow::Cow;
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 
-use serde_json::Value;
-
-use super::validation::{
-    resolve_target, typed_compare, validate_attribute_value, TargetResolution,
-};
-use super::{Record, RecordEvent, RecordOperation, Replay};
+use super::validation::{resolve_target, validate_attribute_value, Operand, TargetResolution};
+use super::{Record, Replay};
 use crate::query::{self, AttributeInfo, RelationInfo};
 use crate::schema::Schema;
 
@@ -70,31 +67,22 @@ fn check_record_attributes(
     attributes: &BTreeMap<String, AttributeInfo>,
     errors: &mut Vec<String>,
 ) {
-    for (name, value) in &record.attrs {
+    for (name, value) in record.attrs.iter() {
+        let line = attribute_line(record, name);
         let Some(attribute) = attributes.get(name) else {
             errors.push(record_error(
                 record,
-                record
-                    .attribute_lines
-                    .get(name)
-                    .copied()
-                    .unwrap_or(record.updated_line),
+                line,
                 &format!("has unknown attribute '{name}'"),
             ));
             continue;
         };
-        let event = validation_event(record);
-        if let Err(error) = validate_attribute_value(schema, &event, attribute, value) {
+        if let Err(error) =
+            validate_attribute_value(schema, &record.class, &record.id, attribute, value)
+        {
             errors.push(format!(
                 "{}: {}",
-                record_log_location(
-                    record,
-                    record
-                        .attribute_lines
-                        .get(name)
-                        .copied()
-                        .unwrap_or(record.updated_line)
-                ),
+                record_log_location(record, line),
                 error.message
             ));
         }
@@ -121,19 +109,16 @@ fn check_record_relations(
     records: &BTreeMap<String, Replay>,
     errors: &mut Vec<String>,
 ) {
-    for name in record.relations.keys() {
+    for (name, _) in record.relations.iter() {
         if !relations.contains_key(name) {
             errors.push(record_error(
                 record,
-                record
-                    .relation_lines
-                    .get(name)
-                    .copied()
-                    .unwrap_or(record.updated_line),
+                relation_line(record, name),
                 &format!("has unknown relation '{name}'"),
             ));
         }
     }
+    // Built on the first broken link, because a record can have very many links.
     for relation in relations.values() {
         let targets = record.relations.get(&relation.name);
         let targets = targets.into_iter().flat_map(|targets| targets.iter());
@@ -146,13 +131,17 @@ fn check_record_relations(
             ));
         }
         for target_id in target_ids {
+            let target = resolve_target(schema, records, &relation.target, target_id);
+            if matches!(target, TargetResolution::Live { .. }) {
+                continue;
+            }
             let line = record
                 .relation_target_lines
-                .get(&(relation.name.clone(), target_id.clone()))
+                .get(&relation.name)
+                .and_then(|lines| lines.get(target_id.as_str()))
                 .copied()
-                .or_else(|| record.relation_lines.get(&relation.name).copied())
-                .unwrap_or(record.updated_line);
-            match resolve_target(schema, records, &relation.target, target_id) {
+                .unwrap_or_else(|| relation_line(record, &relation.name));
+            match target {
                 TargetResolution::Missing => errors.push(record_error(
                     record,
                     line,
@@ -217,7 +206,7 @@ fn check_unique_attributes(
             if !checked.insert((attribute.owner.clone(), attribute.name.clone())) {
                 continue;
             }
-            let mut values: Vec<(&Record, &Value)> = records
+            let mut values: Vec<(&Record, Operand<'_>)> = records
                 .iter()
                 .filter(|(candidate, _)| {
                     super::validation::class_is_or_subclass(schema, candidate, &attribute.owner)
@@ -234,26 +223,16 @@ fn check_unique_attributes(
                 .flat_map(|state| state.live_records())
                 .filter_map(|record| {
                     let value = record.attrs.get(&attribute.name)?;
-                    validate_attribute_value(schema, &validation_event(record), attribute, value)
+                    validate_attribute_value(schema, &record.class, &record.id, attribute, value)
                         .is_ok()
-                        .then_some((record, value))
+                        .then(|| (record, Operand::new(Cow::Borrowed(value), &attribute.ty)))
                 })
                 .collect();
-            values.sort_by(|(_, left), (_, right)| typed_compare(left, right, &attribute.ty));
+            values.sort_by(|(_, left), (_, right)| left.compare(right));
             for pair in values.windows(2) {
-                if typed_compare(pair[0].1, pair[1].1, &attribute.ty) == Ordering::Equal {
-                    let left_line = pair[0]
-                        .0
-                        .attribute_lines
-                        .get(&attribute.name)
-                        .copied()
-                        .unwrap_or(pair[0].0.updated_line);
-                    let right_line = pair[1]
-                        .0
-                        .attribute_lines
-                        .get(&attribute.name)
-                        .copied()
-                        .unwrap_or(pair[1].0.updated_line);
+                if pair[0].1.compare(&pair[1].1) == Ordering::Equal {
+                    let left_line = attribute_line(pair[0].0, &attribute.name);
+                    let right_line = attribute_line(pair[1].0, &attribute.name);
                     errors.push(format!(
                         "{} and {} share unique attribute '{}' declared on class '{}'",
                         record_location(pair[0].0, left_line),
@@ -265,6 +244,14 @@ fn check_unique_attributes(
             }
         }
     }
+}
+
+fn attribute_line(record: &Record, name: &str) -> usize {
+    record.attrs.line(name).unwrap_or(record.updated_line)
+}
+
+fn relation_line(record: &Record, name: &str) -> usize {
+    record.relations.line(name).unwrap_or(record.updated_line)
 }
 
 fn record_location(record: &Record, line: usize) -> String {
@@ -284,20 +271,6 @@ fn record_log_location(record: &Record, line: usize) -> String {
 
 fn record_error(record: &Record, line: usize, message: &str) -> String {
     format!("{} {message}", record_location(record, line))
-}
-
-fn validation_event(record: &Record) -> RecordEvent {
-    RecordEvent {
-        op: RecordOperation::Put {
-            attrs: BTreeMap::new(),
-        },
-        class: record.class.clone(),
-        id: record.id.clone(),
-        at: record.updated_at,
-        source: record.source.clone(),
-        valid_from: record.valid_from.clone(),
-        valid_to: record.valid_to.clone(),
-    }
 }
 
 #[cfg(test)]

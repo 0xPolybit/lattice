@@ -107,7 +107,7 @@ pub(crate) fn show_record(
                 for relation in relations {
                     let targets_this = linking
                         .relations
-                        .get(*relation)
+                        .get(relation)
                         .is_some_and(|targets| targets.iter().any(|target| target == id));
                     if targets_this {
                         linked_from.insert(IncomingLink {

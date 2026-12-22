@@ -647,6 +647,8 @@ pub(super) fn forget_from_args(args: &ArgMatches, console: &mut Console<'_>) -> 
         console.warn_line(format!("lattice: record '{class}:{id}' does not exist"));
         return 1;
     }
+    // Removing the record reads the logs again under the write lock.
+    drop(snapshot);
     let log_name = match crate::records::class_log_name(&class) {
         Ok(name) => name,
         Err(error) => {

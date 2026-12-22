@@ -1,14 +1,19 @@
 //! Schema-aware checks for record write events.
 
+use std::borrow::Cow;
+use std::cell::RefCell;
 use std::cmp::Ordering;
-use std::collections::{BTreeSet, HashMap};
+use std::collections::hash_map::Entry;
+use std::collections::HashMap;
 
 use regex::Regex;
 use serde_json::Value;
+use time::OffsetDateTime;
 
+use super::index::canonical_value;
 use super::{Record, RecordError, RecordEvent, RecordOperation, Replay};
-use crate::query::{self, AttributeInfo};
-use crate::schema::{self, Schema};
+use crate::query::{self, AttributeInfo, ClassInfo};
+use crate::schema::{self, Number, Schema};
 use crate::show::ancestors;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -115,118 +120,170 @@ pub(crate) fn validate_event(
     event: &RecordEvent,
     current: &std::collections::BTreeMap<String, Replay>,
 ) -> Result<(), RecordError> {
-    validate_event_inner(schema, event, current, false, None)
-}
-
-pub(crate) fn validate_import_event(
-    schema: &Schema,
-    event: &RecordEvent,
-    current: &std::collections::BTreeMap<String, Replay>,
-    source_will_be_live: bool,
-    unique: &UniqueIndex,
-) -> Result<(), RecordError> {
-    validate_event_inner(schema, event, current, source_will_be_live, Some(unique))
-}
-
-/// Live values of string unique attributes, keyed by attribute owner, name, and value. An import
-/// keeps one of these up to date so each row avoids a scan of every record.
-#[derive(Default)]
-pub(crate) struct UniqueIndex {
-    holders: HashMap<(String, String, String), BTreeSet<(String, String)>>,
-}
-
-impl UniqueIndex {
-    pub(crate) fn from_records(
-        schema: &Schema,
-        records: &std::collections::BTreeMap<String, Replay>,
-    ) -> Self {
-        let mut index = Self::default();
-        for state in records.values() {
-            for record in state.live_records() {
-                index.insert(schema, record);
-            }
-        }
-        index
-    }
-
-    pub(crate) fn insert(&mut self, schema: &Schema, record: &Record) {
-        if record.deleted {
-            return;
-        }
-        for key in indexed_values(schema, record) {
-            self.holders
-                .entry(key)
-                .or_default()
-                .insert((record.class.clone(), record.id.clone()));
-        }
-    }
-
-    pub(crate) fn remove(&mut self, schema: &Schema, record: &Record) {
-        for key in indexed_values(schema, record) {
-            if let Some(holders) = self.holders.get_mut(&key) {
-                holders.remove(&(record.class.clone(), record.id.clone()));
-                if holders.is_empty() {
-                    self.holders.remove(&key);
-                }
-            }
-        }
-    }
-
-    fn held_by_other(&self, attribute: &AttributeInfo, text: &str, class: &str, id: &str) -> bool {
-        let key = (
-            attribute.owner.clone(),
-            attribute.name.clone(),
-            text.to_string(),
-        );
-        self.holders.get(&key).is_some_and(|holders| {
-            holders
-                .iter()
-                .any(|(holder_class, holder_id)| !(holder_class == class && holder_id == id))
-        })
-    }
-}
-
-fn indexed(attribute: &AttributeInfo) -> bool {
-    attribute.unique && attribute.ty == "string" && !attribute.many
-}
-
-fn indexed_values(schema: &Schema, record: &Record) -> Vec<(String, String, String)> {
-    let Ok(class) = query::class(schema, &record.class) else {
-        return Vec::new();
-    };
-    class
-        .attributes
-        .iter()
-        .filter(|attribute| indexed(attribute))
-        .filter_map(|attribute| {
-            record
-                .attrs
-                .get(&attribute.name)
-                .and_then(Value::as_str)
-                .map(|text| {
-                    (
-                        attribute.owner.clone(),
-                        attribute.name.clone(),
-                        text.to_string(),
-                    )
-                })
-        })
-        .collect()
-}
-
-fn validate_event_inner(
-    schema: &Schema,
-    event: &RecordEvent,
-    current: &std::collections::BTreeMap<String, Replay>,
-    source_will_be_live: bool,
-    unique: Option<&UniqueIndex>,
-) -> Result<(), RecordError> {
     let class = query::class(schema, &event.class).map_err(|error| {
         let hint = error
             .help()
             .map_or_else(String::new, |help| format!("; help: {help}"));
         RecordError::at(0, format!("{error}{hint}"))
     })?;
+    validate_event_inner(schema, &class, event, current, false, None)
+}
+
+/// Check one imported event of `class`, using `unique` instead of scanning every record.
+pub(crate) fn validate_import_event(
+    schema: &Schema,
+    class: &ClassInfo,
+    event: &RecordEvent,
+    current: &std::collections::BTreeMap<String, Replay>,
+    source_will_be_live: bool,
+    unique: &UniqueIndex<'_>,
+) -> Result<(), RecordError> {
+    validate_event_inner(
+        schema,
+        class,
+        event,
+        current,
+        source_will_be_live,
+        Some(unique),
+    )
+}
+
+/// Live values of the unique attributes of one class, so each imported row avoids a scan of every
+/// record. It covers the records of every class that shares each attribute's declaration.
+pub(crate) struct UniqueIndex<'a> {
+    columns: Vec<UniqueColumn<'a>>,
+}
+
+struct UniqueColumn<'a> {
+    attribute: &'a AttributeInfo,
+    /// The class and id of each record that holds a value, by the value's comparison key.
+    holders: HashMap<String, Vec<(&'a str, String)>>,
+}
+
+impl<'a> UniqueIndex<'a> {
+    pub(crate) fn new(
+        schema: &'a Schema,
+        class: &'a ClassInfo,
+        records: &std::collections::BTreeMap<String, Replay>,
+    ) -> Self {
+        let columns = effective_attributes(class)
+            // Lists of values keep the scan: they are compared as whole lists.
+            .filter(|attribute| attribute.unique && !attribute.many)
+            .map(|attribute| {
+                let mut column = UniqueColumn {
+                    attribute,
+                    holders: HashMap::new(),
+                };
+                for candidate in &schema.classes {
+                    let name = candidate.name.value.as_str();
+                    if shares_attribute(schema, name, attribute) {
+                        for record in records.get(name).into_iter().flat_map(Replay::live_records) {
+                            column.insert(name, record);
+                        }
+                    }
+                }
+                column
+            })
+            .collect();
+        Self { columns }
+    }
+
+    /// Add the values of a record of the indexed class.
+    pub(crate) fn insert(&mut self, class: &'a ClassInfo, record: &Record) {
+        if !record.deleted {
+            for column in &mut self.columns {
+                column.insert(&class.name, record);
+            }
+        }
+    }
+
+    pub(crate) fn remove(&mut self, record: &Record) {
+        for column in &mut self.columns {
+            let Some(key) = column.key(record) else {
+                continue;
+            };
+            if let Some(holders) = column.holders.get_mut(&key) {
+                holders.retain(|(class, id)| *class != record.class || *id != record.id);
+                if holders.is_empty() {
+                    column.holders.remove(&key);
+                }
+            }
+        }
+    }
+
+    /// Whether another record holds `value`, or `None` when the index does not cover it.
+    fn held_by_other(
+        &self,
+        attribute: &AttributeInfo,
+        value: &Value,
+        event: &RecordEvent,
+    ) -> Option<bool> {
+        let column = self
+            .columns
+            .iter()
+            .find(|column| column.attribute.name == attribute.name)?;
+        let key = canonical_value(value, &attribute.ty)?;
+        Some(column.holders.get(&key).is_some_and(|holders| {
+            holders
+                .iter()
+                .any(|(class, id)| *class != event.class || *id != event.id)
+        }))
+    }
+}
+
+impl<'a> UniqueColumn<'a> {
+    fn key(&self, record: &Record) -> Option<String> {
+        canonical_value(record.attrs.get(&self.attribute.name)?, &self.attribute.ty)
+    }
+
+    fn insert(&mut self, class: &'a str, record: &Record) {
+        if let Some(key) = self.key(record) {
+            let holder = (class, record.id.clone());
+            match self.holders.entry(key) {
+                Entry::Occupied(mut holders) => holders.get_mut().push(holder),
+                // A unique value nearly always has one holder, so allocate room for exactly one.
+                Entry::Vacant(slot) => {
+                    slot.insert(vec![holder]);
+                }
+            }
+        }
+    }
+}
+
+/// The attributes of a class with those that a child declaration hides left out.
+fn effective_attributes(class: &ClassInfo) -> impl Iterator<Item = &AttributeInfo> {
+    class
+        .attributes
+        .iter()
+        .enumerate()
+        .filter(|(index, attribute)| {
+            !class.attributes[..*index]
+                .iter()
+                .any(|earlier| earlier.name == attribute.name)
+        })
+        .map(|(_, attribute)| attribute)
+}
+
+/// Whether `class_name` gets `attribute` from the same declaration, so both share its unique values.
+fn shares_attribute(schema: &Schema, class_name: &str, attribute: &AttributeInfo) -> bool {
+    class_is_or_subclass(schema, class_name, &attribute.owner)
+        && query::class(schema, class_name).is_ok_and(|class| {
+            class
+                .attributes
+                .iter()
+                .find(|candidate| candidate.name == attribute.name)
+                .is_some_and(|candidate| candidate.owner == attribute.owner)
+        })
+}
+
+fn validate_event_inner(
+    schema: &Schema,
+    class: &ClassInfo,
+    event: &RecordEvent,
+    current: &std::collections::BTreeMap<String, Replay>,
+    source_will_be_live: bool,
+    unique: Option<&UniqueIndex<'_>>,
+) -> Result<(), RecordError> {
     if class.is_abstract {
         return Err(RecordError::at(
             0,
@@ -260,7 +317,7 @@ fn validate_event_inner(
                             ),
                         )
                     })?;
-                validate_attribute_value(schema, event, attribute, value)?;
+                validate_attribute_value(schema, &event.class, &event.id, attribute, value)?;
                 if attribute.unique
                     && unique_value_exists(schema, current, unique, event, attribute, value)
                 {
@@ -389,26 +446,16 @@ fn resolve_target_with_imported_source(
 fn unique_value_exists(
     schema: &Schema,
     records: &std::collections::BTreeMap<String, Replay>,
-    unique: Option<&UniqueIndex>,
+    unique: Option<&UniqueIndex<'_>>,
     event: &RecordEvent,
     attribute: &AttributeInfo,
     value: &Value,
 ) -> bool {
-    if let (Some(index), true, Some(text)) = (unique, indexed(attribute), value.as_str()) {
-        return index.held_by_other(attribute, text, &event.class, &event.id);
+    if let Some(held) = unique.and_then(|index| index.held_by_other(attribute, value, event)) {
+        return held;
     }
     records.iter().any(|(class_name, state)| {
-        if !class_is_or_subclass(schema, class_name, &attribute.owner) {
-            return false;
-        }
-        let Ok(class) = query::class(schema, class_name) else {
-            return false;
-        };
-        let effective_attribute = class
-            .attributes
-            .iter()
-            .find(|candidate| candidate.name == attribute.name);
-        if effective_attribute.is_none_or(|candidate| candidate.owner != attribute.owner) {
+        if !shares_attribute(schema, class_name, attribute) {
             return false;
         }
         state.live_records().any(|record| {
@@ -423,32 +470,35 @@ fn unique_value_exists(
 
 pub(crate) fn validate_attribute_value(
     schema: &Schema,
-    event: &RecordEvent,
+    class: &str,
+    id: &str,
     attribute: &AttributeInfo,
     value: &Value,
 ) -> Result<(), RecordError> {
     if attribute.many {
         let values = value.as_array().ok_or_else(|| {
             issue(
-                event,
+                class,
+                id,
                 &attribute.name,
                 "must be a JSON array because the attribute is many-valued",
             )
         })?;
         for (index, value) in values.iter().enumerate() {
-            validate_scalar(schema, event, attribute, value).map_err(|error| {
+            validate_scalar(schema, class, id, attribute, value).map_err(|error| {
                 RecordError::at(0, format!("{} (array item {})", error.message, index + 1))
             })?;
         }
     } else {
-        validate_scalar(schema, event, attribute, value)?;
+        validate_scalar(schema, class, id, attribute, value)?;
     }
     Ok(())
 }
 
 fn validate_scalar(
     schema: &Schema,
-    event: &RecordEvent,
+    class: &str,
+    id: &str,
     attribute: &AttributeInfo,
     value: &Value,
 ) -> Result<(), RecordError> {
@@ -473,19 +523,17 @@ fn validate_scalar(
         },
     };
     if let Some(message) = validation_error {
-        return Err(issue(event, name, &message));
+        return Err(issue(class, id, name, &message));
     }
 
     match attribute.ty.as_str() {
         "string" => {
             if let Some(pattern) = &attribute.pattern {
                 let text = value.as_str().expect("string type was checked");
-                if !Regex::new(pattern)
-                    .expect("schema checking already validated this pattern")
-                    .is_match(text)
-                {
+                if !matches_pattern(pattern, text) {
                     return Err(issue(
-                        event,
+                        class,
+                        id,
                         name,
                         &format!("does not match pattern '{pattern}'"),
                     ));
@@ -495,13 +543,14 @@ fn validate_scalar(
         "date" => {
             let text = value.as_str().expect("date type was checked");
             super::validate_date(text, name, 0)
-                .map_err(|error| issue(event, name, &error.message))?;
+                .map_err(|error| issue(class, id, name, &error.message))?;
         }
         "datetime" => {
             let text = value.as_str().expect("datetime type was checked");
             super::parse_timestamp(text).map_err(|error| {
                 issue(
-                    event,
+                    class,
+                    id,
                     name,
                     &format!("has invalid datetime value '{text}': {error}"),
                 )
@@ -514,27 +563,28 @@ fn validate_scalar(
                 .to_string();
             let number = schema::parse_number(&number_text).map_err(|_| {
                 issue(
-                    event,
+                    class,
+                    id,
                     name,
                     &format!("has an unsupported number '{number_text}'"),
                 )
             })?;
             if attribute.ty == "integer" && !number.is_integer_value() {
-                return Err(issue(event, name, "must be a whole number"));
+                return Err(issue(class, id, name, "must be a whole number"));
             }
             if attribute
                 .min
                 .as_ref()
                 .is_some_and(|minimum| number.compare(minimum) == Ordering::Less)
             {
-                return Err(issue(event, name, "is below its minimum"));
+                return Err(issue(class, id, name, "is below its minimum"));
             }
             if attribute
                 .max
                 .as_ref()
                 .is_some_and(|maximum| number.compare(maximum) == Ordering::Greater)
             {
-                return Err(issue(event, name, "is above its maximum"));
+                return Err(issue(class, id, name, "is above its maximum"));
             }
         }
         _ => {}
@@ -542,56 +592,79 @@ fn validate_scalar(
     Ok(())
 }
 
+/// Whether `text` matches a schema pattern. Compiling a pattern costs far more than matching it, so
+/// each thread keeps the patterns it has compiled.
+fn matches_pattern(pattern: &str, text: &str) -> bool {
+    thread_local! {
+        static COMPILED: RefCell<HashMap<String, Regex>> = RefCell::new(HashMap::new());
+    }
+    COMPILED.with_borrow_mut(|compiled| {
+        if !compiled.contains_key(pattern) {
+            let regex =
+                Regex::new(pattern).expect("schema checking already validated this pattern");
+            compiled.insert(pattern.to_string(), regex);
+        }
+        compiled[pattern].is_match(text)
+    })
+}
+
 fn typed_equal(left: &Value, right: &Value, ty: &str) -> bool {
     typed_compare(left, right, ty) == Ordering::Equal
 }
 
 pub(crate) fn typed_compare(left: &Value, right: &Value, ty: &str) -> Ordering {
-    if matches!(ty, "integer" | "decimal") {
-        let (Some(left), Some(right)) = (left.as_number(), right.as_number()) else {
-            return left.to_string().cmp(&right.to_string());
-        };
-        let (Ok(left), Ok(right)) = (
-            schema::parse_number(&left.to_string()),
-            schema::parse_number(&right.to_string()),
-        ) else {
-            return left.to_string().cmp(&right.to_string());
-        };
-        return left.compare(&right);
-    }
+    Operand::new(Cow::Borrowed(left), ty).compare(&Operand::new(Cow::Borrowed(right), ty))
+}
 
-    if ty == "datetime" {
-        let parsed = |value: &Value| {
-            value
+/// A value read once for comparisons with other values of the same schema type.
+pub(crate) struct Operand<'a> {
+    pub(crate) value: Cow<'a, Value>,
+    parsed: Parsed,
+}
+
+enum Parsed {
+    Number(Box<Number>),
+    Time(OffsetDateTime),
+    /// The value is compared as it is written.
+    Plain,
+}
+
+impl<'a> Operand<'a> {
+    pub(crate) fn new(value: Cow<'a, Value>, ty: &str) -> Self {
+        let parsed = match ty {
+            "integer" | "decimal" => value
+                .as_number()
+                .and_then(|number| schema::parse_number(&number.to_string()).ok())
+                .map(|number| Parsed::Number(Box::new(number))),
+            "datetime" => value
                 .as_str()
                 .and_then(|text| super::parse_timestamp(text).ok())
+                .map(Parsed::Time),
+            _ => None,
         };
-        if let (Some(left), Some(right)) = (parsed(left), parsed(right)) {
-            return left.cmp(&right);
+        Self {
+            value,
+            parsed: parsed.unwrap_or(Parsed::Plain),
         }
     }
 
-    match ty {
-        "boolean" => match (left.as_bool(), right.as_bool()) {
-            (Some(left), Some(right)) => left.cmp(&right),
-            _ => left.to_string().cmp(&right.to_string()),
-        },
-        "string" | "date" => match (left.as_str(), right.as_str()) {
-            (Some(left), Some(right)) => left.cmp(right),
-            _ => left.to_string().cmp(&right.to_string()),
-        },
-        _ if left.is_string() && right.is_string() => left.as_str().cmp(&right.as_str()),
-        _ => left.to_string().cmp(&right.to_string()),
+    pub(crate) fn compare(&self, other: &Operand<'_>) -> Ordering {
+        match (&self.parsed, &other.parsed) {
+            (Parsed::Number(left), Parsed::Number(right)) => left.compare(right),
+            (Parsed::Time(left), Parsed::Time(right)) => left.cmp(right),
+            _ => match (&*self.value, &*other.value) {
+                (Value::Bool(left), Value::Bool(right)) => left.cmp(right),
+                (Value::String(left), Value::String(right)) => left.cmp(right),
+                (left, right) => left.to_string().cmp(&right.to_string()),
+            },
+        }
     }
 }
 
-fn issue(event: &RecordEvent, member: &str, message: &str) -> RecordError {
+fn issue(class: &str, id: &str, member: &str, message: &str) -> RecordError {
     RecordError::at(
         0,
-        format!(
-            "record '{}:{}' attribute '{member}' {message}",
-            event.class, event.id
-        ),
+        format!("record '{class}:{id}' attribute '{member}' {message}"),
     )
 }
 
@@ -600,7 +673,7 @@ mod tests {
     use std::collections::BTreeMap;
 
     use super::*;
-    use crate::records::Record;
+    use crate::records::{Members, Record};
 
     fn schema() -> Schema {
         let text = "name: validation-test\nversion: 0.1.0\nenums:\n  Status:\n    values: [open, closed]\nclasses:\n  Entry:\n    description: A record to validate.\n    attributes:\n      code: {type: string, unique: true, pattern: '^[A-Z]+$'}\n      qty: {type: integer, min: 1, max: 10}\n      amount: {type: decimal}\n      status: {type: Status}\n      day: {type: date}\n      started_at: {type: datetime}\n      enabled: {type: boolean}\n      labels: {type: string, many: true}\n      precise: {type: decimal, min: 9007199254740993}\n";
@@ -766,14 +839,12 @@ classes:
             .contains("enum"));
 
         let mut state = current();
-        let record = Record {
+        let mut record = Record {
             class: "Entry".to_string(),
             id: "e-existing".to_string(),
-            attrs: BTreeMap::from([("amount".to_string(), serde_json::json!(1))]),
-            attribute_lines: BTreeMap::new(),
-            relations: BTreeMap::new(),
-            relation_lines: BTreeMap::new(),
-            relation_target_lines: BTreeMap::new(),
+            attrs: Members::default(),
+            relations: Members::default(),
+            relation_target_lines: Default::default(),
             source: None,
             valid_from: None,
             valid_to: None,
@@ -781,6 +852,7 @@ classes:
             updated_line: 1,
             deleted: false,
         };
+        *record.attrs.entry(&"amount".into(), 1) = serde_json::json!(1);
         state
             .get_mut("Entry")
             .unwrap()
@@ -791,14 +863,13 @@ classes:
             BTreeMap::from([("code".to_string(), Value::String("UNIQUE".to_string()))]),
         );
         let mut state_with_unique = state.clone();
-        state_with_unique
+        let existing = state_with_unique
             .get_mut("Entry")
             .unwrap()
             .records
             .get_mut("e-existing")
-            .unwrap()
-            .attrs
-            .insert("code".to_string(), Value::String("UNIQUE".to_string()));
+            .unwrap();
+        *existing.attrs.entry(&"code".into(), 1) = Value::String("UNIQUE".to_string());
         assert!(validate_event(&schema, &duplicate, &state_with_unique)
             .unwrap_err()
             .message

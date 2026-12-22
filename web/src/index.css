@@ -169,6 +169,49 @@
   min-width: 0;
 }
 
+.benchmark-tables {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  align-items: start;
+  gap: 1.5rem;
+  margin-block: 1.5rem;
+}
+
+.benchmark-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.benchmark-table caption {
+  margin-bottom: 0.5rem;
+  font-weight: 700;
+  text-align: left;
+}
+
+.benchmark-table th,
+.benchmark-table td {
+  padding: 0.5rem;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.benchmark-table thead {
+  background: var(--secondary);
+}
+
+.benchmark-table tbody th {
+  font-weight: 600;
+}
+
+@media (max-width: 800px) {
+  .benchmark-tables {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 /* The dots are the lattice of the mark, fading out below the text. */
 .hero {
   position: relative;

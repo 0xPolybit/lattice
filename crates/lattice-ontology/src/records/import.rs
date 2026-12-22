@@ -10,8 +10,8 @@ use serde::Deserializer as _;
 use serde_json::Value;
 use time::OffsetDateTime;
 
-use super::{RecordError, RecordEvent, RecordOperation, StoreError};
-use crate::query::{self, AttributeInfo, RelationInfo};
+use super::{ImportWriter, RecordError, RecordEvent, RecordOperation, StoreError};
+use crate::query::{self, AttributeInfo, ClassInfo, RelationInfo};
 use crate::schema::Schema;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -34,9 +34,9 @@ pub(crate) struct ImportReport {
     pub warnings: Vec<String>,
 }
 
+/// What reading an input file found besides its rows.
 #[derive(Debug)]
 pub(crate) struct ParsedImport {
-    pub rows: Vec<ImportRow>,
     pub terminal_error: Option<RecordError>,
     pub warnings: BTreeSet<String>,
 }
@@ -97,16 +97,33 @@ pub(crate) fn import_file(
     mappings: &BTreeMap<String, String>,
     mode: ImportMode,
 ) -> Result<ImportReport, StoreError> {
-    let members = members(schema, class_name).map_err(StoreError::Invalid)?;
+    let class = importable_class(schema, class_name).map_err(StoreError::Invalid)?;
+    let members = members(&class);
     validate_mappings(mappings, &members).map_err(StoreError::Invalid)?;
 
     let format = file_path
         .extension()
         .and_then(|extension| extension.to_str())
         .map(str::to_ascii_lowercase);
+    let mut writer = ImportWriter::new(project_dir, schema, &class, mode);
+    let mut add_row = |row| writer.push(row);
     let parsed = match format.as_deref() {
-        Some("csv") => parse_csv(file_path, class_name, id_column, mappings, &members)?,
-        Some("json") => parse_json(file_path, class_name, id_column, mappings, &members)?,
+        Some("csv") => parse_csv(
+            file_path,
+            class_name,
+            id_column,
+            mappings,
+            &members,
+            &mut add_row,
+        )?,
+        Some("json") => parse_json(
+            file_path,
+            class_name,
+            id_column,
+            mappings,
+            &members,
+            &mut add_row,
+        )?,
         _ => {
             return Err(StoreError::Invalid(RecordError::at(
                 0,
@@ -115,18 +132,14 @@ pub(crate) fn import_file(
         }
     };
 
-    finish_import(project_dir, schema, class_name, parsed, mode)
+    finish_import(writer, parsed)
 }
 
 fn finish_import(
-    project_dir: &Path,
-    schema: &Schema,
-    class_name: &str,
+    writer: ImportWriter<'_>,
     parsed: ParsedImport,
-    mode: ImportMode,
 ) -> Result<ImportReport, StoreError> {
     let ParsedImport {
-        rows,
         terminal_error,
         warnings,
     } = parsed;
@@ -142,7 +155,7 @@ fn finish_import(
         });
     }
 
-    let appended = super::append_import_rows(project_dir, schema, class_name, rows, mode)?;
+    let appended = writer.publish()?;
     let terminal_error = if appended.stopped_on_error {
         None
     } else {
@@ -156,7 +169,7 @@ fn finish_import(
     })
 }
 
-fn members(schema: &Schema, class_name: &str) -> Result<Members, RecordError> {
+fn importable_class(schema: &Schema, class_name: &str) -> Result<ClassInfo, RecordError> {
     let class = query::class(schema, class_name).map_err(|error| {
         let help = error
             .help()
@@ -169,20 +182,26 @@ fn members(schema: &Schema, class_name: &str) -> Result<Members, RecordError> {
             format!("cannot import records into abstract class '{class_name}'"),
         ));
     }
+    Ok(class)
+}
+
+fn members(class: &ClassInfo) -> Members {
     let mut attributes = BTreeMap::new();
-    for attribute in class.attributes {
+    for attribute in &class.attributes {
         attributes
             .entry(attribute.name.clone())
-            .or_insert(attribute);
+            .or_insert_with(|| attribute.clone());
     }
     let mut relations = BTreeMap::new();
-    for relation in class.relations {
-        relations.entry(relation.name.clone()).or_insert(relation);
+    for relation in &class.relations {
+        relations
+            .entry(relation.name.clone())
+            .or_insert_with(|| relation.clone());
     }
-    Ok(Members {
+    Members {
         attributes,
         relations,
-    })
+    }
 }
 
 fn validate_mappings(
@@ -219,6 +238,7 @@ fn parse_csv(
     id_column: &str,
     mappings: &BTreeMap<String, String>,
     members: &Members,
+    add_row: &mut dyn FnMut(ImportRow),
 ) -> Result<ParsedImport, StoreError> {
     let mut file = File::open(path).map_err(|error| {
         StoreError::Io(RecordError::io(
@@ -242,7 +262,6 @@ fn parse_csv(
     if quote_issue.is_some_and(|issue| issue.prefix_bytes == 0) {
         let issue = quote_issue.expect("the issue was checked above");
         return Ok(ParsedImport {
-            rows: Vec::new(),
             terminal_error: Some(RecordError::at(0, csv_issue_message(issue.kind, true))),
             warnings: BTreeSet::new(),
         });
@@ -272,7 +291,6 @@ fn parse_csv(
         Ok(headers) => headers.clone(),
         Err(error) => {
             return Ok(ParsedImport {
-                rows: Vec::new(),
                 terminal_error: Some(csv_error(1, error)),
                 warnings: BTreeSet::new(),
             })
@@ -297,7 +315,6 @@ fn parse_csv(
         .find(|header| header.is_empty() || !seen.insert((*header).clone()))
     {
         return Ok(ParsedImport {
-            rows: Vec::new(),
             terminal_error: Some(RecordError::at(
                 0,
                 if duplicate.is_empty() {
@@ -311,7 +328,6 @@ fn parse_csv(
     }
     if !seen.contains(id_column) {
         return Ok(ParsedImport {
-            rows: Vec::new(),
             terminal_error: Some(RecordError::at(
                 0,
                 format!("CSV is missing id column '{id_column}'"),
@@ -321,7 +337,6 @@ fn parse_csv(
     }
     if let Some(source) = mappings.keys().find(|source| !seen.contains(*source)) {
         return Ok(ParsedImport {
-            rows: Vec::new(),
             terminal_error: Some(RecordError::at(
                 0,
                 format!("CSV is missing mapped input column '{source}'"),
@@ -336,13 +351,11 @@ fn parse_csv(
         members,
     ) {
         return Ok(ParsedImport {
-            rows: Vec::new(),
             terminal_error: Some(RecordError::at(0, message)),
             warnings: BTreeSet::new(),
         });
     }
 
-    let mut rows = Vec::new();
     let mut terminal_error = None;
     let mut warnings = BTreeSet::new();
     let context = EventContext {
@@ -376,7 +389,7 @@ fn parse_csv(
                 )
             })
             .collect();
-        rows.push(ImportRow {
+        add_row(ImportRow {
             number,
             result: make_events(fields, number, &context, &mut warnings, false),
         });
@@ -390,7 +403,6 @@ fn parse_csv(
         }
     }
     Ok(ParsedImport {
-        rows,
         terminal_error,
         warnings,
     })
@@ -553,6 +565,7 @@ fn parse_json(
     id_column: &str,
     mappings: &BTreeMap<String, String>,
     members: &Members,
+    add_row: &mut dyn FnMut(ImportRow),
 ) -> Result<ParsedImport, StoreError> {
     let file = File::open(path).map_err(|error| {
         StoreError::Io(RecordError::io(
@@ -573,26 +586,7 @@ fn parse_json(
     if has_bom {
         input.consume(3);
     }
-    let mut values = Vec::new();
-    let mut deserializer = serde_json::Deserializer::from_reader(input);
-    let parsed = deserializer.deserialize_seq(JsonArrayCollector {
-        values: &mut values,
-    });
-    let terminal_error = match parsed {
-        Err(error) => Some(json_error(values.len() + 1, "invalid JSON array", error)),
-        Ok(()) => deserializer
-            .end()
-            .err()
-            .map(|error| json_error(values.len() + 1, "unexpected text after JSON array", error)),
-    };
-
     let mut json_columns = BTreeSet::new();
-    for item in &values {
-        if let JsonImportItem::Object(fields) = item {
-            json_columns.extend(fields.iter().map(|(name, _)| name.clone()));
-        }
-    }
-
     let mut warnings = BTreeSet::new();
     let context = EventContext {
         path,
@@ -601,29 +595,37 @@ fn parse_json(
         mappings,
         members,
     };
-    let rows = values
-        .into_iter()
-        .enumerate()
-        .map(|(index, value)| {
-            let number = index + 1;
-            let fields = match value {
-                JsonImportItem::Object(fields) => fields
-                    .into_iter()
-                    .map(|(name, value)| (name, Cell::Json(value)))
-                    .collect(),
-                JsonImportItem::NonObject => {
-                    return ImportRow {
-                        number,
-                        result: Err("each JSON array item must be an object".to_string()),
+    let mut number = 0;
+    let mut add_item = |item| {
+        number += 1;
+        let result = match item {
+            JsonImportItem::Object(fields) => {
+                for (name, _) in &fields {
+                    if !json_columns.contains(name) {
+                        json_columns.insert(name.clone());
                     }
                 }
-            };
-            ImportRow {
-                number,
-                result: make_events(fields, number, &context, &mut warnings, true),
+                let fields = fields
+                    .into_iter()
+                    .map(|(name, value)| (name, Cell::Json(value)))
+                    .collect();
+                make_events(fields, number, &context, &mut warnings, true)
             }
-        })
-        .collect();
+            JsonImportItem::NonObject => Err("each JSON array item must be an object".to_string()),
+        };
+        add_row(ImportRow { number, result });
+    };
+    let mut deserializer = serde_json::Deserializer::from_reader(input);
+    let parsed = deserializer.deserialize_seq(JsonArrayReader {
+        add_item: &mut add_item,
+    });
+    let terminal_error = match parsed {
+        Err(error) => Some(json_error(number + 1, "invalid JSON array", error)),
+        Ok(()) => deserializer
+            .end()
+            .err()
+            .map(|error| json_error(number + 1, "unexpected text after JSON array", error)),
+    };
     let terminal_error = match terminal_error {
         Some(error) => Some(error),
         None => mappings
@@ -637,7 +639,6 @@ fn parse_json(
             }),
     };
     Ok(ParsedImport {
-        rows,
         terminal_error,
         warnings,
     })
@@ -652,11 +653,11 @@ fn json_error(row: usize, context: &str, error: serde_json::Error) -> RecordErro
     }
 }
 
-struct JsonArrayCollector<'a> {
-    values: &'a mut Vec<JsonImportItem>,
+struct JsonArrayReader<'a> {
+    add_item: &'a mut dyn FnMut(JsonImportItem),
 }
 
-impl<'de> Visitor<'de> for JsonArrayCollector<'_> {
+impl<'de> Visitor<'de> for JsonArrayReader<'_> {
     type Value = ();
 
     fn expecting(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -670,9 +671,9 @@ impl<'de> Visitor<'de> for JsonArrayCollector<'_> {
         while let Some(raw) = sequence.next_element::<Box<serde_json::value::RawValue>>()? {
             if raw.get().trim_start().starts_with('{') {
                 let object = parse_json_object(raw.get(), 0).map_err(A::Error::custom)?;
-                self.values.push(JsonImportItem::Object(object.0));
+                (self.add_item)(JsonImportItem::Object(object.0));
             } else {
-                self.values.push(JsonImportItem::NonObject);
+                (self.add_item)(JsonImportItem::NonObject);
             }
         }
         Ok(())
@@ -995,6 +996,52 @@ mod tests {
     }
 
     #[test]
+    fn imported_unique_values_follow_the_declaration_a_class_uses() {
+        let (schema, report) = load_text(
+            "name: import-unique\nversion: 0.1.0\nclasses:\n  Person:\n    attributes:\n      \
+             code: {type: string, unique: true}\n      badge: {type: integer, unique: true}\n  \
+             Guest:\n    is_a: Person\n    attributes:\n      code: {type: string}\n",
+        );
+        assert!(!report.has_errors(), "{}", crate::report::summary(&report));
+        let schema = schema.unwrap();
+        let root = empty_path("unique-declarations");
+        std::fs::create_dir_all(root.join("data")).unwrap();
+        std::fs::write(
+            root.join("data/guest.jsonl"),
+            "{\"op\":\"put\",\"class\":\"Guest\",\"id\":\"g-1\",\"attrs\":{\"code\":\"a\",\"badge\":7},\
+             \"at\":\"2026-11-28T09:00:00Z\"}\n",
+        )
+        .unwrap();
+        let rows = root.join("people.csv");
+        std::fs::write(
+            &rows,
+            "id,code,badge\np-1,a,1\np-2,a,2\np-3,b,7.0\np-4,c,1\n",
+        )
+        .unwrap();
+
+        let report = import_file(
+            &root,
+            &schema,
+            &rows,
+            "Person",
+            "id",
+            &BTreeMap::new(),
+            ImportMode::Skip,
+        )
+        .unwrap();
+
+        // Guest declares its own `code`, so its value does not block p-1. It inherits `badge`.
+        assert_eq!(report.imported_rows, 1);
+        let failed: Vec<_> = report
+            .row_errors
+            .iter()
+            .map(|(row, message)| (*row, message.split('\'').nth(1).unwrap()))
+            .collect();
+        assert_eq!(failed, [(2, "code"), (3, "badge"), (4, "badge")]);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
     fn csv_rows_use_schema_types_maps_relations_and_source_rows() {
         let schema = schema();
         let path = empty_path("rows.csv");
@@ -1003,10 +1050,19 @@ mod tests {
             "email,full_name,unknown\nada@example.org,Ada,ignored\n",
         )
         .unwrap();
-        let members = members(&schema, "Customer").unwrap();
+        let members = members(&importable_class(&schema, "Customer").unwrap());
+        let mut rows = Vec::new();
         let mappings = BTreeMap::from([("full_name".to_string(), "name".to_string())]);
-        let parsed = parse_csv(&path, "Customer", "email", &mappings, &members).unwrap();
-        let events = parsed.rows[0].result.as_ref().unwrap();
+        let parsed = parse_csv(
+            &path,
+            "Customer",
+            "email",
+            &mappings,
+            &members,
+            &mut |row| rows.push(row),
+        )
+        .unwrap();
+        let events = rows[0].result.as_ref().unwrap();
         assert_eq!(events.len(), 1);
         assert_eq!(events[0].id, "ada@example.org");
         let expected_source = format!("import:{}#row=1", path.display());
@@ -1038,12 +1094,21 @@ mod tests {
             r#"[{"id":"sku-1","sku":"sku-1","price":12.50},{"id":,"sku":"sku-2"}]"#,
         )
         .unwrap();
-        let members = members(&schema, "Product").unwrap();
-        let parsed = parse_json(&path, "Product", "id", &BTreeMap::new(), &members).unwrap();
-        assert_eq!(parsed.rows.len(), 1);
-        assert!(parsed.rows[0].result.is_ok());
+        let members = members(&importable_class(&schema, "Product").unwrap());
+        let mut rows = Vec::new();
+        let parsed = parse_json(
+            &path,
+            "Product",
+            "id",
+            &BTreeMap::new(),
+            &members,
+            &mut |row| rows.push(row),
+        )
+        .unwrap();
+        assert_eq!(rows.len(), 1);
+        assert!(rows[0].result.is_ok());
         assert!(parsed.terminal_error.is_some());
-        let events = parsed.rows[0].result.as_ref().unwrap();
+        let events = rows[0].result.as_ref().unwrap();
         assert_eq!(events[0].id, "sku-1");
         assert!(matches!(
             &events[0].op,
@@ -1055,7 +1120,7 @@ mod tests {
     #[test]
     fn csv_many_attributes_and_relations_require_json_arrays() {
         let schema = schema();
-        let members = members(&schema, "Order").unwrap();
+        let members = members(&importable_class(&schema, "Order").unwrap());
         let attribute = AttributeInfo {
             name: "tags".to_string(),
             owner: "Order".to_string(),
@@ -1108,22 +1173,22 @@ mod tests {
             valid_from: None,
             valid_to: None,
         };
+        let class = importable_class(&schema, "Customer").unwrap();
+        let mut writer = ImportWriter::new(&path, &schema, &class, ImportMode::Skip);
+        writer.push(ImportRow {
+            number: 1,
+            result: Err("invalid earlier row".to_string()),
+        });
+        writer.push(ImportRow {
+            number: 2,
+            result: Ok(vec![event]),
+        });
         let parsed = ParsedImport {
-            rows: vec![
-                ImportRow {
-                    number: 1,
-                    result: Err("invalid earlier row".to_string()),
-                },
-                ImportRow {
-                    number: 2,
-                    result: Ok(vec![event]),
-                },
-            ],
             terminal_error: Some(RecordError::io(3, "injected mid-read failure")),
             warnings: BTreeSet::new(),
         };
 
-        let report = finish_import(&path, &schema, "Customer", parsed, ImportMode::Fail).unwrap();
+        let report = finish_import(writer, parsed).unwrap();
         assert_eq!(report.imported_rows, 0);
         assert!(report.row_errors.is_empty());
         assert_eq!(

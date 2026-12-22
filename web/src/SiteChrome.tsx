@@ -24,6 +24,7 @@ export function SiteHeader({ onHome = false, children }: { onHome?: boolean; chi
         <a href={section("demo")}>Demo</a>
         <a href={section("workflow")}>How it works</a>
         <a href={section("ontology")}>What is an ontology?</a>
+        <a href={section("performance")}>Benchmarks</a>
         <a href={docHref("README")}>Docs</a>
       </nav>
       <div className="header-end">
