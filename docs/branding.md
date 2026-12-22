@@ -28,23 +28,26 @@ In running text, write the product name as **Lattice**. In the repository slug a
 
 ## Colour
 
-| Role | Colour | Use |
-|---|---|---|
-| Midnight | #0D1117 | Main dark surface; GitHub Dark canvas |
-| Slate | #182437 | Raised code and navigation surfaces |
-| Paper | #F4F6F8 | Main text on dark surfaces |
-| Ink | #172235 | Text and mark on light surfaces |
-| Muted | #AAB5C3 | Supporting text, while keeping readable contrast |
-| Rose | #F09ABD | Primary action and the mark's center node |
-| White | #FFFFFF | Light surface and high-contrast text |
+The site, the docs, and the explorer share the variables in [tokens.css](../web/src/tokens.css) and follow the reader's light or dark setting.
 
-Rose is the single accent. Keep it to the primary action and a small number of meaningful states. Do not use it for long passages of text.
+| Variable | Light | Dark | Use |
+|---|---|---|---|
+| `--bg` | #F4F6F8 | #0D1117 | Page |
+| `--panel` | #FFFFFF | #141B26 | Cards and side panes |
+| `--text` | #172235 | #F4F6F8 | Text |
+| `--muted` | #55637A | #AAB5C3 | Supporting text |
+| `--line` | #DCE2E9 | #273245 | Borders |
+| `--hover` | #E9EDF2 | #202E42 | Hover and selection |
+| `--accent` | #8F3158 | #F09ABD | Rose: links, primary action, current page |
+| `--pass`, `--fail` | #0B6B3A, #A3213A | #6FD39B, #FF8FA3 | Results, always with words |
+
+Rose is the single accent. Do not use it for long passages of text. Code blocks stay dark in both themes. The explorer's graph has its own class colours, chosen to stay apart under common colour blindness, and labels every node.
 
 ## Type
 
-Use Geist Sans for headings and body copy. Use Geist Mono only for code, commands, and file formats. Load the Geist font files locally through the npm package so the site does not depend on a third-party font request at runtime.
+The site and docs use Geist Sans for headings and body copy and Geist Mono for code, commands, and file formats, loaded from the npm package so there is no third-party font request. The explorer built into the CLI uses system fonts, because the Geist licence is not on the [ADR-013](14-decisions.md) list.
 
-Use sentence case. Prefer short, concrete labels such as “Read the schema”, “Check the design”, and “Export the model”. Avoid claims about speed, scale, enterprise readiness, or AI capabilities unless the implementation proves them.
+Use sentence case. Prefer short, concrete labels such as “Read the schema” and “Check the design”. Avoid claims about speed, scale, enterprise readiness, or AI capabilities unless the implementation proves them.
 
 ## Voice
 
@@ -56,7 +59,4 @@ Use sentence case. Prefer short, concrete labels such as “Read the schema”, 
 
 ## Website direction
 
-The website uses one recurring visual idea: a domain model as a lattice of connected nodes. The mark, a large graph motif, and the example schema preview all use that same geometry. The site uses a midnight ground, Geist, and rose only for the central node and primary action.
-
-The main interaction is an export preview that switches among real checked-in output formats. Its snippets come from the shop example and golden exports; it demonstrates the existing tool and does not run a browser-side ontology compiler.
-
+The home page shows the product: the tagline and the ontology definition, then the real explorer running on the shop example, then how it works, what an ontology is, and how to install. The demo marks a shipped order as pending and shows the competency questions failing. It reads a snapshot, not a browser-side compiler.

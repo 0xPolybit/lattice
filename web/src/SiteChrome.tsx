@@ -1,4 +1,4 @@
-import latticeMark from "../../assets/brand/lattice-mark-github-dark.svg";
+import latticeMark from "../../assets/brand/lattice-mark.svg";
 import { base, docHref, github } from "./docs";
 
 export function SiteHeader({ onHome = false }: { onHome?: boolean }) {
@@ -12,7 +12,7 @@ export function SiteHeader({ onHome = false }: { onHome?: boolean }) {
       <nav aria-label="Main navigation" className="main-nav">
         <a href={section("demo")}>Demo</a>
         <a href={section("workflow")}>How it works</a>
-        <a href={section("audience")}>Who it&apos;s for</a>
+        <a href={section("ontology")}>What is an ontology?</a>
         <a href={docHref("README")}>Docs</a>
       </nav>
       <a className="header-action" href={github} rel="noreferrer" target="_blank">

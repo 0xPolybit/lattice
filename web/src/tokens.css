@@ -1,0 +1,35 @@
+/* The colours of the site, the docs, and the explorer, in both themes. See docs/branding.md. */
+:root {
+  color-scheme: light dark;
+  --bg: #f4f6f8;
+  --panel: #ffffff;
+  --text: #172235;
+  --muted: #55637a;
+  --line: #dce2e9;
+  --hover: #e9edf2;
+  --accent: #8f3158;
+  --on-accent: #ffffff;
+  --pass: #0b6b3a;
+  --fail: #a3213a;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0d1117;
+    --panel: #141b26;
+    --text: #f4f6f8;
+    --muted: #aab5c3;
+    --line: #273245;
+    --hover: #202e42;
+    --accent: #f09abd;
+    --on-accent: #172235;
+    --pass: #6fd39b;
+    --fail: #ff8fa3;
+  }
+
+  /* The dark mark, turned light; the rose centre keeps its hue. */
+  .brand img,
+  .brand-mark {
+    filter: invert(1) hue-rotate(180deg);
+  }
+}

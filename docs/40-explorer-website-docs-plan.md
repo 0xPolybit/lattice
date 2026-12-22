@@ -1,6 +1,6 @@
 # 40 · Explorer, website, and docs plan
 
-> **Status:** proposal (2026-12-22). The demo fix and the ontology wording are merged (PR #23). The explorer and docs are done on this branch. The website redesign is not started.
+> **Status:** proposal (2026-12-22). The demo fix and the ontology wording are merged (PR #23). The explorer, docs, and website are done on this branch. The release and the GitHub description and topic are not.
 
 Four parts: say "ontology" where people first meet the project, add a local web interface for looking at an ontology and its records, redesign the docs, and redesign the website around the new interface. Each checkbox group is one or more commits on this branch.
 
@@ -94,11 +94,11 @@ What is wrong today: guides open with internal notes such as "blueprint only" on
 
 ## 5. Website
 
-- [ ] **Lead with the product.** The hero keeps the tagline, adds the ontology sentence, and shows the Explorer instead of a block of YAML.
-- [ ] **A live demo.** Run the real Explorer page over a snapshot of the shop example, exported from the same API. Keep the "mark a shipped order as pending" story and show the question failing inside it. This replaces the current text replay.
-- [ ] **One design system.** The site, docs, and Explorer share colours, type, spacing, and components. Update the brand guide, whose website section describes an export preview that no longer exists.
-- [ ] **Fewer, less uniform sections:** hero, demo, how it works, what an ontology is, install.
-- [ ] **Check it.** View every page at phone and desktop widths, in both themes, with a keyboard, and measure text contrast. The unreadable demo card shows why a successful build is not enough.
+- [x] **Lead with the product.** The hero keeps the tagline, adds the ontology sentence, and shows the Explorer instead of a block of YAML. The live demo sits directly under the hero, so it is the Explorer shown there.
+- [x] **A live demo.** Run the real Explorer page over a snapshot of the shop example, exported from the same API. Keep the "mark a shipped order as pending" story and show the question failing inside it. This replaces the current text replay.
+- [x] **One design system.** The site, docs, and Explorer share colours, type, spacing, and components. Update the brand guide, whose website section describes an export preview that no longer exists.
+- [x] **Fewer, less uniform sections:** hero, demo, how it works, what an ontology is, install.
+- [x] **Check it.** View every page at phone and desktop widths, in both themes, with a keyboard, and measure text contrast. The unreadable demo card shows why a successful build is not enough.
 
 ## Order
 

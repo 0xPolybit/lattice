@@ -9,8 +9,18 @@ const PAGES = ["Explorer", "Ontology", "Questions", "Checks"] as const;
 // Chosen to stay apart under common colour blindness. Every mark also has a text label.
 const PALETTE = ["#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4", "#008300", "#4a3aa7", "#e34948"];
 
-export default function App({ api }: { api: Api }) {
-  const [page, setPage] = useState<(typeof PAGES)[number]>("Explorer");
+/** `start` and `embedded` are for a host page, which has its own `main` element. */
+export default function App({
+  api,
+  start = "Explorer",
+  embedded = false,
+}: {
+  api: Api;
+  start?: (typeof PAGES)[number];
+  embedded?: boolean;
+}) {
+  const Content = embedded ? "div" : "main";
+  const [page, setPage] = useState(start);
   const [project, setProject] = useState<Project | null>(null);
   const [version, setVersion] = useState(0);
   const [target, setTarget] = useState<Key | null>(null);
@@ -64,7 +74,7 @@ export default function App({ api }: { api: Api }) {
         </button>
         <p className="muted">Read-only. Change the files to change the data.</p>
       </nav>
-      <main>
+      <Content className="content">
         {error ? (
           <p className="banner" role="alert">
             {error}
@@ -87,7 +97,7 @@ export default function App({ api }: { api: Api }) {
         ) : (
           <ChecksPage api={api} open={open} version={version} />
         )}
-      </main>
+      </Content>
     </div>
   );
 }
