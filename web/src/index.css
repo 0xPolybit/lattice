@@ -88,6 +88,7 @@ p {
   border: 1px solid var(--slate-raised);
   border-radius: 0.75rem;
   background: var(--slate);
+  color: var(--paper);
 }
 
 .demo-result > div + div {

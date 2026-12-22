@@ -2,7 +2,8 @@
   <img src="assets/brand/lattice-mark-github-dark.svg" width="64" alt="Lattice mark" />
   <h1>Lattice</h1>
   <p><strong>Tests for what your data means.</strong></p>
-  <p>Write down what your business data means, check every record against it, and catch wrong answers before they ship.</p>
+  <p>Lattice is an open-source ontology toolkit. An ontology is a written definition of the things your business deals with,<br />such as customers, orders, and products, and how they relate.</p>
+  <p>Write yours in YAML, check every record against it, and catch wrong answers before they ship.</p>
   <p>
     <a href="https://github.com/0xPolybit/lattice/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/0xPolybit/lattice/actions/workflows/ci.yml/badge.svg?branch=main" /></a>
     <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/github/license/0xPolybit/lattice" /></a>
@@ -33,7 +34,7 @@ Engineers and data teams who keep their work in Git and CI, especially teams con
 - **Reuse and share** definitions through locked local paths, Git revisions, and installed Python or npm packages.
 - **Export** to OWL/Turtle, SHACL, JSON Schema, LinkML, Python dataclasses, TypeScript interfaces, and Markdown.
 
-The core is written in Rust and provides a command-line interface and Rust, Python, and Node APIs. In Lattice's docs, a written definition of a domain is called an *ontology*.
+The core is written in Rust and provides a command-line interface and Rust, Python, and Node APIs.
 
 ## Installation
 

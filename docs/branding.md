@@ -4,7 +4,9 @@
 
 Lattice is a Rust-first toolkit for designing and checking ontology schemas in YAML, then exporting them to formats and language types that other tools can use. The brand should feel precise and open: a developer tool with a clear model, not an AI service.
 
-**Short description:** Ontology design in plain YAML.
+**Short description:** An open-source ontology toolkit: tests for what your data means.
+
+**Tagline:** Tests for what your data means. Name the category, ontology, directly below it and define it with an example such as customers, orders, and products.
 
 **Product line:** Define a domain schema once. Check it with the Rust core, then export OWL, SHACL, JSON Schema, Python, TypeScript, or Markdown.
 
