@@ -118,4 +118,4 @@ You now have a shop with a written definition, records checked against it, and a
 
 - [Model your own domain](tutorial.md)
 - [Test the answers](testing.md) and [run the checks on pull requests](ci.md)
-- [Open the project in a browser](explorer.md) (from v0.2.0, or a source build)
+- [Open the project in a browser](explorer.md)

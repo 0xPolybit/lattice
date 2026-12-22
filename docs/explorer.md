@@ -1,6 +1,6 @@
 # Explore in a browser
 
-`lattice explore` opens your ontology and records in a browser on your own machine. It is read-only, needs no account or internet connection, and runs until you press Ctrl+C. Until the next release it needs a [source build](install.md#build-from-source).
+`lattice explore` opens your ontology and records in a browser on your own machine. It is read-only, needs no account or internet connection, and runs until you press Ctrl+C.
 
 ```sh
 cd shop
