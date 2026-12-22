@@ -1,6 +1,6 @@
 # 14 · Decisions
 
-> **Status:** blueprint v1.1 · owner decisions applied · 23 decisions, including Phase 0, Phase 03, and Phase 04 implementation decisions
+> **Status:** blueprint v1.1 · owner decisions applied · 24 decisions, including Phase 0, Phase 03, and Phase 04 implementation decisions
 
 **Status key.** *Owner decision* means the project owner agreed to this on 2026-11-28. *Blueprint default* means this is the blueprint's own choice, which follows from the decisions above it. Blueprint defaults remain open to change through the usual review. *Spike decision* means a Phase 0 test settled it, and the evidence is linked from the ADR. *Implementation decision* records behavior confirmed while bringing the code and blueprint into agreement.
 
@@ -29,6 +29,7 @@
 | ADR-021 | SQLite is an optional, off-by-default derived query accelerator only; JSONL remains authoritative | Implementation decision (owner-directed, 2026-12-17) |
 | ADR-022 | Source plugins are explicit, opt-in, unsandboxed protocol v1 executables; one separate local-wiki reference package | Implementation decision (owner-directed, 2026-12-17) |
 | ADR-023 | SPARQL is an optional, off-by-default local read-only query over the OWL export projection only | Implementation decision (owner-directed, 2026-12-17) |
+| ADR-024 | `lattice explore` is a read-only web page served to this machine only | Implementation decision (owner-directed, 2026-12-22) |
 
 ---
 
@@ -299,3 +300,21 @@ Package imports use the list form with `package`, `ecosystem` (`pypi` or `npm`),
 **Acceptance verification.** Feature-on unit and CLI tests cover golden `SELECT` and `ASK` queries over the shop OWL projection (`crates/lattice-ontology/tests/golden/sparql/`), imported local and package term flattening and lock/digest validation matching export, invalid syntax, update/CONSTRUCT/DESCRIBE/SERVICE/FROM/FROM NAMED/LOAD/GRAPH/custom-function refusals with empty stdout and no project writes, oversized query text, row/output limits without partial output, default 5-second timeout on a complex query, deeply nested and long chained queries without a stack overflow, and absence of record data or inferred triples. Feature-off tests cover omission and rejection of the command, and the existing suite/MCP six-tool tests remain unchanged. Checks and results are recorded in [27](27-phase04-sparql-verification.md).
 
 **Revisit and deletion.** If the owner later wants feature-on artifacts, bindings, MCP exposure, configuration, federation, an endpoint, record querying, a reasoner, or CI coverage, that needs a separate decision covering packaging, cross-language parity, network/security, and feature-unification risks. If the optional SPARQL slice goes unused after evaluation, a deletion review removes the feature, optional dependencies, `src/sparql.rs`, CLI subcommand, golden/test files, and docs and records the decision here; default builds remain unchanged.
+
+## ADR-024 · A read-only web explorer on this machine only
+
+**Trigger and owner direction (2026-12-22).** The owner asked for a web interface for looking at an ontology and its records, and agreed that the first version is view-only ([40](40-explorer-website-docs-plan.md)).
+
+**Decision.** `lattice explore` serves an embedded page and a small JSON API over HTTP until the user stops it.
+
+- It listens on `127.0.0.1` only. No option changes the address.
+- It accepts only `GET`, and only when the `Host` header names that address or `localhost` with the right port. It sends no cross-origin headers.
+- Every data request needs a random token made for that run. The token travels in a request header; the page receives it in the URL fragment, which browsers do not send to servers.
+- Every response forbids outside requests with a content security policy, and the page shows record values as text.
+- It writes nothing: no record logs, ontology, lock file, or index.
+
+**Why.** A page is the quickest way to see what a draft produced and why a question fails. This is a command the user starts, not the server that [ADR-008](#adr-008--local-first) rules out: it needs no account and no internet connection, and only this machine can reach it. It is not the graphical editor or hosted service that the [development plan](18-development-plan.md) rules out, because it cannot change anything.
+
+**Alternatives rejected.** *A static HTML export.* It would copy every record into a file and could not page a large project. *A listening address option.* Sharing records over a network would need sign-in and transport security. *An HTTP server dependency.* Serving a few `GET` routes to one local user needs little code.
+
+**Revisit when.** Reviewing drafts in the page is requested. That writes, so it needs its own decision.
