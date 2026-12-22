@@ -325,9 +325,9 @@ function App() {
   return (
     <>
       {slug !== null ? (
-        <LoadBoundary what="This page">
+        <LoadBoundary key={slug} what="This page">
           <Suspense>
-            <DocsPage hash={hash} key={slug} slug={slug} />
+            <DocsPage hash={hash} slug={slug} />
           </Suspense>
         </LoadBoundary>
       ) : (

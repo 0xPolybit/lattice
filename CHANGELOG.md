@@ -8,6 +8,8 @@
 - Add `lattice explore`, a read-only web page over one project that only this machine can reach.
 - Check, query, and import records faster and with less memory.
 - Rust API change for v0.2.0. `Record.attrs` and `Record.relations` now use sorted `Members`. Use `.get("name")` or `.iter()` for reads and `.to_map()` for an owned `BTreeMap`.
+- Polish the website, docs, and explorer: press and touch feedback, 44px touch targets, pinch to zoom, clearer loading, error, and empty states with **Try again**, a status line in the explorer, heading links and better search in the docs, share images, and YAML syntax colours.
+- `query`, `show-record`, and `import` suggest the likely name after a typo, and `lattice --help` groups its commands.
 - Fix `lattice import` rejecting a value as a duplicate because a subclass that redeclares the attribute already uses it. Unique numbers, dates, and timestamps no longer make large imports slow.
 
 ## v0.1.1
