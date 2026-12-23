@@ -4,13 +4,13 @@ Lattice is one command, `lattice`. Install the Windows release, or build from so
 
 ## Windows x64 release
 
-The published v0.2.0 archive installs from PowerShell without a Rust toolchain. For the features in the v0.3.0 guides, [build from source](#build-from-source) while the new archive is being prepared.
+Install the v0.3.0 CLI from PowerShell without a Rust toolchain.
 
 ```powershell
-& ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/0xPolybit/lattice/v0.2.0/scripts/install-windows.ps1'))) -Version v0.2.0
+& ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/0xPolybit/lattice/v0.3.0/scripts/install-windows.ps1'))) -Version v0.3.0
 ```
 
-The script downloads the ZIP and its SHA-256 checksum from the [release page](https://github.com/0xPolybit/lattice/releases/tag/v0.2.0), verifies them, copies `lattice.exe` into your local app data, and adds that folder to your user `PATH`. Open a new terminal afterwards.
+The script downloads the ZIP and its SHA-256 checksum from the [release page](https://github.com/0xPolybit/lattice/releases/tag/v0.3.0), verifies them, copies `lattice.exe` into your local app data, and adds that folder to your user `PATH`. Open a new terminal afterwards.
 
 ## Build from source
 

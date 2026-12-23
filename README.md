@@ -38,13 +38,13 @@ The core is written in Rust and provides a command-line interface and Rust, Pyth
 
 ## Installation
 
-**Windows x64** · The prebuilt [v0.2.0 CLI release](https://github.com/0xPolybit/lattice/releases/tag/v0.2.0) installs from PowerShell without a Rust toolchain. Build from source below to try the v0.3.0 features.
+**Windows x64** · The prebuilt [v0.3.0 CLI release](https://github.com/0xPolybit/lattice/releases/tag/v0.3.0) installs from PowerShell without a Rust toolchain.
 
 ```powershell
-& ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/0xPolybit/lattice/v0.2.0/scripts/install-windows.ps1'))) -Version v0.2.0
+& ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/0xPolybit/lattice/v0.3.0/scripts/install-windows.ps1'))) -Version v0.3.0
 ```
 
-You can also [download the ZIP](https://github.com/0xPolybit/lattice/releases/download/v0.2.0/lattice-windows-x64.zip) and verify its [SHA-256 checksum](https://github.com/0xPolybit/lattice/releases/download/v0.2.0/lattice-windows-x64.zip.sha256).
+You can also [download the ZIP](https://github.com/0xPolybit/lattice/releases/download/v0.3.0/lattice-windows-x64.zip) and verify its [SHA-256 checksum](https://github.com/0xPolybit/lattice/releases/download/v0.3.0/lattice-windows-x64.zip.sha256).
 
 **Source build** · Install the CLI from Git with a current stable Rust toolchain.
 
