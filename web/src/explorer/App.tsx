@@ -153,7 +153,7 @@ export default function App({
               setPreferences(next);
             }} />
           ) : page === "Chat" && editable ? null : (
-            <ChecksPage api={api} open={open} retry={retry} version={version} />
+            <ChecksPage api={api} open={open} project={project} retry={retry} version={version} />
           )}
           </SelectionProvider>
         </Content>

@@ -16,7 +16,7 @@ The command prints an address and opens it. Use `--no-open` to only print it, an
 | Explorer | Records as a graph or a table |
 | Ontology | Classes and their relations, with types, required and unique fields, allowed values, and descriptions |
 | Questions | Each [competency question](testing.md) as pass or fail, with expected and actual rows |
-| Checks | What `lattice check` and `lattice check-data` find, with links to the records named |
+| Checks | What `lattice check` and `lattice check-data` find, with links to the records named, and [probable duplicates](records.md#duplicates) to merge |
 | Chat | Ask an installed assistant about the project or review its suggestions |
 | Settings | Appearance, project configuration, chat defaults, and provider connections |
 

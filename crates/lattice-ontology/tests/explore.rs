@@ -254,6 +254,29 @@ fn answers_match_the_command_line_and_nothing_is_written() {
 }
 
 #[test]
+fn probable_duplicates_are_listed_by_unique_and_by_chosen_attributes() {
+    let explorer = Explorer::start("duplicates");
+    assert_eq!(explorer.json("/api/duplicates")["total"], 0);
+
+    let log = explorer.project.join("data/customer.jsonl");
+    let mut text = std::fs::read_to_string(&log).unwrap();
+    text.push_str(
+        r#"{"op":"put","class":"Customer","id":"cust-dup","attrs":{"name":"ada lovelace","email":"ADA@example.test"},"at":"2026-12-02T00:00:00Z"}"#,
+    );
+    text.push('\n');
+    std::fs::write(&log, text).unwrap();
+
+    for path in ["/api/duplicates", "/api/duplicates?class=Customer&by=name"] {
+        let found = explorer.json(path);
+        assert_eq!(found["total"], 1, "{path}: {found}");
+        assert_eq!(
+            found["groups"][0]["records"][1]["id"], "cust-dup",
+            "{found}"
+        );
+    }
+}
+
+#[test]
 fn a_changed_log_is_read_again() {
     let explorer = Explorer::start("reload");
     assert_eq!(explorer.json("/api/records?class=Customer")["total"], 2);

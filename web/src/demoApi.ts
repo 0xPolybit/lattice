@@ -37,6 +37,8 @@ export function demoApi(snapshot: Snapshot): Api {
     if (route === "project") return snapshot.project;
     if (route === "questions") return snapshot.questions;
     if (route === "checks") return snapshot.checks;
+    // The demo cannot merge, so it shows no list of duplicates.
+    if (route === "duplicates") return null;
     if (route === "records") {
       const rows: RecordRow[] = find(params)
         .found.filter((detail) => !params.class || detail.record.class === params.class)

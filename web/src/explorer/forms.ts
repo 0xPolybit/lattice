@@ -236,6 +236,23 @@ export const deleteRecord = (class_: string, id: string): Spec => ({
   changes: () => [{ op: "delete_record", class: class_, id }],
 });
 
+/** With the ids of a group, both ends are chosen from it. Otherwise the other end is typed. */
+export function mergeRecords(api: Api, class_: string, keep: string, ids?: string[]): Spec {
+  const suggest = async () => {
+    const found = await api<{ rows: RecordRow[] }>("records", { class: class_, limit: 200 });
+    return found.rows.map((row) => row.id);
+  };
+  const end = (name: string, label: string): Field =>
+    ids ? select(name, label, ids, true) : text(name, label, { required: true, suggest });
+  return {
+    title: `Merge ${class_} records`,
+    fields: [end("keep", "Keep, with its values"), end("other", "Merge into it and delete")],
+    initial: { keep, other: ids?.find((id) => id !== keep) },
+    changes: ({ keep, other }) =>
+      keep && other ? [{ op: "merge", class: class_, keep: String(keep), other: String(other) }] : [],
+  };
+}
+
 export const addLink = (api: Api, info: ClassInfo, id: string): Spec => ({
   title: `Link ${id}`,
   fields: [

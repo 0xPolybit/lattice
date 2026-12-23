@@ -1,6 +1,6 @@
 import { SelectForChat, useSelection } from "./SelectionChat";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { keyOf, type Api, type Checks, type Design, type Edge, type Key, type Node, type Project, type Questions } from "./api";
+import { keyOf, type Api, type Checks, type Design, type Duplicates, type Params, type Edge, type Key, type Node, type Project, type Questions } from "./api";
 import { ClassDetails, Failure, show } from "./Details";
 import { useEdit } from "./Edit";
 import * as forms from "./forms";
@@ -8,12 +8,12 @@ import Graph from "./Graph";
 import Icon from "./icons";
 import Menu from "./Menu";
 
-function useData<T>(api: Api, route: string, version: number) {
+function useData<T>(api: Api, route: string, version: number, params?: Params) {
   const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState("");
   useEffect(() => {
     let live = true;
-    api<T>(route)
+    api<T>(route, params)
       .then((value) => {
         if (!live) return;
         setData(value);
@@ -23,7 +23,7 @@ function useData<T>(api: Api, route: string, version: number) {
     return () => {
       live = false;
     };
-  }, [api, route, version]);
+  }, [api, route, version, params]);
   return { data, error };
 }
 
@@ -284,11 +284,11 @@ export function ChecksHeading({ retry }: { retry: () => void }) {
 }
 
 /** One kind of check: whether it passed, and what it found. */
-function CheckGroup({ title, failed, children, summary }: { title: string; failed: boolean; summary: string; children?: ReactNode }) {
+function CheckGroup({ title, failed, children, summary, icon }: { title: string; failed: boolean; summary: string; children?: ReactNode; icon?: ReactNode }) {
   return (
     <section className="check-group">
       <h2>
-        <span className={failed ? "result fail" : "result pass"}><Icon name={failed ? "x-circle" : "check-circle"} size={18} /></span>
+        {icon ?? <span className={failed ? "result fail" : "result pass"}><Icon name={failed ? "x-circle" : "check-circle"} size={18} /></span>}
         <span className="grow">{title}</span>
         <span className="muted">{summary}</span>
       </h2>
@@ -297,13 +297,76 @@ function CheckGroup({ title, failed, children, summary }: { title: string; faile
   );
 }
 
+/** Records that probably mean the same thing. They are not errors, so the list only offers a merge. */
+function DuplicatesGroup({
+  api,
+  project,
+  version,
+  open,
+}: {
+  api: Api;
+  project: Project;
+  version: number;
+  open: (key: Key) => void;
+}) {
+  const edit = useEdit();
+  const [by, setBy] = useState("");
+  const params = useMemo(() => {
+    const [class_, attribute] = by.split(".");
+    return { class: class_, by: attribute };
+  }, [by]);
+  const { data, error } = useData<Duplicates | null>(api, "duplicates", version, params);
+  if (error) return <p className="banner">{error}</p>;
+  if (!data) return null;
+  // Unique text is compared already; any other text, such as a name, can be chosen.
+  const others = project.classes.flatMap((info) =>
+    info.attributes.filter((item) => item.type === "string" && !item.unique).map((item) => `${info.name}.${item.name}`),
+  );
+  const { total, groups } = data;
+  return (
+    <CheckGroup failed={false} icon={<span className="result"><Icon name={total ? "copy" : "check-circle"} size={18} /></span>}
+      summary={total ? `${total} to look at` : "None found"} title="Duplicates">
+      <p className="compare">
+        <label htmlFor="compare">Compare</label>
+        <select id="compare" onChange={(event) => setBy(event.target.value)} value={by}>
+          <option value="">Unique fields</option>
+          {others.map((name) => <option key={name}>{name}</option>)}
+        </select>
+      </p>
+      <ul className="cards">
+        {groups.map((group) => (
+          <li key={`${group.class} ${group.attribute} ${group.value}`}>
+            <span className="badge">{group.class}</span>
+            {group.attribute} “{group.value}”
+            <span className="matches">
+              {group.records.map((record) => (
+                <button className="text-button" key={record.id} onClick={() => open(record)} title={record.id} type="button">
+                  {record.id}
+                </button>
+              ))}
+              {edit ? (
+                <button onClick={() => edit(forms.mergeRecords(api, group.class, group.records[0].id, group.records.map((record) => record.id)))} type="button">
+                  Merge…
+                </button>
+              ) : null}
+            </span>
+          </li>
+        ))}
+      </ul>
+      {total > groups.length ? <p className="muted">{total - groups.length} more not shown</p> : null}
+    </CheckGroup>
+  );
+}
+
 export function ChecksPage({
   api,
+  project,
   version,
   open,
   retry,
 }: {
   api: Api;
+  project: Project;
   version: number;
   open: (key: Key) => void;
   retry: () => void;
@@ -359,6 +422,7 @@ export function ChecksPage({
         ))}
       </ul>
       </CheckGroup>
+      <DuplicatesGroup api={api} open={open} project={project} version={version} />
     </div>
   );
 }

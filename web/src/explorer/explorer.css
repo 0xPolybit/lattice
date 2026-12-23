@@ -1073,6 +1073,22 @@
   margin-right: 6px;
 }
 
+.lx .check-group .compare,
+.lx .matches {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+
+.lx .check-group .compare {
+  margin-bottom: 12px;
+}
+
+.lx .matches {
+  margin-top: 6px;
+}
+
 /* Dialogs: a form, then the changed lines */
 .lx dialog {
   color: var(--foreground);

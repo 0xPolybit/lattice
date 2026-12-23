@@ -137,6 +137,9 @@ export function RecordDetails({
               <button onClick={() => edit(forms.addLink(api, info, record.id))} type="button">Add link</button>
             ) : null}
             {edit && info ? (
+              <button onClick={() => edit(forms.mergeRecords(api, record.class, record.id))} type="button">Merge with…</button>
+            ) : null}
+            {edit && info ? (
               <button className="danger" onClick={() => edit(forms.deleteRecord(record.class, record.id))} type="button">Delete</button>
             ) : null}
           </Menu>

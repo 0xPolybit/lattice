@@ -11,8 +11,8 @@ use serde_json::{json, Value};
 use crate::project::Project;
 use crate::query::{self, ClassInfo};
 use crate::records::{
-    check_data, load_project_records, parse_timestamp, query_record, resolve_target, run_suite,
-    Record, Replay, TargetResolution, QUESTION_FILE,
+    check_data, find_duplicates, load_project_records, parse_timestamp, query_record,
+    resolve_target, run_suite, Record, Replay, TargetResolution, QUESTION_FILE,
 };
 use crate::report::summary;
 use crate::schema::Schema;
@@ -21,6 +21,8 @@ use crate::yaml;
 const PAGE_LIMIT: usize = 500;
 /// How many records linked by one relation are sent with a record; the rest are only counted.
 const LINKS_SHOWN: usize = 50;
+/// How many groups of duplicates are sent; the rest are only counted.
+const DUPLICATES_SHOWN: usize = 100;
 
 type Key = (String, String);
 
@@ -131,6 +133,7 @@ impl View {
             },
             "questions" => Some(loaded.questions(&project_dir)?),
             "checks" => Some(loaded.checks()),
+            "duplicates" => Some(loaded.duplicates(param("class"), param("by"))),
             _ => None,
         })
     }
@@ -670,6 +673,51 @@ impl Loaded {
             value["questions"][index]["class"] = class;
         }
         Ok(value)
+    }
+
+    /// Probable duplicates: of one attribute of a class, or else of every unique text attribute.
+    fn duplicates(&self, class: Option<&str>, by: Option<&str>) -> Value {
+        let mut groups = Vec::new();
+        if let Some(schema) = self.project.schema() {
+            let by: Vec<String> = by.iter().map(|name| (*name).to_string()).collect();
+            let classes = match class {
+                Some(class) => vec![class],
+                None => schema
+                    .classes
+                    .iter()
+                    .map(|c| c.name.value.as_str())
+                    .collect(),
+            };
+            for asked in classes {
+                // A class with no unique text attribute has nothing to compare.
+                let found = find_duplicates(schema, &self.records, asked, &by).unwrap_or_default();
+                // Without a class, each subclass is asked about on its own.
+                groups.extend(
+                    found
+                        .into_iter()
+                        .filter(|group| class.is_some() || group.class == asked),
+                );
+            }
+        }
+        let total = groups.len();
+        let shown: Vec<Value> = groups
+            .into_iter()
+            .take(DUPLICATES_SHOWN)
+            .map(|group| {
+                let records: Vec<Value> = group
+                    .ids
+                    .into_iter()
+                    .map(|id| self.node(&(group.class.clone(), id)))
+                    .collect();
+                json!({
+                    "class": group.class,
+                    "attribute": group.attribute,
+                    "value": group.value,
+                    "records": records,
+                })
+            })
+            .collect();
+        json!({ "total": total, "groups": shown })
     }
 
     fn checks(&self) -> Value {
