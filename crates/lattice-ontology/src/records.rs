@@ -5,6 +5,7 @@
 //! timestamp on each event and compares parsed instants for historical reads.
 
 mod check;
+mod duplicates;
 mod import;
 mod index;
 mod members;
@@ -20,6 +21,7 @@ mod view;
 pub(super) const SQLITE_INDEX_FILE: &str = "records-index.sqlite3";
 
 pub(crate) use check::check_data;
+pub(crate) use duplicates::find_duplicates;
 pub(crate) use import::{import_file, ImportMode};
 pub(crate) use index::RecordIndex;
 pub(crate) use members::ClassMembers;

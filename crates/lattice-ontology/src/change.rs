@@ -3,6 +3,7 @@
 //!
 //! A preview builds the new files in memory and checks them. It writes none of them.
 
+mod merge;
 mod rename;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -71,6 +72,12 @@ pub enum Change {
     DeleteRecord {
         class: String,
         id: String,
+    },
+    /// Moves the values and links of `other` to `keep`, then deletes `other`.
+    Merge {
+        class: String,
+        keep: String,
+        other: String,
     },
     Link {
         class: String,
@@ -276,7 +283,7 @@ fn plan(project_dir: &Path, changes: &[Change]) -> Result<Plan, ChangeError> {
         Some(old) => load_project_records(project_dir, old, None).ok(),
         None => None,
     };
-    let logs = append_events(project_dir, schema, &mut records, changes)?;
+    let logs = append_events(project_dir, schema, &mut records, changes, &mut notes)?;
     if let (Some(old), true) = (old_schema, design_changed) {
         check_still_used(old, schema, &records)?;
     }
@@ -554,13 +561,14 @@ fn append_events(
     schema: &Schema,
     records: &mut BTreeMap<String, Replay>,
     changes: &[Change],
+    notes: &mut Vec<String>,
 ) -> Result<BTreeMap<String, (String, String)>, ChangeError> {
     let names = class_log_names(schema).map_err(text_error)?;
     let at = OffsetDateTime::now_utc();
     let mut logs: BTreeMap<String, (String, String)> = BTreeMap::new();
     for (number, change) in changes.iter().enumerate() {
         let error = |message: &str| ChangeError(format!("change {}: {message}", number + 1));
-        let (class, id, operations) = match change {
+        let steps: Vec<merge::Step> = match change {
             Change::PutRecord { class, id, attrs } => {
                 let cleared: Vec<String> = attrs
                     .iter()
@@ -585,9 +593,12 @@ fn append_events(
                         attributes: cleared,
                     });
                 }
-                (class, id, operations)
+                plain(class, id, operations)
             }
-            Change::DeleteRecord { class, id } => (class, id, vec![RecordOperation::Delete]),
+            Change::DeleteRecord { class, id } => plain(class, id, vec![RecordOperation::Delete]),
+            Change::Merge { class, keep, other } => {
+                merge::steps(schema, records, class, keep, other, notes).map_err(|e| error(&e.0))?
+            }
             Change::Link {
                 class,
                 id,
@@ -606,25 +617,34 @@ fn append_events(
                 } else {
                     RecordOperation::Unlink { relation, to }
                 };
-                (class, id, vec![operation])
+                plain(class, id, vec![operation])
             }
             _ => continue,
         };
-        let Some(file) = names.get(class) else {
-            return Err(error(&format!("there is no class named '{class}'")));
-        };
-        if !logs.contains_key(file) {
-            let old = read_optional(&project_dir.join("data").join(file))?.unwrap_or_default();
-            logs.insert(file.clone(), (old.clone(), old));
-        }
-        let (_, new) = logs.get_mut(file).expect("the log was just added");
-        for op in operations {
+        for merge::Step {
+            class,
+            id,
+            op,
+            source,
+        } in steps
+        {
+            let Some(file) = names.get(&class) else {
+                return Err(error(&format!("there is no class named '{class}'")));
+            };
+            if !logs.contains_key(file) {
+                let old = read_optional(&project_dir.join("data").join(file))?.unwrap_or_default();
+                logs.insert(file.clone(), (old.clone(), old));
+            }
+            let (_, new) = logs.get_mut(file).expect("the log was just added");
             let event = RecordEvent {
                 op,
                 class: class.clone(),
-                id: id.clone(),
+                id,
                 at,
-                source: Some("explore".to_string()),
+                source: match change {
+                    Change::Merge { .. } => source,
+                    _ => Some("explore".to_string()),
+                },
                 valid_from: None,
                 valid_to: None,
             };
@@ -635,9 +655,9 @@ fn append_events(
             }
             new.push_str(&line);
             new.push('\n');
-            let members = ClassMembers::new(schema, class).map_err(text_error)?;
+            let members = ClassMembers::new(schema, &class).map_err(text_error)?;
             let state = records
-                .get_mut(class)
+                .get_mut(&class)
                 .ok_or_else(|| error("the class has no records loaded"))?;
             apply_event(&mut state.records, event, &members, new.lines().count());
         }
@@ -651,6 +671,19 @@ fn append_events(
         replay(Cursor::new(new.as_bytes()), class, schema, None).map_err(text_error)?;
     }
     Ok(logs)
+}
+
+/// The operations of a change to one record.
+fn plain(class: &str, id: &str, operations: Vec<RecordOperation>) -> Vec<merge::Step> {
+    operations
+        .into_iter()
+        .map(|op| merge::Step {
+            class: class.to_string(),
+            id: id.to_string(),
+            op,
+            source: None,
+        })
+        .collect()
 }
 
 fn suite(text: Option<&str>) -> Result<Vec<Question>, ChangeError> {

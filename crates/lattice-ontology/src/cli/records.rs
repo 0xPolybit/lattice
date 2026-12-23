@@ -8,6 +8,7 @@ use serde::Deserialize;
 use time::OffsetDateTime;
 
 use super::{read_design, Console};
+use crate::change::{self, Change};
 use crate::records::{
     run_question, Accelerator, QueryOptions, QuestionSuite, RecordErrorKind, RecordEvent,
     RecordOperation, StoreError,
@@ -660,20 +661,8 @@ pub(super) fn forget_from_args(args: &ArgMatches, console: &mut Console<'_>) -> 
         "This permanently removes every operation for '{class}:{id}'."
     ));
     console.say_line(format!("Files to change: data/{log_name}"));
-    if !args.get_flag("yes") {
-        console.say_line("Continue? [y/N]");
-        let mut answer = String::new();
-        match std::io::stdin().read_line(&mut answer) {
-            Ok(_) if matches!(answer.trim().to_ascii_lowercase().as_str(), "y" | "yes") => {}
-            Ok(_) => {
-                console.say_line("Canceled.");
-                return 0;
-            }
-            Err(error) => {
-                console.warn_line(format!("lattice: cannot read confirmation: {error}"));
-                return 2;
-            }
-        }
+    if let Err(code) = confirm(args, console) {
+        return code;
     }
     match crate::records::forget_record(Path::new("."), &schema, &class, &id) {
         Ok(report) => {
@@ -690,6 +679,147 @@ pub(super) fn forget_from_args(args: &ArgMatches, console: &mut Console<'_>) -> 
         Err(StoreError::Io(error)) => {
             console.warn_line(format!("lattice: {error}"));
             2
+        }
+    }
+}
+
+/// Asks before a change unless `--yes` was given. The error is the exit code to stop with.
+fn confirm(args: &ArgMatches, console: &mut Console<'_>) -> Result<(), u8> {
+    if args.get_flag("yes") {
+        return Ok(());
+    }
+    console.say_line("Continue? [y/N]");
+    let mut answer = String::new();
+    match std::io::stdin().read_line(&mut answer) {
+        Ok(_) if matches!(answer.trim().to_ascii_lowercase().as_str(), "y" | "yes") => Ok(()),
+        Ok(_) => {
+            console.say_line("Canceled.");
+            Err(0)
+        }
+        Err(error) => {
+            console.warn_line(format!("lattice: cannot read confirmation: {error}"));
+            Err(2)
+        }
+    }
+}
+
+pub(super) fn duplicates_command() -> Command {
+    Command::new("duplicates")
+        .about("Find records that are probably the same thing")
+        .arg(Arg::new("class").value_name("CLASS").required(true))
+        .arg(
+            Arg::new("by")
+                .long("by")
+                .value_name("ATTRIBUTE")
+                .action(ArgAction::Append)
+                .help("Compare this attribute instead of the unique text ones; may be repeated"),
+        )
+}
+
+pub(super) fn duplicates_from_args(args: &ArgMatches, console: &mut Console<'_>) -> u8 {
+    let class = string_arg(args, "class");
+    let by: Vec<String> = args
+        .get_many::<String>("by")
+        .map(|values| values.cloned().collect())
+        .unwrap_or_default();
+    let schema = match read_design(Path::new("ontology.yaml"), console) {
+        Ok(schema) => schema,
+        Err(code) => return code,
+    };
+    let records = match crate::records::load_snapshot(Path::new("."), &schema, None) {
+        Ok(records) => records,
+        Err(error) => {
+            console.warn_line(format!("lattice: {error}"));
+            return match error.kind {
+                RecordErrorKind::Invalid => 1,
+                RecordErrorKind::Io => 2,
+            };
+        }
+    };
+    let found = match crate::records::find_duplicates(&schema, &records, &class, &by) {
+        Ok(found) => found,
+        Err(error) => {
+            console.warn_line(format!("lattice: {error}"));
+            return 1;
+        }
+    };
+    if found.is_empty() {
+        console.say_line("No duplicates found.");
+        return 0;
+    }
+    for group in &found {
+        console.say_line(format!(
+            "{} {} \"{}\": {}",
+            group.class,
+            group.attribute,
+            group.value.escape_debug(),
+            group.ids.join(", ")
+        ));
+    }
+    console.say_line("To merge two, keeping the first: lattice merge <CLASS> <KEEP_ID> <OTHER_ID>");
+    0
+}
+
+pub(super) fn merge_command() -> Command {
+    Command::new("merge")
+        .about("Merge a duplicate record into another")
+        .arg(Arg::new("class").value_name("CLASS").required(true))
+        .arg(
+            Arg::new("keep")
+                .value_name("KEEP_ID")
+                .help("The record that stays; its values win")
+                .required(true),
+        )
+        .arg(
+            Arg::new("other")
+                .value_name("OTHER_ID")
+                .help("The record that is merged into it and deleted")
+                .required(true),
+        )
+        .arg(
+            Arg::new("yes")
+                .long("yes")
+                .short('y')
+                .action(ArgAction::SetTrue)
+                .help("Skip the interactive confirmation"),
+        )
+}
+
+pub(super) fn merge_from_args(args: &ArgMatches, console: &mut Console<'_>) -> u8 {
+    let changes = [Change::Merge {
+        class: string_arg(args, "class"),
+        keep: string_arg(args, "keep"),
+        other: string_arg(args, "other"),
+    }];
+    let preview = match change::preview(Path::new("."), &changes) {
+        Ok(preview) => preview,
+        Err(error) => {
+            console.warn_line(format!("lattice: {error}"));
+            return 1;
+        }
+    };
+    for note in &preview.notes {
+        console.say_line(note);
+    }
+    for problem in &preview.problems {
+        console.say_line(format!("New problem: {problem}"));
+    }
+    for question in &preview.failing {
+        console.say_line(format!("Question that would fail: {question}"));
+    }
+    let files: Vec<&str> = preview.files.iter().map(|f| f.file.as_str()).collect();
+    console.say_line(format!("Files to change: {}", files.join(", ")));
+    if let Err(code) = confirm(args, console) {
+        return code;
+    }
+    match change::apply(Path::new("."), &changes, &preview.base) {
+        Ok(_) => {
+            console.say_line("Merged.");
+            0
+        }
+        Err(error) => {
+            console.warn_line(format!("lattice: {error}"));
+            1
         }
     }
 }

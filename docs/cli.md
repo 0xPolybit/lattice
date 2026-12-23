@@ -26,6 +26,8 @@ Run commands inside a project folder. `lattice <command> --help` shows every opt
 | `lattice delete <CLASS> <ID>` | Hides a record |
 | `lattice forget <CLASS> <ID> [--yes]` | Removes a record's history |
 | `lattice check-data` | Checks all records |
+| `lattice duplicates <CLASS>` | Finds [probable duplicates](records.md#duplicates) (`--by`) |
+| `lattice merge <CLASS> <KEEP_ID> <OTHER_ID>` | [Merges](records.md#duplicates) one record into another (`--yes`) |
 | `lattice show-record <CLASS> <ID>` | Shows one record (`--as-of`, `--format text\|json`) |
 | `lattice import <FILE> --as <CLASS> --id-column <COL>` | [Imports](import.md) CSV or JSON (`--map`, `--on-error`) |
 | `lattice import --all` | Runs `imports.json` |

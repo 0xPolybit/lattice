@@ -153,6 +153,8 @@ where
         Some(("show-record", sub)) => records::show_record_from_args(sub, console),
         Some(("test", sub)) => records::test_questions(sub, console),
         Some(("forget", sub)) => records::forget_from_args(sub, console),
+        Some(("duplicates", sub)) => records::duplicates_from_args(sub, console),
+        Some(("merge", sub)) => records::merge_from_args(sub, console),
         Some(("ingest", sub)) => ingest_from_args(sub, console),
         Some(("draft", sub)) => draft_from_args(sub, console),
         Some(("review", sub)) => review_from_args(sub, console),
@@ -350,6 +352,8 @@ fn command() -> Command {
                 ),
         )
         .subcommand(records::forget_command())
+        .subcommand(records::duplicates_command())
+        .subcommand(records::merge_command())
         .subcommand(
             Command::new("ingest")
                 .about("Read documents, exports, git revisions, PDF text, or an explicit source plugin into the ingest file")
@@ -528,6 +532,8 @@ const GROUPS: [(&str, &[&str]); 4] = [
             "unlink",
             "delete",
             "forget",
+            "duplicates",
+            "merge",
             "check-data",
             "show-record",
             "import",
