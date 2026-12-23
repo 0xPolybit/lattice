@@ -1,6 +1,12 @@
 # Chat, mentions and selection actions
 
-Planning only · Based on main at 18240cf · 23 December 2026
+Based on main at 18240cf · 23 December 2026
+
+## Implementation progress
+
+The first change includes the centered chat composer, model and effort settings, text attachments, searchable class, enum and record references, and slash actions that fill drafts. Model IDs use a text field. The explorer tests use a stand-in agent to check arguments, resume, attachments and reference resolution. Live model combinations still need trials.
+
+The remaining work includes selection popups with separate sessions, more reference types, richer replies and activity, proposal placement, mobile review, and provider-specific media and plugin support.
 
 A shop owner should be able to select two orders, ask “Why is only one waiting for payment?” and return to the same graph without losing a draft in Chat. The same person can ask Chat to “Add a phone number to @Customer” and review the proposed YAML before saving.
 

@@ -120,15 +120,14 @@ export default function App({
           ) : null}
           {editable && design ? <Suggestions api={api} applied={retry} editor={editor} version={version} /> : null}
           {page === "Explorer" ? <Status api={api} go={setPage} version={version} /> : null}
+          {editable ? <ChatPage api={api} editor={editor} active={page === "Chat"} /> : null}
           {page === "Explorer" ? (
             <Explorer api={api} colorOf={colorOf} project={project} retry={retry} target={target} version={version} />
           ) : page === "Ontology" ? (
             <OntologyPage colorOf={colorOf} design={design} project={project} />
           ) : page === "Questions" ? (
             <QuestionsPage api={api} design={design} open={open} project={project} retry={retry} version={version} />
-          ) : page === "Chat" && editable ? (
-            <ChatPage api={api} editor={editor} />
-          ) : (
+          ) : page === "Chat" && editable ? null : (
             <ChecksPage api={api} open={open} retry={retry} version={version} />
           )}
         </Content>

@@ -758,31 +758,35 @@
 /* Chat: the conversation scrolls between a fixed head and the message box. */
 .lx .chat {
   display: flex;
-  min-height: 0;
   flex: 1;
   flex-direction: column;
+  min-height: 0;
 }
 
 .lx .chat-head {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
-  padding: 8px 12px;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 24px;
   border-bottom: 1px solid var(--border);
 }
 
-.lx .chat-head p {
-  width: 100%;
+.lx .chat-head h1 {
   margin: 0;
-  font-size: 12px;
+  font-size: 1.25rem;
+}
+
+.lx .chat-column {
+  width: min(100% - 32px, 760px);
+  margin-inline: auto;
 }
 
 .lx .chat-log {
   min-height: 160px;
   flex: 1;
   overflow: auto;
-  padding: 8px 12px;
+  padding: 20px 0;
   overflow-wrap: anywhere;
 }
 
@@ -793,18 +797,21 @@
 
 .lx .message {
   max-width: 70ch;
-  margin-bottom: 12px;
+  margin-bottom: 20px;
 }
 
 .lx .message.you {
-  padding: 8px 12px;
-  border-radius: 14px;
+  width: fit-content;
+  margin-left: auto;
+  padding: 10px 14px;
+  border-radius: var(--radius);
   background: var(--secondary);
 }
 
-.lx .message .who {
-  font-size: 12px;
-  font-weight: 600;
+.lx .message .who,
+.lx .chat-activity {
+  color: var(--muted-foreground);
+  font-size: 0.875rem;
 }
 
 .lx .message.error {
@@ -815,15 +822,110 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 8px 12px 12px;
-  border-top: 1px solid var(--border);
+  margin-bottom: 16px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--card);
 }
 
 .lx .chat-form textarea {
   width: 100%;
+  max-height: 10rem;
+  resize: vertical;
+}
+
+.lx .chat-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 8px;
+}
+
+.lx .chat-controls label {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  font-size: 0.875rem;
+}
+
+.lx .chat-controls input:not([hidden]) {
+  width: min(10rem, 100%);
+}
+
+.lx .chat-send {
+  margin-left: auto;
 }
 
 .lx .chat-form .check,
-.lx .chat-form .banner {
+.lx .chat-form .banner,
+.lx .chat-activity p {
   margin: 0;
+}
+
+.lx .chat-files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.lx .chat-files li {
+  display: flex;
+  align-items: start;
+  gap: 4px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.lx .chat-files pre {
+  white-space: pre-wrap;
+}
+
+.lx .chat-context input {
+  width: 100%;
+}
+
+.lx .chat-results,
+.lx .chat-actions ul {
+  list-style: none;
+  padding: 0;
+}
+
+.lx .chat-results {
+  max-height: 45vh;
+  overflow-y: auto;
+}
+
+.lx .chat-results button {
+  width: 100%;
+  text-align: left;
+}
+
+.lx .chat-results small {
+  color: var(--muted-foreground);
+}
+
+.lx .chat-actions {
+  position: relative;
+}
+
+.lx .chat-actions summary {
+  cursor: pointer;
+  padding: 8px;
+}
+
+.lx .chat-actions ul {
+  position: absolute;
+  z-index: 1;
+  bottom: 100%;
+  inset-inline-start: 0;
+  min-width: max-content;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--card);
+  box-shadow: 0 8px 24px #0003;
 }

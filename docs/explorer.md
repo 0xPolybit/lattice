@@ -58,6 +58,12 @@ The agent reads the project through the [Lattice tools](mcp.md#tools). It cannot
 | Codex | The Lattice tools, in a read-only sandbox. It can read other files on your computer |
 | OpenCode | The Lattice tools; every other tool is denied |
 
+Use **Model** to enter a model ID supported by the chosen agent, or leave it blank for the agent default. Claude Code and Codex offer **Effort**. OpenCode takes a provider-specific variant as part of the model ID, such as `provider/model#variant`. Start a new chat before changing these settings.
+
+Type **@** or choose **@ Context** to attach a class, enum, or record. For example, select `Customer / cust-ada` to ask about that person's record. These references supply context, and the agent's Lattice tools can still read the wider project. Use **/ Actions** to fill a draft for a common task such as comparing records.
+
+Attach up to five UTF-8 text, Markdown, YAML, JSON, JSONL, or CSV files totaling 256 KiB. Inspect or remove them before sending. The selected contents go to the agent with the message.
+
 **Stop** ends the agent's answer. **New chat** forgets the conversation in the page; the agent may keep its own history.
 
 ## Privacy

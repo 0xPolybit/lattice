@@ -89,12 +89,13 @@ export type Work = { changes: Change[] } | { proposal: string };
 
 export type Proposal = { id: string; summary: string };
 
-export type Agent = { id: string; name: string; limits: string; consented: boolean };
+export type Agent = { id: string; name: string; limits: string; consented: boolean; efforts: string[] };
 
 export type Chat = {
   /** Changes when a new conversation starts. */
   conversation: number;
   agent: string | null;
+  settings?: { model: string | null; effort: string | null };
   running: boolean;
   entries: { kind: "you" | "text" | "tool" | "error"; text: string }[];
 };

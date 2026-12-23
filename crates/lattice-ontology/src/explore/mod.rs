@@ -273,11 +273,20 @@ impl Server {
 
 impl Server {
     fn send(&self, body: &[u8]) -> Response {
-        let send = match serde_json::from_slice(body) {
+        let send: chat::Send = match serde_json::from_slice(body) {
             Ok(send) => send,
             Err(problem) => return error(&format!("not a message: {problem}")),
         };
-        match self.chat.send(send) {
+        let context = if send.references.is_empty() {
+            None
+        } else {
+            let mut view = self.view.lock().unwrap_or_else(|error| error.into_inner());
+            match view.chat_context(&send.references) {
+                Ok(context) => Some(context),
+                Err(problem) => return error(&problem),
+            }
+        };
+        match self.chat.send(send, context) {
             Ok(()) => json("200 OK", &serde_json::json!({})),
             Err(problem) => error(&problem),
         }

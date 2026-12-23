@@ -452,9 +452,22 @@ fn chat_asks_first_then_runs_the_agent_and_continues_its_session() {
     assert_eq!(status, 400);
     assert!(body.contains("agree first"), "{body}");
 
+    let invalid =
+        r#"{"agent":"claude","message":"Hi","consent":true,"settings":{"effort":"fastest"}}"#;
+    let (status, body) = post(&explorer, "/api/chat/send", own, invalid);
+    assert_eq!(status, 400);
+    assert!(body.contains("effort"), "{body}");
+    let missing = r#"{"agent":"claude","message":"Hi","references":[{"kind":"record","class":"Customer","id":"missing"}]}"#;
+    let (status, body) = post(&explorer, "/api/chat/send", own, missing);
+    assert_eq!(status, 400);
+    assert!(body.contains("no longer available"), "{body}");
+
     let first = chat(
         &explorer,
-        r#"{"agent":"claude","message":"How many classes?","consent":true}"#,
+        r#"{"agent":"claude","message":"How many classes?","consent":true,
+            "settings":{"model":"sonnet","effort":"high"},
+            "references":[{"kind":"class","name":"Customer"}],
+            "attachments":[{"name":"note.txt","text":"sample attachment"}]}"#,
     );
     let entries = serde_json::json!([
         {"kind": "you", "text": "How many classes?"},
@@ -464,13 +477,25 @@ fn chat_asks_first_then_runs_the_agent_and_continues_its_session() {
     assert_eq!(first["entries"], entries);
     let prompt = read("prompt.txt");
     assert!(prompt.contains("propose_changes") && prompt.contains("How many classes?"));
+    assert!(
+        prompt.contains("sample attachment") && prompt.contains("Customer"),
+        "{prompt}"
+    );
     let args = read("args.txt");
+    assert!(
+        args.contains("--model sonnet") && args.contains("--effort high"),
+        "{args}"
+    );
     assert!(args.contains("--strict-mcp-config") && !args.contains("--resume"));
     assert!(!args.contains("How many"), "the prompt is not an argument");
 
     let second = chat(&explorer, r#"{"agent":"claude","message":"And enums?"}"#);
     assert_eq!(second["entries"].as_array().unwrap().len(), 6);
-    assert!(read("args.txt").contains("--resume s-1"));
+    let args = read("args.txt");
+    assert!(
+        args.contains("--resume s-1") && args.contains("--effort high"),
+        "{args}"
+    );
     assert!(!read("prompt.txt").contains("propose_changes"));
 
     assert_eq!(post(&explorer, "/api/chat/new", own, "{}").0, 200);
