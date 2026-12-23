@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
 import lightMark from "../../../assets/brand/lattice-mark-light.svg";
 import mark from "../../../assets/brand/lattice-mark.svg";
-import type { Api, Key, Project } from "./api";
+import type { Api, Design, Editor, Key, Project } from "./api";
 import { Failure } from "./Details";
+import { EditProvider } from "./Edit";
 import Explorer from "./Explorer";
 import { ChecksPage, OntologyPage, QuestionsPage } from "./Pages";
 import Status from "./Status";
@@ -15,10 +16,13 @@ const PALETTE = ["#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4", "#008300
 /** `start` and `embedded` are for a host page, which has its own `main` element. */
 export default function App({
   api,
+  editor,
   start = "Explorer",
   embedded = false,
 }: {
   api: Api;
+  /** Without one, the page only reads. */
+  editor?: Editor;
   start?: (typeof PAGES)[number];
   embedded?: boolean;
 }) {
@@ -28,6 +32,8 @@ export default function App({
   const [version, setVersion] = useState(0);
   const [target, setTarget] = useState<Key | null>(null);
   const [error, setError] = useState("");
+  const [design, setDesign] = useState<Design | null>(null);
+  const editable = editor !== undefined && project?.editable === true;
 
   useEffect(() => {
     api<Project>("project")
@@ -37,6 +43,14 @@ export default function App({
       })
       .catch((reason: Error) => setError(reason.message));
   }, [api, version]);
+
+  useEffect(() => {
+    if (!editable) return;
+    api<Design>("design")
+      .then(setDesign)
+      // The forms need the files; without them the page still shows what it can.
+      .catch((reason: Error) => setError(reason.message));
+  }, [api, editable, version]);
 
   const retry = () => setVersion((old) => old + 1);
 
@@ -63,50 +77,54 @@ export default function App({
 
   return (
     <div className="lx">
-      <nav aria-label="Pages" className="rail">
-        <p className="brand">
-          <picture>
-            <source media="(prefers-color-scheme: dark)" srcSet={lightMark} />
-            <img alt="" height="28" src={mark} width="28" />
-          </picture>
-          Lattice
-        </p>
-        <p className="project-name">{project.name ?? "Unnamed project"}</p>
-        <ul>
-          {PAGES.map((name) => (
-            <li key={name}>
-              <button aria-current={page === name ? "page" : undefined} onClick={() => setPage(name)} type="button">
-                {name}
-              </button>
-            </li>
-          ))}
-        </ul>
-        <button className="refresh" onClick={retry} type="button">
-          Refresh
-        </button>
-        <p className="muted">Read-only. Change the files to change the data.</p>
-      </nav>
-      <Content className="content">
-        {error ? <Failure message={error} retry={retry} /> : null}
-        {project.errors && page !== "Checks" ? (
-          <p className="banner" role="alert">
-            The ontology has errors.{" "}
-            <button className="text-button" onClick={() => setPage("Checks")} type="button">
-              See the checks
-            </button>
+      <EditProvider applied={retry} editor={editable && design ? editor : undefined}>
+        <nav aria-label="Pages" className="rail">
+          <p className="brand">
+            <picture>
+              <source media="(prefers-color-scheme: dark)" srcSet={lightMark} />
+              <img alt="" height="28" src={mark} width="28" />
+            </picture>
+            Lattice
           </p>
-        ) : null}
-        {page === "Explorer" ? <Status api={api} go={setPage} version={version} /> : null}
-        {page === "Explorer" ? (
-          <Explorer api={api} colorOf={colorOf} project={project} retry={retry} target={target} version={version} />
-        ) : page === "Ontology" ? (
-          <OntologyPage colorOf={colorOf} project={project} />
-        ) : page === "Questions" ? (
-          <QuestionsPage api={api} open={open} retry={retry} version={version} />
-        ) : (
-          <ChecksPage api={api} open={open} retry={retry} version={version} />
-        )}
-      </Content>
+          <p className="project-name">{project.name ?? "Unnamed project"}</p>
+          <ul>
+            {PAGES.map((name) => (
+              <li key={name}>
+                <button aria-current={page === name ? "page" : undefined} onClick={() => setPage(name)} type="button">
+                  {name}
+                </button>
+              </li>
+            ))}
+          </ul>
+          <button className="refresh" onClick={retry} type="button">
+            Refresh
+          </button>
+          <p className="muted">
+            {editable ? "Each change is shown before it is saved." : "Read-only. Change the files to change the data."}
+          </p>
+        </nav>
+        <Content className="content">
+          {error ? <Failure message={error} retry={retry} /> : null}
+          {project.errors && page !== "Checks" ? (
+            <p className="banner" role="alert">
+              The ontology has errors.{" "}
+              <button className="text-button" onClick={() => setPage("Checks")} type="button">
+                See the checks
+              </button>
+            </p>
+          ) : null}
+          {page === "Explorer" ? <Status api={api} go={setPage} version={version} /> : null}
+          {page === "Explorer" ? (
+            <Explorer api={api} colorOf={colorOf} project={project} retry={retry} target={target} version={version} />
+          ) : page === "Ontology" ? (
+            <OntologyPage colorOf={colorOf} design={design} project={project} />
+          ) : page === "Questions" ? (
+            <QuestionsPage api={api} design={design} open={open} project={project} retry={retry} version={version} />
+          ) : (
+            <ChecksPage api={api} open={open} retry={retry} version={version} />
+          )}
+        </Content>
+      </EditProvider>
     </div>
   );
 }

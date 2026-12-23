@@ -1,5 +1,7 @@
 /** The routes of `lattice explore`. A host can pass its own `Api`, as the website demo does. */
 
+import { Raw } from "./Edit";
+
 export type Key = { class: string; id: string };
 export type Node = Key & { label: string };
 export type Link = Node & { relation: string };
@@ -47,6 +49,44 @@ export type Project = {
   relations: Record<string, number>;
   records: number;
   links: number;
+  /** Not set in the website demo, which cannot change anything. */
+  editable?: boolean;
+};
+
+export type Entry = Record<string, unknown>;
+
+type Members = Entry & { attributes?: Entry; relations?: Entry };
+
+/** What the files say, without imported classes. */
+export type Design = {
+  ontology: Entry & { classes?: Record<string, Members>; enums?: Record<string, Entry>; imports?: unknown };
+  mappings: { mappings?: unknown } | null;
+  questions: { questions?: unknown[] } | null;
+};
+
+/** One change, in the form `lattice` takes it. */
+export type Change =
+  | { op: "set"; file?: "ontology" | "mappings"; path: string[]; value: unknown }
+  | { op: "remove"; file?: "ontology" | "mappings"; path: string[] }
+  | { op: "put_record"; class: string; id: string; attrs: Entry }
+  | { op: "delete_record"; class: string; id: string }
+  | { op: "link" | "unlink"; class: string; id: string; relation: string; to: string }
+  | { op: "set_question"; number?: number; question: unknown }
+  | { op: "remove_question"; number: number }
+  | { op: "rename"; path: string[]; to: string };
+
+export type Preview = {
+  base: string;
+  files: { file: string; diff: string }[];
+  problems: string[];
+  failing: string[];
+  breaking: string[];
+  notes: string[];
+};
+
+export type Editor = {
+  preview: (changes: Change[]) => Promise<Preview>;
+  apply: (changes: Change[], base: string) => Promise<Preview>;
 };
 
 export type RecordRow = Key & {
@@ -90,6 +130,44 @@ export type Checks = {
 export type Params = Record<string, string | number | string[] | undefined>;
 export type Api = <T>(route: string, params?: Params) => Promise<T>;
 
+const EXPIRED = "This address has expired. Open the one that `lattice explore` printed.";
+
+async function failure(response: Response): Promise<Error> {
+  if (response.status === 401) return new Error(EXPIRED);
+  const body = await response.text();
+  try {
+    return new Error((JSON.parse(body) as { error: string }).error);
+  } catch {
+    // The body is already plain text.
+    return new Error(body);
+  }
+}
+
+/** JSON in which a `Raw` number is written as it was typed. */
+function encode(value: unknown): string {
+  const mark = crypto.randomUUID();
+  return JSON.stringify(value, (_, item: unknown) => (item instanceof Raw ? `${mark}${item.text}` : item)).replace(
+    new RegExp(`"${mark}([^"]*)"`, "g"),
+    "$1",
+  );
+}
+
+export function httpEditor(token: string): Editor {
+  const post = async (route: string, body: unknown) => {
+    const response = await fetch(`/api/${route}`, {
+      method: "POST",
+      headers: { "X-Lattice-Token": token, "Content-Type": "application/json" },
+      body: encode(body),
+    });
+    if (!response.ok) throw await failure(response);
+    return (await response.json()) as Preview;
+  };
+  return {
+    preview: (changes) => post("preview", { changes }),
+    apply: (changes, base) => post("apply", { changes, base }),
+  };
+}
+
 export function httpApi(token: string): Api {
   return async <T>(route: string, params: Params = {}) => {
     const query = new URLSearchParams();
@@ -100,17 +178,7 @@ export function httpApi(token: string): Api {
     }
     const response = await fetch(`/api/${route}?${query}`, { headers: { "X-Lattice-Token": token } });
     if (response.ok) return (await response.json()) as T;
-    if (response.status === 401) {
-      throw new Error("This address has expired. Open the one that `lattice explore` printed.");
-    }
-    const body = await response.text();
-    let message = body;
-    try {
-      message = (JSON.parse(body) as { error: string }).error;
-    } catch {
-      // The body is already plain text.
-    }
-    throw new Error(message);
+    throw await failure(response);
   };
 }
 

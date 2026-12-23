@@ -623,3 +623,103 @@
   content: "";
   vertical-align: middle;
 }
+
+/* Editing: a dialog with a form, then the changed lines. */
+.lx select,
+.lx textarea {
+  max-width: 100%;
+}
+
+.lx textarea {
+  width: 100%;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--card);
+  color: inherit;
+  font: inherit;
+  padding: 5px 10px;
+  resize: vertical;
+}
+
+.lx .actions {
+  flex-wrap: wrap;
+}
+
+.lx dialog.edit {
+  width: min(640px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--background);
+  color: inherit;
+  padding: 20px;
+}
+
+.lx dialog.edit::backdrop {
+  background: rgb(0 0 0 / 0.4);
+}
+
+.lx dialog.edit > h2,
+.lx .form-field {
+  margin-bottom: 12px;
+}
+
+.lx .form-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.lx .form-field input {
+  width: 100%;
+}
+
+.lx .check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.lx dialog.edit > .actions {
+  margin-top: 16px;
+}
+
+.lx button.primary {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font-weight: 600;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .lx button.primary:hover:not(:disabled) {
+    background: var(--primary);
+    filter: brightness(1.08);
+  }
+}
+
+.lx .review section + section {
+  margin-top: 12px;
+}
+
+.lx .diff {
+  overflow: auto;
+  max-height: 40vh;
+  font-size: 12px;
+}
+
+.lx .diff .added {
+  background: color-mix(in srgb, #008300 18%, transparent);
+}
+
+.lx .diff .removed {
+  background: color-mix(in srgb, #e34948 18%, transparent);
+}
+
+@media (pointer: coarse) {
+  .lx textarea {
+    font-size: 16px;
+  }
+}

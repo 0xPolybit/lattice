@@ -16,6 +16,7 @@ use crate::records::{
 };
 use crate::report::summary;
 use crate::schema::Schema;
+use crate::yaml;
 
 const PAGE_LIMIT: usize = 500;
 /// How many records linked by one relation are sent with a record; the rest are only counted.
@@ -83,6 +84,9 @@ impl View {
                 .find(|(key, value)| key == name && !value.is_empty())
                 .map(|(_, value)| value.as_str())
         };
+        if route == "design" {
+            return design(&self.project_dir).map(Some);
+        }
         let number = |name: &str, default: usize| {
             param(name)
                 .and_then(|value| value.parse().ok())
@@ -168,6 +172,53 @@ impl View {
         loaded.index_links();
         self.loaded = Some(loaded);
         Ok(())
+    }
+}
+
+/// What the files say, for the forms that edit them: `ontology.yaml` and `mappings.yaml` as they
+/// are written, without imported classes, and the question file.
+fn design(project_dir: &Path) -> Result<Value, String> {
+    let read = |name: &str| match fs::read_to_string(project_dir.join(name)) {
+        Ok(text) => Ok(Some(text)),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(format!("cannot read {name}: {error}")),
+    };
+    let yaml = |name: &str| {
+        Ok::<_, String>(match read(name)? {
+            Some(text) => yaml::read(&text)
+                .map_err(|error| format!("{name}: {}", error.message))?
+                .as_ref()
+                .map_or(Value::Null, authored),
+            None => Value::Null,
+        })
+    };
+    let questions = read(QUESTION_FILE)?
+        .and_then(|text| serde_json::from_str::<Value>(&text).ok())
+        .unwrap_or(Value::Null);
+    Ok(json!({
+        "ontology": yaml("ontology.yaml")?,
+        "mappings": yaml("mappings.yaml")?,
+        "questions": questions,
+    }))
+}
+
+/// A node of the file as JSON. A word without quotes is a boolean or a number where it reads as one.
+fn authored(node: &yaml::Node) -> Value {
+    match &node.value {
+        yaml::Value::Scalar(scalar) if !scalar.quoted => {
+            serde_json::from_str::<Value>(&scalar.text)
+                .ok()
+                .filter(|value| value.is_boolean() || value.is_number())
+                .unwrap_or_else(|| Value::from(scalar.text.as_str()))
+        }
+        yaml::Value::Scalar(scalar) => Value::from(scalar.text.as_str()),
+        yaml::Value::Seq(items) => items.iter().map(authored).collect(),
+        yaml::Value::Map(entries) => Value::Object(
+            entries
+                .iter()
+                .map(|entry| (entry.key.clone(), authored(&entry.value)))
+                .collect(),
+        ),
     }
 }
 

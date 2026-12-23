@@ -1,5 +1,7 @@
 import { useState } from "react";
-import type { ClassInfo, Detail, Link, Node, Project } from "./api";
+import type { Api, ClassInfo, Design, Detail, Link, Node, Project } from "./api";
+import { Raw, useEdit } from "./Edit";
+import * as forms from "./forms";
 
 export function show(value: unknown): string {
   if (Array.isArray(value)) return value.map(show).join(", ");
@@ -36,12 +38,15 @@ function Links({
   counts,
   colorOf,
   onSelect,
+  onRemove,
 }: {
   direction: "in" | "out";
   links: Link[];
   counts: Record<string, number>;
   colorOf: (name: string) => string;
   onSelect: (node: Node) => void;
+  /** Given for links that can be removed here. */
+  onRemove?: (link: Link) => void;
 }) {
   const relations = [...new Set(links.map((link) => link.relation))];
   return relations.map((relation) => {
@@ -61,6 +66,11 @@ function Links({
                 <span className="grow">{link.label}</span>
                 <span className="muted">{link.class}</span>
               </button>
+              {onRemove ? (
+                <button aria-label={`Remove the link to ${link.label}`} onClick={() => onRemove(link)} type="button">
+                  ×
+                </button>
+              ) : null}
             </li>
           ))}
         </ul>
@@ -71,6 +81,9 @@ function Links({
 }
 
 export function RecordDetails({
+  api,
+  project,
+  past,
   detail,
   info,
   colorOf,
@@ -78,6 +91,10 @@ export function RecordDetails({
   onExpand,
   onHide,
 }: {
+  api: Api;
+  project: Project;
+  /** A record as it was on an earlier date, which cannot be changed. */
+  past: boolean;
   detail: Detail;
   info: ClassInfo | undefined;
   colorOf: (name: string) => string;
@@ -86,6 +103,8 @@ export function RecordDetails({
   onHide: (node: Node) => void;
 }) {
   const [copied, setCopied] = useState("");
+  const editor = useEdit();
+  const edit = past ? null : editor;
   const { record } = detail;
   const node = { class: record.class, id: record.id, label: detail.label };
   const names = Object.keys(record.attrs);
@@ -118,6 +137,21 @@ export function RecordDetails({
           <button onClick={() => onHide(node)} type="button">
             Hide
           </button>
+          {edit && info ? (
+            <>
+              <button onClick={() => edit(forms.recordForm(project, info, (text) => new Raw(text), record))} type="button">
+                Edit
+              </button>
+              {info.relations.length ? (
+                <button onClick={() => edit(forms.addLink(api, info, record.id))} type="button">
+                  Add link
+                </button>
+              ) : null}
+              <button onClick={() => edit(forms.deleteRecord(record.class, record.id))} type="button">
+                Delete
+              </button>
+            </>
+          ) : null}
         </div>
       </div>
       <section>
@@ -145,22 +179,53 @@ export function RecordDetails({
       <section>
         <h3>Relationships</h3>
         {detail.out.length + detail.in.length === 0 ? <p className="muted">No links.</p> : null}
-        <Links colorOf={colorOf} counts={detail.out_counts} direction="out" links={detail.out} onSelect={onSelect} />
+        <Links
+          colorOf={colorOf}
+          counts={detail.out_counts}
+          direction="out"
+          links={detail.out}
+          onRemove={edit ? (link) => edit(forms.unlink(record.class, record.id, link)) : undefined}
+          onSelect={onSelect}
+        />
         <Links colorOf={colorOf} counts={detail.in_counts} direction="in" links={detail.in} onSelect={onSelect} />
       </section>
     </>
   );
 }
 
+function MemberActions({ edit, path }: { edit: () => void; path: string[] }) {
+  const open = useEdit()!;
+  const name = path[path.length - 1];
+  return (
+    <div className="actions">
+      <button aria-label={`Edit ${name}`} onClick={edit} type="button">
+        Edit
+      </button>
+      <button aria-label={`Rename ${name}`} onClick={() => open(forms.rename(`Rename ${name}`, path))} type="button">
+        Rename
+      </button>
+      <button aria-label={`Remove ${name}`} onClick={() => open(forms.remove(`Remove ${name}`, path))} type="button">
+        Remove
+      </button>
+    </div>
+  );
+}
+
 export function ClassDetails({
   info,
   project,
+  design,
   colorOf,
 }: {
   info: ClassInfo;
   project: Project;
+  design: Design | null;
   colorOf: (name: string) => string;
 }) {
+  const edit = useEdit();
+  // Only what this file declares can be changed; an imported or inherited member lives elsewhere.
+  const own = design?.ontology.classes?.[info.name];
+  const at = ["classes", info.name];
   return (
     <>
       <div className="details-head">
@@ -173,6 +238,20 @@ export function ClassDetails({
         {info.description ? <p>{info.description}</p> : null}
         {info.synonyms.length ? <p className="muted">Also called {info.synonyms.join(", ")}</p> : null}
         <p className="muted">{info.count} records</p>
+        {edit && design && own ? (
+          <div className="actions">
+            <button onClick={() => edit(forms.editClass(project, design, info.name))} type="button">
+              Edit
+            </button>
+            <button onClick={() => edit(forms.rename(`Rename ${info.name}`, at))} type="button">
+              Rename
+            </button>
+            <button onClick={() => edit(forms.remove(`Remove ${info.name}`, at))} type="button">
+              Remove
+            </button>
+          </div>
+        ) : null}
+        {edit && !own ? <p className="muted">Imported, so it is changed in the file it comes from.</p> : null}
       </div>
       <section>
         <h3>
@@ -199,11 +278,22 @@ export function ClassDetails({
                   {item.description ? <p>{item.description}</p> : null}
                   <p>{rules.join(" · ")}</p>
                   {values ? <p>One of: {values.join(", ")}</p> : null}
+                  {edit && design && own?.attributes?.[item.name] !== undefined ? (
+                    <MemberActions
+                      edit={() => edit(forms.editAttribute(project, design, info.name, item.name))}
+                      path={[...at, "attributes", item.name]}
+                    />
+                  ) : null}
                 </dd>
               </div>
             );
           })}
         </dl>
+        {edit && own ? (
+          <button onClick={() => edit(forms.newAttribute(project, info.name))} type="button">
+            Add attribute
+          </button>
+        ) : null}
       </section>
       <section>
         <h3>
@@ -220,10 +310,21 @@ export function ClassDetails({
                 <p>
                   {item.required ? "required" : "optional"} · {item.many ? "any number" : "at most one"}
                 </p>
+                {edit && design && own?.relations?.[item.name] !== undefined ? (
+                  <MemberActions
+                    edit={() => edit(forms.editRelation(project, design, info.name, item.name))}
+                    path={[...at, "relations", item.name]}
+                  />
+                ) : null}
               </dd>
             </div>
           ))}
         </dl>
+        {edit && own ? (
+          <button onClick={() => edit(forms.newRelation(project, info.name))} type="button">
+            Add relation
+          </button>
+        ) : null}
       </section>
     </>
   );

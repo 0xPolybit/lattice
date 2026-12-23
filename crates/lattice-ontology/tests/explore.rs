@@ -319,3 +319,18 @@ fn read_only_refuses_changes() {
     assert_eq!(post(&explorer, "/api/apply", own, CHANGE).0, 403);
     assert_eq!(explorer.files(), before);
 }
+
+#[test]
+fn the_design_route_answers_with_what_the_files_say() {
+    let explorer = Explorer::start("design");
+    let design = explorer.json("/api/design");
+    let price = &design["ontology"]["classes"]["Product"]["attributes"]["price"];
+    assert_eq!(price["min"], 0);
+    assert_eq!(price["required"], true);
+    assert_eq!(design["ontology"]["version"], "0.1.0");
+    assert!(design["mappings"].is_null());
+    assert_eq!(
+        design["questions"]["questions"][0]["query"]["class"],
+        "Order"
+    );
+}
