@@ -1,24 +1,45 @@
 # Connect an AI assistant
 
-`lattice mcp` is a [Model Context Protocol](https://modelcontextprotocol.io) server. It lets an assistant read one project's definitions and records, so it answers from your meanings and not from guesses. It cannot change anything.
+`lattice mcp` is a [Model Context Protocol](https://modelcontextprotocol.io) server. It lets an assistant read one project's definitions and records, so it answers from your meanings and not from guesses. It cannot change your project: it can only suggest a change for you to apply.
 
 ## Set up
 
-Add it to your assistant's MCP configuration, with the project folder as the working directory:
+Name the project folder after `mcp`. If `lattice` is not on the app's `PATH`, use its full path.
+
+**Claude Code**
+
+```sh
+claude mcp add lattice -- lattice mcp /absolute/path/to/your/project
+```
+
+**Codex**, in `~/.codex/config.toml`:
+
+```toml
+[mcp_servers.lattice]
+command = "lattice"
+args = ["mcp", "/absolute/path/to/your/project"]
+```
+
+**OpenCode**, in `opencode.json`:
+
+```json
+{"mcp": {"lattice": {"type": "local", "command": ["lattice", "mcp", "/absolute/path/to/your/project"], "enabled": true}}}
+```
+
+**Antigravity** (in `~/.gemini/config/mcp_config.json`), and most other apps:
 
 ```json
 {
   "mcpServers": {
     "lattice": {
       "command": "lattice",
-      "args": ["mcp"],
-      "cwd": "/absolute/path/to/your/project"
+      "args": ["mcp", "/absolute/path/to/your/project"]
     }
   }
 }
 ```
 
-Some apps use a different key for the folder. If `lattice` is not on their `PATH`, use its full path.
+To chat in the browser without any setup, see [the explorer](explorer.md#chat-with-your-assistant).
 
 ## Tools
 
@@ -31,6 +52,8 @@ Some apps use a different key for the folder. If `lattice` is not on their `PATH
 | `export_schema` | `format` | Any [export](export.md) |
 | `draft_proposals` | `min_support` (optional) | Offline [draft](drafting.md) proposals from ingested documents |
 | `run_questions` | none | [Competency question](testing.md) results |
+| `read_questions` | none | The questions as they are saved |
+| `propose_changes` | `summary`, `changes` | Saves a suggestion and says what it would do |
 
 For example, the arguments of a `query_records` call:
 
@@ -40,9 +63,22 @@ For example, the arguments of a `query_records` call:
 
 With the server connected, ask things like "Which orders are waiting for payment, and who placed them?"
 
+## Suggested changes
+
+Ask "Add an optional phone number to customers". The assistant calls `propose_changes`:
+
+```json
+{
+  "summary": "Add a phone number to customers",
+  "changes": [{"op": "set", "path": ["classes", "Customer", "attributes", "phone"], "value": {"type": "string"}}]
+}
+```
+
+The suggestion waits in `.lattice/proposals/` until you open [`lattice explore`](explorer.md), review it, and apply or discard it. The tool's description tells the assistant every kind of change: the ontology, records, links, questions, and renames.
+
 ## Safety
 
-The server writes no files, calls no model, opens no network connection, and runs no plugin. It takes no file paths, so it stays on the one project.
+The server changes no project file; the only thing it writes is a suggestion under `.lattice/proposals/`. It calls no model, opens no network connection, and runs no plugin. Its tools take no file paths, so it stays on the one project.
 
 The assistant **can read every record**, and may send what it reads to its model provider. Connect only projects you are willing to share with that provider.
 

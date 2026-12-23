@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- `lattice explore` can now change every part of a project: the ontology, records, links, and questions. Each change is shown before it is saved. A rename updates everything that uses the old name. `--read-only` turns editing off.
+- Chat with Claude Code, Codex, or OpenCode in `lattice explore`. The agent reads the project and suggests changes; a person applies them.
+- New MCP tools `propose_changes` and `read_questions`, and `lattice mcp [DIR]` takes the project folder.
 - Record logs have a new `unset` operation that clears a value. Lattice 0.2.0 and earlier cannot read a log that uses it.
 - Fix `lattice mcp` refusing `ping` and `tools/list` requests that carry the standard `_meta` field, which stopped Codex from using it.
 

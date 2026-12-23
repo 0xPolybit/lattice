@@ -27,8 +27,8 @@ Engineers and data teams who keep their work in Git and CI, especially teams con
 - **Test the answers.** Save the questions your business depends on, with their expected answers. `lattice test` checks them locally and in CI, and the pull request impact report shows which questions a change affects.
 - **Define what your data means.** Describe the things in your domain, such as customers, orders, and products, along with their fields, links, allowed values, and rules, in one YAML file. Lattice checks every record against it.
 - **Start from what you already have.** Draft a first version from documents, CSV, JSON, and JSON Lines tables, and WebVTT transcripts. Drafting runs offline by default or with a model provider you configure. Every suggestion shows its source quote and needs a person's approval before it is applied. Rejected suggestions are remembered.
-- **Look at it in a browser.** `lattice explore` shows records as a graph or a table, the ontology, question results, and check findings. It is read-only and stays on your machine ([guide](docs/explorer.md)).
-- **Give AI assistants the same definitions.** `lattice mcp` lets an assistant read the schema, query records, and run the saved questions. It cannot change anything.
+- **Look at it and change it in a browser.** `lattice explore` shows records as a graph or a table, the ontology, question results, and check findings. You can edit all of them, and every change is shown before it is saved. It stays on your machine ([guide](docs/explorer.md)).
+- **Work with your AI assistant.** Chat with Claude Code, Codex, or OpenCode in that page, or connect any assistant with `lattice mcp`. It reads the schema, queries records, and suggests changes; only you can apply them.
 - **Work with records** using append-only JSONL files, CSV and JSON import (`import --all` repeats a saved list of imports), queries, `show-record` to see one record and what links to it, historical views, and deletion tools. Optional SQLite acceleration is available through a Cargo feature.
 - **Reuse and share** definitions through locked local paths, Git revisions, and installed Python or npm packages.
 - **Export** to OWL/Turtle, SHACL, JSON Schema, LinkML, Python dataclasses, TypeScript interfaces, and Markdown.
@@ -103,7 +103,7 @@ See the [Python guide](bindings/python/README.md) and [Node guide](bindings/node
 
 ## Integrations
 
-- **MCP:** Run `lattice mcp` inside a project to expose read-only schema, query, export, drafting, and competency-question tools (`run_questions`) over standard input and output. Configure your host using the [MCP guide](docs/mcp.md).
+- **MCP:** Run `lattice mcp` inside a project to expose schema, query, export, drafting, and competency-question tools (`run_questions`) over standard input and output, and `propose_changes` to suggest a change. Configure your host using the [MCP guide](docs/mcp.md).
 - **Document drafting:** Ingest local documents, WebVTT transcripts (`.vtt`), and supported exports, then review evidence-backed suggestions. Parquet files are not read; export them as CSV or JSON Lines first. Hosted model providers require consent for each run. See [drafting](docs/drafting.md).
 - **Source plugins:** `lattice ingest <input> --plugin <path>` runs an explicitly selected, unsandboxed plugin after confirmation. The [source guide](docs/sources.md) documents the protocol and the offline [local-wiki example](plugins/local-wiki/README.md).
 - **Ontology packages:** Use `lattice pkg add`, `check`, and `update` to discover installed ontology packages and maintain a lock file. See [package sharing](docs/sharing.md).
