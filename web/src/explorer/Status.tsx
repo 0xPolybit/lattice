@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import Icon from "./icons";
 import type { Api, Checks, Questions } from "./api";
 
 type Line = { text: string; page?: "Checks" | "Questions" };
@@ -34,8 +35,9 @@ export default function Status({ api, version, go }: { api: Api; version: number
       </button>
     </p>
   ) : (
-    <p className="status muted" role="status">
-      {line.text}
+    <p className="badge pass" role="status" title={line.text}>
+      <Icon name="check" size={12} />
+      Passing<span className="sr-only">. {line.text}</span>
     </p>
   );
 }

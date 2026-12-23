@@ -2,27 +2,11 @@
 
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { actions, ContextPicker, referenceLabel, type Reference } from "./ChatContext";
+import Icon, { type IconName } from "./icons";
 import mark from "../../../assets/brand/lattice-mark.svg";
 import lightMark from "../../../assets/brand/lattice-mark-light.svg";
 import ChatReply from "./ChatReply";
 import type { Agent, Api, Chat, Editor } from "./api";
-
-const icons = {
-  send: "M12 20V4m-7 7 7-7 7 7",
-  stop: "M6 6h12v12H6z",
-  attach: "M20 11 11 20a6 6 0 0 1-8-8L13 2a4 4 0 0 1 6 6L9 18a2 2 0 0 1-3-3l9-9",
-  actions: "M14 2 4 14h7l-1 8 10-12h-7z",
-  settings: "M3 7h4m4 0h10M3 17h11m4 0h3M7 4h4v6H7zM14 14h4v6h-4z",
-  plus: "M5 12h14M12 5v14",
-  down: "m6 9 6 6 6-6",
-  close: "M5 5l14 14M5 19 19 5",
-  arrow: "M5 19 19 5M7 5h12v12",
-};
-
-function Icon({ name }: { name: keyof typeof icons }) {
-  return <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill={name === "stop" ? "currentColor" : "none"}
-    stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d={icons[name]} /></svg>;
-}
 
 function Brand() {
   return <picture><source media="(prefers-color-scheme: dark)" srcSet={lightMark} /><img alt="" src={mark} width="24" height="24" /></picture>;
@@ -36,10 +20,22 @@ function Working({ tool }: { tool?: string }) {
     return () => clearInterval(timer);
   }, [start]);
   return <div className="working" role="status"><span className="pulse" />
-    {tool ? `Working · ${tool.replaceAll("_", " ")}` : "Working"}
+    {tool ? `Using ${tool.replaceAll("_", " ")}` : "Working"}
     <time aria-hidden="true">{Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, "0")}</time>
   </div>;
 }
+
+const STARTERS: Record<"project" | "selection", [IconName, string][]> = {
+  project: [
+    ["graph", "How are my classes connected?"],
+    ["check-circle", "Check my records for gaps"],
+    ["seal-question", "Suggest a new question"],
+  ],
+  selection: [
+    ["graph", "Explain this selection"],
+    ["check-circle", "Check for inconsistencies"],
+  ],
+};
 
 export type ChatDefaults = { agent: string; model: string; effort: string };
 
@@ -220,8 +216,8 @@ export default function ChatPage({ api, editor, active, session, scope = [], ini
     }
   };
 
-  const closeButton = onClose ? <button className="close-chat" type="button" aria-label="Close" title="Close" onClick={onClose}>
-    <Icon name="close" /><span className="sr-only">Close</span>
+  const closeButton = onClose ? <button className="icon-button" type="button" aria-label="Close" title="Close" onClick={onClose}>
+    <Icon name="x" /><span className="sr-only">Close</span>
   </button> : null;
   if (!active) return null;
 
@@ -283,23 +279,16 @@ export default function ChatPage({ api, editor, active, session, scope = [], ini
         {!chat.entries.length && <div className="chat-welcome">
           <Brand />
           <h2>{session ? "What would you like to know?" : "Ask about your project"}</h2>
-          {!message && <div className="starters">
-            {(session ? ["Explain this selection", "Check for inconsistencies"] :
-              ["How are my classes connected?", "Check my records for gaps", "Suggest a new question"]).map((example) =>
-              <button type="button" key={example} onClick={() => { setMessage(example); input.current?.focus(); }}>
-                {example}<Icon name="arrow" />
-              </button>)}
-          </div>}
         </div>}
         {activity.map((entry) =>
           entry.kind === "tool" ? (
             <details className="chat-activity" key={entry.start}>
-              <summary>{entry.text.length === 1 ? "Used 1 tool" : `Used ${entry.text.length} tools`}</summary>
-              <ul>{entry.text.map((tool, index) => <li key={index}><code>{tool}</code></li>)}</ul>
+              <summary><Icon name="caret-right" size={12} />{entry.text.length === 1 ? "Used 1 tool" : `Used ${entry.text.length} tools`}</summary>
+              <ul>{entry.text.map((tool, index) => <li key={index}>{tool.replaceAll("_", " ")}</li>)}</ul>
             </details>
           ) : (
             <div className={`message ${entry.kind}`} key={`${chat.conversation}-${entry.start}`}>
-              {entry.kind !== "you" && <p className="who">{entry.kind === "text" ? <><Brand />{name}</> : "Problem"}</p>}
+              {entry.kind !== "you" && <p className={entry.kind === "text" ? "sr-only" : "who"}>{entry.kind === "text" ? name : "Problem"}</p>}
               {entry.kind === "text" ? <ChatReply text={entry.text[0]} busy={sending || chat.running}
                 fork={() => { follow.current = true; act("fork", entry.start).then(() => input.current?.focus()).catch(() => {}); }}
                 followUp={() => { setMessage((draft) => draft || "Explain that with an example from this project."); input.current?.focus(); }} /> : <p>{entry.text[0]}</p>}
@@ -324,7 +313,7 @@ export default function ChatPage({ api, editor, active, session, scope = [], ini
               <li key={index}>
                 <details><summary>{file.name}</summary><pre>{file.text.slice(0, 500)}</pre></details>
                 <button aria-label={`Remove ${file.name}`} disabled={sending} type="button"
-                  onClick={() => setAttachments((old) => old.filter((_, at) => at !== index))}>×</button>
+                  onClick={() => setAttachments((old) => old.filter((_, at) => at !== index))}><Icon name="x" size={12} /></button>
               </li>
             ))}
           </ul>
@@ -333,7 +322,7 @@ export default function ChatPage({ api, editor, active, session, scope = [], ini
           {references.map((reference, index) => <li key={JSON.stringify(reference)}>
             <button disabled={sending} aria-label={`Remove ${referenceLabel(reference)}`}
               type="button" onClick={() => setReferences((old) => old.filter((_, at) => at !== index))}>
-              {referenceLabel(reference)} ×
+              {referenceLabel(reference)} <Icon name="x" size={12} />
             </button>
           </li>)}
         </ul> : null}
@@ -351,7 +340,7 @@ export default function ChatPage({ api, editor, active, session, scope = [], ini
           aria-label="Message"
           onChange={(event) => setMessage(event.target.value)}
           onKeyDown={keys}
-          placeholder={session ? "Ask about these items…" : "Ask a question, @ mention an item, or / choose an action"}
+          placeholder={session ? "Ask about these items…" : "Ask about your project"}
           rows={2}
           value={message}
         />
@@ -361,22 +350,22 @@ export default function ChatPage({ api, editor, active, session, scope = [], ini
               void addFiles(Array.from(event.target.files ?? []));
               event.target.value = "";
             }} />
-          <button className="chat-icon" aria-label="Attach files" title="Attach files" disabled={reading || sending} type="button" onClick={() => files.current?.click()}>
-            <Icon name="attach" />
+          <button className="icon-button" aria-label="Attach files" title="Attach files" disabled={reading || sending} type="button" onClick={() => files.current?.click()}>
+            <Icon name="plus" size={18} />
           </button>
-          <button className="chat-icon mention" aria-label="Add project context" title="Add project context (@)" disabled={sending || references.length + scope.length >= 12} type="button" onClick={() => setPicker("")}>@</button>
-          <button className="chat-icon" aria-label="Actions" title="Actions (/)" type="button" onClick={() => actionMenu.current?.showModal()}><Icon name="actions" /></button>
+          <button className="icon-button" aria-label="Add project context" title="Add project context (@)" disabled={sending || references.length + scope.length >= 12} type="button" onClick={() => setPicker("")}><Icon name="at" size={18} /></button>
+          <button className="icon-button" aria-label="Actions" title="Actions (/)" type="button" onClick={() => actionMenu.current?.showModal()}><Icon name="lightning" size={18} /></button>
           <dialog ref={actionMenu} className="edit chat-panel" aria-label="Actions">
             <h2>Actions</h2>
             {actions.map(([label, prompt]) => <button className="action-choice" type="button" key={label} onClick={() => {
               setMessage((draft) => draft ? `${prompt}\n\n${draft}` : prompt);
               actionMenu.current?.close();
               input.current?.focus();
-            }}>{label}<Icon name="arrow" /></button>)}
+            }}>{label}</button>)}
             <button type="button" onClick={() => actionMenu.current?.close()}>Cancel</button>
           </dialog>
           <button type="button" className="model-choice" aria-haspopup="dialog" title="Agent, model, effort and access" onClick={() => settings.current?.showModal()}>
-            <Icon name="settings" /><span>{[agent.name, currentModel, currentEffort].filter(Boolean).join(" · ")}</span><Icon name="down" />
+            <span>{currentModel || agent.name}</span>{currentEffort ? <span className="muted">{currentEffort}</span> : null}<Icon name="caret-down" size={12} />
           </button>
           <dialog ref={settings} className="edit chat-panel" aria-label="Agent settings" onKeyDown={(event) => {
             if (!event.nativeEvent.isComposing && event.key === "Enter" && event.target instanceof HTMLInputElement) {
@@ -422,7 +411,7 @@ export default function ChatPage({ api, editor, active, session, scope = [], ini
             <button className="primary chat-send" onClick={() => act("stop").catch(() => {})} type="button" aria-label="Stop" title="Stop"><Icon name="stop" /></button>
           ) : (
             <button className="primary chat-send" disabled={disconnected || reading || sending || !message.trim() || (mustAgree && !agreed)}
-              type="submit" aria-label="Send" title="Send"><Icon name="send" /><span className="sr-only">Send</span></button>
+              type="submit" aria-label="Send" title="Send"><Icon name="arrow-up" size={18} /><span className="sr-only">Send</span></button>
           )}
         </div>
         {mustAgree ? (
@@ -432,6 +421,12 @@ export default function ChatPage({ api, editor, active, session, scope = [], ini
           </label>
         ) : null}
       </form>
+      {!chat.entries.length && !message ? <div className="starters chat-column">
+        {STARTERS[session ? "selection" : "project"].map(([icon, example]) =>
+          <button type="button" key={example} onClick={() => { setMessage(example); input.current?.focus(); }}>
+            <Icon name={icon} size={18} />{example}
+          </button>)}
+      </div> : null}
     </div>
   );
 }

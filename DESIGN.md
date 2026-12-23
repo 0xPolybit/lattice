@@ -27,7 +27,7 @@ Rules:
 - **Never set text in #FF5C00 on a light page.** Use `--link`.
 - One orange element should lead each screen. Do not use orange for long text or large fills.
 - Code blocks are dark in both themes.
-- The explorer's graph has its own class colours, chosen to stay apart under common colour blindness, and labels every node.
+- The explorer's graph has its own class colours, chosen to stay apart under common colour blindness, and shows every node as a chip with its name inside. Above 150 nodes it draws squares and names the selected ones.
 
 ## Type
 
@@ -91,6 +91,13 @@ The project accepts only permissive licences (MIT, Apache-2.0, BSD, ISC, and sim
 ## The explorer
 
 It is compiled into the CLI, so it stays small: the same tokens and Manrope, plain elements, React, and d3-force. None of the component libraries above.
+
+- It is a work surface, so its greys are neutral. `web/src/explorer/explorer.css` sets them for `.lx` over the shared tokens; the orange stays.
+- The sidebar lies on the background, and the work is on one raised sheet. What is selected opens a panel; nothing is reserved for it while nothing is selected.
+- The current row has a grey fill, with no coloured bar at its side. Orange is for the main action, the current page's icon, and the selected node.
+- Controls are 32px high with 9px corners and no border. A row shows one or two actions; the others are in its "⋯" menu, a native popover (`Menu.tsx`).
+- Icons are [Phosphor](https://phosphoricons.com) regular (MIT), copied into `icons.tsx`. An icon alone needs an `aria-label` and a `title` or a tooltip.
+- Text that only explains a control goes into a tooltip or the docs, not beside it.
 
 ## Accessibility
 

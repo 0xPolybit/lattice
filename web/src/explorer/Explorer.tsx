@@ -5,6 +5,7 @@ import { Failure, RecordDetails, shortId, show } from "./Details";
 import { Raw, useEdit } from "./Edit";
 import * as forms from "./forms";
 import Graph from "./Graph";
+import Icon from "./icons";
 
 const PAGE = 50;
 const NUMBER = /^(integer|float|number|decimal)$/;
@@ -183,28 +184,36 @@ export default function Explorer({
   const matching = (name: string) => name.toLowerCase().includes(filter.toLowerCase());
   const columns = project.classes.find((item) => item.name === tableClass)?.attributes ?? [];
   const info = project.classes.find((item) => item.name === detail?.record.class);
+  const fraction = (shown: number, total: number) => (shown === total ? total : `${shown} / ${total}`);
 
   return (
-    <div className="explorer">
+    <div className={selected ? "explorer inspecting" : "explorer"}>
       <aside aria-label="Classes and relations" className="pane classes">
         {/* Beside the graph it is always open; on a narrow screen it starts closed, under the graph. */}
         <details className="graph-filters" open={wide}>
           <summary>Classes and relations</summary>
-        <input
-          aria-label="Filter classes and relations"
-          onChange={(event) => setFilter(event.target.value)}
-          placeholder="Filter by name"
-          type="search"
-          value={filter}
-        />
+        {project.classes.length + Object.keys(project.relations).length > 8 ? (
+          <label className="search">
+            <Icon name="magnifying-glass" />
+            <input
+              aria-label="Filter classes and relations"
+              onChange={(event) => setFilter(event.target.value)}
+              placeholder="Filter"
+              type="search"
+              value={filter}
+            />
+          </label>
+        ) : null}
         <h3>Classes {hidden.length > 0 && <button className="text-button" type="button" onClick={() => setHidden([])}>Show all</button>}</h3>
         <ul>
           {project.classes
             .filter((item) => matching(item.name))
             .map((item) => (
               <li key={item.name}>
-                <label className="class-row">
+                <label className="class-row" title={hidden.includes(item.name) ? `Show ${item.name}` : `Hide ${item.name}`}>
                   <input
+                    className="swatch"
+                    style={{ color: colorOf(item.name) }}
                     checked={!hidden.includes(item.name)}
                     onChange={() =>
                       setHidden((old) =>
@@ -213,10 +222,9 @@ export default function Explorer({
                     }
                     type="checkbox"
                   />
-                  <span className="swatch" style={{ background: colorOf(item.name) }} />
                   <span className="grow">{item.name}</span>
                   <span className="count">
-                    {visible.nodes.filter((node) => node.class === item.name).length} / {item.count}
+                    {fraction(visible.nodes.filter((node) => node.class === item.name).length, item.count)}
                   </span>
                 </label>
               </li>
@@ -228,10 +236,10 @@ export default function Explorer({
             .filter(([name]) => matching(name))
             .map(([name, total]) => (
               <li className="class-row" key={name}>
-                <span aria-hidden="true">—</span>
+                <Icon name="arrow-right" size={12} />
                 <span className="grow">{name}</span>
                 <span className="count">
-                  {visible.edges.filter((edge) => edge.relation === name).length} / {total}
+                  {fraction(visible.edges.filter((edge) => edge.relation === name).length, total)}
                 </span>
               </li>
             ))}
@@ -244,45 +252,58 @@ export default function Explorer({
           <div aria-label="View" className="switch" role="group">
             {(["graph", "records"] as const).map((name) => (
               <button aria-pressed={view === name} key={name} onClick={() => setView(name)} type="button">
-                {name === "graph" ? "Graph" : "Records"}
+                <Icon name={name === "graph" ? "graph" : "table"} />{name === "graph" ? "Graph" : "Records"}
               </button>
             ))}
           </div>
-          <input
-            aria-label="Search records"
-            className="grow"
-            enterKeyHint="search"
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder="Search IDs and values"
-            type="search"
-            value={search}
-          />
-          <label className="field">
-            As of
-            <input onChange={(event) => setDate(event.target.value)} type="date" value={date} />
+          <label className="search">
+            <Icon name="magnifying-glass" />
+            <input
+              aria-label="Search records"
+              enterKeyHint="search"
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="Search records"
+              type="search"
+              value={search}
+            />
           </label>
-          {edit && !asOf ? (
-            <label className="field">
-              <span className="sr-only">New record of</span>
-              <select
-                onChange={(event) => {
-                  const info = project.classes.find((item) => item.name === event.target.value);
-                  if (info) edit(forms.recordForm(project, info, (text) => new Raw(text)));
-                }}
-                value=""
-              >
-                <option value="">New record…</option>
-                {project.classes
-                  .filter((item) => !item.abstract)
-                  .map((item) => (
-                    <option key={item.name}>{item.name}</option>
-                  ))}
-              </select>
-            </label>
+          {view === "records" ? (
+            <select aria-label="Class" onChange={(event) => setTableClass(event.target.value)} value={tableClass}>
+              <option value="">All classes</option>
+              {project.classes.map((item) => (
+                <option key={item.name}>{item.name}</option>
+              ))}
+            </select>
           ) : null}
-          <span aria-live="polite" className="view-total muted">
+          <div className="toolbar-end">
+            <label className="field" title="Show the records as they were at the end of a day">
+              As of
+              <input onChange={(event) => setDate(event.target.value)} type="date" value={date} />
+            </label>
+            {edit && !asOf ? (
+              <label className="field">
+                <span className="sr-only">New record of</span>
+                <select
+                  className="new-record"
+                  onChange={(event) => {
+                    const info = project.classes.find((item) => item.name === event.target.value);
+                    if (info) edit(forms.recordForm(project, info, (text) => new Raw(text)));
+                  }}
+                  value=""
+                >
+                  <option value="">New record</option>
+                  {project.classes
+                    .filter((item) => !item.abstract)
+                    .map((item) => (
+                      <option key={item.name}>{item.name}</option>
+                    ))}
+                </select>
+              </label>
+            ) : null}
+          </div>
+          <span aria-live="polite" className="sr-only">
             {view === "graph"
-              ? `${visible.nodes.length} of ${graph.total} records · ${visible.edges.length} of ${project.links} links`
+              ? `${visible.nodes.length} of ${graph.total} records, ${visible.edges.length} of ${project.links} links`
               : `${table.total} records`}
           </span>
         </div>
@@ -290,7 +311,9 @@ export default function Explorer({
         {view === "graph" ? (
           <>
             {visible.nodes.length < graph.total ? (
-              <p className="note">Showing a sample. Search, or select a record and show its links, to see more.</p>
+              <p className="note" title="Search, or select a record and show its links, to see more.">
+                Showing {visible.nodes.length} of {graph.total} records
+              </p>
             ) : null}
             {!loaded && !error ? (
               <p className="empty" role="status">
@@ -309,20 +332,12 @@ export default function Explorer({
             />
           </>
         ) : (
+          <>
           <div className="table-wrap">
-            <label className="field">
-              Class
-              <select onChange={(event) => setTableClass(event.target.value)} value={tableClass}>
-                <option value="">All classes</option>
-                {project.classes.map((item) => (
-                  <option key={item.name}>{item.name}</option>
-                ))}
-              </select>
-            </label>
             <table>
               <thead>
                 <tr>
-                  <th scope="col">ID</th>
+                  <th scope="col">{tableClass ? "ID" : "Name"}</th>
                   {tableClass ? (
                     columns.map((column) => (
                       <th className={NUMBER.test(column.type) ? "number" : undefined} key={column.name} scope="col">
@@ -332,16 +347,20 @@ export default function Explorer({
                   ) : (
                     <>
                       <th scope="col">Class</th>
-                      <th scope="col">Name</th>
+                      <th scope="col">ID</th>
                     </>
                   )}
                 </tr>
               </thead>
               <tbody>
                 {table.rows.map((row, index) => (
-                  <tr aria-selected={selected !== null && keyOf(selected) === keyOf(row)} key={keyOf(row)}>
+                  <tr
+                    aria-selected={selected !== null && keyOf(selected) === keyOf(row)}
+                    key={keyOf(row)}
+                    onClick={selection?.enabled ? undefined : () => setSelected(row)}
+                  >
                     <th scope="row">
-                      {selection?.enabled ? <input type="checkbox" aria-label={`Select ${row.class} / ${row.id}`}
+                      {selection?.enabled ? <input type="checkbox" className="select-item" aria-label={`Select ${row.class} / ${row.id}`}
                         checked={selection.contains(reference(row))}
                         onChange={(event) => {
                           const shift = (event.nativeEvent as MouseEvent).shiftKey;
@@ -353,8 +372,9 @@ export default function Explorer({
                           }
                           setRangeStart(keyOf(row));
                         }} /> : null}
-                      <button className="text-button" onClick={() => setSelected(row)} title={row.id} type="button">
-                        {shortId(row.id)}
+                      <button className="cell-button" onClick={() => setSelected(row)} title={row.id} type="button">
+                        <span className="swatch" style={{ background: colorOf(row.class) }} />
+                        {tableClass ? shortId(row.id) : row.label}
                       </button>
                     </th>
                     {tableClass ? (
@@ -363,10 +383,8 @@ export default function Explorer({
                       ))
                     ) : (
                       <>
-                        <td>
-                          <span className="swatch" style={{ background: colorOf(row.class) }} /> {row.class}
-                        </td>
-                        <td>{row.label}</td>
+                        <td>{row.class}</td>
+                        <td title={row.id}>{shortId(row.id)}</td>
                       </>
                     )}
                   </tr>
@@ -374,22 +392,29 @@ export default function Explorer({
               </tbody>
             </table>
             {table.total === 0 && !error ? <p className="empty">{none}</p> : null}
-            <div className="pager">
-              <button disabled={offset === 0} onClick={() => setOffset(offset - PAGE)} type="button">
-                Previous
-              </button>
-              <span className="muted">
-                {table.total ? offset + 1 : 0}–{Math.min(offset + PAGE, table.total)} of {table.total}
-              </span>
-              <button disabled={offset + PAGE >= table.total} onClick={() => setOffset(offset + PAGE)} type="button">
-                Next
-              </button>
-            </div>
           </div>
+          <div className="pager">
+            <span className="grow">{table.total} {table.total === 1 ? "record" : "records"}</span>
+            {table.total > PAGE ? (
+              <>
+                <span>{offset + 1}–{Math.min(offset + PAGE, table.total)}</span>
+                <button aria-label="Previous" className="icon-button" disabled={offset === 0} onClick={() => setOffset(offset - PAGE)} title="Previous" type="button">
+                  <Icon name="caret-left" />
+                </button>
+                <button aria-label="Next" className="icon-button" disabled={offset + PAGE >= table.total} onClick={() => setOffset(offset + PAGE)} title="Next" type="button">
+                  <Icon name="caret-right" />
+                </button>
+              </>
+            ) : null}
+          </div>
+          </>
         )}
       </section>
 
-      <aside aria-label="Selected record" className="pane details">
+      {selected ? <aside aria-label="Selected record" className="pane details">
+        <button aria-label="Close" className="icon-button close-details" onClick={() => setSelected(null)} title="Close" type="button">
+          <Icon name="x" />
+        </button>
         {detail ? (
           <RecordDetails
             api={api}
@@ -408,9 +433,9 @@ export default function Explorer({
         ) : detailError ? (
           <Failure message={detailError} retry={retry} />
         ) : (
-          <p className="empty">Select a record to see its attributes and links.</p>
+          <p className="empty" role="status">Loading…</p>
         )}
-      </aside>
+      </aside> : null}
     </div>
   );
 }
