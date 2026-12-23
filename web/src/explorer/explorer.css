@@ -1408,6 +1408,26 @@
   padding: 6px;
 }
 
+.lx .tip {
+  position: relative;
+}
+
+.lx .tip:hover::after,
+.lx .tip:focus-visible::after {
+  content: attr(data-tip);
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 0;
+  z-index: 1;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: var(--foreground);
+  color: var(--background);
+  font-size: 12px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
 .lx .working time {
   font-variant-numeric: tabular-nums;
 }

@@ -148,7 +148,7 @@ export default function ChatPage({ api, editor, active, session, scope = [], ini
     }
   };
 
-  const act = (action: "send" | "stop" | "new", body?: unknown) => {
+  const act = (action: "send" | "stop" | "new" | "fork" | "branch", body?: unknown) => {
     setError("");
     return editor
       .chat(action, body, session)
@@ -242,6 +242,10 @@ export default function ChatPage({ api, editor, active, session, scope = [], ini
     <div className={chat.entries.length ? "chat" : "chat fresh"}>
       <div className="chat-head">
         <h1>{session ? "Ask about selection" : "Chat"}</h1>
+        {(chat.branches ?? 1) > 1 ? <select aria-label="Conversation branch" disabled={sending || chat.running} value={chat.branch}
+          onChange={(event) => act("branch", Number(event.target.value)).catch(() => {})}>
+          {Array.from({ length: chat.branches! }, (_, at) => <option key={at} value={at}>{at ? `Fork ${at}` : "Original"}</option>)}
+        </select> : null}
         {chat.entries.length > 0 ? <button className="new-chat" disabled={sending || chat.running} onClick={() => act("new").catch(() => {})} type="button">
           <Icon name="plus" /> New chat
         </button> : null}
@@ -278,9 +282,11 @@ export default function ChatPage({ api, editor, active, session, scope = [], ini
               <ul>{entry.text.map((tool, index) => <li key={index}><code>{tool}</code></li>)}</ul>
             </details>
           ) : (
-            <div className={`message ${entry.kind}`} key={entry.start}>
+            <div className={`message ${entry.kind}`} key={`${chat.conversation}-${entry.start}`}>
               {entry.kind !== "you" && <p className="who">{entry.kind === "text" ? <><Brand />{name}</> : "Problem"}</p>}
-              {entry.kind === "text" ? <ChatReply text={entry.text[0]} followUp={() => { setMessage((draft) => draft || "Explain that with an example from this project."); input.current?.focus(); }} /> : <p>{entry.text[0]}</p>}
+              {entry.kind === "text" ? <ChatReply text={entry.text[0]} busy={sending || chat.running}
+                fork={() => { follow.current = true; act("fork", entry.start).then(() => input.current?.focus()).catch(() => {}); }}
+                followUp={() => { setMessage((draft) => draft || "Explain that with an example from this project."); input.current?.focus(); }} /> : <p>{entry.text[0]}</p>}
             </div>
           ),
         )}

@@ -520,6 +520,23 @@ fn chat_asks_first_then_runs_the_agent_and_continues_its_session() {
     );
     assert!(!read("prompt.txt").contains("propose_changes"));
 
+    // Fork from the first answer, continue there, and go back to the original.
+    assert_eq!(post(&explorer, "/api/chat/fork", own, "0").0, 400);
+    assert_eq!(post(&explorer, "/api/chat/fork", own, "2").0, 200);
+    let fork = explorer.json("/api/chat");
+    assert_eq!(fork["entries"], entries);
+    assert_eq!((&fork["branch"], &fork["branches"]), (&1.into(), &2.into()));
+    chat(&explorer, r#"{"agent":"claude","message":"And links?"}"#);
+    assert!(!read("args.txt").contains("--resume"));
+    let prompt = read("prompt.txt");
+    assert!(
+        prompt.contains("Three classes.") && !prompt.contains("And enums?"),
+        "{prompt}"
+    );
+    assert_eq!(post(&explorer, "/api/chat/branch", own, "2").0, 400);
+    assert_eq!(post(&explorer, "/api/chat/branch", own, "0").0, 200);
+    assert_eq!(explorer.json("/api/chat")["entries"], second["entries"]);
+
     let before_popup = explorer.json("/api/chat");
     let (status, opened) = post(
         &explorer,

@@ -68,7 +68,7 @@ Choose **Ask** beside an item, or use **Select items** to select up to 12 items 
 
 A record selected from an **As of** view carries its date. Historical selection conversations can answer questions, and their MCP connection has suggestions disabled. The agent can still read the wider project, so check the selected items before sending.
 
-Chat replies support basic Markdown, and tool calls are grouped under a disclosure. Open **Suggestions** in the project or selection popup to review and apply a proposal.
+Chat replies support basic Markdown, and tool calls are grouped under a disclosure. Each answer has icons to copy it or fork from it. A fork keeps the conversation up to that answer and continues in a new agent session, so you can try a different follow-up; choose **Original** or a fork at the top to switch. The new session receives the messages and answers, but not earlier attachments or attached project items, so add those again if you need them. Open **Suggestions** in the project or selection popup to review and apply a proposal.
 
 **Stop** ends the agent's answer. **New chat** forgets the conversation in the page; the agent may keep its own history.
 

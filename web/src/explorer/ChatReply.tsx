@@ -28,15 +28,42 @@ function render(tokens: Token[] = []): ReactNode[] {
   });
 }
 
-export default function ChatReply({ text, followUp }: { text: string; followUp: () => void }) {
+const icons = {
+  copy: "M9 9h11v11H9zM5 15H4V4h11v1",
+  copied: "m5 12 5 5 9-10",
+  fork: "M6 3v12M18 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM18 9a9 9 0 0 1-9 9",
+};
+
+function IconButton({ icon, label, tip = label, disabled, onClick }: {
+  icon: keyof typeof icons;
+  label: string;
+  tip?: string;
+  disabled?: boolean;
+  onClick: () => void;
+}) {
+  return <button className="tip" type="button" aria-label={label} data-tip={tip} disabled={disabled} onClick={onClick}>
+    <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d={icons[icon]} /></svg>
+  </button>;
+}
+
+export default function ChatReply({ text, busy, fork, followUp }: {
+  text: string;
+  busy: boolean;
+  fork: () => void;
+  followUp: () => void;
+}) {
   const content = useMemo(() => render(Lexer.lex(text)), [text]);
   const [status, setStatus] = useState("");
   return <div className="chat-reply">
     {content}
-    <div className="reply-actions"><button type="button" onClick={() => {
-      navigator.clipboard.writeText(text).then(() => setStatus("Copied")).catch(() => setStatus("Could not copy"));
-    }}>Copy answer</button>
-    <button type="button" onClick={followUp}>Explain with an example</button>
-    <span role="status">{status}</span></div>
+    <div className="reply-actions">
+      <IconButton icon={status === "Copied" ? "copied" : "copy"} label="Copy answer" tip={status || "Copy answer"} onClick={() => {
+        navigator.clipboard.writeText(text).then(() => setStatus("Copied")).catch(() => setStatus("Could not copy"));
+      }} />
+      <IconButton icon="fork" label="Fork from this answer" disabled={busy} onClick={fork} />
+      <button type="button" onClick={followUp}>Explain with an example</button>
+      <span className="sr-only" role="status">{status}</span>
+    </div>
   </div>;
 }

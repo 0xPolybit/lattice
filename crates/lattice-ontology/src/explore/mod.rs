@@ -217,6 +217,8 @@ impl Server {
             "/api/chat/send",
             "/api/chat/stop",
             "/api/chat/new",
+            "/api/chat/fork",
+            "/api/chat/branch",
             "/api/chat/open",
             "/api/chat/close",
         ];
@@ -396,6 +398,19 @@ impl Server {
             "/api/chat/send" => return self.send(chat, selection, body),
             "/api/chat/stop" => chat.stop(),
             "/api/chat/new" => chat.start_over(),
+            "/api/chat/fork" | "/api/chat/branch" => {
+                let Ok(at) = serde_json::from_slice::<usize>(body) else {
+                    return error("expected a number");
+                };
+                let done = if path == "/api/chat/fork" {
+                    chat.fork(at)
+                } else {
+                    chat.open_branch(at)
+                };
+                if let Err(problem) = done {
+                    return error(&problem);
+                }
+            }
             _ => return plain("404 Not Found", "not found"),
         }
         json("200 OK", &serde_json::json!({}))

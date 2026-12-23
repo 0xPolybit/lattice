@@ -96,12 +96,15 @@ export type Chat = {
   conversation: number;
   agent: string | null;
   settings?: { model: string | null; effort: string | null };
+  /** The open branch, and how many there are after forking. */
+  branch?: number;
+  branches?: number;
   running: boolean;
   entries: { kind: "you" | "text" | "tool" | "error"; text: string }[];
 };
 
 export type Editor = {
-  chat: (action: "send" | "stop" | "new" | "open" | "close", body?: unknown, session?: string) => Promise<unknown>;
+  chat: (action: "send" | "stop" | "new" | "fork" | "branch" | "open" | "close", body?: unknown, session?: string) => Promise<unknown>;
   preview: (work: Work) => Promise<Preview>;
   apply: (work: Work, base: string) => Promise<Preview>;
   discard: (proposal: string) => Promise<unknown>;
