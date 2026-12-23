@@ -3,6 +3,8 @@
 //!
 //! A preview builds the new files in memory and checks them. It writes none of them.
 
+mod rename;
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
@@ -91,6 +93,12 @@ pub enum Change {
     RemoveQuestion {
         number: usize,
     },
+    /// Gives a class, attribute, relation, enum, or enum value another name, and changes
+    /// everything that uses it. It must be the only change in its list.
+    Rename {
+        path: Vec<String>,
+        to: String,
+    },
 }
 
 #[derive(Debug, Serialize)]
@@ -161,11 +169,21 @@ pub fn apply(project_dir: &Path, changes: &[Change], base: &str) -> Result<Previ
         crate::files::ensure_real_directory(&project_dir.join("data")).map_err(text_error)?;
     }
     write_files_atomic(&writes).map_err(text_error)?;
+    for path in &plan.removes {
+        std::fs::remove_file(path).map_err(|error| {
+            ChangeError(format!(
+                "the new files were written, but {} could not be removed: {error}",
+                path.display()
+            ))
+        })?;
+    }
     Ok(plan.preview)
 }
 
 struct Plan {
     writes: Vec<(PathBuf, String)>,
+    /// Logs that moved to another name.
+    removes: Vec<PathBuf>,
     preview: Preview,
 }
 
@@ -185,13 +203,19 @@ fn plan(project_dir: &Path, changes: &[Change]) -> Result<Plan, ChangeError> {
     if changes.is_empty() {
         return fail("there are no changes");
     }
+    if let [Change::Rename { path, to }] = changes {
+        return rename::plan(project_dir, path, to);
+    }
+    if changes.iter().any(|c| matches!(c, Change::Rename { .. })) {
+        return fail("a rename must be the only change in its list");
+    }
     let ontology_path = project_dir.join("ontology.yaml");
     let Some(old_ontology) = read_optional(&ontology_path)? else {
         return fail("there is no ontology.yaml in this folder");
     };
     let old_mappings = read_optional(&project_dir.join("mappings.yaml"))?;
     let old_questions = read_optional(&project_dir.join(QUESTION_FILE))?;
-    let base = version(project_dir, &[&old_ontology], &old_mappings, &old_questions)?;
+    let base = version(project_dir)?;
 
     // The design.
     let mut ontology = old_ontology.clone();
@@ -289,33 +313,17 @@ fn plan(project_dir: &Path, changes: &[Change]) -> Result<Plan, ChangeError> {
         .into_iter()
         .filter(|finding| !old_findings.contains(finding))
         .collect();
-    let breaking = old_schema.map_or_else(Vec::new, |old| {
-        diff::compare(old, schema)
-            .into_iter()
-            .filter(|change| change.category == Category::Breaking)
-            .map(|change| format!("{}: {}", change.location, change.message))
-            .collect()
-    });
+    let breaking = breaking(old_schema, schema);
 
-    let mut writes = Vec::new();
-    let mut files = Vec::new();
-    let mut add = |path: PathBuf, name: String, old: &str, new: String| {
-        if old != new {
-            files.push(FileDiff {
-                diff: line_diff(old, &new),
-                file: name,
-            });
-            writes.push((path, new));
-        }
-    };
-    add(
+    let mut writes = Writes::default();
+    writes.add(
         ontology_path,
         "ontology.yaml".to_string(),
         &old_ontology,
         ontology,
     );
     if let Some(mappings) = mappings {
-        add(
+        writes.add(
             project_dir.join("mappings.yaml"),
             "mappings.yaml".to_string(),
             old_mappings.as_deref().unwrap_or_default(),
@@ -323,7 +331,7 @@ fn plan(project_dir: &Path, changes: &[Change]) -> Result<Plan, ChangeError> {
         );
     }
     if let Some(questions) = questions {
-        add(
+        writes.add(
             project_dir.join(QUESTION_FILE),
             QUESTION_FILE.to_string(),
             old_questions.as_deref().unwrap_or_default(),
@@ -331,52 +339,101 @@ fn plan(project_dir: &Path, changes: &[Change]) -> Result<Plan, ChangeError> {
         );
     }
     for (name, (old, new)) in logs {
-        add(data.join(&name), format!("data/{name}"), &old, new);
+        writes.add(data.join(&name), format!("data/{name}"), &old, new);
     }
-    if writes.is_empty() {
-        return fail("these changes leave every file as it is");
+    writes.plan(base, Vec::new(), problems, failing, breaking, notes)
+}
+
+/// The files that change, and how each looks in the preview.
+#[derive(Default)]
+struct Writes {
+    files: Vec<FileDiff>,
+    texts: Vec<(PathBuf, String)>,
+}
+
+impl Writes {
+    /// Leaves out a file whose text stays as it is.
+    fn add(&mut self, path: PathBuf, name: String, old: &str, new: String) {
+        if old != new {
+            self.files.push(FileDiff {
+                diff: line_diff(old, &new),
+                file: name,
+            });
+            self.texts.push((path, new));
+        }
     }
-    Ok(Plan {
-        writes,
-        preview: Preview {
-            base,
-            files,
-            problems,
-            failing,
-            breaking,
-            notes,
-        },
+
+    /// As [`Writes::add`], listed first.
+    fn add_front(&mut self, path: PathBuf, name: &str, old: &str, new: String) {
+        let at = self.files.len();
+        self.add(path, name.to_string(), old, new);
+        let added = self.files.len() - at;
+        self.files.rotate_right(added);
+    }
+
+    fn plan(
+        self,
+        base: String,
+        removes: Vec<PathBuf>,
+        problems: Vec<String>,
+        failing: Vec<String>,
+        breaking: Vec<String>,
+        notes: Vec<String>,
+    ) -> Result<Plan, ChangeError> {
+        if self.texts.is_empty() {
+            return fail("these changes leave every file as it is");
+        }
+        Ok(Plan {
+            writes: self.texts,
+            removes,
+            preview: Preview {
+                base,
+                files: self.files,
+                problems,
+                failing,
+                breaking,
+                notes,
+            },
+        })
+    }
+}
+
+/// The changes to the design that break its users.
+fn breaking(old: Option<&Schema>, new: &Schema) -> Vec<String> {
+    old.map_or_else(Vec::new, |old| {
+        diff::compare(old, new)
+            .into_iter()
+            .filter(|change| change.category == Category::Breaking)
+            .map(|change| format!("{}: {}", change.location, change.message))
+            .collect()
     })
 }
 
 /// A fingerprint of every file a change can write.
-fn version(
-    project_dir: &Path,
-    ontology: &[&str],
-    mappings: &Option<String>,
-    questions: &Option<String>,
-) -> Result<String, ChangeError> {
+fn version(project_dir: &Path) -> Result<String, ChangeError> {
+    let mut paths: Vec<PathBuf> = [
+        "ontology.yaml",
+        "mappings.yaml",
+        QUESTION_FILE,
+        "imports.json",
+    ]
+    .iter()
+    .map(|file| project_dir.join(file))
+    .collect();
+    match std::fs::read_dir(project_dir.join("data")) {
+        Ok(entries) => paths.extend(entries.flatten().map(|entry| entry.path())),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => return fail(format!("cannot list data/: {error}")),
+    }
+    paths.sort();
     let mut hasher = blake3::Hasher::new();
     let mut add = |bytes: &[u8]| {
         hasher.update(&(bytes.len() as u64).to_le_bytes());
         hasher.update(bytes);
     };
-    for text in ontology {
-        add(text.as_bytes());
-    }
-    for text in [mappings, questions] {
-        add(&[u8::from(text.is_some())]);
-        add(text.as_deref().unwrap_or_default().as_bytes());
-    }
-    let mut logs: Vec<PathBuf> = match std::fs::read_dir(project_dir.join("data")) {
-        Ok(entries) => entries.flatten().map(|entry| entry.path()).collect(),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Vec::new(),
-        Err(error) => return fail(format!("cannot list data/: {error}")),
-    };
-    logs.sort();
-    for log in logs.iter().filter(|path| path.is_file()) {
-        add(log.as_os_str().as_encoded_bytes());
-        add(&std::fs::read(log).map_err(text_error)?);
+    for path in paths.iter().filter(|path| path.is_file()) {
+        add(path.as_os_str().as_encoded_bytes());
+        add(&std::fs::read(path).map_err(text_error)?);
     }
     Ok(hasher.finalize().to_hex().to_string())
 }
@@ -707,6 +764,7 @@ fn line_diff(old: &str, new: &str) -> String {
         marked.extend(b.iter().map(|l| ('+', *l)));
     }
     marked.extend(old[old.len() - end..].iter().map(|l| (' ', *l)));
+    const SHOWN: usize = 200;
 
     let changed: Vec<usize> = (0..marked.len()).filter(|&i| marked[i].0 != ' ').collect();
     let mut out = String::new();
@@ -730,6 +788,16 @@ fn line_diff(old: &str, new: &str) -> String {
             out.push('\n');
             shown += 1;
         }
+    }
+    // A rewritten log can be very long; the page only needs to show what kind of change it is.
+    let lines = out.lines().count();
+    if lines > SHOWN {
+        out = out
+            .lines()
+            .take(SHOWN)
+            .map(|line| format!("{line}\n"))
+            .collect();
+        out.push_str(&format!("@@ {} more lines\n", lines - SHOWN));
     }
     out
 }

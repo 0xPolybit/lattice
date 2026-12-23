@@ -27,6 +27,8 @@ pub enum Edit {
     },
     /// Removes the key or list item at `path`.
     Remove { path: Vec<String> },
+    /// Gives the key at `path` another name. Only the key changes, not what refers to it.
+    Rename { path: Vec<String>, to: String },
 }
 
 /// Why an edit is not made.
@@ -70,6 +72,7 @@ pub fn apply(text: &str, edit: &Edit) -> Result<String, EditError> {
     let (path, value) = match edit {
         Edit::Set { path, value } => (path, Some(node_of(value)?)),
         Edit::Remove { path } => (path, None),
+        Edit::Rename { path, to } => return rename(text, &tree, path, to),
     };
     if path.is_empty() {
         return Err(EditError::Invalid("the path is empty".to_string()));
@@ -105,7 +108,96 @@ pub fn apply(text: &str, edit: &Edit) -> Result<String, EditError> {
 
     let mut expected = tree.clone();
     change(&mut expected, path, value.as_ref())?;
+    // One word for another is swapped where it stands, which keeps the line and its comment.
+    let swapped = match (find(&tree, path), &value) {
+        (Some(old), Some(new)) => match (&old.value, &new.value) {
+            (Value::Scalar(old_scalar), Value::Scalar(new_scalar)) => {
+                swap(text, old.pos, old_scalar, &write_scalar(new_scalar, true))
+            }
+            _ => None,
+        },
+        _ => None,
+    };
+    if let Some(edited) = swapped {
+        if read(&edited).is_ok_and(|read| same(&read, &expected)) {
+            return Ok(edited);
+        }
+    }
     let edited = rewrite(text, &tree, &expected, path)?;
+    if same(&read(&edited)?, &expected) {
+        Ok(edited)
+    } else {
+        Err(EditError::NotSafe)
+    }
+}
+
+/// Whether the value at `path` is a mapping.
+pub(crate) fn find_mapping(tree: &Node, path: &[String]) -> bool {
+    matches!(
+        find(tree, path).map(|node| &node.value),
+        Some(Value::Map(_))
+    )
+}
+
+/// The text with the scalar that starts at `pos` written as `new`. `None` when the scalar is not
+/// written on that line in the way it reads.
+fn swap(text: &str, pos: Pos, old: &Scalar, new: &str) -> Option<String> {
+    let bom = text.len() - yaml::strip_bom(text).len();
+    let mut start = bom;
+    for (number, (line, eol)) in split(&text[bom..]).into_iter().enumerate() {
+        if number + 1 < pos.line {
+            start += line.len() + eol.len();
+            continue;
+        }
+        let at = start + line.char_indices().nth(pos.col - 1)?.0;
+        let rest = &text[at..start + line.len()];
+        let length = match rest.chars().next()? {
+            quote @ ('"' | '\'') => rest[1..].find(quote)? + 2,
+            _ if old.quoted => return None,
+            _ if rest.starts_with(&old.text) => old.text.len(),
+            _ => return None,
+        };
+        return Some(format!("{}{new}{}", &text[..at], &text[at + length..]));
+    }
+    None
+}
+
+fn rename(text: &str, tree: &Node, path: &[String], to: &str) -> Result<String, EditError> {
+    let missing = || EditError::Missing(path.join("."));
+    let (last, parent) = path.split_last().ok_or_else(missing)?;
+    let Some(Value::Map(entries)) = find(tree, parent).map(|node| &node.value) else {
+        return Err(missing());
+    };
+    let found = entries
+        .iter()
+        .find(|e| e.key == *last)
+        .ok_or_else(missing)?;
+    if entries.iter().any(|e| e.key == to) {
+        return Err(EditError::Invalid(format!("'{to}' is already there")));
+    }
+    let mut expected = tree.clone();
+    let mut node = &mut expected;
+    for key in parent {
+        node = match &mut node.value {
+            Value::Map(entries) => entries
+                .iter_mut()
+                .find(|e| e.key == *key)
+                .map(|e| &mut e.value),
+            Value::Seq(items) => key.parse::<usize>().ok().and_then(|i| items.get_mut(i)),
+            Value::Scalar(_) => None,
+        }
+        .ok_or_else(missing)?;
+    }
+    if let Value::Map(entries) = &mut node.value {
+        for entry in entries.iter_mut().filter(|e| e.key == *last) {
+            entry.key = to.to_string();
+        }
+    }
+    let old = Scalar {
+        text: last.clone(),
+        quoted: false,
+    };
+    let edited = swap(text, found.key_pos, &old, &text_value(to)).ok_or(EditError::NotSafe)?;
     if same(&read(&edited)?, &expected) {
         Ok(edited)
     } else {
@@ -786,6 +878,40 @@ classes:
             set(SHOP, "classes.Customer", json!({})),
             Err(EditError::Comment { .. })
         ));
+    }
+
+    #[test]
+    fn a_key_or_a_word_is_swapped_where_it_stands() {
+        let renamed = |at: &str, to: &str| {
+            apply(
+                SHOP,
+                &Edit::Rename {
+                    path: path(at),
+                    to: to.to_string(),
+                },
+            )
+        };
+        swapped(
+            renamed("classes.Customer", "Client"),
+            "  Customer:",
+            "  Client:",
+        );
+        swapped(
+            renamed("classes.Customer.attributes.email", "mail"),
+            "      email: {",
+            "      mail: {",
+        );
+        swapped(
+            set(SHOP, "classes.Order.relations.customer.to", json!("Client")),
+            "{to: Customer,",
+            "{to: Client,",
+        );
+        swapped(
+            set(SHOP, "enums.OrderStatus.values.1", json!("settled")),
+            "paid]",
+            "settled]",
+        );
+        assert!(renamed("classes.Customer", "Order").is_err());
     }
 
     #[test]

@@ -36,7 +36,7 @@ pub use questions::{QuestionReport, QuestionResult};
 pub(crate) use store::{
     append_event, forget_record, load_snapshot, project_lock, ImportWriter, StoreError,
 };
-pub(crate) use validation::{parse_attributes_json, validate_event};
+pub(crate) use validation::{class_is_or_subclass, parse_attributes_json, validate_event};
 pub(crate) use validation::{resolve_target, TargetResolution};
 pub(crate) use view::{show_record, RecordView};
 

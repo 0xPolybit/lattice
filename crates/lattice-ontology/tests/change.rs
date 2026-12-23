@@ -204,3 +204,75 @@ fn a_mapping_is_added_to_a_new_file_and_checked() {
     apply(&shop.0, &list, &seen.base).unwrap();
     assert!(shop.read("mappings.yaml").contains("- from: Customer"));
 }
+
+fn rename(path: &[&str], to: &str) -> Vec<Change> {
+    changes(json!([{"op": "rename", "path": path, "to": to}]))
+}
+
+/// Renames in turn. After each, the design is valid, and no record or question is worse off.
+#[test]
+fn a_rename_reaches_the_design_the_records_and_the_questions() {
+    let shop = Shop::new("rename");
+    std::fs::write(
+        shop.0.join("imports.json"),
+        r#"{"imports":[{"file":"o.csv","as":"Order","id_column":"id","map":{"state":"status","buyer":"customer"}}]}"#,
+    )
+    .unwrap();
+    for (path, to) in [
+        (&["classes", "Order"][..], "Purchase"),
+        (&["classes", "Customer"], "Client"),
+        (&["classes", "Purchase", "attributes", "status"], "state"),
+        (&["classes", "Purchase", "relations", "customer"], "buyer"),
+        (&["classes", "Product", "attributes", "price"], "cost"),
+        (&["enums", "OrderStatus"], "State"),
+        (&["enums", "State", "values", "pending"], "waiting"),
+    ] {
+        let list = rename(path, to);
+        let seen = preview(&shop.0, &list).unwrap_or_else(|e| panic!("{path:?} to {to}: {e}"));
+        apply(&shop.0, &list, &seen.base).unwrap();
+    }
+
+    let design = shop.read("ontology.yaml");
+    for line in [
+        "  Client:",
+        "  Purchase:",
+        "state:    {type: State, required: true}",
+        "buyer: {to: Client, required: true}   # exactly one customer",
+        "values: [waiting, paid, shipped, cancelled]",
+    ] {
+        assert!(design.contains(line), "{line:?} is not in\n{design}");
+    }
+    assert!(!shop.0.join("data/order.jsonl").exists());
+    let log = shop.read("data/purchase.jsonl");
+    assert!(log.contains(r#""state":"waiting""#), "{log}");
+    assert!(
+        log.contains(r#""relation":"buyer""#) && !log.contains("Order"),
+        "{log}"
+    );
+    let questions = shop.read("competency-questions.json");
+    for part in ["state=waiting", "cost>10", "\"buyer\"", "\"Purchase\""] {
+        assert!(questions.contains(part), "{part:?} is not in\n{questions}");
+    }
+    let imports = shop.read("imports.json");
+    assert!(imports.contains(r#""as": "Purchase""#) && imports.contains(r#""buyer": "buyer""#));
+}
+
+#[test]
+fn a_rename_onto_a_taken_name_or_with_other_changes_is_refused() {
+    let shop = Shop::new("rename-refused");
+    let before = shop.files();
+    for list in [
+        rename(&["classes", "Order"], "Product"),
+        rename(&["classes", "Order"], "not a name"),
+        rename(&["classes", "Order", "attributes", "status"], "customer"),
+        rename(&["classes", "Nobody"], "Somebody"),
+        rename(&["name"], "store"),
+        changes(json!([
+            {"op": "rename", "path": ["classes", "Order"], "to": "Purchase"},
+            {"op": "delete_record", "class": "Order", "id": "ord-100"}
+        ])),
+    ] {
+        assert!(preview(&shop.0, &list).is_err(), "{list:?}");
+    }
+    assert_eq!(shop.files(), before);
+}
