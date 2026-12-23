@@ -14,6 +14,7 @@ pub mod cli;
 pub mod diagnostic;
 pub mod diff;
 mod draft;
+pub mod edit;
 mod explore;
 pub mod export;
 pub mod files;
