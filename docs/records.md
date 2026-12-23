@@ -73,9 +73,10 @@ Each line is one operation. Lattice adds lines and does not edit them.
 
 | Field | Used by | Meaning |
 |---|---|---|
-| `op` | all | `put`, `link`, `unlink`, or `delete` |
+| `op` | all | `put`, `unset`, `link`, `unlink`, or `delete` |
 | `class`, `id` | all | The record. An `id` is unique within its class. |
 | `attrs` | `put` | The values to set |
+| `unset` | `unset` | The names of the attributes to clear, such as `["email"]`. Lattice 0.2.0 and earlier cannot read this operation. |
 | `relation`, `to` | `link`, `unlink` | The relation and the target's `id` |
 | `at` | all | When the change was made (RFC 3339 with a time zone) |
 | `source` | optional | Where the value came from |

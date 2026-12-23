@@ -414,6 +414,31 @@ fn validate_event_inner(
                 }
             }
         }
+        RecordOperation::Unset { attributes } => {
+            let record = current
+                .get(&event.class)
+                .and_then(|state| state.records.get(&event.id))
+                .filter(|record| !record.deleted)
+                .ok_or_else(|| {
+                    RecordError::at(
+                        0,
+                        format!(
+                            "cannot unset attributes of missing record '{}:{}'",
+                            event.class, event.id
+                        ),
+                    )
+                })?;
+            // A value left over from an attribute the design no longer has can be cleared too.
+            if let Some(name) = attributes.iter().find(|name| {
+                record.attrs.get(name).is_none()
+                    && !class.attributes.iter().any(|a| a.name == **name)
+            }) {
+                return Err(RecordError::at(
+                    0,
+                    format!("unknown attribute '{name}' on class '{}'", event.class),
+                ));
+            }
+        }
         RecordOperation::Delete => {
             let existing = current
                 .get(&event.class)

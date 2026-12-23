@@ -116,6 +116,8 @@ pub enum RecordOperation {
     Put { attrs: BTreeMap<String, Value> },
     /// Add a relation target.
     Link { relation: String, to: String },
+    /// Clear the named attributes.
+    Unset { attributes: Vec<String> },
     /// Remove a relation target.
     Unlink { relation: String, to: String },
     /// Hide a record from the current state while keeping its history.
@@ -155,6 +157,7 @@ impl RecordEvent {
             source,
             valid_from,
             valid_to,
+            unset,
         } = raw;
 
         if class != expected_class {
@@ -185,7 +188,32 @@ impl RecordEvent {
             validate_date(value, "valid_to", line_number)?;
         }
 
+        let unset = unset.into_option();
+        if unset.is_some() && op.0 != "unset" {
+            return Err(RecordError::at(
+                line_number,
+                "only an 'unset' operation may contain 'unset'",
+            ));
+        }
+
         let operation = match op.0.as_ref() {
+            "unset" if attrs.is_none() && relation.is_none() && to.is_none() => {
+                let attributes = unset
+                    .filter(|names| !names.is_empty() && names.iter().all(|n| !n.is_empty()))
+                    .ok_or_else(|| {
+                        RecordError::at(
+                            line_number,
+                            "an 'unset' operation needs a list of attribute names in 'unset'",
+                        )
+                    })?;
+                RecordOperation::Unset { attributes }
+            }
+            "unset" => {
+                return Err(RecordError::at(
+                    line_number,
+                    "an 'unset' operation may not contain 'attrs', 'relation', or 'to'",
+                ));
+            }
             "put" if relation.is_none() && to.is_none() => {
                 let attrs = attrs.ok_or_else(|| {
                     RecordError::at(line_number, "a 'put' operation needs an 'attrs' object")
@@ -231,7 +259,7 @@ impl RecordEvent {
             other => {
                 return Err(RecordError::at(
                     line_number,
-                    format!("unknown operation '{other}'; use put, link, unlink, or delete"),
+                    format!("unknown operation '{other}'; use put, unset, link, unlink, or delete"),
                 ));
             }
         };
@@ -271,6 +299,7 @@ impl RecordEvent {
             relation: None,
             source: self.source.as_deref(),
             to: None,
+            unset: None,
             valid_from: self.valid_from.as_deref(),
             valid_to: self.valid_to.as_deref(),
         };
@@ -289,6 +318,16 @@ impl RecordEvent {
                 };
                 line.relation = Some(relation);
                 line.to = Some(to);
+            }
+            RecordOperation::Unset { attributes } => {
+                if attributes.is_empty() {
+                    return Err(RecordError::at(
+                        0,
+                        "record event field 'unset' must not be empty",
+                    ));
+                }
+                line.op = "unset";
+                line.unset = Some(attributes);
             }
             RecordOperation::Delete => {}
         }
@@ -320,6 +359,8 @@ struct EventLine<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     to: Option<&'a str>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    unset: Option<&'a [String]>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     valid_from: Option<&'a str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     valid_to: Option<&'a str>,
@@ -346,6 +387,8 @@ struct RawEvent<'a> {
     valid_from: Present<String>,
     #[serde(default)]
     valid_to: Present<String>,
+    #[serde(default)]
+    unset: Present<Vec<String>>,
 }
 
 /// Text that is only read, borrowed from the line unless it contains an escape.
@@ -1027,7 +1070,7 @@ pub(crate) fn apply_event(
 ) {
     if matches!(
         &event.op,
-        RecordOperation::Unlink { .. } | RecordOperation::Delete
+        RecordOperation::Unset { .. } | RecordOperation::Unlink { .. } | RecordOperation::Delete
     ) && !records.contains_key(&event.id)
     {
         return;
@@ -1076,6 +1119,11 @@ pub(crate) fn apply_event(
             }
             lines.insert(to.as_str().into(), line_number);
             targets.insert(to);
+        }
+        RecordOperation::Unset { attributes } => {
+            for name in &attributes {
+                record.attrs.remove(name);
+            }
         }
         RecordOperation::Unlink { relation, to } => {
             if record.relations.get(&relation).is_some() {
@@ -1682,5 +1730,23 @@ mod tests {
         );
         let replayed = replay(Cursor::new(log), "Child", &schema, None).unwrap();
         assert_eq!(replayed.records["c-1"].relations["items"].len(), 1);
+    }
+
+    #[test]
+    fn unset_clears_a_value_and_reads_back() {
+        let lines = [
+            r#"{"op":"put","class":"Order","id":"o-1","attrs":{"status":"paid","placed_at":"2026-11-28T09:00:00Z"},"at":"2026-11-28T09:00:00Z"}"#,
+            r#"{"at":"2026-11-28T09:01:00Z","class":"Order","id":"o-1","op":"unset","unset":["status"]}"#,
+        ];
+        let event = RecordEvent::parse(lines[1], "Order", 2).unwrap();
+        assert_eq!(event.to_json_line().unwrap(), lines[1]);
+        let schema = crate::load_text(include_str!("../../../examples/shop/ontology.yaml"))
+            .0
+            .unwrap();
+        let state = replay(Cursor::new(lines.join("\n")), "Order", &schema, None).unwrap();
+        assert_eq!(state.records["o-1"].attrs.get("status"), None);
+        assert!(state.records["o-1"].attrs.get("placed_at").is_some());
+        let bad = r#"{"op":"put","class":"Order","id":"o-1","attrs":{},"unset":["x"],"at":"2026-11-28T09:00:00Z"}"#;
+        assert!(RecordEvent::parse(bad, "Order", 1).is_err());
     }
 }

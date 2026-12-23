@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Record logs have a new `unset` operation that clears a value. Lattice 0.2.0 and earlier cannot read a log that uses it.
 - Fix `lattice mcp` refusing `ping` and `tools/list` requests that carry the standard `_meta` field, which stopped Codex from using it.
 
 ## v0.2.0
