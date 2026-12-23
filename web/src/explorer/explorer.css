@@ -736,7 +736,7 @@
   overflow-wrap: anywhere;
 }
 
-.lx .suggestions h2 {
+.lx .suggestions summary {
   font-size: 14px;
 }
 
@@ -889,6 +889,7 @@
 }
 
 .lx .chat-results,
+.lx .chat-results ul,
 .lx .chat-actions ul {
   list-style: none;
   padding: 0;
@@ -904,7 +905,9 @@
   text-align: left;
 }
 
-.lx .chat-results small {
+.lx .chat-results p {
+  margin: 8px 0 4px;
+  font-size: 0.875rem;
   color: var(--muted-foreground);
 }
 
@@ -928,4 +931,122 @@
   border-radius: var(--radius);
   background: var(--card);
   box-shadow: 0 8px 24px #0003;
+}
+
+.lx .selection-tools,
+.lx .selection-chat-bar,
+.lx .chat-scope ul {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.lx .selection-tools {
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+.lx .selection-chat {
+  width: min(680px, calc(100% - 24px));
+  height: min(680px, calc(100dvh - 24px));
+  max-height: none;
+  min-height: 0;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--foreground);
+  background: var(--background);
+  box-shadow: 0 12px 40px #0004;
+  overflow: hidden;
+}
+
+.lx .selection-chat[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.lx .selection-chat::backdrop {
+  background: #0006;
+}
+
+.lx .selection-chat-bar {
+  padding: 8px 16px 0;
+  justify-content: flex-end;
+}
+
+.lx .chat-scope {
+  padding: 8px 16px;
+  max-height: 22%;
+  overflow: auto;
+  border-bottom: 1px solid var(--border);
+  font-size: 0.875rem;
+}
+
+.lx .chat-scope ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.lx .chat-scope li {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  padding: 4px 8px;
+  border-radius: 10px;
+  background: var(--secondary);
+}
+
+.lx .chat-scope p {
+  color: var(--muted-foreground);
+  margin: 8px 0 0;
+}
+
+@media (max-width: 620px) {
+  .lx .selection-chat {
+    margin: auto 0 0;
+    width: 100%;
+    max-width: 100%;
+    height: min(760px, calc(100dvh - 12px));
+    border-radius: var(--radius) var(--radius) 0 0;
+  }
+  .lx .chat-column {
+    width: calc(100% - 24px);
+  }
+  .lx .selection-tools button,
+  .lx .chat-controls button,
+  .lx .chat-controls select,
+  .lx .chat-controls input {
+    min-height: 44px;
+  }
+  .lx .chat-form textarea,
+  .lx .chat-controls input {
+    font-size: 16px;
+  }
+}
+
+.lx .chat-reply > * + * {
+  margin-top: 8px;
+}
+
+.lx .chat-reply pre {
+  max-width: 100%;
+  overflow: auto;
+  padding: 12px;
+  border-radius: 10px;
+  background: var(--card);
+}
+
+.lx .chat-reply .reply-heading,
+.lx .suggestions summary {
+  font-weight: 700;
+}
+
+.lx .suggestions summary {
+  cursor: pointer;
+}
+
+.lx .selection-chat .suggestions {
+  max-height: 24%;
+  overflow: auto;
 }

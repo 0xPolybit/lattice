@@ -80,7 +80,7 @@ impl Agent {
         self,
         program: &Path,
         lattice: &str,
-        project: &str,
+        mcp_args: &[&str],
         folder: &Path,
         session: Option<&str>,
         settings: &Settings,
@@ -91,7 +91,7 @@ impl Agent {
                 let config = folder.join("claude-mcp.json");
                 let servers = json!({"mcpServers": {"lattice": {
                     "command": lattice,
-                    "args": ["mcp", project]
+                    "args": mcp_args
                 }}});
                 std::fs::write(&config, servers.to_string())?;
                 command
@@ -116,7 +116,7 @@ impl Agent {
                     "sandbox_mode='read-only'".to_string(),
                     "approval_policy='never'".to_string(),
                     format!("mcp_servers.lattice.command={}", json!(lattice)),
-                    format!("mcp_servers.lattice.args={}", json!(["mcp", project])),
+                    format!("mcp_servers.lattice.args={}", json!(mcp_args)),
                     "mcp_servers.lattice.required=true".to_string(),
                     "mcp_servers.lattice.default_tools_approval_mode='approve'".to_string(),
                 ] {
@@ -131,7 +131,7 @@ impl Agent {
                 let config = json!({
                     "mcp": {"lattice": {
                         "type": "local",
-                        "command": [lattice, "mcp", project],
+                        "command": std::iter::once(lattice).chain(mcp_args.iter().copied()).collect::<Vec<_>>(),
                         "enabled": true
                     }},
                     "permission": {"*": "deny", "lattice_*": "allow"}
@@ -265,13 +265,13 @@ struct State {
     agent: Option<Agent>,
     session: Option<String>,
     settings: Settings,
+    read_only: bool,
     entries: Vec<Entry>,
     running: Option<Arc<Mutex<Child>>>,
     /// Counts conversations, so that the page knows when to start over.
     conversation: u64,
     /// Counts runs, so that the output of a stopped one is dropped.
     run: u64,
-    consented: HashSet<Agent>,
 }
 
 impl State {
@@ -289,7 +289,9 @@ impl State {
                 .stderr(Stdio::null())
                 .status();
         }
-        let _ = child.kill();
+        if child.kill().is_ok() {
+            let _ = child.wait();
+        }
     }
 
     fn start_over(&mut self) {
@@ -306,6 +308,7 @@ pub(super) struct Chat {
     /// The empty folder that agents run in.
     folder: PathBuf,
     state: Arc<Mutex<State>>,
+    consented: Arc<Mutex<HashSet<Agent>>>,
 }
 
 #[derive(Debug, Default, PartialEq, Eq, Clone, Deserialize, Serialize)]
@@ -346,12 +349,57 @@ struct Attachment {
     text: String,
 }
 
-#[derive(Deserialize, Serialize)]
+#[derive(Clone, Deserialize, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub(super) enum Reference {
-    Class { name: String },
-    Enum { name: String },
-    Record { class: String, id: String },
+    Class {
+        name: String,
+    },
+    Enum {
+        name: String,
+    },
+    Attribute {
+        class: String,
+        name: String,
+    },
+    Relation {
+        class: String,
+        name: String,
+    },
+    EnumValue {
+        name: String,
+        value: String,
+    },
+    Document {
+        id: String,
+        source: String,
+    },
+    Question {
+        number: usize,
+        text: String,
+    },
+    Record {
+        class: String,
+        id: String,
+        as_of: Option<String>,
+    },
+    Link {
+        class: String,
+        id: String,
+        relation: String,
+        target_class: String,
+        target_id: String,
+        as_of: Option<String>,
+    },
+}
+
+impl Reference {
+    pub(super) fn as_of(&self) -> Option<&str> {
+        match self {
+            Self::Record { as_of, .. } | Self::Link { as_of, .. } => as_of.as_deref(),
+            _ => None,
+        }
+    }
 }
 
 /// The body of `POST /api/chat/send`.
@@ -370,6 +418,13 @@ pub(super) struct Send {
     consent: bool,
 }
 
+impl Drop for Chat {
+    fn drop(&mut self) {
+        locked(&self.state).stop();
+        let _ = std::fs::remove_dir_all(&self.folder);
+    }
+}
+
 fn locked(state: &Mutex<State>) -> std::sync::MutexGuard<'_, State> {
     state.lock().unwrap_or_else(|error| error.into_inner())
 }
@@ -381,11 +436,25 @@ impl Chat {
             project,
             folder: std::env::temp_dir().join(format!("lattice-chat-{name}")),
             state: Arc::default(),
+            consented: Arc::default(),
         }
     }
 
+    pub(super) fn separate(&self, id: &str) -> Self {
+        let mut chat = Self::new(self.project.clone(), id);
+        chat.consented = Arc::clone(&self.consented);
+        chat
+    }
+
+    pub(super) fn running(&self) -> bool {
+        locked(&self.state).running.is_some()
+    }
+
     pub(super) fn agents(&self) -> Value {
-        let state = locked(&self.state);
+        let consented = self
+            .consented
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
         let found: Vec<Value> = Agent::ALL
             .into_iter()
             .filter(|agent| find(agent.program()).is_some())
@@ -395,7 +464,7 @@ impl Chat {
                     "name": agent.name(),
                     "limits": agent.limits(),
                     "efforts": agent.efforts(),
-                    "consented": state.consented.contains(&agent)
+                    "consented": consented.contains(&agent)
                 })
             })
             .collect();
@@ -469,15 +538,20 @@ impl Chat {
         if !state.entries.is_empty() && (state.agent != Some(agent) || state.settings != settings) {
             return Err("start a new chat before switching agent, model, or effort".into());
         }
+        let mut consented = self
+            .consented
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
         if send.consent {
-            state.consented.insert(agent);
+            consented.insert(agent);
         }
-        if !state.consented.contains(&agent) {
+        if !consented.contains(&agent) {
             return Err(format!(
                 "agree first that {} may send records to its provider",
                 agent.name()
             ));
         }
+        drop(consented);
         if state.agent != Some(agent) {
             state.start_over();
             state.agent = Some(agent);
@@ -488,11 +562,22 @@ impl Chat {
         let project = std::path::absolute(&self.project).map_err(cannot)?;
         std::fs::create_dir_all(&self.folder).map_err(cannot)?;
         let session = state.session.clone();
+        let read_only = send
+            .references
+            .iter()
+            .any(|reference| reference.as_of().is_some());
+        if session.is_some() && state.read_only != read_only {
+            return Err("start a new chat before changing historical access".into());
+        }
+        let mut mcp_args = vec!["mcp", project.to_str().ok_or("invalid project path")?];
+        if read_only {
+            mcp_args.push("--read-only");
+        }
         let mut child = agent
             .command(
                 &program,
                 &lattice.to_string_lossy(),
-                &project.to_string_lossy(),
+                &mcp_args,
                 &self.folder,
                 session.as_deref(),
                 &settings,
@@ -505,8 +590,10 @@ impl Chat {
             .map_err(cannot)?;
 
         state.settings = settings;
+        state.read_only = read_only;
         let mut prompt = match session {
             Some(_) => message.to_string(),
+            None if read_only => format!("Answer questions about the provided historical snapshot. The current project may differ. Proposals are disabled.\n\n{message}"),
             None => format!("{PREAMBLE}{message}"),
         };
         if !attachments.is_empty() {

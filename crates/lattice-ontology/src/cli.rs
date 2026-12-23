@@ -452,6 +452,7 @@ fn command() -> Command {
         .subcommand(
             Command::new("mcp")
                 .about("Run an MCP server over standard input and output; it changes no project file")
+                .arg(Arg::new("read-only").long("read-only").action(ArgAction::SetTrue).help("Disable saving suggestions"))
                 .arg(
                     Arg::new("dir")
                         .value_name("DIR")
@@ -786,7 +787,8 @@ fn mcp_server(args: &ArgMatches, console: &mut Console<'_>) -> u8 {
     }
     let stdin = io::stdin();
     let mut input = stdin.lock();
-    let result = crate::mcp::serve(&mut input, &mut *console.stdout);
+    let result =
+        crate::mcp::serve_with_mode(&mut input, &mut *console.stdout, args.get_flag("read-only"));
     match result {
         Ok(()) => 0,
         Err(error) => {

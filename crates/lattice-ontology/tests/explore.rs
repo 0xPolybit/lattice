@@ -332,6 +332,7 @@ fn read_only_refuses_changes() {
     assert_eq!(post(&explorer, "/api/apply", own, CHANGE).0, 403);
     let message = r#"{"agent":"claude","message":"hi","consent":true}"#;
     assert_eq!(post(&explorer, "/api/chat/send", own, message).0, 403);
+    assert_eq!(post(&explorer, "/api/chat/open", own, "{}").0, 403);
     assert_eq!(
         explorer
             .request("GET", "/api/agents", &explorer.address, &explorer.token)
@@ -419,12 +420,17 @@ fn fake_claude(folder: &Path) {
 
 /// Sends a message and waits for the answer.
 fn chat(explorer: &Explorer, body: &str) -> Value {
+    chat_in(explorer, body, None)
+}
+
+fn chat_in(explorer: &Explorer, body: &str, session: Option<&str>) -> Value {
+    let query = session.map_or_else(String::new, |id| format!("?session={id}"));
     let origin = format!("http://{}", explorer.address);
     let own = [origin.as_str(), explorer.token.as_str(), "application/json"];
-    let (status, answer) = post(explorer, "/api/chat/send", own, body);
+    let (status, answer) = post(explorer, &format!("/api/chat/send{query}"), own, body);
     assert_eq!(status, 200, "{answer}");
     for _ in 0..200 {
-        let chat = explorer.json("/api/chat?after=0");
+        let chat = explorer.json(&format!("/api/chat{query}"));
         if chat["running"] == false {
             return chat;
         }
@@ -438,6 +444,17 @@ fn chat_asks_first_then_runs_the_agent_and_continues_its_session() {
     let programs = std::env::temp_dir().join(format!("lattice-fake-agent-{}", std::process::id()));
     fake_claude(&programs);
     let explorer = Explorer::start_on("chat", &[], Some(&programs));
+    let ingest = explorer.project.join(".lattice/ingest");
+    std::fs::create_dir_all(&ingest).unwrap();
+    let doc = serde_json::json!({
+        "id": "doc-1", "source": "notes.md", "text": format!("sample excerpt {}", "a".repeat(5000))
+    });
+    std::fs::write(ingest.join("documents.jsonl"), format!("{doc}\n")).unwrap();
+    assert_eq!(
+        explorer.json("/api/documents?q=notes")["documents"],
+        serde_json::json!([{"id":"doc-1","source":"notes.md"}])
+    );
+
     let before = explorer.files();
     let origin = format!("http://{}", explorer.address);
     let own = [origin.as_str(), explorer.token.as_str(), "application/json"];
@@ -466,7 +483,7 @@ fn chat_asks_first_then_runs_the_agent_and_continues_its_session() {
         &explorer,
         r#"{"agent":"claude","message":"How many classes?","consent":true,
             "settings":{"model":"sonnet","effort":"high"},
-            "references":[{"kind":"class","name":"Customer"}],
+            "references":[{"kind":"class","name":"Customer"},{"kind":"document","id":"doc-1","source":"notes.md"}],
             "attachments":[{"name":"note.txt","text":"sample attachment"}]}"#,
     );
     let entries = serde_json::json!([
@@ -476,6 +493,11 @@ fn chat_asks_first_then_runs_the_agent_and_continues_its_session() {
     ]);
     assert_eq!(first["entries"], entries);
     let prompt = read("prompt.txt");
+    assert!(
+        prompt.contains("sample excerpt") && prompt.contains(r#""truncated":true"#),
+        "{prompt}"
+    );
+    assert!(!prompt.contains(&"a".repeat(4000)));
     assert!(prompt.contains("propose_changes") && prompt.contains("How many classes?"));
     assert!(
         prompt.contains("sample attachment") && prompt.contains("Customer"),
@@ -497,6 +519,70 @@ fn chat_asks_first_then_runs_the_agent_and_continues_its_session() {
         "{args}"
     );
     assert!(!read("prompt.txt").contains("propose_changes"));
+
+    let before_popup = explorer.json("/api/chat");
+    let (status, opened) = post(
+        &explorer,
+        "/api/chat/open",
+        own,
+        r#"{"references":[
+            {"kind":"attribute","class":"Customer","name":"email"},
+            {"kind":"record","class":"Customer","id":"cust-ada","as_of":"2030-01-01T00:00:00Z"}
+        ]}"#,
+    );
+    assert_eq!(status, 200, "{opened}");
+    let opened: Value = serde_json::from_str(&opened).unwrap();
+    let id = opened["session"].as_str().unwrap();
+    let popup = chat_in(
+        &explorer,
+        r#"{"agent":"claude","message":"Compare the selection","settings":{"model":"opus","effort":"low"}}"#,
+        Some(id),
+    );
+    assert_eq!(popup["entries"].as_array().unwrap().len(), 3);
+    assert_eq!(popup["settings"]["model"], "opus");
+    let args = read("args.txt");
+    assert!(!args.contains("--resume"), "{args}");
+    let prompt = read("prompt.txt");
+    assert!(
+        prompt.contains("historical snapshot")
+            && prompt.contains("cust-ada")
+            && prompt.contains("email"),
+        "{prompt}"
+    );
+    assert_eq!(explorer.json("/api/chat"), before_popup);
+    let config = args
+        .split_once("--mcp-config ")
+        .unwrap()
+        .1
+        .split_once(" --strict-mcp-config")
+        .unwrap()
+        .0;
+    let config = std::path::Path::new(config.trim_matches('"'));
+    assert!(std::fs::read_to_string(config)
+        .unwrap()
+        .contains("--read-only"));
+    assert_eq!(
+        post(
+            &explorer,
+            &format!("/api/chat/close?session={id}"),
+            own,
+            "{}"
+        )
+        .0,
+        200
+    );
+    assert!(!config.exists());
+    assert_eq!(explorer.json("/api/chat"), before_popup);
+    assert_eq!(
+        post(
+            &explorer,
+            &format!("/api/chat/send?session={id}"),
+            own,
+            "{}"
+        )
+        .0,
+        404
+    );
 
     assert_eq!(post(&explorer, "/api/chat/new", own, "{}").0, 200);
     let cleared = explorer.json("/api/chat");

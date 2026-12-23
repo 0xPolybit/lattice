@@ -35,8 +35,8 @@ export default function Suggestions({
 
   if (!waiting.length || !edit) return null;
   return (
-    <section aria-label="Suggestions" className="suggestions">
-      <h2>Suggestions</h2>
+    <details aria-label="Suggestions" className="suggestions">
+      <summary>Suggestions ({waiting.length})</summary>
       {error ? (
         <p className="banner" role="alert">
           {error}
@@ -71,6 +71,6 @@ export default function Suggestions({
           </li>
         ))}
       </ul>
-    </section>
+    </details>
   );
 }

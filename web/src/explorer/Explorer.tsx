@@ -1,3 +1,4 @@
+import { useSelection } from "./SelectionChat";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { keyOf, type Api, type Detail, type Edge, type GraphData, type Key, type Node, type Project, type RecordRow } from "./api";
 import { Failure, RecordDetails, shortId, show } from "./Details";
@@ -78,12 +79,15 @@ export default function Explorer({
   const [table, setTable] = useState<{ total: number; rows: RecordRow[] }>({ total: 0, rows: [] });
   const [tableClass, setTableClass] = useState("");
   const [offset, setOffset] = useState(0);
+  const [rangeStart, setRangeStart] = useState<string | null>(null);
   const [selected, setSelected] = useState<Key | null>(target);
   const [detail, setDetail] = useState<Detail | null>(null);
   const [error, setError] = useState("");
   const [loaded, setLoaded] = useState(false);
   const [detailError, setDetailError] = useState("");
   const edit = useEdit();
+  const selection = useSelection();
+  const reference = (key: Key) => ({ kind: "record" as const, class: key.class, id: key.id, as_of: asOf });
   const wide = useWide();
   const none = project.records === 0 ? (
     <>
@@ -298,8 +302,9 @@ export default function Explorer({
               colorOf={colorOf}
               edges={visible.edges}
               nodes={visible.nodes}
-              onExpand={expand}
-              onSelect={setSelected}
+              onExpand={selection?.enabled ? undefined : expand}
+              onSelect={(node) => selection?.enabled ? selection.toggle(reference(node)) : setSelected(node)}
+              isSelected={selection?.enabled ? (node) => selection.contains(reference(node)) : undefined}
               selected={selected ? keyOf(selected) : null}
             />
           </>
@@ -333,9 +338,21 @@ export default function Explorer({
                 </tr>
               </thead>
               <tbody>
-                {table.rows.map((row) => (
+                {table.rows.map((row, index) => (
                   <tr aria-selected={selected !== null && keyOf(selected) === keyOf(row)} key={keyOf(row)}>
                     <th scope="row">
+                      {selection?.enabled ? <input type="checkbox" aria-label={`Select ${row.class} / ${row.id}`}
+                        checked={selection.contains(reference(row))}
+                        onChange={(event) => {
+                          const shift = (event.nativeEvent as MouseEvent).shiftKey;
+                          const start = table.rows.findIndex((item) => keyOf(item) === rangeStart);
+                          if (shift && start >= 0) {
+                            selection.add(table.rows.slice(Math.min(start, index), Math.max(start, index) + 1).map(reference));
+                          } else {
+                            selection.toggle(reference(row));
+                          }
+                          setRangeStart(keyOf(row));
+                        }} /> : null}
                       <button className="text-button" onClick={() => setSelected(row)} title={row.id} type="button">
                         {shortId(row.id)}
                       </button>
@@ -376,7 +393,7 @@ export default function Explorer({
         {detail ? (
           <RecordDetails
             api={api}
-            past={asOf !== undefined}
+            asOf={asOf}
             project={project}
             colorOf={colorOf}
             detail={detail}

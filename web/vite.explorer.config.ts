@@ -9,7 +9,7 @@ const path = (relative: string) => fileURLToPath(new URL(relative, import.meta.u
 
 // The licences of the code that ends up in the built script, which require them to travel with it.
 const notices = ["react", "react-dom", "scheduler", "d3-force", "d3-quadtree", "d3-dispatch", "d3-timer"]
-  .concat("@fontsource-variable/manrope")
+  .concat("marked", "@fontsource-variable/manrope")
   .map((name) => `${name}\n\n${readFileSync(path(`node_modules/${name}/LICENSE`), "utf8").trim()}`)
   .join("\n\n")
   .replaceAll("\r\n", "\n");

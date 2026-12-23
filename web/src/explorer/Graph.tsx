@@ -40,6 +40,7 @@ export default function Graph({
   edges,
   colorOf,
   selected,
+  isSelected,
   onSelect,
   onExpand,
 }: {
@@ -47,6 +48,7 @@ export default function Graph({
   edges: Edge[];
   colorOf: (name: string) => string;
   selected: string | null;
+  isSelected?: (node: Node) => boolean;
   onSelect: (node: Node) => void;
   onExpand?: (node: Node) => void;
 }) {
@@ -155,7 +157,7 @@ export default function Graph({
         })}
         {nodes.map((node, index) => {
           const point = points[index];
-          const chosen = keyOf(node) === selected;
+          const chosen = isSelected ? isSelected(node) : keyOf(node) === selected;
           return (
             <g
               aria-label={`${node.class} ${node.label}`}

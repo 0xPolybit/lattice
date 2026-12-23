@@ -1,3 +1,4 @@
+import { SelectForChat, useSelection } from "./SelectionChat";
 import { useEffect, useMemo, useState } from "react";
 import { keyOf, type Api, type Checks, type Design, type Edge, type Key, type Node, type Project, type Questions } from "./api";
 import { ClassDetails, Failure, show } from "./Details";
@@ -34,6 +35,7 @@ export function OntologyPage({
   colorOf: (name: string) => string;
 }) {
   const edit = useEdit();
+  const selection = useSelection();
   const [name, setName] = useState(project.classes[0]?.name ?? "");
   const { nodes, edges } = useMemo(() => {
     const nodes: Node[] = project.classes.map((item) => ({ class: item.name, id: item.name, label: item.name }));
@@ -72,6 +74,7 @@ export function OntologyPage({
         <ul>
           {project.classes.map((item) => (
             <li key={item.name}>
+              <SelectForChat reference={{ kind: "class", name: item.name }} />
               <button
                 aria-pressed={item.name === info?.name}
                 className="row-button"
@@ -95,7 +98,11 @@ export function OntologyPage({
         <ul>
           {project.enums.map((item) => (
             <li key={item.name}>
+              <SelectForChat ask reference={{ kind: "enum", name: item.name }} />
               <strong>{item.name}</strong>
+              {selection?.enabled ? <ul>{item.values.map((value) => <li key={value}>
+                <SelectForChat reference={{ kind: "enum_value", name: item.name, value }} /> {value}
+              </li>)}</ul> : null}
               <p className="muted">{item.values.join(", ")}</p>
               {edit && design?.ontology.enums?.[item.name] ? (
                 <div className="actions">
@@ -194,6 +201,7 @@ export function QuestionsPage({
       <ul className="cards">
         {data.questions.map((item) => (
           <li key={item.number}>
+            <SelectForChat ask reference={{ kind: "question", number: item.number, text: item.question }} />
             <details open={!item.passed}>
               <summary>
                 <span className={item.passed ? "badge pass" : "badge fail"}>{item.passed ? "Pass" : "Fail"}</span>

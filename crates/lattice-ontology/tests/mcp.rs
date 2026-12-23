@@ -1361,3 +1361,35 @@ fn mcp_takes_the_project_folder() {
     let (is_error, text) = tool_text(&responses[0]);
     assert!(!is_error && text.contains("Customer"), "{text}");
 }
+
+#[test]
+fn read_only_mcp_cannot_save_a_proposal_even_by_direct_call() {
+    let dir = Scratch::new("mcp-read-only");
+    let mut child = Command::new(env!("CARGO_BIN_EXE_lattice"))
+        .args(["mcp", "--read-only"])
+        .current_dir(dir.path())
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let requests = [
+        request(1, "tools/list", Value::Null),
+        call_request(2, "propose_changes", json!({})),
+    ];
+    let mut input = child.stdin.take().unwrap();
+    for request in requests {
+        writeln!(input, "{request}").unwrap();
+    }
+    drop(input);
+    let output = child.wait_with_output().unwrap();
+    assert!(output.status.success());
+    let responses = parse_responses(std::str::from_utf8(&output.stdout).unwrap());
+    let tools = responses[0]["result"]["tools"].as_array().unwrap();
+    assert!(tools.iter().any(|tool| tool["name"] == "list_schema"));
+    assert!(tools.iter().all(|tool| tool["name"] != "propose_changes"));
+    assert_eq!(responses[1]["error"]["code"], -32602);
+    assert!(responses[1]["error"]["message"]
+        .as_str()
+        .unwrap()
+        .contains("suggestions are disabled"));
+}

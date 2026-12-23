@@ -5,14 +5,16 @@
 //! and asks for a per-run token on every data route. A `POST` must also come from its own page.
 
 mod chat;
+mod documents;
 mod view;
 
+use std::collections::HashMap;
 use std::io::{self, Read, Write};
 use std::net::{Ipv4Addr, TcpListener, TcpStream};
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use crate::change::{self, Change};
 use crate::proposals;
@@ -36,6 +38,20 @@ struct Server {
     read_only: bool,
     view: Mutex<View>,
     chat: Chat,
+    selections: Mutex<HashMap<String, Selection>>,
+}
+
+struct Selection {
+    chat: Chat,
+    references: Vec<chat::Reference>,
+    touched: Instant,
+    fingerprint: blake3::Hash,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SelectionRequest {
+    references: Vec<chat::Reference>,
 }
 
 /// The body of `POST /api/preview`, `/api/apply`, and `/api/discard`: a list of changes, or the
@@ -72,10 +88,21 @@ pub(crate) fn serve(
     let server = Arc::new(Server {
         port: listener.local_addr()?.port(),
         chat: Chat::new(project_dir.clone(), &token()?),
+        selections: Mutex::default(),
         token: run_token,
         view: Mutex::new(View::new(project_dir.clone())),
         project_dir,
         read_only,
+    });
+    let weak = Arc::downgrade(&server);
+    std::thread::spawn(move || loop {
+        std::thread::sleep(Duration::from_secs(60));
+        let Some(server) = weak.upgrade() else { break };
+        server
+            .selections
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .retain(|_, selection| selection.touched.elapsed() < Duration::from_secs(30 * 60));
     });
     // The token is in the fragment, which a browser never sends in a request.
     let url = format!("http://127.0.0.1:{}/#token={}", server.port, server.token);
@@ -190,6 +217,8 @@ impl Server {
             "/api/chat/send",
             "/api/chat/stop",
             "/api/chat/new",
+            "/api/chat/open",
+            "/api/chat/close",
         ];
         if method == "POST" && posts.contains(&path) {
             // Another site's page can send a request here, but not with this origin.
@@ -211,14 +240,13 @@ impl Server {
                 return plain("403 Forbidden", "editing is off");
             }
             return match path {
-                "/api/chat/send" => self.send(body),
-                "/api/chat/stop" => {
-                    self.chat.stop();
-                    json("200 OK", &serde_json::json!({}))
-                }
-                "/api/chat/new" => {
-                    self.chat.start_over();
-                    json("200 OK", &serde_json::json!({}))
+                path if path.starts_with("/api/chat/") => {
+                    let params: Vec<_> = url::form_urlencoded::parse(query.as_bytes()).collect();
+                    let session = params
+                        .iter()
+                        .find(|(key, _)| key == "session")
+                        .map(|(_, value)| value.as_ref());
+                    self.chat_action(path, session, body)
                 }
                 _ => self.change(path, body),
             };
@@ -238,6 +266,19 @@ impl Server {
                     .into_owned()
                     .collect();
                 let route = &path["/api/".len()..];
+                if route == "documents" {
+                    if self.read_only {
+                        return plain("403 Forbidden", "chat is off");
+                    }
+                    let term = query
+                        .iter()
+                        .find(|(key, _)| key == "q")
+                        .map_or("", |(_, value)| value.as_str());
+                    return match documents::search(&self.project_dir, term) {
+                        Ok(value) => json("200 OK", &value),
+                        Err(problem) => error(&problem),
+                    };
+                }
                 if matches!(route, "agents" | "chat") {
                     if self.read_only {
                         return plain("403 Forbidden", "chat is off");
@@ -246,13 +287,29 @@ impl Server {
                         .iter()
                         .find(|(key, _)| key == "after")
                         .and_then(|(_, value)| value.parse().ok());
-                    return json(
-                        "200 OK",
-                        &match route {
-                            "agents" => self.chat.agents(),
-                            _ => self.chat.read(after.unwrap_or(0)),
-                        },
-                    );
+                    if route == "agents" {
+                        return json("200 OK", &self.chat.agents());
+                    }
+                    let session = query
+                        .iter()
+                        .find(|(key, _)| key == "session")
+                        .map(|(_, value)| value);
+                    let after = after.unwrap_or(0);
+                    return if let Some(id) = session {
+                        let mut selections = self
+                            .selections
+                            .lock()
+                            .unwrap_or_else(|error| error.into_inner());
+                        match selections.get_mut(id) {
+                            Some(selection) => {
+                                selection.touched = Instant::now();
+                                json("200 OK", &selection.chat.read(after))
+                            }
+                            None => plain("404 Not Found", "selection conversation expired"),
+                        }
+                    } else {
+                        json("200 OK", &self.chat.read(after))
+                    };
                 }
                 let mut view = self.view.lock().unwrap_or_else(|error| error.into_inner());
                 match view.get(route, &query) {
@@ -272,21 +329,121 @@ impl Server {
 }
 
 impl Server {
-    fn send(&self, body: &[u8]) -> Response {
+    fn chat_action(&self, path: &str, session: Option<&str>, body: &[u8]) -> Response {
+        let mut selections = self
+            .selections
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        if path == "/api/chat/open" {
+            let Ok(request) = serde_json::from_slice::<SelectionRequest>(body) else {
+                return error("expected a selection of project references");
+            };
+            if !(1..=12).contains(&request.references.len()) {
+                return error("select between one and 12 project references");
+            }
+            if selections.len() >= 16 {
+                return error("close an existing selection conversation before opening another");
+            }
+            let fingerprint = match self.selection_fingerprint(&request.references) {
+                Ok(hash) => hash,
+                Err(problem) => return error(&problem),
+            };
+            let Ok(id) = token() else {
+                return error("cannot create a selection conversation");
+            };
+            let chat = self.chat.separate(&id);
+            selections.insert(
+                id.clone(),
+                Selection {
+                    chat,
+                    references: request.references,
+                    touched: Instant::now(),
+                    fingerprint,
+                },
+            );
+            return json("200 OK", &serde_json::json!({"session": id}));
+        }
+        if path == "/api/chat/close" {
+            if let Some(id) = session {
+                selections.remove(id);
+            }
+            return json("200 OK", &serde_json::json!({}));
+        }
+        if path == "/api/chat/send"
+            && ((session.is_some() && self.chat.running())
+                || selections.iter().any(|(id, selection)| {
+                    Some(id.as_str()) != session && selection.chat.running()
+                }))
+        {
+            return error(
+                "another conversation is running. Stop it there or wait for it to finish",
+            );
+        }
+        let selection: Option<&Selection> = match session {
+            Some(id) => match selections.get_mut(id) {
+                Some(selection) => {
+                    selection.touched = Instant::now();
+                    Some(selection)
+                }
+                None => return plain("404 Not Found", "selection conversation expired"),
+            },
+            None => None,
+        };
+        let chat = selection
+            .as_ref()
+            .map_or(&self.chat, |selection| &selection.chat);
+        match path {
+            "/api/chat/send" => return self.send(chat, selection, body),
+            "/api/chat/stop" => chat.stop(),
+            "/api/chat/new" => chat.start_over(),
+            _ => return plain("404 Not Found", "not found"),
+        }
+        json("200 OK", &serde_json::json!({}))
+    }
+
+    fn selection_fingerprint(
+        &self,
+        references: &[chat::Reference],
+    ) -> Result<blake3::Hash, String> {
+        let mut view = self.view.lock().unwrap_or_else(|error| error.into_inner());
+        view.chat_context(references)
+            .map(|data| blake3::hash(data.as_bytes()))
+    }
+
+    fn send(&self, chat: &Chat, selection: Option<&Selection>, body: &[u8]) -> Response {
         let send: chat::Send = match serde_json::from_slice(body) {
             Ok(send) => send,
             Err(problem) => return error(&format!("not a message: {problem}")),
         };
+        let mut send = send;
+        let extra = send.references.len();
+        if let Some(selection) = selection {
+            send.references.extend_from_slice(&selection.references);
+        }
         let context = if send.references.is_empty() {
             None
         } else {
             let mut view = self.view.lock().unwrap_or_else(|error| error.into_inner());
-            match view.chat_context(&send.references) {
+            let mut pinned = None;
+            if let Some(selection) = selection {
+                match view.chat_context(&selection.references) {
+                    Ok(context) if blake3::hash(context.as_bytes()) == selection.fingerprint => {
+                        if extra == 0 {
+                            pinned = Some(context);
+                        }
+                    }
+                    Ok(_) => return error(
+                        "the selected items changed. Close this conversation and select them again",
+                    ),
+                    Err(problem) => return error(&problem),
+                }
+            }
+            match pinned.map_or_else(|| view.chat_context(&send.references), Ok) {
                 Ok(context) => Some(context),
                 Err(problem) => return error(&problem),
             }
         };
-        match self.chat.send(send, context) {
+        match chat.send(send, context) {
             Ok(()) => json("200 OK", &serde_json::json!({})),
             Err(problem) => error(&problem),
         }

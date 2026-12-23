@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import lightMark from "../../../assets/brand/lattice-mark-light.svg";
 import mark from "../../../assets/brand/lattice-mark.svg";
 import type { Api, Design, Editor, Key, Project } from "./api";
-import ChatPage from "./Chat";
+import ChatPage, { type ChatDefaults } from "./Chat";
+import { SelectionProvider } from "./SelectionChat";
 import { Failure } from "./Details";
 import { EditProvider } from "./Edit";
 import Explorer from "./Explorer";
@@ -29,6 +30,7 @@ export default function App({
   embedded?: boolean;
 }) {
   const Content = embedded ? "div" : "main";
+  const [chatDefaults, setChatDefaults] = useState<ChatDefaults>({ agent: "", model: "", effort: "" });
   const [page, setPage] = useState(start);
   const [project, setProject] = useState<Project | null>(null);
   const [version, setVersion] = useState(0);
@@ -120,7 +122,9 @@ export default function App({
           ) : null}
           {editable && design ? <Suggestions api={api} applied={retry} editor={editor} version={version} /> : null}
           {page === "Explorer" ? <Status api={api} go={setPage} version={version} /> : null}
-          {editable ? <ChatPage api={api} editor={editor} active={page === "Chat"} /> : null}
+          <SelectionProvider api={api} editor={editable && page !== "Chat" && page !== "Checks" ? editor : undefined}
+            defaults={chatDefaults} applied={retry} version={version}>
+          {editable ? <ChatPage api={api} editor={editor} active={page === "Chat"} onSettings={setChatDefaults} /> : null}
           {page === "Explorer" ? (
             <Explorer api={api} colorOf={colorOf} project={project} retry={retry} target={target} version={version} />
           ) : page === "Ontology" ? (
@@ -130,6 +134,7 @@ export default function App({
           ) : page === "Chat" && editable ? null : (
             <ChecksPage api={api} open={open} retry={retry} version={version} />
           )}
+          </SelectionProvider>
         </Content>
       </EditProvider>
     </div>

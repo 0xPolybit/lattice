@@ -60,9 +60,15 @@ The agent reads the project through the [Lattice tools](mcp.md#tools). It cannot
 
 Use **Model** to enter a model ID supported by the chosen agent, or leave it blank for the agent default. Claude Code and Codex offer **Effort**. OpenCode takes a provider-specific variant as part of the model ID, such as `provider/model#variant`. Start a new chat before changing these settings.
 
-Type **@** or choose **@ Context** to attach a class, enum, or record. For example, select `Customer / cust-ada` to ask about that person's record. These references supply context, and the agent's Lattice tools can still read the wider project. Use **/ Actions** to fill a draft for a common task such as comparing records.
+Type **@** or choose **@ Context** to attach a class, attribute, relation, enum, enum value, record, or saved question. For example, select `Customer / cust-ada` to ask about that person's record. Use `document:` to search filenames in the ingested document index. Chat sends the first 4,000 characters of each selected document. Document search supports ingest indexes up to 16 MiB. These references supply context, and the agent's Lattice tools can still read the wider project. Use **/ Actions** to fill a draft for a common task such as comparing records.
 
 Attach up to five UTF-8 text, Markdown, YAML, JSON, JSONL, or CSV files totaling 256 KiB. Inspect or remove them before sending. The selected contents go to the agent with the message.
+
+Choose **Ask** beside an item, or use **Select items** to select up to 12 items from the ontology, graph, records table, links, and questions. **Ask**, **Compare**, and **Suggest change** open a separate conversation with its own agent, model, and effort. Selection chat starts with the main chat settings and has its own transcript. Closing it leaves the main chat and its draft in place. One agent can run at a time.
+
+A record selected from an **As of** view carries its date. Historical selection conversations can answer questions, and their MCP connection has suggestions disabled. The agent can still read the wider project, so check the selected items before sending.
+
+Chat replies support basic Markdown, and tool calls are grouped under a disclosure. Open **Suggestions** in the project or selection popup to review and apply a proposal.
 
 **Stop** ends the agent's answer. **New chat** forgets the conversation in the page; the agent may keep its own history.
 

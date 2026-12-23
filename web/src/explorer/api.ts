@@ -101,7 +101,7 @@ export type Chat = {
 };
 
 export type Editor = {
-  chat: (action: "send" | "stop" | "new", body?: unknown) => Promise<unknown>;
+  chat: (action: "send" | "stop" | "new" | "open" | "close", body?: unknown, session?: string) => Promise<unknown>;
   preview: (work: Work) => Promise<Preview>;
   apply: (work: Work, base: string) => Promise<Preview>;
   discard: (proposal: string) => Promise<unknown>;
@@ -181,7 +181,7 @@ export function httpEditor(token: string): Editor {
     return (await response.json()) as Preview;
   };
   return {
-    chat: (action, body = {}) => post(`chat/${action}`, body),
+    chat: (action, body = {}, session) => post(`chat/${action}${session ? `?session=${encodeURIComponent(session)}` : ""}`, body),
     preview: (work) => post("preview", work),
     apply: (work, base) => post("apply", { ...work, base }),
     discard: (proposal) => post("discard", { proposal }),

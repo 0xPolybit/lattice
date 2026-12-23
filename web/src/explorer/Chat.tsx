@@ -2,25 +2,38 @@
 
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { actions, ContextPicker, referenceLabel, type Reference } from "./ChatContext";
+import ChatReply from "./ChatReply";
 import type { Agent, Api, Chat, Editor } from "./api";
 
-export default function ChatPage({ api, editor, active }: { api: Api; editor: Editor; active: boolean }) {
+export type ChatDefaults = { agent: string; model: string; effort: string };
+
+export default function ChatPage({ api, editor, active, session, scope = [], initial, prompt = "", onSettings, onRunning }: {
+  api: Api;
+  editor: Editor;
+  active: boolean;
+  session?: string;
+  scope?: Reference[];
+  initial?: ChatDefaults;
+  prompt?: string;
+  onSettings?: (settings: ChatDefaults) => void;
+  onRunning?: (running: boolean) => void;
+}) {
   const [agents, setAgents] = useState<Agent[] | null>(null);
-  const [choice, setChoice] = useState("");
+  const [choice, setChoice] = useState(initial?.agent ?? "");
   const [chat, setChat] = useState<Chat>({ conversation: 0, agent: null, running: false, entries: [] });
   const [references, setReferences] = useState<Reference[]>([]);
   const [picker, setPicker] = useState<string | null>(null);
   const actionMenu = useRef<HTMLDetailsElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
-  const [model, setModel] = useState("");
-  const [effort, setEffort] = useState("");
+  const [model, setModel] = useState(initial?.model ?? "");
+  const [effort, setEffort] = useState(initial?.effort ?? "");
   const [attachments, setAttachments] = useState<{ name: string; text: string; size: number }[]>([]);
   const [reading, setReading] = useState(false);
   const files = useRef<HTMLInputElement>(null);
   const log = useRef<HTMLDivElement>(null);
   const follow = useRef(true);
   const [showLatest, setShowLatest] = useState(false);
-  const [message, setMessage] = useState("");
+  const [message, setMessage] = useState(prompt);
   const [agreed, setAgreed] = useState(false);
   const [error, setError] = useState("");
   const [sending, setSending] = useState(false);
@@ -39,7 +52,7 @@ export default function ChatPage({ api, editor, active }: { api: Api; editor: Ed
     let live = true;
     let timer = 0;
     const poll = () =>
-      api<Chat>("chat")
+      api<Chat>("chat", { session })
         .then((value) => {
           if (!live) return;
           setChat(value);
@@ -51,7 +64,7 @@ export default function ChatPage({ api, editor, active }: { api: Api; editor: Ed
       live = false;
       clearTimeout(timer);
     };
-  }, [api, sent, active]);
+  }, [api, sent, active, session]);
 
   useEffect(() => {
     // Newer browsers return a promise here, which React would take for a cleanup function.
@@ -59,6 +72,15 @@ export default function ChatPage({ api, editor, active }: { api: Api; editor: Ed
   }, [chat.entries.length]);
 
   const agent = agents?.find((item) => item.id === (chat.entries.length ? chat.agent : choice || chat.agent)) ?? agents?.[0];
+  const agentId = agent?.id ?? "";
+  const currentModel = chat.entries.length ? chat.settings?.model ?? "" : model;
+  const currentEffort = chat.entries.length ? chat.settings?.effort ?? "" : effort;
+  useEffect(() => {
+    onSettings?.({ agent: agentId, model: currentModel, effort: currentEffort });
+  }, [agentId, currentModel, currentEffort, onSettings]);
+  useEffect(() => {
+    onRunning?.(sending || chat.running);
+  }, [sending, chat.running, onRunning]);
   const mustAgree = agent !== undefined && !agent.consented;
 
   const settingsLocked = sending || chat.running || chat.entries.length > 0;
@@ -91,7 +113,7 @@ export default function ChatPage({ api, editor, active }: { api: Api; editor: Ed
   const act = (action: "send" | "stop" | "new", body?: unknown) => {
     setError("");
     return editor
-      .chat(action, body)
+      .chat(action, body, session)
       .then(() => setSent((old) => old + 1))
       .catch((reason: Error) => {
         setError(reason.message);
@@ -128,7 +150,7 @@ export default function ChatPage({ api, editor, active }: { api: Api; editor: Ed
     if (event.nativeEvent.isComposing || event.ctrlKey || event.metaKey || event.altKey) return;
     const caret = event.currentTarget.selectionStart;
     const before = message.slice(0, caret);
-    if (!sending && references.length < 12 && event.key === "@" && (!before || /\s$/.test(before)) && !before.includes("`")) {
+    if (!sending && references.length + scope.length < 12 && event.key === "@" && (!before || /\s$/.test(before)) && !before.includes("`")) {
       event.preventDefault();
       setPicker("");
       return;
@@ -159,7 +181,7 @@ export default function ChatPage({ api, editor, active }: { api: Api; editor: Ed
   if (!agent) {
     return (
       <div className="page">
-        <h1>Chat</h1>
+        <h1>{session ? "Ask about selection" : "Chat"}</h1>
         <p>
           No agent was found. Install Claude Code, Codex, or OpenCode, sign in to it, and start{" "}
           <code>lattice explore</code> again. Any other agent can connect with <code>lattice mcp</code>.
@@ -167,17 +189,29 @@ export default function ChatPage({ api, editor, active }: { api: Api; editor: Ed
       </div>
     );
   }
+  const activity = chat.entries.reduce<{ start: number; text: string[]; kind: Chat["entries"][number]["kind"] }[]>((groups, entry, index) => {
+    const last = groups.at(-1);
+    if (entry.kind === "tool" && last?.kind === "tool") last.text.push(entry.text);
+    else groups.push({ start: index, text: [entry.text], kind: entry.kind });
+    return groups;
+  }, []);
   const name = agents.find((item) => item.id === chat.agent)?.name ?? agent.name;
 
   return (
     <div className="chat">
       <div className="chat-head">
-        <h1>Chat</h1>
+        <h1>{session ? "Ask about selection" : "Chat"}</h1>
         <button disabled={sending || !chat.entries.length} onClick={() => act("new").catch(() => {})} type="button">
           New chat
         </button>
 
       </div>
+      {scope.length ? <div className="chat-scope">
+        <ul aria-label="Selected project items">
+          {scope.map((reference) => <li key={JSON.stringify(reference)}>{referenceLabel(reference)}</li>)}
+        </ul>
+        <p>The agent can still read the wider project through Lattice tools.</p>
+      </div> : null}
       <div aria-live="polite" className="chat-log" ref={log} role="log" onScroll={(event) => {
         const pane = event.currentTarget;
         follow.current = pane.scrollHeight - pane.clientHeight - pane.scrollTop < 48;
@@ -189,16 +223,16 @@ export default function ChatPage({ api, editor, active }: { api: Api; editor: Ed
             Ask about this project, or ask for a change. A change shows up as a suggestion that you review.
           </p>
         )}
-        {chat.entries.map((entry, index) =>
+        {activity.map((entry) =>
           entry.kind === "tool" ? (
-            <details className="chat-activity" key={index}>
-              <summary>Used a tool</summary>
-              <code>{entry.text}</code>
+            <details className="chat-activity" key={entry.start}>
+              <summary>{entry.text.length === 1 ? "Used 1 tool" : `Used ${entry.text.length} tools`}</summary>
+              <ul>{entry.text.map((tool, index) => <li key={index}><code>{tool}</code></li>)}</ul>
             </details>
           ) : (
-            <div className={`message ${entry.kind}`} key={index}>
+            <div className={`message ${entry.kind}`} key={entry.start}>
               <p className="who">{entry.kind === "you" ? "You" : entry.kind === "text" ? name : "Problem"}</p>
-              <p>{entry.text}</p>
+              {entry.kind === "text" ? <ChatReply text={entry.text[0]} /> : <p>{entry.text[0]}</p>}
             </div>
           ),
         )}
@@ -248,7 +282,7 @@ export default function ChatPage({ api, editor, active }: { api: Api; editor: Ed
           setPicker(null);
           requestAnimationFrame(() => input.current?.focus());
         }} add={(reference) => {
-          setReferences((old) => old.length < 12 && !old.some((item) => JSON.stringify(item) === JSON.stringify(reference))
+          setReferences((old) => old.length + scope.length < 12 && !old.some((item) => JSON.stringify(item) === JSON.stringify(reference))
             ? [...old, reference] : old);
           setPicker(null);
           requestAnimationFrame(() => input.current?.focus());
@@ -271,7 +305,7 @@ export default function ChatPage({ api, editor, active }: { api: Api; editor: Ed
           <button disabled={reading || sending} type="button" onClick={() => files.current?.click()}>
             {reading ? "Reading…" : "Attach files"}
           </button>
-          <button disabled={sending || references.length >= 12} type="button" onClick={() => setPicker("")}>@ Context</button>
+          <button disabled={sending || references.length + scope.length >= 12} type="button" onClick={() => setPicker("")}>@ Context</button>
           <details ref={actionMenu} className="chat-actions">
             <summary>/ Actions</summary>
             <ul>
