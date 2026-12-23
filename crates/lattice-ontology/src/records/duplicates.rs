@@ -3,6 +3,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use serde::Serialize;
 use serde_json::Value;
 
 use super::{class_is_or_subclass, Replay};
@@ -10,7 +11,7 @@ use crate::query;
 use crate::schema::Schema;
 
 /// Two or more records of one class that share a value.
-#[derive(Debug)]
+#[derive(Debug, Serialize)]
 pub(crate) struct Duplicate {
     pub(crate) class: String,
     pub(crate) attribute: String,

@@ -342,7 +342,7 @@ fn protocol_handshake_lists_tools_and_reports_standard_errors() {
     assert_eq!(initialized["serverInfo"]["name"], "lattice");
     assert_eq!(responses[1]["result"], json!({}));
     let tools = responses[2]["result"]["tools"].as_array().unwrap();
-    assert_eq!(tools.len(), 9);
+    assert_eq!(tools.len(), 10);
     for tool in tools {
         assert!(tool["name"].is_string());
         assert!(tool["description"]
@@ -438,6 +438,7 @@ fn tools_list_is_the_exact_allowlist() {
             "show_schema",
             "check_schema",
             "query_records",
+            "find_duplicates",
             "export_schema",
             "draft_proposals",
             "run_questions",
@@ -453,7 +454,7 @@ fn tools_list_is_the_exact_allowlist() {
         assert_eq!(schema["additionalProperties"], false, "{tool}");
         assert!(schema["properties"].is_object(), "{tool}");
     }
-    let export = &tools[4]["inputSchema"];
+    let export = &tools[5]["inputSchema"];
     assert_eq!(
         export["properties"]["format"]["enum"],
         json!([
@@ -468,7 +469,7 @@ fn tools_list_is_the_exact_allowlist() {
     );
     let query = &tools[3]["inputSchema"];
     assert_eq!(query["required"], json!(["class"]));
-    let draft = &tools[5]["inputSchema"];
+    let draft = &tools[6]["inputSchema"];
     assert_eq!(draft["properties"]["min_support"]["minimum"], 1);
 }
 
@@ -707,7 +708,7 @@ fn mcp_sources_cannot_reach_write_model_review_or_lock_apis() {
         );
     }
     assert!(tools.contains("enum Tool"));
-    assert!(tools.contains("const ALL: [Tool; 9]"));
+    assert!(tools.contains("const ALL: [Tool; 10]"));
     assert!(tools.contains("ToolAccess::ReadOnly"));
 
     let forbidden_in_boundary = [
@@ -740,6 +741,50 @@ fn mcp_sources_cannot_reach_write_model_review_or_lock_apis() {
             );
         }
     }
+}
+
+#[test]
+fn duplicates_are_found_and_a_merge_is_only_suggested() {
+    let scratch = Scratch::new("duplicates");
+    write_shop_project(scratch.path());
+    let added = run_cli(
+        scratch.path(),
+        &[
+            "add",
+            "record",
+            "Customer",
+            "c-3",
+            "--attrs",
+            r#"{"name":"ada lovelace"}"#,
+        ],
+    );
+    assert_eq!(added.0, 0, "{}", added.2);
+    let log = scratch.path().join("data/customer.jsonl");
+    let before = std::fs::read(&log).unwrap();
+
+    let (failed, text) = run_tool(
+        scratch.path(),
+        "find_duplicates",
+        json!({"class": "Customer", "by": ["name"]}),
+    );
+    assert!(!failed, "{text}");
+    let found: Value = serde_json::from_str(&text).unwrap();
+    let group = found
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|group| group["ids"] == json!(["c-1", "c-3"]));
+    assert_eq!(group.expect("the two match")["attribute"], "name", "{text}");
+
+    let merge = json!({"op": "merge", "class": "Customer", "keep": "c-1", "other": "c-3"});
+    let (failed, text) = run_tool(
+        scratch.path(),
+        "propose_changes",
+        json!({"summary": "Merge the two Adas", "changes": [merge]}),
+    );
+    assert!(!failed, "{text}");
+    assert!(text.contains("is dropped"), "{text}");
+    assert_eq!(std::fs::read(&log).unwrap(), before);
 }
 
 fn copy_project(source: &Path, target: &Path) {

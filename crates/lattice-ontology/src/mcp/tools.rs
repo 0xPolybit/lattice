@@ -21,6 +21,7 @@ pub(crate) enum Tool {
     ShowSchema,
     CheckSchema,
     QueryRecords,
+    FindDuplicates,
     ExportSchema,
     DraftProposals,
     RunQuestions,
@@ -29,11 +30,12 @@ pub(crate) enum Tool {
 }
 
 impl Tool {
-    pub(crate) const ALL: [Tool; 9] = [
+    pub(crate) const ALL: [Tool; 10] = [
         Tool::ListSchema,
         Tool::ShowSchema,
         Tool::CheckSchema,
         Tool::QueryRecords,
+        Tool::FindDuplicates,
         Tool::ExportSchema,
         Tool::DraftProposals,
         Tool::RunQuestions,
@@ -47,6 +49,7 @@ impl Tool {
             Tool::ShowSchema => "show_schema",
             Tool::CheckSchema => "check_schema",
             Tool::QueryRecords => "query_records",
+            Tool::FindDuplicates => "find_duplicates",
             Tool::ExportSchema => "export_schema",
             Tool::DraftProposals => "draft_proposals",
             Tool::RunQuestions => "run_questions",
@@ -66,6 +69,9 @@ impl Tool {
             }
             Tool::QueryRecords => {
                 "Query records from the project data logs as JSON rows. Read-only; changes nothing."
+            }
+            Tool::FindDuplicates => {
+                "Find records of a class that are probably the same thing: their text matches once case, spacing, and punctuation are ignored. A match is only a candidate. To suggest joining two, use a merge change in propose_changes. Read-only; changes nothing."
             }
             Tool::ExportSchema => "Return ontology.yaml in one supported export format.",
             Tool::DraftProposals => {
@@ -144,6 +150,22 @@ impl Tool {
                 "required": ["class"],
                 "additionalProperties": false
             }),
+            Tool::FindDuplicates => json!({
+                "type": "object",
+                "properties": {
+                    "class": {
+                        "type": "string",
+                        "description": "Class to search, such as Customer"
+                    },
+                    "by": {
+                        "type": "array",
+                        "items": {"type": "string"},
+                        "description": "Attributes to compare, such as name. Omit for the unique text attributes."
+                    }
+                },
+                "required": ["class"],
+                "additionalProperties": false
+            }),
             Tool::ExportSchema => json!({
                 "type": "object",
                 "properties": {
@@ -176,6 +198,7 @@ impl Tool {
             | Tool::ShowSchema
             | Tool::CheckSchema
             | Tool::QueryRecords
+            | Tool::FindDuplicates
             | Tool::ExportSchema
             | Tool::DraftProposals
             | Tool::RunQuestions
@@ -208,6 +231,11 @@ impl Tool {
                     args.as_of.as_deref(),
                 )
                 .map_err(ToolCallError::Execution)
+            }
+            Tool::FindDuplicates => {
+                let args: FindDuplicatesArgs = parse_arguments(self, arguments)?;
+                view.find_duplicates(&args.class, &args.by)
+                    .map_err(ToolCallError::Execution)
             }
             Tool::ExportSchema => {
                 let args: ExportSchemaArgs = parse_arguments(self, arguments)?;
@@ -304,6 +332,14 @@ struct QueryRecordsArgs {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct FindDuplicatesArgs {
+    class: String,
+    #[serde(default)]
+    by: Vec<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct ExportSchemaArgs {
     format: ExportFormatArg,
 }
@@ -360,6 +396,7 @@ const CHANGE_FORMS: &str = r#"Each item is one of:
 {"op":"rename","path":["classes","Customer"],"to":"Buyer"} (also attributes, relations, enums, and ["enums","OrderStatus","values","paid"]; it must be the only item);
 {"op":"put_record","class":"Order","id":"o-9","attrs":{"status":"paid","note":null}} creates or updates a record, and null clears a value;
 {"op":"delete_record","class":"Order","id":"o-9"};
+{"op":"merge","class":"Customer","keep":"c-1","other":"c-7"} moves the values and links of "other" to "keep", whose values win, then deletes "other";
 {"op":"link","class":"Order","id":"o-9","relation":"customer","to":"c-1"} and "unlink";
 {"op":"set_question","question":{"question":"Which orders are paid?","query":{"class":"Order","where":["status=paid"]},"expected":[]}} adds a question, or replaces one with "number";
 {"op":"remove_question","number":2}."#;

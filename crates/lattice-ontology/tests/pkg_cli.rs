@@ -932,6 +932,7 @@ fn mcp_keeps_its_tools_and_cannot_change_a_package_project() {
             "show_schema",
             "check_schema",
             "query_records",
+            "find_duplicates",
             "export_schema",
             "draft_proposals",
             "run_questions",

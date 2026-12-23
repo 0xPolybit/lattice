@@ -49,6 +49,7 @@ To chat in the browser without any setup, see [the explorer](explorer.md#chat-wi
 | `show_schema` | `class` (optional) | The design, or one class |
 | `check_schema` | none | Whether the ontology is valid, with findings |
 | `query_records` | `class`, `filters`, `follow`, `as_of` | Records, as `lattice query --format json` |
+| `find_duplicates` | `class`, `by` (optional) | [Probable duplicates](records.md#duplicates), to merge with `propose_changes` |
 | `export_schema` | `format` | Any [export](export.md) |
 | `draft_proposals` | `min_support` (optional) | Offline [draft](drafting.md) proposals from ingested documents |
 | `run_questions` | none | [Competency question](testing.md) results |
