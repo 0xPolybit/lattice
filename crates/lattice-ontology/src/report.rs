@@ -121,6 +121,11 @@ pub fn load_file(path: &Path) -> std::io::Result<Loaded> {
 
 /// Checks file contents with the path needed to resolve local imports.
 pub(crate) fn load_file_bytes(path: &Path, bytes: &[u8]) -> Loaded {
+    load_file_with(path, bytes, None)
+}
+
+/// As [`load_file_bytes`], with `mappings` in place of the text of `mappings.yaml`.
+pub(crate) fn load_file_with(path: &Path, bytes: &[u8], mappings: Option<&str>) -> Loaded {
     if bytes.len() > yaml::MAX_BYTES {
         return Loaded {
             schema: None,
@@ -129,7 +134,7 @@ pub(crate) fn load_file_bytes(path: &Path, bytes: &[u8]) -> Loaded {
             authored_classes: 0,
         };
     }
-    load_project_bytes(path, bytes)
+    load_project_bytes(path, bytes, mappings)
 }
 
 /// Checks the raw bytes of a file. A file over the size limit is refused whatever its encoding, and text that is

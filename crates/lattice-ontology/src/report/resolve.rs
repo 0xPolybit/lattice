@@ -3,7 +3,7 @@
 use super::*;
 
 /// Resolves and checks direct local imports for file-based operations.
-pub(super) fn load_project_bytes(path: &Path, bytes: &[u8]) -> Loaded {
+pub(super) fn load_project_bytes(path: &Path, bytes: &[u8], mappings: Option<&str>) -> Loaded {
     let text = String::from_utf8_lossy(bytes).into_owned();
     let (mut schema, mut report) = parse_bytes(bytes);
     let Some(mut schema) = schema.take() else {
@@ -17,7 +17,7 @@ pub(super) fn load_project_bytes(path: &Path, bytes: &[u8]) -> Loaded {
     if schema.imports.is_empty() {
         let authored_classes = schema.classes.len();
         check::check(&schema, &mut report.diagnostics);
-        load_mappings(path, &mut schema, &mut report);
+        load_mappings(path, &mut schema, &mut report, mappings);
         verify_no_imports_lock(path, &mut report);
         sort_diagnostics(&mut report);
         return Loaded {
@@ -30,7 +30,7 @@ pub(super) fn load_project_bytes(path: &Path, bytes: &[u8]) -> Loaded {
     let authored_classes = schema.classes.len();
     let authored_enums = schema.enums.len();
     let resolved = resolve_imports(path, &mut schema, &mut report, GitAccess::CacheOnly);
-    load_mappings(path, &mut schema, &mut report);
+    load_mappings(path, &mut schema, &mut report, mappings);
     if !resolved.imports.is_empty() || !resolved.packages.is_empty() {
         verify_import_lock(path, &schema.imports, &resolved, &mut report);
     }
@@ -51,14 +51,22 @@ pub(super) fn load_project_bytes(path: &Path, bytes: &[u8]) -> Loaded {
 
 /// Reads and validates the optional mappings file beside the root ontology. Each finding points into
 /// `mappings.yaml`, not into the ontology file that it was checked against.
-pub(super) fn load_mappings(path: &Path, schema: &mut schema::Schema, report: &mut Report) {
+pub(super) fn load_mappings(
+    path: &Path,
+    schema: &mut schema::Schema,
+    report: &mut Report,
+    text: Option<&str>,
+) {
     let folder = path
         .parent()
         .filter(|parent| !parent.as_os_str().is_empty())
         .unwrap_or_else(|| Path::new("."));
     let mapping_path = folder.join("mappings.yaml");
     let start = report.diagnostics.len();
-    load_mappings_file(&mapping_path, schema, report);
+    match text {
+        Some(text) => check_mappings_text(&mapping_path, text, schema, report),
+        None => load_mappings_file(&mapping_path, schema, report),
+    }
     for diagnostic in &mut report.diagnostics[start..] {
         diagnostic.file = Some(mapping_path.clone());
     }
@@ -107,6 +115,15 @@ pub(super) fn load_mappings_file(
             return;
         }
     };
+    check_mappings_text(mapping_path, text, schema, report);
+}
+
+fn check_mappings_text(
+    mapping_path: &Path,
+    text: &str,
+    schema: &mut schema::Schema,
+    report: &mut Report,
+) {
     match yaml::read(text) {
         Ok(root) => {
             schema.mappings.extend(schema::build_mappings(

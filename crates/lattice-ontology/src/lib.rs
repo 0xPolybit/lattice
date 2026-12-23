@@ -9,6 +9,7 @@
 
 pub mod add;
 pub mod canon;
+pub mod change;
 pub mod check;
 pub mod cli;
 pub mod diagnostic;

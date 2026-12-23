@@ -174,7 +174,7 @@ fn node_of(value: &serde_json::Value) -> Result<Node, EditError> {
 
 /// The order of keys that the file did not have yet, as the shop example writes them.
 fn rank(key: &str) -> usize {
-    const ORDER: [&str; 25] = [
+    const ORDER: [&str; 28] = [
         "name",
         "package",
         "git",

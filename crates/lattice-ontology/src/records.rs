@@ -29,10 +29,14 @@ pub(crate) use query::{
     query_records_with_accelerator, query_records_with_cached_snapshot, Accelerator,
 };
 pub use query::{FollowedRecord, QueryOptions, QueryRecord};
-pub(crate) use questions::{run_question, run_suite, QuestionSuite, QUESTION_FILE};
+pub(crate) use questions::{
+    run_question, run_question_in_snapshot, run_suite, Question, QuestionSuite, QUESTION_FILE,
+};
 pub use questions::{QuestionReport, QuestionResult};
-pub(crate) use store::{append_event, forget_record, load_snapshot, ImportWriter, StoreError};
-pub(crate) use validation::parse_attributes_json;
+pub(crate) use store::{
+    append_event, forget_record, load_snapshot, project_lock, ImportWriter, StoreError,
+};
+pub(crate) use validation::{parse_attributes_json, validate_event};
 pub(crate) use validation::{resolve_target, TargetResolution};
 pub(crate) use view::{show_record, RecordView};
 
