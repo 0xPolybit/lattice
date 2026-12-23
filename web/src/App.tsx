@@ -6,6 +6,7 @@ import { Tabs } from "./components/ui/tabs";
 import { copied } from "./lib/utils";
 import { LoadBoundary } from "./LoadError";
 import { SiteFooter, SiteHeader } from "./SiteChrome";
+import ShopPreview from "./ShopPreview";
 import { base, docHref, github } from "./docs";
 import shopYaml from "../../examples/shop/ontology.yaml?raw";
 
@@ -52,23 +53,51 @@ function HomePage() {
     <div className="site-shell">
       <SiteHeader onHome />
       <main id="top">
-        <section className="hero section-wrap">
-          <h1 className="display-title">Tests for what your data means.</h1>
-          <p className="hero-lead">
-            Lattice is an open-source ontology toolkit: write down what your business data means, check every record
-            against it, and catch wrong answers before they ship.
-          </p>
-          <div className="actions">
-            <a className={buttonVariants()} href="#start">
-              Install Lattice
+        <section className="home-hero section-wrap" aria-labelledby="home-title">
+          <div className="hero-copy">
+            <p className="hero-kicker">Open-source ontology toolkit</p>
+            <h1 id="home-title" className="display-title">Tests for what your data means.</h1>
+            <p className="hero-lead">
+              Define customers, orders, and the links between them in YAML. Validate your records and test the
+              answers your team relies on before a change reaches production.
+            </p>
+            <div className="actions">
+              <a className={buttonVariants()} href={docHref("quickstart")}>Run the quickstart</a>
+              <a className={buttonVariants({ variant: "outline" })} href="#demo">Try the live demo <span aria-hidden="true">↓</span></a>
+            </div>
+          </div>
+          <ShopPreview />
+        </section>
+
+        <section className="section-wrap release-features" aria-labelledby="explore-title">
+          <div className="feature-heading">
+            <h2 id="explore-title">Explore and edit in your browser</h2>
+            <p>Open a project with <code>lattice explore</code> to follow links, review changes, and work with a local assistant.</p>
+          </div>
+          <div className="feature-grid">
+            <a href={docHref("explorer", "pages")}>
+              <code>Graph + records</code>
+              <h3>Follow the data</h3>
+              <p>See who placed an order, what it contains, and how those records looked on a past date.</p>
             </a>
-            <a className={buttonVariants({ variant: "outline" })} href={docHref("quickstart")}>
-              Read the quickstart
+            <a href={docHref("explorer", "change-the-project")}>
+              <code>Preview + apply</code>
+              <h3>Review before saving</h3>
+              <p>See which records and saved answers an edit would affect.</p>
+            </a>
+            <a href={docHref("explorer", "chat-with-your-assistant")}>
+              <code>@ mentions · selection chat</code>
+              <h3>Ask with context</h3>
+              <p>Open a separate chat from selected records, or attach them to a conversation with your assistant.</p>
             </a>
           </div>
         </section>
 
-        <section aria-label="Live demo" className="demo-section section-wrap" id="demo">
+        <section aria-labelledby="demo-title" className="demo-section section-wrap" id="demo">
+          <div className="feature-heading">
+            <h2 id="demo-title">Try the shop example</h2>
+            <p>Inspect an order in the graph, then run the saved questions against a changed snapshot.</p>
+          </div>
           <LoadBoundary what="The demo">
             <Suspense fallback={<p>Loading the demo…</p>}>
               <LiveDemo />
@@ -162,8 +191,8 @@ function HomePage() {
             <div>
               <h2 id="start-title">Install Lattice.</h2>
               <p>
-                The {version} CLI runs on Windows x64 without a Rust toolchain. Install it in PowerShell or download
-                the ZIP. Build from source on macOS and Linux.
+                The published {version} CLI runs on Windows x64 without a Rust toolchain. Build from source to try
+                the v0.3.0 features or run Lattice on macOS and Linux.
               </p>
               <div className="actions">
                 <a className={buttonVariants()} href={windowsDownload}>

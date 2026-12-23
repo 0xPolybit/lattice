@@ -9,7 +9,9 @@ import { SiteFooter, SiteHeader } from "./SiteChrome";
 function SidebarGroups({
   groups,
   currentHref,
+  onNavigate,
 }: {
+  onNavigate?: () => void;
   groups: SidebarGroup[];
   currentHref: string;
 }) {
@@ -19,6 +21,7 @@ function SidebarGroups({
         aria-current={currentHref === docHref("README") ? "page" : undefined}
         className="docs-home-link"
         href={docHref("README")}
+        onClick={onNavigate}
       >
         Overview
       </a>
@@ -33,6 +36,7 @@ function SidebarGroups({
                   <a
                     aria-current={active ? "page" : undefined}
                     href={item.href}
+                    onClick={onNavigate}
                     rel={item.external ? "noreferrer" : undefined}
                     target={item.external ? "_blank" : undefined}
                   >
@@ -67,6 +71,7 @@ function Toc({ entries, current }: { entries: TocEntry[]; current?: string }) {
 export default function DocsPage({ slug, hash }: { slug: string; hash: string }) {
   const currentSlug = slug === "" || slug === "README" ? "README" : slug;
   const [page, setPage] = useState<DocPage | undefined>(() => cachedDoc(currentSlug));
+  const [menuOpen, setMenuOpen] = useState(false);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     loadDoc(currentSlug).then(setPage, () => setFailed(true));
@@ -116,6 +121,7 @@ export default function DocsPage({ slug, hash }: { slug: string; hash: string })
     );
   }
 
+  const group = sidebar.find(({ items }) => items.some((item) => item.href === currentHref));
   const at = readingOrder.findIndex((item) => item.href === currentHref);
   const previous = readingOrder[at - 1];
   const next = at < 0 ? undefined : readingOrder[at + 1];
@@ -146,15 +152,18 @@ export default function DocsPage({ slug, hash }: { slug: string; hash: string })
           <SidebarGroups currentHref={currentHref} groups={sidebar} />
         </aside>
         <main className="docs-main" id="top">
-          <Drawer.Root>
+          <Drawer.Root open={menuOpen} onOpenChange={setMenuOpen}>
             <Drawer.Trigger className="docs-menu">Docs menu</Drawer.Trigger>
             <Drawer.Portal>
               <Drawer.Overlay className="overlay" />
               <Drawer.Content aria-describedby={undefined} className="drawer">
                 <Drawer.Handle />
-                <Drawer.Title className="sr-only">Documentation pages</Drawer.Title>
+                <div className="docs-drawer-heading">
+                  <Drawer.Title>Documentation</Drawer.Title>
+                  <Drawer.Close className="header-action">Close</Drawer.Close>
+                </div>
                 <div className="drawer-scroll">
-                  <SidebarGroups currentHref={currentHref} groups={sidebar} />
+                  <SidebarGroups currentHref={currentHref} groups={sidebar} onNavigate={() => setMenuOpen(false)} />
                 </div>
               </Drawer.Content>
             </Drawer.Portal>
@@ -165,6 +174,13 @@ export default function DocsPage({ slug, hash }: { slug: string; hash: string })
               <Toc entries={rendered.toc} />
             </details>
           ) : null}
+          {group && (
+            <nav className="docs-breadcrumb" aria-label="Breadcrumb">
+              <a href={docHref("README")}>Docs</a>
+              <span aria-hidden="true">/</span>
+              <span>{group.title}</span>
+            </nav>
+          )}
           <article className="docs-article">{rendered.content}</article>
           <nav aria-label="Previous and next page" className="docs-pager">
             {previous ? (

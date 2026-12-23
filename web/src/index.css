@@ -238,29 +238,6 @@
 }
 
 /* The dots are the lattice of the mark, fading out below the text. */
-.hero {
-  position: relative;
-  isolation: isolate;
-  max-width: none;
-  padding-block: 4.5rem 3rem;
-  text-align: center;
-}
-
-.hero::before {
-  position: absolute;
-  z-index: -1;
-  inset: 0;
-  background-image: radial-gradient(color-mix(in srgb, var(--muted-foreground) 35%, transparent) 1px, transparent 1.5px);
-  background-position: center;
-  background-size: 26px 26px;
-  content: "";
-  mask-image: radial-gradient(ellipse 60% 75% at 50% 35%, #000 20%, transparent 75%);
-}
-
-.hero p {
-  margin-inline: auto;
-}
-
 .display-title {
   max-width: 15ch;
   margin-inline: auto;
@@ -281,10 +258,6 @@
   align-items: center;
   gap: 12px;
   margin-top: 1.75rem;
-}
-
-.hero .actions {
-  justify-content: center;
 }
 
 .text-link {
@@ -1057,4 +1030,248 @@
   max-width: 46rem;
   margin: 0 auto;
   padding: 2rem 1.25rem;
+}
+
+
+/* The landing page uses the same warm neutrals as the Explorer. */
+.home-hero {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(24px, 5vw, 80px);
+  padding-block: clamp(44px, 8vw, 110px);
+}
+
+.home-hero::before {
+  position: absolute;
+  z-index: -1;
+  inset: -32px -16px;
+  pointer-events: none;
+  content: "";
+  background:
+    radial-gradient(ellipse at 78% 50%, color-mix(in srgb, var(--primary) 12%, transparent), transparent 58%),
+    radial-gradient(color-mix(in srgb, var(--muted-foreground) 21%, transparent) 1px, transparent 1.5px);
+  background-size: auto, 22px 22px;
+  mask-image: radial-gradient(ellipse 72% 62% at 72% 47%, black 18%, transparent 90%);
+}
+
+.home-hero .display-title {
+  max-width: 14ch;
+  margin: 0 0 1.2rem;
+  font-size: clamp(2.6rem, 5.1vw, 4.85rem);
+}
+
+.home-hero .hero-kicker {
+  margin-top: 0;
+  margin-bottom: 1rem;
+  color: var(--link);
+  font-size: .82rem;
+  font-weight: 750;
+}
+
+.shop-preview {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--card);
+  box-shadow: 0 18px 48px color-mix(in srgb, var(--foreground) 11%, transparent);
+}
+
+.shop-preview figcaption,
+.shop-record {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+  padding: 14px clamp(12px, 2vw, 22px);
+  font-size: .84rem;
+}
+
+.shop-preview code {
+  color: var(--muted-foreground);
+  font: .73rem var(--code-font);
+}
+
+.shop-preview-canvas {
+  position: relative;
+  isolation: isolate;
+  padding: clamp(28px, 6vw, 78px) clamp(10px, 2vw, 26px);
+  border-block: 1px solid var(--border);
+  background:
+    radial-gradient(color-mix(in srgb, var(--muted-foreground) 24%, transparent) 1px, transparent 1.4px) center / 16px 16px,
+    var(--background);
+}
+
+.shop-relations {
+  position: absolute;
+  z-index: -1;
+  inset: 0 calc(100% / 6);
+  display: flex;
+  align-items: center;
+  color: var(--muted-foreground);
+  font: .66rem var(--code-font);
+}
+
+.shop-relations > span {
+  position: relative;
+  flex: 1;
+  border-top: 1px solid var(--muted-foreground);
+  text-align: center;
+}
+
+.shop-relations code {
+  position: absolute;
+  bottom: 32px;
+  left: 50%;
+  transform: translateX(-50%);
+  font: inherit;
+}
+
+.shop-nodes {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.shop-nodes button {
+  flex: 0 0 26%;
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+  justify-items: center;
+  padding: 10px 3px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--card);
+  box-shadow: 0 2px 6px color-mix(in srgb, var(--foreground) 7%, transparent);
+  cursor: pointer;
+  font-size: clamp(.71rem, 1vw, .86rem);
+  transition: border-color 150ms ease-out, background-color 150ms ease-out;
+}
+
+.shop-nodes button[aria-pressed="true"] {
+  border-color: var(--link);
+  background: var(--secondary);
+  color: var(--link);
+}
+
+.shop-nodes code {
+  font-size: clamp(.56rem, 1vw, .7rem);
+}
+
+.release-features {
+  padding-block: clamp(24px, 4vw, 64px);
+}
+
+.feature-heading {
+  margin-bottom: 1.3rem;
+}
+
+.feature-heading p {
+  margin-top: .5rem;
+  color: var(--muted-foreground);
+}
+
+.feature-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.feature-grid a {
+  display: block;
+  min-width: 0;
+  padding: clamp(16px, 2.5vw, 28px);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--card);
+  text-decoration: none;
+  transition: border-color 150ms ease-out, background-color 150ms ease-out;
+}
+
+.feature-grid a:hover {
+  border-color: var(--link);
+  background: var(--secondary);
+}
+
+.feature-grid code {
+  color: var(--link);
+  font: .75rem var(--code-font);
+}
+
+.feature-grid h3 {
+  margin: .7rem 0 .4rem;
+  font-size: 1.18rem;
+  font-weight: 750;
+}
+
+.feature-grid p { color: var(--muted-foreground); }
+
+.docs-breadcrumb {
+  display: flex;
+  align-items: center;
+  gap: .65rem;
+  margin-bottom: .8rem;
+  color: var(--muted-foreground);
+  font-size: .86rem;
+}
+
+.docs-breadcrumb a {
+  color: var(--link);
+  text-decoration: underline;
+}
+
+.docs-article > :is(p, .doc-block) {
+  max-width: 76ch;
+}
+
+@media (max-width: 880px) {
+  .home-hero { grid-template-columns: 1fr; }
+  .shop-preview { width: min(100%, 620px); }
+}
+
+.docs-drawer-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 20px 16px;
+  font-weight: 750;
+}
+
+.docs-drawer-heading button {
+  min-height: 44px;
+  cursor: pointer;
+}
+
+@media (max-width: 640px) {
+  .main-nav { justify-content: space-between; }
+  .main-nav a { padding-inline: 6px; }
+  .feature-grid { grid-template-columns: 1fr; }
+  .shop-relations { font-size: .55rem; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .hero-copy > *,
+  .shop-preview {
+    animation: home-enter 300ms var(--motion-out) both;
+  }
+  .hero-copy h1 { animation-delay: 100ms; }
+  .hero-copy .hero-lead { animation-delay: 200ms; }
+  .hero-copy .actions,
+  .shop-preview { animation-delay: 300ms; }
+
+  @keyframes home-enter {
+    from { opacity: 0; transform: translateY(12px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shop-nodes button,
+  .feature-grid a { transition: none; }
 }

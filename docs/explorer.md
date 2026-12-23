@@ -17,6 +17,8 @@ The command prints an address and opens it. Use `--no-open` to only print it, an
 | Ontology | Classes and their relations, with types, required and unique fields, allowed values, and descriptions |
 | Questions | Each [competency question](testing.md) as pass or fail, with expected and actual rows |
 | Checks | What `lattice check` and `lattice check-data` find, with links to the records named |
+| Chat | Ask an installed assistant about the project or review its suggestions |
+| Settings | Appearance, project configuration, chat defaults, and provider connections |
 
 On the Explorer page you can:
 
@@ -31,7 +33,8 @@ Press **Refresh** after changing files. The graph starts with up to 60 records; 
 
 | Where | What you can do |
 |---|---|
-| Ontology | Add, edit, rename, and remove classes, attributes, relations, and enums; edit the project details, imports, and mappings |
+| Ontology | Add, edit, rename, and remove classes, attributes, relations, and enums |
+| Settings → Project | Edit project details, imports, and mappings |
 | Explorer | Create, edit, and delete records; add and remove links |
 | Questions | Add, edit, and remove questions, or take the current answer as the expected one |
 
@@ -64,6 +67,7 @@ The agent reads the project through the [Lattice tools](mcp.md#tools). It cannot
 |---|---|
 | Claude Code | The Lattice tools; its own file and command tools are off. Your user settings, such as hooks and plugins, still load |
 | Codex | The Lattice tools, in a read-only sandbox. It can read other files on your computer |
+| Antigravity | The Lattice tools. Explorer passes rules that block file access, shell commands, and browser tools. Your Antigravity user configuration still applies |
 | OpenCode | The Lattice tools; every other tool is denied |
 
 Choose the agent name beside the send arrow to open **Agent settings**. Use **Model** to enter a model ID supported by the chosen agent, or leave it blank for the agent default. Claude Code, Codex, and Antigravity offer **Effort**. OpenCode takes a provider-specific variant as part of the model ID, such as `provider/model#variant`. Start a new chat before changing these settings.

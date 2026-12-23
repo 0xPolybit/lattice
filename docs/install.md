@@ -4,7 +4,7 @@ Lattice is one command, `lattice`. Install the Windows release, or build from so
 
 ## Windows x64 release
 
-Run this in PowerShell. No Rust toolchain is needed.
+The published v0.2.0 archive installs from PowerShell without a Rust toolchain. For the features in the v0.3.0 guides, [build from source](#build-from-source) while the new archive is being prepared.
 
 ```powershell
 & ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/0xPolybit/lattice/v0.2.0/scripts/install-windows.ps1'))) -Version v0.2.0
