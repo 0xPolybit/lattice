@@ -389,9 +389,8 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* One mark for what is selected: a row, a class, or (as its ring) a node. */
-.lx tr[aria-selected="true"] > :first-child,
-.lx .row-button[aria-pressed="true"] {
+/* The selected row of the table. */
+.lx tr[aria-selected="true"] > :first-child {
   box-shadow: inset 3px 0 0 var(--primary);
 }
 
@@ -580,17 +579,22 @@
   }
 }
 
+/* A selected class in a sidebar looks like the current page in the main one. */
+.lx .row-button[aria-pressed="true"] {
+  color: var(--link);
+}
+
 /* Shapes, as in DESIGN.md: pills for navigation and buttons, soft corners elsewhere. */
 .lx button,
 .lx .rail ul button,
 .lx .project-name,
+.lx .row-button,
 .lx input[type="search"] {
   border-radius: 999px;
 }
 
 .lx select,
 .lx input[type="date"],
-.lx .row-button,
 .lx .class-row {
   border-radius: 10px;
 }
