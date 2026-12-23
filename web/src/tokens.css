@@ -1,19 +1,19 @@
 /* The colours and shapes of the site, the docs, and the explorer. See DESIGN.md. */
 :root {
   color-scheme: light dark;
-  --background: light-dark(#fbfaf9, #0f0d0c);
-  --card: light-dark(#ffffff, #171412);
-  --foreground: light-dark(#1a1512, #f7f4f2);
-  --muted-foreground: light-dark(#6b625c, #b3aaa4);
-  --border: light-dark(#e9e4e0, #2d2825);
-  --secondary: light-dark(#f4f1ee, #231f1c);
+  --background: light-dark(#ffffff, #0c0c0c);
+  --card: light-dark(#ffffff, #151515);
+  --foreground: light-dark(#171717, #f2f2f2);
+  --muted-foreground: light-dark(#666666, #a3a3a3);
+  --panel: light-dark(#f7f7f7, #151515);
+  --border: light-dark(#e8e8e8, #262626);
+  --secondary: light-dark(#f1f1f1, #212121);
   --accent: var(--secondary);
   --primary: #ff5c00;
   --primary-foreground: #1c0a00;
   --link: light-dark(#b03f00, #ff8a47);
   --pass: light-dark(#0b6b3a, #6fd39b);
   --fail: light-dark(#b4232a, #ff8f94);
-  --radius: 16px;
   --motion-out: cubic-bezier(0.23, 1, 0.32, 1);
   --motion-fast: 150ms;
   --motion-medium: 200ms;

@@ -8,28 +8,29 @@
   src: url("@fontsource-variable/manrope/files/manrope-latin-wght-normal.woff2") format("woff2");
 }
 
+/* The sidebar lies on a light grey, so that the sheet with the work stands out. */
 .lx {
+  --background: light-dark(#f4f4f4, #0c0c0c);
+  --raised: light-dark(#ffffff, #1f1f1f);
+  --selected: light-dark(#e6e6e6, #242424);
+  --control: 32px;
+  --control-radius: 9px;
+
   position: relative;
   display: grid;
-  grid-template-columns: 200px minmax(0, 1fr);
+  grid-template-columns: 216px minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
   height: 100%;
   background: var(--background);
   color: var(--foreground);
-  font: 14px/1.5 "Manrope Variable", system-ui, sans-serif;
+  font: 500 13px/1.5 "Manrope Variable", system-ui, sans-serif;
 }
 
 .lx * {
   box-sizing: border-box;
 }
 
-.lx h2,
-.lx h3,
-.lx h4,
-.lx p,
-.lx ul,
-.lx dl,
-.lx dd {
+.lx :is(h1, h2, h3, h4, p, ul, dl, dd, pre) {
   margin: 0;
   padding: 0;
 }
@@ -38,171 +39,247 @@
   list-style: none;
 }
 
-.lx h2 {
-  font-size: 1.3rem;
+.lx :is(h1, h2, h3, h4) {
+  font-size: 13px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
 }
 
-.lx h3 {
-  margin: 16px 0 6px;
-  color: var(--muted-foreground);
-  font-size: 0.85rem;
+.lx h1 {
+  font-size: 14px;
 }
 
-.lx button,
-.lx input,
-.lx select {
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--card);
+.lx strong {
+  font-weight: 650;
+}
+
+.lx .icon {
+  display: block;
+  flex: none;
+}
+
+/* Controls */
+.lx :is(button, input, select, textarea) {
+  max-width: 100%;
+  border: 0;
+  border-radius: var(--control-radius);
+  background: var(--secondary);
   color: inherit;
   font: inherit;
-  padding: 5px 10px;
 }
 
-.lx input[type="checkbox"] {
-  padding: 0;
+.lx :is(button, select, input:not(:where([type="checkbox"]))) {
+  min-height: var(--control);
+  padding: 0 10px;
 }
 
 .lx button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
   cursor: pointer;
+  font-weight: 600;
+  white-space: nowrap;
 }
 
-@media (hover: hover) and (pointer: fine) {
-  .lx button:hover:not(:disabled) {
-    background: var(--secondary);
-  }
+.lx textarea {
+  width: 100%;
+  padding: 8px 10px;
+  resize: vertical;
 }
 
-.lx button:disabled {
+.lx ::placeholder {
+  color: var(--muted-foreground);
+  opacity: 1;
+}
+
+.lx :is(button, select, input, textarea):disabled {
   cursor: default;
   opacity: 0.45;
 }
 
 .lx :focus-visible {
   outline: 2px solid var(--link);
-  outline-offset: 2px;
+  outline-offset: 1px;
 }
 
-.lx .content {
-  display: flex;
-  min-width: 0;
+.lx button.primary {
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+
+.lx button.icon-button {
+  flex: none;
+  width: var(--control);
+  padding: 0;
+  background: transparent;
+  color: var(--muted-foreground);
+}
+
+.lx button.text-button,
+.lx button.cell-button {
+  display: inline;
   min-height: 0;
-  flex-direction: column;
-}
-
-.lx .rail {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 16px 12px;
-  border-right: 1px solid var(--border);
-  background: var(--card);
-}
-
-.lx .brand {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 1.1rem;
-  font-weight: 650;
-}
-
-.lx .project-name {
-  overflow-wrap: anywhere;
-  padding: 6px 10px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-}
-
-.lx .rail ul button {
-  width: 100%;
-  border-color: transparent;
+  padding: 0;
+  border-radius: 3px;
+  background: none;
   text-align: left;
+  white-space: normal;
 }
 
-.lx .rail button[aria-current] {
-  background: var(--secondary);
+.lx button.text-button {
   color: var(--link);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.lx button.cell-button {
+  display: inline-flex;
+  max-width: 100%;
+  gap: 8px;
+}
+
+.lx .cell-button .icon {
+  color: var(--muted-foreground);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .lx button:hover:not(:disabled, .primary, .text-button, .cell-button, [aria-current], [aria-pressed="true"]) {
+    background: color-mix(in srgb, var(--foreground) 9%, var(--card));
+    color: var(--foreground);
+  }
+
+  .lx button.primary:hover:not(:disabled) {
+    filter: brightness(1.08);
+  }
+
+  .lx :is(.class-row, tbody tr):hover {
+    background: color-mix(in srgb, var(--foreground) 4%, transparent);
+  }
+}
+
+/* A select draws its own arrow, so that it matches the other controls. */
+.lx select {
+  appearance: none;
+  padding-right: 28px;
+  background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(-45deg, transparent 50%, currentColor 50%);
+  background-position: right 14px center, right 10px center;
+  background-repeat: no-repeat;
+  background-size: 4px 4px;
+  cursor: pointer;
   font-weight: 600;
 }
 
-.lx .refresh {
-  margin-top: auto;
-}
-
-.lx .explorer {
-  display: grid;
-  flex: 1;
-  grid-template-columns: 240px minmax(0, 1fr) 320px;
-  min-height: 0;
-}
-
-.lx .pane {
-  overflow: auto;
-  overscroll-behavior: contain;
-  padding: 12px;
+.lx option {
   background: var(--card);
+  color: var(--foreground);
 }
 
-.lx .classes {
-  border-right: 1px solid var(--border);
+.lx input[type="checkbox"] {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: var(--primary);
 }
 
-.lx .classes > input {
-  width: 100%;
-}
-
-.lx .details {
-  border-left: 1px solid var(--border);
-  overflow-wrap: anywhere;
-}
-
-.lx .main {
+.lx .search {
   display: flex;
-  min-width: 0;
-  min-height: 0;
-  flex-direction: column;
-}
-
-.lx .toolbar input[type="search"] {
-  flex-basis: 200px;
-  min-width: 170px;
-}
-
-.lx .toolbar {
-  display: flex;
-  flex-wrap: wrap;
+  flex: 1 1 120px;
+  max-width: 300px;
   align-items: center;
   gap: 8px;
-  padding: 10px 12px;
-  border-bottom: 1px solid var(--border);
+  padding-left: 10px;
+  border-radius: var(--control-radius);
+  background: var(--secondary);
+  color: var(--muted-foreground);
+}
+
+.lx .search:focus-within {
+  outline: 2px solid var(--link);
+  outline-offset: 1px;
+}
+
+.lx .search input {
+  flex: 1;
+  min-width: 0;
+  padding-left: 0;
+  outline: none;
+  background: none;
+  color: var(--foreground);
+}
+
+.lx .switch {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 11px;
+  background: var(--secondary);
 }
 
 .lx .switch button {
-  border-radius: 0;
+  min-height: 28px;
+  background: transparent;
+  color: var(--muted-foreground);
 }
 
-.lx .switch button[aria-pressed="true"],
-.lx .row-button[aria-pressed="true"] {
-  background: var(--secondary);
-  font-weight: 600;
+.lx .switch button[aria-pressed="true"] {
+  background: light-dark(#ffffff, #353535);
+  color: var(--foreground);
+}
+
+.lx .menu {
+  position: fixed;
+  inset: auto;
+  min-width: 176px;
+  margin: 0;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 13px;
+  background: var(--raised);
+  color: var(--foreground);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.16);
+}
+
+.lx .menu button {
+  display: flex;
+  width: 100%;
+  justify-content: flex-start;
+  background: transparent;
+}
+
+.lx .menu .danger {
+  color: var(--fail);
 }
 
 .lx .field {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   color: var(--muted-foreground);
+}
+
+.lx .field :is(input, select) {
+  color: var(--foreground);
+}
+
+.lx .check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .lx .grow {
   flex: 1;
-  min-width: 120px;
+  min-width: 0;
+  overflow: hidden;
   text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.lx .muted,
-.lx .count {
+.lx :is(.muted, .count, small) {
   color: var(--muted-foreground);
 }
 
@@ -213,44 +290,29 @@
 .lx .swatch {
   display: inline-block;
   flex: none;
-  width: 11px;
-  height: 11px;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
 }
 
-.lx .class-row,
-.lx .row-button {
-  display: flex;
-  width: 100%;
+.lx .pass {
+  color: var(--pass);
+}
+
+.lx .fail {
+  color: var(--fail);
+}
+
+.lx .badge {
+  display: inline-flex;
+  flex: none;
   align-items: center;
-  gap: 8px;
-  padding: 4px 6px;
-}
-
-.lx .class-row .grow,
-.lx .row-button .grow {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.lx .row-button {
-  border-color: transparent;
-}
-
-.lx .text-button {
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--link);
-  text-align: left;
-  text-decoration: underline;
-}
-
-.lx .banner,
-.lx .note,
-.lx .empty {
-  margin: 8px 12px;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 7px;
+  background: color-mix(in srgb, currentColor 11%, transparent);
+  font-size: 12px;
+  font-weight: 600;
 }
 
 .lx .banner {
@@ -259,24 +321,342 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  margin: 8px 12px;
   padding: 8px 12px;
-  border: 1px solid var(--fail);
-  border-radius: 6px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--fail) 10%, var(--card));
   color: var(--fail);
+  overflow-wrap: anywhere;
 }
 
-.lx .note,
 .lx .empty {
+  margin: 24px 16px;
   color: var(--muted-foreground);
 }
 
+.lx .sr-only {
+  position: absolute;
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* The sidebar lies on the background; the work is on one raised sheet. */
+.lx .rail {
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+  gap: 14px;
+  padding: 14px 8px 8px;
+  overflow: auto;
+}
+
+.lx .brand {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  min-height: var(--control);
+  padding-left: 9px;
+}
+
+.lx .brand picture {
+  display: flex;
+  flex: none;
+}
+
+/* The read-only badge goes to its own line when it would cut the name short. */
+.lx .brand .badge {
+  order: 1;
+}
+
+.lx .project-name {
+  flex: 1;
+  min-width: 90px;
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lx .rail ul {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 1px;
+}
+
+/* Settings is not a view of the project, so it is apart from the views. */
+.lx .rail li:has(button[data-page="Settings"]) {
+  margin-top: auto;
+}
+
+.lx :is(.rail li button, .settings-nav button, .row-button) {
+  display: flex;
+  width: 100%;
+  justify-content: flex-start;
+  gap: 10px;
+  padding: 0 10px;
+  background: transparent;
+}
+
+.lx :is(.rail li button, .settings-nav button) {
+  color: var(--muted-foreground);
+}
+
+.lx :is(.rail li button, .settings-nav button)[aria-current],
+.lx .row-button[aria-pressed="true"] {
+  background: var(--selected);
+  color: var(--foreground);
+}
+
+.lx .rail [aria-current] .icon {
+  color: var(--link);
+}
+
+.lx .content {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+  margin: 8px 8px 8px 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--card);
+}
+
+.lx :is(.workspace-head, .chat-head) {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  min-height: 52px;
+  padding: 9px 12px 9px 18px;
+  border-bottom: 1px solid var(--border);
+}
+
+.lx .selection-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.lx .workspace-head > button {
+  margin-left: auto;
+}
+
+.lx .workspace-head > button ~ .selection-tools {
+  margin-left: 0;
+}
+
+.lx .selection-tools [role="status"] {
+  margin-right: 6px;
+  color: var(--muted-foreground);
+  font-variant-numeric: tabular-nums;
+}
+
+.lx .status {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Explorer and Ontology: a list, the drawing, and what is selected */
+.lx .explorer {
+  display: grid;
+  flex: 1;
+  grid-template-columns: 208px minmax(0, 1fr);
+  min-height: 0;
+}
+
+.lx .explorer.inspecting {
+  grid-template-columns: 208px minmax(0, 1fr) clamp(280px, 24vw, 348px);
+}
+
+.lx .main {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+}
+
+.lx .pane {
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.lx .classes {
+  padding: 8px;
+  border-right: 1px solid var(--border);
+}
+
+.lx .classes .search {
+  max-width: none;
+  margin-bottom: 8px;
+}
+
+.lx .pane h3 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: var(--control);
+}
+
+.lx .classes h3 {
+  padding-left: 10px;
+  color: var(--muted-foreground);
+  font-weight: 600;
+}
+
+.lx .classes :is(ul + h3, .muted + h3) {
+  margin-top: 14px;
+}
+
+.lx .classes > .muted {
+  padding-inline: 10px;
+}
+
+.lx .classes li {
+  display: flex;
+  align-items: center;
+}
+
+.lx .classes li > .select-item {
+  margin-inline: 10px 0;
+}
+
+.lx .class-row {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  min-height: var(--control);
+  align-items: center;
+  gap: 10px;
+  padding: 0 10px;
+  border-radius: var(--control-radius);
+}
+
+.lx .class-row > .icon {
+  color: var(--muted-foreground);
+}
+
+.lx label.class-row {
+  cursor: pointer;
+}
+
+/* The colour of a class is also the switch that shows it. */
+.lx input.swatch[type="checkbox"] {
+  appearance: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 4px;
+  background: currentColor;
+  cursor: pointer;
+}
+
+.lx input.swatch[type="checkbox"]:not(:checked) {
+  background: none;
+  box-shadow: inset 0 0 0 1.5px currentColor;
+}
+
+.lx .class-row:has(input:not(:checked)) .grow {
+  color: var(--muted-foreground);
+}
+
+.lx .enum-details {
+  flex: 1;
+  min-width: 0;
+}
+
+.lx .enum-details summary {
+  display: flex;
+  min-height: var(--control);
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px;
+  border-radius: var(--control-radius);
+  cursor: pointer;
+  font-weight: 600;
+  list-style: none;
+}
+
+.lx details > summary > .icon[class] {
+  color: var(--muted-foreground);
+}
+
+.lx details[open] > summary > .icon:first-child,
+.lx .question-list details[open] > summary > .icon {
+  rotate: 90deg;
+}
+
+.lx summary::-webkit-details-marker {
+  display: none;
+}
+
+.lx .enum-details li {
+  gap: 8px;
+  min-height: 26px;
+  padding-left: 30px;
+  color: var(--muted-foreground);
+}
+
+.lx .enum-details .select-item {
+  margin: 0;
+}
+
+.lx .enum-details .actions {
+  margin: 6px 0 8px 30px;
+}
+
+.lx .toolbar {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px 8px 8px;
+}
+
+.lx .toolbar-end {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.lx .note {
+  position: absolute;
+  z-index: 1;
+  right: 12px;
+  bottom: 12px;
+  padding: 6px 10px;
+  border-radius: var(--control-radius);
+  background: var(--secondary);
+  color: var(--muted-foreground);
+}
+
+.lx .main {
+  position: relative;
+}
+
+/* The drawing */
 .lx .graph {
   position: relative;
   flex: 1;
   min-height: 0;
+  background-image: radial-gradient(color-mix(in srgb, var(--foreground) 12%, transparent) 0.8px, transparent 1px);
+  background-size: 20px 20px;
 }
 
-.lx .graph svg {
+.lx .graph > svg {
   display: block;
   position: absolute;
   inset: 0;
@@ -289,27 +669,45 @@
 
 .lx .graph text {
   fill: var(--foreground);
-  font-size: 11px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.lx .graph :is(text.below, .edge text) {
   paint-order: stroke;
-  stroke: var(--background);
-  stroke-width: 3px;
+  stroke: var(--card);
+  stroke-width: 5px;
   text-anchor: middle;
+}
+
+.lx .chip {
+  fill: var(--raised);
+  stroke: color-mix(in srgb, var(--foreground) 14%, var(--card));
+}
+
+.lx .chip.chosen {
+  stroke: var(--primary);
+  stroke-width: 2px;
 }
 
 .lx .edge line {
   stroke: var(--muted-foreground);
-  stroke-opacity: 0.55;
+  stroke-opacity: 0.5;
 }
 
 .lx .graph .edge text {
   fill: var(--muted-foreground);
-  font-size: 9px;
+  font-size: 11px;
+  font-weight: 500;
 }
 
 .lx .edge.lit line {
   stroke: var(--foreground);
   stroke-opacity: 1;
-  stroke-width: 1.6;
+}
+
+.lx .graph .edge.lit text {
+  fill: var(--foreground);
 }
 
 .lx .arrow {
@@ -320,13 +718,19 @@
   cursor: pointer;
 }
 
+@media (hover: hover) and (pointer: fine) {
+  .lx .node:hover .chip:not(.chosen) {
+    stroke: var(--muted-foreground);
+  }
+}
+
 .lx .node:focus-visible {
   outline: none;
 }
 
 .lx .node:focus-visible rect:first-child {
   stroke: var(--link);
-  stroke-width: 4px;
+  stroke-width: 3px;
 }
 
 .lx .ring {
@@ -340,850 +744,400 @@
   bottom: 12px;
   left: 12px;
   display: flex;
-  gap: 4px;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 11px;
+  background: var(--secondary);
 }
 
-.lx .details-head {
-  display: grid;
-  gap: 4px;
-}
-
-.lx .kind {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--muted-foreground);
-}
-
-.lx .actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 6px;
-}
-
-.lx .details dl > div {
-  padding: 6px 0;
-  border-bottom: 1px solid var(--border);
-}
-
-.lx .link-group h4 {
-  margin: 8px 0 2px;
-  font-weight: 500;
-}
-
+/* The table */
 .lx .table-wrap {
+  flex: 1;
+  min-height: 0;
   overflow: auto;
-  padding: 10px 12px;
-}
-
-/* The header row stays in view while the rows scroll. */
-.lx thead th {
-  position: sticky;
-  top: -10px;
-  background: var(--card);
-}
-
-.lx .number {
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-}
-
-.lx .status {
-  padding: 6px 12px;
-  border-bottom: 1px solid var(--border);
-  overflow-wrap: anywhere;
-}
-
-.lx .graph-tools .hint {
-  align-self: center;
-  margin-left: 8px;
-  font-size: 12px;
-}
-
-.lx .classes summary {
-  cursor: pointer;
-  font-weight: 600;
 }
 
 .lx table {
   width: 100%;
-  margin-top: 8px;
-  border-collapse: collapse;
-  background: var(--card);
+  border-collapse: separate;
+  border-spacing: 0;
 }
 
-.lx th,
-.lx td {
+.lx :is(th, td) {
   max-width: 280px;
+  height: 40px;
   overflow: hidden;
-  padding: 6px 10px;
+  padding: 0 14px;
   border-bottom: 1px solid var(--border);
+  font-variant-numeric: tabular-nums;
   text-align: left;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.lx thead th {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  height: 34px;
+  background: var(--card);
+  color: var(--muted-foreground);
+  font-weight: 500;
+}
+
+.lx tbody tr {
+  cursor: pointer;
+}
+
+.lx tbody th > * {
+  vertical-align: middle;
+}
+
+.lx tbody .select-item {
+  margin-right: 10px;
 }
 
 .lx tr[aria-selected="true"] {
   background: var(--secondary);
 }
 
+.lx .number {
+  text-align: right;
+}
+
 .lx .pager {
   display: flex;
+  flex: none;
   align-items: center;
-  gap: 12px;
-  margin-top: 10px;
+  gap: 4px;
+  min-height: 48px;
+  padding: 0 12px 0 14px;
+  border-top: 1px solid var(--border);
+  color: var(--muted-foreground);
+  font-variant-numeric: tabular-nums;
 }
 
-.lx .page {
-  overflow: auto;
-  padding: 20px 24px;
-}
-
-.lx .page > * + * {
-  margin-top: 10px;
-}
-
-.lx .cards li {
-  margin-top: 8px;
-  padding: 10px 12px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--card);
+/* What is selected */
+.lx .details {
+  position: relative;
+  padding: 16px 18px 24px;
+  border-left: 1px solid var(--border);
   overflow-wrap: anywhere;
 }
 
-.lx .cards summary {
+.lx .close-details {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+}
+
+.lx .details-head {
+  display: grid;
+  gap: 6px;
+}
+
+.lx .kind {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-right: 32px;
+  color: var(--muted-foreground);
+}
+
+.lx .details h2 {
+  font-size: 20px;
+  letter-spacing: -0.025em;
+  line-height: 1.3;
+}
+
+.lx .actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.lx .details-head .actions {
+  margin-top: 8px;
+}
+
+.lx .details section {
+  margin-top: 20px;
+}
+
+.lx .values > div {
+  display: grid;
+  grid-template-columns: minmax(72px, 2fr) 5fr;
+  gap: 12px;
+  padding: 5px 0;
+}
+
+.lx .values dt {
+  color: var(--muted-foreground);
+}
+
+.lx .members > div {
+  padding: 6px 0 10px;
+}
+
+.lx .members > div + div {
+  border-top: 1px solid var(--border);
+}
+
+.lx .members dt {
+  display: flex;
+  min-height: var(--control);
+  align-items: center;
+  gap: 8px;
+  font-weight: 650;
+}
+
+.lx .members dt .muted {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-weight: 500;
+}
+
+.lx .members dt > .icon-button {
+  margin-left: auto;
+}
+
+.lx .members dd {
+  color: var(--muted-foreground);
+}
+
+.lx .link-group h4 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  color: var(--muted-foreground);
+  font-weight: 500;
+}
+
+.lx .link-group li {
+  display: flex;
+  align-items: center;
+}
+
+.lx .link-group .row-button {
+  min-width: 0;
+}
+
+.lx .link-group .row-button:first-child {
+  margin-left: -10px;
+}
+
+.lx .link-group .row-button .muted {
+  font-weight: 500;
+}
+
+.lx code,
+.lx pre {
+  font: 12px/1.6 ui-monospace, "Cascadia Mono", Menlo, monospace;
+}
+
+/* Questions and Checks */
+.lx .page {
+  overflow: auto;
+  padding: 24px;
+}
+
+.lx .report-page {
+  width: min(100%, 860px);
+  margin-inline: auto;
+  padding-top: 36px;
+}
+
+.lx .report-status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.lx .report-status h2 {
+  font-size: 20px;
+  letter-spacing: -0.025em;
+}
+
+.lx .result {
+  display: flex;
+  flex: none;
+}
+
+.lx .question-list {
+  overflow: hidden;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--secondary) 55%, var(--card));
+}
+
+.lx .question-list > li {
+  position: relative;
+}
+
+.lx .question-list > li + li {
+  border-top: 1px solid var(--border);
+}
+
+.lx .question-list > li > :is(.icon-button, .select-item) {
+  position: absolute;
+  z-index: 1;
+  top: 8px;
+  right: 38px;
+}
+
+.lx .question-list > li > .select-item {
+  top: 17px;
+  right: 46px;
+}
+
+.lx .question-list summary {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px;
   cursor: pointer;
+  font-weight: 600;
+  list-style: none;
 }
 
-.lx .badge {
-  display: inline-block;
-  margin-right: 8px;
-  padding: 0 8px;
-  border: 1px solid currentColor;
-  border-radius: 999px;
-  font-size: 0.8rem;
+.lx .question-list summary .grow {
+  padding-right: 40px;
+  white-space: normal;
 }
 
-.lx .pass {
-  color: var(--pass);
+.lx .question-list summary > :is(.result, .icon) {
+  height: 20px;
+  align-items: center;
 }
 
-.lx .fail {
-  color: var(--fail);
+.lx .question-list details > :not(summary) {
+  margin: 0 14px 14px 44px;
 }
 
 .lx .compare {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr));
   gap: 12px;
-  margin-top: 8px;
+}
+
+.lx .compare h4 {
+  margin-bottom: 6px;
+  color: var(--muted-foreground);
+  font-weight: 500;
 }
 
 .lx .compare pre {
   max-height: 260px;
   overflow: auto;
-  margin: 4px 0 0;
-  font-size: 12px;
-}
-
-.lx .sr-only {
-  position: absolute;
-  overflow: hidden;
-  width: 1px;
-  height: 1px;
-  clip-path: inset(50%);
-}
-
-@media (min-width: 1001px) {
-  .lx .graph-filters > summary {
-    display: none;
-  }
-}
-
-@media (max-width: 1000px) {
-  .lx .graph-tools .hint {
-    display: none;
-  }
-
-  .lx {
-    display: block;
-    overflow: auto;
-  }
-
-  .lx .rail {
-    flex-flow: row wrap;
-    align-items: center;
-    border-right: 0;
-    border-bottom: 1px solid var(--border);
-  }
-
-  .lx .rail ul {
-    display: flex;
-    flex-wrap: wrap;
-  }
-
-  .lx .refresh {
-    margin: 0;
-  }
-
-  .lx .rail > .muted {
-    display: none;
-  }
-
-  /* The graph and the selected record come before the class list. */
-  .lx .explorer {
-    display: flex;
-    flex: none;
-    flex-direction: column;
-  }
-
-  .lx .classes {
-    order: 1;
-  }
-
-  .lx .classes,
-  .lx .details {
-    border: 0;
-    border-bottom: 1px solid var(--border);
-  }
-
-  .lx .graph {
-    height: 60vh;
-    flex: none;
-  }
-}
-
-/* Touch screens: controls grow to 44px, and 16px text stops iOS from zooming into a field. */
-@media (pointer: coarse) {
-  .lx button:not(.text-button),
-  .lx input:not([type="checkbox"]),
-  .lx select,
-  .lx .class-row {
-    min-height: 44px;
-  }
-
-  .lx button:not(.text-button) {
-    min-width: 44px;
-  }
-
-  .lx input,
-  .lx select {
-    font-size: 16px;
-  }
-}
-
-/* A selected class in a sidebar looks like the current page in the main one. */
-.lx .row-button[aria-pressed="true"] {
-  color: var(--link);
-}
-
-/* Shapes, as in DESIGN.md: pills for navigation and buttons, soft corners elsewhere. */
-.lx button,
-.lx .rail ul button,
-.lx .project-name,
-.lx .row-button,
-.lx input[type="search"] {
-  border-radius: 999px;
-}
-
-.lx select,
-.lx input[type="date"],
-.lx .class-row {
-  border-radius: 10px;
-}
-
-.lx .switch {
-  display: inline-flex;
-  gap: 2px;
-  padding: 2px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-}
-
-.lx .switch button {
-  border: 0;
-  border-radius: 999px;
-}
-
-.lx .cards li,
-.lx .banner {
-  border-radius: 14px;
-}
-
-/* Shared navigation and project views */
-.lx .rail {
-  gap: 20px;
-  padding: 20px 12px;
-  overflow: auto;
-}
-
-.lx .brand {
-  padding-inline: 10px;
-  letter-spacing: -0.04em;
-  font-weight: 750;
-}
-
-.lx .project-name {
-  border: 0;
-  border-radius: 10px;
-  background: var(--secondary);
-  font-weight: 650;
-  padding: 10px 12px;
-}
-
-.lx .rail button {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 40px;
-  font-weight: 600;
-}
-
-.lx .rail ul {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.lx .rail .refresh {
-  justify-content: center;
-}
-
-.lx .rail > .muted {
-  font-size: 12px;
-  padding-inline: 8px;
-}
-
-.lx .workspace-head,
-.lx .report-title,
-.lx .report-status,
-.lx .check-group h3,
-.lx .pane h3 {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 12px;
-}
-
-.lx .workspace-head {
-  padding: 12px 20px;
-  min-height: 62px;
-  border-bottom: 1px solid var(--border);
-  background: var(--card);
-}
-
-.lx .workspace-head h1 {
-  margin: 0;
-  font-size: 16px;
-  letter-spacing: -0.02em;
-}
-
-.lx .workspace-head .status,
-.lx .workspace-head > .muted {
-  border: 0;
-  padding: 0;
-  font-size: 13px;
-}
-
-.lx .status.muted::before {
-  content: "✓";
-  margin-right: 6px;
-  color: var(--pass);
-  font-weight: 750;
-}
-
-.lx .workspace-head .selection-tools {
-  padding: 0;
-  margin-left: auto;
-  border: 0;
-}
-
-.lx .workspace-head button[aria-pressed="true"] {
-  color: var(--link);
-  background: var(--secondary);
-}
-
-.lx .pane {
-  padding: 18px 14px;
-}
-
-.lx .classes input[type="search"] {
-  width: 100%;
-  min-width: 0;
-  padding: 8px 12px;
-  font-size: 13px;
-}
-
-.lx .pane h3 {
-  margin: 22px 4px 10px;
-  justify-content: space-between;
-  font-size: 13px;
-  font-weight: 700;
-}
-
-.lx .pane .count {
-  font-size: 12px;
-  font-weight: 500;
-  white-space: nowrap;
-}
-
-.lx .class-row,
-.lx .row-button {
-  min-height: 38px;
-  padding-inline: 10px;
-}
-
-.lx .swatch {
-  border-radius: 3px;
-}
-
-.lx label.class-row {
-  cursor: pointer;
-}
-
-.lx input[type="checkbox"] {
-  accent-color: var(--foreground);
-  width: 15px;
-  height: 15px;
-  flex: none;
-}
-
-.lx .classes > ul > li:has(.row-button) {
-  display: flex;
-  align-items: center;
-}
-
-.lx .classes > ul > li > .row-button {
-  min-width: 0;
-}
-
-.lx .classes > button {
-  margin-top: 8px;
-  width: 100%;
-  font-weight: 600;
-}
-
-.lx .classes > button::before {
-  content: "+";
-  margin-right: 6px;
-}
-
-.lx .enum-details {
-  padding: 8px 4px;
-}
-
-.lx .enum-details summary {
-  padding-block: 4px;
-  overflow-wrap: anywhere;
-}
-
-.lx .enum-details .count {
-  margin-left: 6px;
-}
-
-.lx .classes > ul > li:has(.enum-details) {
-  display: flow-root;
-  border-bottom: 1px solid var(--border);
-}
-
-.lx .classes > ul > li:has(.enum-details) > :is(button, input) {
-  float: right;
-  margin: 8px 0 4px 6px;
-}
-
-.lx .toolbar {
-  padding: 12px 16px;
-  gap: 10px;
-  background: var(--card);
-}
-
-.lx .toolbar .switch {
-  background: var(--secondary);
-  border-color: transparent;
-  padding: 3px;
-}
-
-.lx .switch button {
-  font-size: 13px;
-  font-weight: 600;
-  background: transparent;
-  color: var(--muted-foreground);
-}
-
-.lx .switch button[aria-pressed="true"] {
-  background: var(--card);
-  color: var(--foreground);
-}
-
-.lx .toolbar .view-total {
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-}
-
-.lx .graph {
-  background-image: radial-gradient(color-mix(in srgb, var(--foreground) 13%, transparent) 0.8px, transparent 1px);
-  background-size: 20px 20px;
-}
-
-.lx .graph-tools {
-  align-items: center;
-  bottom: 16px;
-  left: 16px;
-}
-
-.lx .graph-tools button {
-  min-width: 34px;
-  min-height: 34px;
-  font-weight: 650;
-}
-
-.lx .graph-tools .hint {
-  background: var(--background);
-}
-
-.lx .details {
-  padding: 20px;
-}
-
-.lx .details-head {
-  gap: 8px;
-  padding-bottom: 18px;
-  border-bottom: 1px solid var(--border);
-}
-
-.lx .details-head > button {
-  justify-self: start;
-}
-
-.lx .details h2 {
-  font-size: 22px;
-  letter-spacing: -0.035em;
-}
-
-.lx .details dl > div {
-  padding: 12px 4px;
-}
-
-.lx .details dt {
-  font-weight: 650;
-  margin-bottom: 4px;
-}
-
-.lx .pane .actions button,
-.lx .details-head button:not(.text-button),
-.lx .cards .actions button {
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.lx .details > .empty {
-  text-align: center;
-  margin: 32px auto;
-  max-width: 24ch;
-}
-
-.lx .table-wrap {
-  padding: 16px;
-}
-
-.lx .table-wrap table {
-  margin-top: 16px;
-}
-
-.lx .table-wrap thead th {
-  top: -16px;
-  font-size: 13px;
-  background: var(--secondary);
-}
-
-.lx .table-wrap :is(th, td) {
   padding: 12px;
-  font-variant-numeric: tabular-nums;
-}
-
-.lx .pager {
-  justify-content: space-between;
-  font-size: 13px;
-}
-
-.lx .report-page {
-  width: min(100%, 950px);
-  margin-inline: auto;
-  padding: clamp(16px, 4vw, 48px);
-}
-
-.lx .report-title,
-.lx .report-status,
-.lx .check-group h3 {
-  justify-content: space-between;
-}
-
-.lx .report-title h2 {
-  font-size: clamp(22px, 3vw, 30px);
-  letter-spacing: -0.04em;
-}
-
-.lx .report-status {
-  margin: 12px 0 24px;
-  font-weight: 600;
-}
-
-.lx .report-page .cards > li {
-  padding: 16px 20px;
-  border-radius: var(--radius);
-}
-
-.lx .question-list > li {
-  display: flex;
-  flex-direction: row-reverse;
-  align-items: start;
-  gap: 12px;
-}
-
-.lx .question-list details {
-  flex: 1;
-  min-width: 0;
-}
-
-.lx .question-list summary {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-height: 34px;
-  font-size: 15px;
-  font-weight: 600;
-}
-
-.lx .question-list summary::before {
-  content: "";
-  width: 6px;
-  height: 6px;
-  flex: none;
-  border: solid var(--muted-foreground);
-  border-width: 0 1.5px 1.5px 0;
-  transform: rotate(-45deg);
-}
-
-.lx .question-list details[open] summary::before {
-  transform: rotate(45deg);
-}
-
-.lx .question-list .actions {
-  margin-top: 16px;
-}
-
-.lx .badge {
-  margin: 0 4px 0 0;
-  padding: 3px 9px;
-  font-size: 12px;
-  font-weight: 650;
-  border: none;
-  background: color-mix(in srgb, currentColor 9%, transparent);
-}
-
-.lx .compare {
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 255px), 1fr));
-}
-
-.lx .compare pre {
-  padding: 14px;
-  border-radius: 12px;
-  background: #171412;
-  color: #f7f4f2;
+  border-radius: 10px;
+  background: var(--card);
 }
 
 .lx .check-group {
-  margin-top: 20px;
-  background: var(--card);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: 20px;
+  padding: 0 16px;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--secondary) 55%, var(--card));
   overflow-wrap: anywhere;
 }
 
-.lx .check-group h3 {
-  font-size: 17px;
-  color: var(--foreground);
-  margin: 0 0 14px;
+.lx .check-group + .check-group {
+  margin-top: 8px;
 }
 
-.lx .check-group .count {
-  font-size: 13px;
+.lx .check-group h2 {
+  display: flex;
+  min-height: 52px;
+  align-items: center;
+  gap: 12px;
+}
+
+.lx .check-group h2 .muted {
   font-weight: 500;
 }
 
+.lx .check-group .banner {
+  margin: 0 0 16px;
+}
+
 .lx .check-group .cards > li {
-  border: 0;
+  padding: 12px 0 12px 30px;
   border-top: 1px solid var(--border);
-  border-radius: 0;
-  padding: 14px 0 0;
 }
 
-@media (min-width: 1001px) {
-  .lx .explorer {
-    grid-template-columns: clamp(190px, 17vw, 248px) minmax(0, 1fr) clamp(264px, 23vw, 340px);
-  }
+.lx .cards .badge {
+  margin-right: 6px;
 }
 
-@media (max-width: 1000px) {
-  .lx .rail {
-    gap: 8px;
-    padding: 10px 12px;
-  }
-
-  .lx .rail ul {
-    order: 1;
-    flex-direction: row;
-    width: 100%;
-    flex-wrap: nowrap;
-    overflow-x: auto;
-  }
-
-  .lx .rail ul button {
-    justify-content: center;
-    min-height: 44px;
-  }
-
-  .lx .rail .refresh {
-    margin-left: auto;
-  }
-
-  .lx .project-name {
-    max-width: 35%;
-    padding: 6px 10px;
-  }
-
-  .lx .workspace-head {
-    padding: 10px 12px;
-  }
-
-  .lx .workspace-head .status {
-    order: 2;
-    width: 100%;
-  }
-
-  .lx .classes summary {
-    margin-bottom: 10px;
-  }
+/* Dialogs: a form, then the changed lines */
+.lx dialog {
+  color: var(--foreground);
 }
 
-@media (max-width: 620px) {
-  .lx .rail ul li {
-    flex: 1;
-  }
-
-  .lx .rail ul button {
-    flex-direction: column;
-    font-size: 12px;
-    gap: 4px;
-    padding: 6px 4px;
-    border-radius: 12px;
-  }
-
-  .lx .rail .brand {
-    padding: 0;
-  }
-
-  .lx .report-page .cards > li {
-    padding: 12px;
-  }
-
-  .lx .question-list summary {
-    flex-wrap: wrap;
-    gap: 8px;
-  }
-
-  .lx .toolbar .field {
-    min-width: 0;
-  }
-}
-
-/* Editing: a dialog with a form, then the changed lines. */
-.lx select,
-.lx textarea {
-  max-width: 100%;
-}
-
-.lx textarea {
-  width: 100%;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--card);
-  color: inherit;
-  font: inherit;
-  padding: 5px 10px;
-  resize: vertical;
-}
-
-.lx .actions {
-  flex-wrap: wrap;
+.lx dialog::backdrop {
+  background: rgb(0 0 0 / 0.45);
 }
 
 .lx dialog.edit {
-  width: min(640px, calc(100vw - 32px));
+  width: min(600px, calc(100vw - 32px));
   max-height: calc(100dvh - 32px);
   overflow: auto;
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  background: var(--background);
-  color: inherit;
   padding: 20px;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: var(--card);
+  box-shadow: 0 16px 48px rgb(0 0 0 / 0.24);
 }
 
-.lx dialog.edit::backdrop {
-  background: rgb(0 0 0 / 0.4);
-}
-
-.lx dialog.edit > h2,
-.lx .form-field {
-  margin-bottom: 12px;
+.lx dialog.edit > h2 {
+  margin-bottom: 16px;
+  font-size: 16px;
 }
 
 .lx .form-field {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 6px;
+  margin-bottom: 14px;
 }
 
-.lx .form-field input {
-  width: 100%;
-}
-
-.lx .check {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 12px;
-}
-
-.lx dialog.edit > .actions {
-  margin-top: 16px;
-}
-
-.lx button.primary {
-  border-color: var(--primary);
-  background: var(--primary);
-  color: var(--primary-foreground);
+.lx .form-field label {
   font-weight: 600;
 }
 
-@media (hover: hover) and (pointer: fine) {
-  .lx button.primary:hover:not(:disabled) {
-    background: var(--primary);
-    filter: brightness(1.08);
-  }
+.lx .form-field :is(input, select) {
+  width: 100%;
+  min-height: 36px;
+}
+
+.lx #edit-form .check {
+  margin-bottom: 14px;
+}
+
+.lx dialog.edit > .actions {
+  flex-direction: row-reverse;
+  justify-content: flex-start;
+  margin-top: 20px;
 }
 
 .lx .review section + section {
-  margin-top: 12px;
+  margin-top: 16px;
+}
+
+.lx .review h3 {
+  margin-bottom: 6px;
 }
 
 .lx .diff {
-  overflow: auto;
   max-height: 40vh;
-  font-size: 12px;
+  overflow: auto;
+  padding: 12px;
+  border-radius: 10px;
+  background: var(--secondary);
 }
 
 .lx .diff .added {
@@ -1194,28 +1148,19 @@
   background: color-mix(in srgb, #e34948 18%, transparent);
 }
 
-@media (pointer: coarse) {
-  .lx textarea {
-    font-size: 16px;
-  }
-}
-
 .lx .suggestions {
+  flex: none;
   max-height: 30vh;
   overflow: auto;
-  padding: 6px 12px;
+  padding: 10px 12px 10px 18px;
   border-bottom: 1px solid var(--border);
+  background: color-mix(in srgb, var(--primary) 7%, var(--card));
   overflow-wrap: anywhere;
 }
 
 .lx .suggestions summary {
-  font-size: 14px;
-}
-
-.lx .suggestions ul {
-  margin: 0;
-  padding: 0;
-  list-style: none;
+  cursor: pointer;
+  font-weight: 650;
 }
 
 .lx .suggestions li {
@@ -1224,7 +1169,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 4px 0;
+  padding-top: 8px;
 }
 
 /* Chat: the conversation scrolls between a fixed head and the message box. */
@@ -1235,196 +1180,188 @@
   min-height: 0;
 }
 
-.lx .chat-head,
-.lx .chat-controls,
-.lx .chat button,
-.lx .reply-actions,
-.lx .working,
-.lx .message .who,
-.lx .starters {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.lx .chat-head {
-  padding: 14px 24px;
-  min-height: 62px;
-  border-bottom: 1px solid var(--border);
-}
-
 .lx .chat-head h1 {
-  margin: 0 auto 0 0;
-  font-size: 1rem;
-  letter-spacing: -0.02em;
-}
-
-.lx .chat button {
-  border-radius: 999px;
-  font-weight: 600;
-  justify-content: center;
-  background: transparent;
-  min-height: 34px;
-}
-
-.lx .chat svg {
-  flex-shrink: 0;
+  margin-right: auto;
 }
 
 .lx .chat-column {
-  width: min(100% - 40px, 730px);
+  width: min(100% - 40px, 720px);
   margin-inline: auto;
 }
 
 .lx .chat-log {
-  min-height: 0;
   flex: 1;
+  min-height: 0;
   overflow: auto;
   padding: 28px 0 12px;
   overflow-wrap: anywhere;
 }
 
+/* Before the first message the box is in the middle, with ideas under it. */
 .lx .fresh .chat-log {
   display: flex;
-  align-items: safe center;
-  padding: 16px 0;
+  flex: 1 1 0;
+  align-items: safe end;
+  padding: 16px 0 24px;
 }
 
-@media (min-height: 660px) {
-  .lx .content > .fresh .chat-log {
-    align-items: safe end;
-    padding-bottom: 24px;
-  }
-
-  .lx .content > .fresh::after {
-    content: "";
-    flex: 1;
-    max-height: 30%;
-  }
+.lx .fresh::after {
+  flex: 0.75 1 0;
+  content: "";
 }
 
 .lx .chat-welcome {
   text-align: center;
 }
 
+.lx .chat-welcome picture {
+  display: block;
+}
+
 .lx .chat-welcome img {
-  width: 44px;
-  height: 44px;
+  width: 32px;
+  height: 32px;
 }
 
 .lx .chat-welcome h2 {
-  font-size: clamp(1.45rem, 3vw, 2rem);
-  line-height: 1.25;
-  letter-spacing: -0.04em;
-  margin: 12px 0 24px;
+  margin-top: 14px;
+  font-size: 24px;
+  font-weight: 600;
+  letter-spacing: -0.035em;
+  line-height: 1.3;
 }
 
 .lx .starters {
-  flex-wrap: wrap;
-  justify-content: center;
+  display: grid;
+  gap: 2px;
+  padding-inline: 6px;
 }
 
 .lx .starters button {
-  font-size: 13px;
-  padding: 8px 14px;
-  background: var(--card);
-}
-
-.lx .starters svg {
-  width: 14px;
+  min-height: 38px;
+  justify-content: flex-start;
+  gap: 12px;
+  background: transparent;
   color: var(--muted-foreground);
+  text-align: left;
+  white-space: normal;
 }
 
 .lx .message {
-  font-size: 16px;
+  margin-bottom: 24px;
+  font-size: 14px;
   line-height: 1.65;
-  margin-bottom: 28px;
 }
 
 .lx .message.you {
-  white-space: pre-wrap;
   width: fit-content;
-  max-width: 85%;
+  max-width: 80%;
   margin-left: auto;
-  padding: 12px 18px;
-  border-radius: 20px 20px 6px;
+  padding: 8px 14px;
+  border-radius: 16px;
   background: var(--secondary);
+  white-space: pre-wrap;
+}
+
+.lx .message.error {
+  color: var(--fail);
 }
 
 .lx .message .who {
-  font-size: 14px;
-  font-weight: 750;
-  margin-bottom: 10px;
+  font-weight: 650;
 }
 
-.lx .message picture {
-  display: flex;
-}
-
-.lx .chat-activity,
-.lx .working,
-.lx .reply-actions {
+.lx :is(.chat-activity, .working) {
+  margin-bottom: 12px;
   color: var(--muted-foreground);
-  font-size: 13px;
-  margin: 0 0 16px;
 }
 
 .lx .chat-activity summary {
-  cursor: pointer;
+  display: flex;
   width: fit-content;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  list-style: none;
 }
 
 .lx .chat-activity ul {
-  border-left: 1px solid var(--border);
-  margin: 8px;
-  padding-left: 16px;
-  line-height: 2;
+  padding: 4px 0 0 18px;
+  line-height: 1.8;
+}
+
+.lx .chat-reply > * + * {
+  margin-top: 10px;
+}
+
+.lx .chat-reply :is(ul, ol) {
+  padding-left: 20px;
 }
 
 .lx .chat-reply ul {
   list-style: disc;
-  padding-left: 24px;
+}
+
+.lx .chat-reply li + li {
+  margin-top: 4px;
 }
 
 .lx .chat-reply :not(pre) > code {
   padding: 2px 5px;
   border-radius: 5px;
   background: var(--secondary);
-  font-size: 0.9em;
+}
+
+.lx .chat-reply pre {
+  max-width: 100%;
+  overflow: auto;
+  padding: 12px;
+  border-radius: 10px;
+  background: var(--secondary);
+}
+
+.lx .reply-heading {
+  font-weight: 650;
 }
 
 .lx .reply-actions {
+  display: flex;
   flex-wrap: wrap;
-  gap: 4px;
+  align-items: center;
+  gap: 2px;
   margin-left: -8px;
+  font-size: 13px;
 }
 
-.lx .reply-actions button,
-.lx .chat .chat-icon,
-.lx .chat .close-chat {
-  border-color: transparent;
+.lx .reply-actions button {
+  background: transparent;
   color: var(--muted-foreground);
-  padding: 6px;
 }
 
 .lx .tip {
   position: relative;
 }
 
-.lx .tip:hover::after,
-.lx .tip:focus-visible::after {
+.lx .tip:is(:hover, :focus-visible)::after {
   content: attr(data-tip);
   position: absolute;
-  bottom: calc(100% + 6px);
-  left: 0;
   z-index: 1;
+  bottom: calc(100% + 4px);
+  left: 0;
   padding: 4px 8px;
-  border-radius: 6px;
+  border-radius: 7px;
   background: var(--foreground);
-  color: var(--background);
+  color: var(--card);
   font-size: 12px;
-  white-space: nowrap;
+  line-height: 1.5;
   pointer-events: none;
+  white-space: nowrap;
+}
+
+.lx .working {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .lx .working time {
@@ -1432,8 +1369,8 @@
 }
 
 .lx .pulse {
-  width: 8px;
-  height: 8px;
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
   background: var(--link);
 }
@@ -1448,184 +1385,161 @@
   to { opacity: 0.3; }
 }
 
-.lx .message.error {
-  color: var(--fail);
-}
-
 .lx .chat-form {
   display: flex;
+  flex: none;
   flex-direction: column;
-  gap: 8px;
-  margin-bottom: 24px;
+  gap: 6px;
   max-height: 60%;
+  margin-bottom: 16px;
+  padding: 8px;
   overflow-y: auto;
-  padding: 12px;
-  border: 1px solid color-mix(in srgb, var(--foreground) 18%, var(--card));
-  border-radius: 22px;
-  background: var(--card);
-}
-
-.lx .chat-form:focus-within {
-  border-color: var(--muted-foreground);
+  border-radius: 18px;
+  background: var(--secondary);
 }
 
 .lx .chat-form textarea {
-  font: inherit;
-  font-size: 16px;
-  line-height: 1.55;
-  field-sizing: content;
-  min-height: 64px;
   flex-shrink: 0;
+  min-height: 48px;
   max-height: min(22dvh, 164px);
   padding: 6px 8px;
+  background: none;
+  field-sizing: content;
+  font-size: 14px;
+  outline: none;
   resize: none;
-  border: none;
 }
 
-.lx .chat-form textarea::placeholder {
+/* The box shows the focus of the field that fills it. */
+.lx .chat-form:has(textarea:focus-visible) {
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--foreground) 16%, transparent);
+}
+
+.lx .chat-form > .check {
+  padding: 8px 8px 4px;
   color: var(--muted-foreground);
 }
 
-.lx .chat-form textarea:focus-visible {
-  outline: none;
-}
-
-.lx .chat-form .check {
-  font-size: 13px;
-  padding: 12px 8px 4px;
-  border-top: 1px solid var(--border);
-}
-
 .lx .chat-controls {
-  gap: 4px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
 }
 
-.lx .chat .chat-icon,
-.lx .chat .chat-send {
-  width: 36px;
-  height: 36px;
-  flex-shrink: 0;
-}
-
-.lx .chat .mention {
-  font-size: 18px;
-}
-
-.lx .chat .model-choice {
+.lx .chat-controls .model-choice {
   min-width: 0;
-  margin-left: auto;
-  margin-right: 4px;
-  gap: 6px;
-  font-size: 13px;
+  margin: 0 6px 0 auto;
+  background: transparent;
 }
 
 .lx .model-choice span {
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
-.lx .chat .chat-send {
-  background: var(--primary);
-  border-color: var(--primary);
+.lx .chat-controls .chat-send {
+  flex: none;
+  width: var(--control);
+  padding: 0;
+  border-radius: 10px;
 }
 
-.lx .chat .chat-send:disabled {
-  background: var(--secondary);
+.lx .chat-send:disabled {
+  background: color-mix(in srgb, var(--foreground) 12%, transparent);
   color: var(--muted-foreground);
   opacity: 1;
-  border-color: transparent;
 }
 
 .lx dialog.chat-panel {
-  width: min(380px, calc(100vw - 32px));
-  background: var(--card);
-  border-radius: var(--radius);
+  width: min(360px, calc(100vw - 32px));
 }
 
 .lx .chat-panel label {
   display: grid;
-  gap: 4px;
+  gap: 6px;
+  margin-bottom: 14px;
   font-weight: 600;
-  margin-bottom: 12px;
 }
 
 .lx .chat-panel :is(input, select) {
   width: 100%;
-  padding: 10px;
-  border-radius: 10px;
+  min-height: 36px;
 }
 
 .lx .chat-panel button:last-child {
+  display: flex;
   margin: 16px 0 0 auto;
 }
 
-.lx .chat-panel .action-choice {
-  width: 100%;
-  justify-content: space-between;
-  border: 0;
-  border-radius: 8px;
-  padding: 12px;
-}
-
-.lx .chat-files {
+.lx .chat-panel .action-choice,
+.lx .chat-results button {
   display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  padding: 0;
-  margin: 0;
-  list-style: none;
-}
-
-.lx .chat-files li {
-  display: flex;
-  align-items: start;
-  gap: 4px;
-  max-width: 100%;
-  overflow-wrap: anywhere;
-}
-
-.lx .chat-files pre {
-  white-space: pre-wrap;
-}
-
-.lx .chat-context input {
   width: 100%;
+  min-height: 36px;
+  justify-content: flex-start;
+  background: transparent;
+  text-align: left;
+  white-space: normal;
 }
 
-.lx .chat-results,
-.lx .chat-results ul {
-  list-style: none;
-  padding: 0;
+.lx .chat-context > input {
+  width: 100%;
+  min-height: 36px;
+}
+
+.lx .chat-context > button {
+  display: flex;
+  margin: 16px 0 0 auto;
 }
 
 .lx .chat-results {
   max-height: 45vh;
+  margin-inline: -10px;
   overflow-y: auto;
 }
 
-.lx .chat-results button {
-  width: 100%;
-  text-align: left;
-}
-
 .lx .chat-results p {
-  margin: 8px 0 4px;
-  font-size: 0.875rem;
+  margin: 12px 10px 2px;
   color: var(--muted-foreground);
 }
 
-.lx .selection-tools,
-.lx .chat-scope ul {
+.lx :is(.chat-files, .chat-scope ul) {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
+  gap: 6px;
 }
 
-.lx .selection-tools {
-  padding: 8px 16px;
-  border-bottom: 1px solid var(--border);
+.lx :is(.chat-files li, .chat-scope li) {
+  display: flex;
+  max-width: 100%;
+  align-items: center;
+  gap: 4px;
+  overflow-wrap: anywhere;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--foreground) 8%, transparent);
+}
+
+.lx .chat-files li {
+  min-height: 28px;
+}
+
+.lx .chat-files details {
+  padding-left: 10px;
+}
+
+.lx .chat-files summary {
+  cursor: pointer;
+}
+
+.lx .chat-files button {
+  min-height: 28px;
+  padding-inline: 8px;
+  background: transparent;
+  white-space: normal;
+}
+
+.lx .chat-files pre {
+  white-space: pre-wrap;
 }
 
 .lx .selection-chat {
@@ -1634,12 +1548,11 @@
   max-height: none;
   min-height: 0;
   padding: 0;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  color: var(--foreground);
-  background: var(--background);
-  box-shadow: 0 12px 40px #0004;
   overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: var(--card);
+  box-shadow: 0 16px 48px rgb(0 0 0 / 0.24);
 }
 
 .lx .selection-chat[open] {
@@ -1647,172 +1560,25 @@
   flex-direction: column;
 }
 
-.lx .selection-chat::backdrop {
-  background: #0006;
-}
-
 .lx .chat-scope {
-  padding: 12px 20px;
   max-height: 22%;
+  padding: 10px 18px;
   overflow: auto;
   border-bottom: 1px solid var(--border);
-  font-size: 0.875rem;
-}
-
-.lx .chat-scope ul {
-  list-style: none;
-  margin: 0;
-  padding: 0;
 }
 
 .lx .chat-scope li {
-  max-width: 100%;
-  overflow-wrap: anywhere;
-  padding: 4px 8px;
-  border-radius: 999px;
-  background: var(--secondary);
+  padding: 3px 9px;
 }
 
 .lx .chat-scope p {
-  color: var(--muted-foreground);
-  margin: 8px 0 0;
-}
-
-@media (max-width: 620px) {
-  .lx .selection-chat {
-    margin: auto 0 0;
-    width: 100%;
-    max-width: 100%;
-    height: min(760px, calc(100dvh - 12px));
-    border-radius: var(--radius) var(--radius) 0 0;
-  }
-  .lx .chat-head {
-    padding: 8px 12px;
-  }
-  .lx .chat-form {
-    padding: 8px;
-    margin-bottom: 12px;
-  }
-  .lx .chat .chat-icon,
-  .lx .chat .chat-send {
-    width: 44px;
-  }
-  .lx .chat .model-choice svg:first-child {
-    display: none;
-  }
-  .lx .chat-column {
-    width: calc(100% - 24px);
-  }
-  .lx .selection-tools button,
-  .lx .chat-controls button,
-  .lx .chat-controls select,
-  .lx .chat-controls input {
-    min-height: 44px;
-  }
-  .lx .chat-form textarea,
-  .lx .chat-controls input {
-    font-size: 16px;
-  }
-}
-
-.lx .chat-reply > * + * {
   margin-top: 8px;
-}
-
-.lx .chat-reply pre {
-  max-width: 100%;
-  overflow: auto;
-  padding: 12px;
-  border-radius: 10px;
-  background: var(--card);
-}
-
-.lx .chat-reply .reply-heading,
-.lx .suggestions summary {
-  font-weight: 700;
-}
-
-.lx .suggestions summary {
-  cursor: pointer;
+  color: var(--muted-foreground);
 }
 
 .lx .selection-chat .suggestions {
   max-height: 24%;
-  overflow: auto;
 }
-
-
-.lx .settings-layout {
-  display: grid;
-  grid-template-columns: 180px minmax(0, 1fr);
-  flex: 1;
-}
-
-.lx .settings-nav {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 16px;
-  border-inline-end: 1px solid var(--border);
-}
-
-.lx .settings-nav button {
-  min-height: 44px;
-  border: 0;
-  border-radius: 10px;
-  background: transparent;
-  text-align: start;
-}
-
-.lx .settings-nav button[aria-current="page"] {
-  background: var(--secondary);
-  color: var(--link);
-  font-weight: 700;
-}
-
-.lx .settings-section {
-  width: min(100%, 760px);
-  padding: clamp(16px, 4vw, 36px);
-}
-
-.lx .settings-section h2 {
-  margin-bottom: 14px;
-}
-
-.lx .settings-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px 24px;
-  padding: 16px 0;
-  border-bottom: 1px solid var(--border);
-}
-
-.lx .settings-row small {
-  display: block;
-  color: var(--muted-foreground);
-}
-
-.lx .settings-row :is(button, input, select) {
-  min-height: 44px;
-  max-width: 100%;
-}
-
-.lx .settings-row button {
-  flex-shrink: 0;
-}
-
-@media (max-width: 720px) {
-  .lx .settings-layout { grid-template-columns: minmax(0, 1fr); }
-  .lx .settings-nav {
-    flex-flow: row wrap;
-    border-inline-end: 0;
-    border-bottom: 1px solid var(--border);
-    padding: 8px 12px;
-  }
-  .lx .settings-row { flex-wrap: wrap; }
-}
-
 
 :root[data-theme="light"] .lx .chat picture img {
   content: url("../../../assets/brand/lattice-mark.svg");
@@ -1822,6 +1588,60 @@
   content: url("../../../assets/brand/lattice-mark-light.svg");
 }
 
+/* Settings */
+.lx .settings-layout {
+  display: grid;
+  flex: 1;
+  grid-template-columns: 208px minmax(0, 1fr);
+  min-height: 0;
+}
+
+.lx .settings-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 8px;
+  border-right: 1px solid var(--border);
+}
+
+.lx .settings-section {
+  width: min(100%, 720px);
+  margin-inline: auto;
+  padding: 36px 24px;
+  overflow: auto;
+}
+
+.lx .settings-section h2 {
+  margin-bottom: 12px;
+  font-size: 20px;
+  letter-spacing: -0.025em;
+}
+
+.lx .settings-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 24px;
+  min-height: 60px;
+  padding: 10px 0;
+}
+
+.lx .settings-row + .settings-row {
+  border-top: 1px solid var(--border);
+}
+
+.lx .settings-row :is(strong, small) {
+  display: block;
+  font-size: 13px;
+}
+
+.lx .settings-row :is(input, select) {
+  width: 220px;
+}
+
+.lx .settings-row button {
+  flex-shrink: 0;
+}
 
 .lx .provider-identity {
   display: flex;
@@ -1829,12 +1649,164 @@
   gap: 12px;
 }
 
+/* The marks are white, so the tile is dark in both themes. */
 .lx .provider-icon {
   display: grid;
-  place-items: center;
   flex: 0 0 36px;
   height: 36px;
-  border: 1px solid var(--border);
+  place-items: center;
   border-radius: 10px;
-  background: #231f1c;
+  background: #262626;
+}
+
+@media (min-width: 1001px) {
+  .lx .graph-filters > summary {
+    display: none;
+  }
+}
+
+@media (max-width: 1200px) {
+  .lx .explorer.inspecting {
+    grid-template-columns: 176px minmax(0, 1fr) 280px;
+  }
+}
+
+@media (max-width: 1000px) {
+  .lx {
+    display: block;
+    overflow: auto;
+  }
+
+  .lx .rail {
+    gap: 6px;
+    padding: 8px;
+  }
+
+  .lx .rail ul {
+    flex-direction: row;
+    overflow-x: auto;
+  }
+
+  .lx .rail li {
+    flex: 1;
+  }
+
+  .lx .rail li button {
+    justify-content: center;
+  }
+
+  .lx .content {
+    margin: 0 8px 8px;
+  }
+
+  .lx .content:has(> .chat) {
+    height: calc(100% - 100px);
+    min-height: 480px;
+  }
+
+  /* The graph and the selected record come before the class list. */
+  .lx .explorer {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .lx .classes {
+    order: 1;
+    border: 0;
+    border-top: 1px solid var(--border);
+  }
+
+  .lx .details {
+    border: 0;
+    border-top: 1px solid var(--border);
+  }
+
+  .lx .classes summary {
+    padding: 6px 10px;
+    cursor: pointer;
+    font-weight: 600;
+  }
+
+  .lx .graph {
+    height: 60vh;
+    flex: none;
+  }
+}
+
+@media (max-width: 720px) {
+  .lx .rail li button {
+    height: auto;
+    flex-direction: column;
+    gap: 2px;
+    padding: 6px 2px;
+    font-size: 11px;
+  }
+
+  .lx .content:has(> .chat) {
+    height: calc(100% - 122px);
+  }
+
+  .lx .toolbar .search {
+    order: 1;
+    flex: 1 0 100%;
+    max-width: none;
+  }
+
+  .lx .workspace-head {
+    padding-left: 14px;
+  }
+
+  .lx .report-page {
+    padding: 20px 12px;
+  }
+
+  .lx .settings-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .lx .settings-nav {
+    flex-direction: row;
+    overflow-x: auto;
+    border-right: 0;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .lx .settings-nav button {
+    width: auto;
+  }
+
+  .lx .settings-section {
+    padding: 20px 14px;
+  }
+
+  .lx .settings-row {
+    flex-wrap: wrap;
+  }
+
+  .lx .chat-column {
+    width: calc(100% - 24px);
+  }
+
+  .lx .selection-chat {
+    width: 100%;
+    max-width: 100%;
+    height: min(760px, calc(100dvh - 12px));
+    margin: auto 0 0;
+    border-radius: 18px 18px 0 0;
+  }
+}
+
+/* Touch screens: controls grow to 44px, and 16px text stops iOS from zooming into a field. */
+@media (pointer: coarse) {
+  .lx {
+    --control: 44px;
+  }
+
+  .lx .switch button {
+    min-height: 40px;
+  }
+
+  .lx :is(input, select, textarea, .chat-form textarea) {
+    font-size: 16px;
+  }
 }

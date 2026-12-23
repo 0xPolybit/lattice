@@ -1,13 +1,27 @@
 import { forceCollide, forceLink, forceManyBody, forceSimulation, forceX, forceY } from "d3-force";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import Icon from "./icons";
 import { keyOf, type Edge, type Node } from "./api";
 
 type Point = { x: number; y: number };
 type Box = Point & { w: number; h: number };
+type Size = { w: number; h: number };
+
+const FONT = '600 12px "Manrope Variable", system-ui, sans-serif';
+const shorten = (label: string) => (label.length > 28 ? `${label.slice(0, 27)}…` : label);
+
+/** Where the line from `from` leaves the box of a node at `at`. */
+function border(at: Point, size: Size, from: Point, gap = 0): Point {
+  const dx = from.x - at.x;
+  const dy = from.y - at.y;
+  if (!dx && !dy) return at;
+  const scale = Math.min((size.w / 2 + gap) / Math.abs(dx || 1e-9), (size.h / 2 + gap) / Math.abs(dy || 1e-9), 1);
+  return { x: at.x + dx * scale, y: at.y + dy * scale };
+}
 
 /** Places every node at once, without animation. Nodes that were already placed stay close to where
  * they were, so that expanding a node does not rearrange the picture. */
-function layout(nodes: Node[], edges: Edge[], previous: Map<string, Point>) {
+function layout(nodes: Node[], edges: Edge[], sizes: Size[], previous: Map<string, Point>) {
   const points = nodes.map((node, index) => {
     const old = previous.get(keyOf(node));
     const angle = index * 2.4;
@@ -16,9 +30,9 @@ function layout(nodes: Node[], edges: Edge[], previous: Map<string, Point>) {
   });
   const links = edges.map((edge) => ({ source: edge.from, target: edge.to }));
   forceSimulation(points)
-    .force("link", forceLink(links).distance(110))
-    .force("charge", forceManyBody().strength(-320))
-    .force("collide", forceCollide(38))
+    .force("link", forceLink(links).distance((_, index) => 90 + (sizes[edges[index].from].w + sizes[edges[index].to].w) / 2))
+    .force("charge", forceManyBody().strength(-420))
+    .force("collide", forceCollide((_, index) => sizes[index].w / 2 + 20))
     .force("x", forceX(0).strength(0.05))
     .force("y", forceY(0).strength(0.07))
     .stop()
@@ -26,13 +40,15 @@ function layout(nodes: Node[], edges: Edge[], previous: Map<string, Point>) {
   return points;
 }
 
-function fit(points: Point[]): Box {
-  if (points.length === 0) return { x: -300, y: -200, w: 600, h: 400 };
+/** The part of the drawing that shows every node in a view of this size, at most slightly enlarged. */
+function fit(points: Point[], view: Size): Box {
   const xs = points.map((point) => point.x);
   const ys = points.map((point) => point.y);
-  const w = Math.max(Math.max(...xs) - Math.min(...xs) + 200, 500);
-  const h = Math.max(Math.max(...ys) - Math.min(...ys) + 140, 340);
-  return { x: (Math.min(...xs) + Math.max(...xs) - w) / 2, y: (Math.min(...ys) + Math.max(...ys) - h) / 2, w, h };
+  const [left, right] = points.length ? [Math.min(...xs), Math.max(...xs)] : [0, 0];
+  const [top, bottom] = points.length ? [Math.min(...ys), Math.max(...ys)] : [0, 0];
+  const scale = Math.min(1.15, view.w / (right - left + 200), view.h / (bottom - top + 100));
+  const [w, h] = [view.w / scale, view.h / scale];
+  return { x: (left + right - w) / 2, y: (top + bottom - h) / 2, w, h };
 }
 
 export default function Graph({
@@ -52,16 +68,55 @@ export default function Graph({
   onSelect: (node: Node) => void;
   onExpand?: (node: Node) => void;
 }) {
+  const svg = useRef<SVGSVGElement>(null);
   const placed = useRef(new Map<string, Point>());
+  // The names are measured, and measured again when their font has arrived.
+  const [fontReady, setFontReady] = useState(() => document.fonts.check(FONT));
+  useEffect(() => {
+    if (!fontReady) document.fonts.load(FONT).then(() => setFontReady(true));
+  }, [fontReady]);
+  const labels = nodes.length <= 150;
+  const sizes = useMemo(() => {
+    const context = document.createElement("canvas").getContext("2d")!;
+    context.font = FONT;
+    return nodes.map((node) => (labels ? { w: Math.ceil(context.measureText(shorten(node.label)).width) + 38, h: 32 } : { w: 18, h: 18 }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [nodes, labels, fontReady]);
   const points = useMemo(() => {
-    const next = layout(nodes, edges, placed.current);
+    const next = layout(nodes, edges, sizes, placed.current);
     placed.current = new Map(nodes.map((node, index) => [keyOf(node), next[index]]));
     return next;
-  }, [nodes, edges]);
-  const [box, setBox] = useState<Box>(() => fit(points));
-  useEffect(() => setBox(fit(points)), [points]);
+  }, [nodes, edges, sizes]);
+  const [box, setBox] = useState<Box>({ x: 0, y: 0, w: 1, h: 1 });
+  const view = useRef<Size>({ w: 0, h: 0 });
+  const showAll = () => {
+    view.current = { w: svg.current!.clientWidth || 1, h: svg.current!.clientHeight || 1 };
+    setBox(fit(points, view.current));
+  };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useLayoutEffect(showAll, [points]);
 
-  const svg = useRef<SVGSVGElement>(null);
+  // When the pane beside it opens, the drawing stays where it is, so that a double click still lands
+  // on its node. It moves only when the pane would cover the selected node.
+  useEffect(() => {
+    const index = nodes.findIndex((node) => keyOf(node) === selected);
+    const observer = new ResizeObserver(([{ contentRect }]) => {
+      const old = view.current;
+      const next = { w: contentRect.width || 1, h: contentRect.height || 1 };
+      if (old.w === next.w && old.h === next.h) return;
+      view.current = next;
+      if (old.w === 1 || old.h === 1) return setBox(fit(points, next));
+      setBox((box) => {
+        const w = (box.w * next.w) / old.w;
+        const h = (box.h * next.h) / old.h;
+        const covered = index < 0 ? 0 : points[index].x + sizes[index].w / 2 + 16 - (box.x + w);
+        return { x: box.x + Math.max(0, covered), y: box.y, w, h };
+      });
+    });
+    observer.observe(svg.current!);
+    return () => observer.disconnect();
+  }, [nodes, points, sizes, selected]);
+
   // Screen positions of the fingers or mouse button that are down on the background.
   const pointers = useRef(new Map<number, Point>());
 
@@ -117,8 +172,6 @@ export default function Graph({
       .filter((edge) => keyOf(nodes[edge.from]) === selected || keyOf(nodes[edge.to]) === selected)
       .flatMap((edge) => [edge.from, edge.to]),
   );
-  const labels = nodes.length <= 150;
-
   return (
     <div className="graph">
       <svg
@@ -136,19 +189,19 @@ export default function Graph({
         viewBox={`${box.x} ${box.y} ${box.w} ${box.h}`}
       >
         <defs>
-          <marker id="arrow" markerHeight="7" markerUnits="userSpaceOnUse" markerWidth="7" orient="auto-start-reverse" refX="17" refY="3.5">
+          <marker id="arrow" markerHeight="7" markerUnits="userSpaceOnUse" markerWidth="7" orient="auto-start-reverse" refX="7" refY="3.5">
             <path className="arrow" d="M0 0 7 3.5 0 7z" />
           </marker>
         </defs>
         {edges.map((edge, index) => {
-          const from = points[edge.from];
-          const to = points[edge.to];
+          const from = border(points[edge.from], sizes[edge.from], points[edge.to]);
+          const to = border(points[edge.to], sizes[edge.to], points[edge.from], 3);
           const lit = keyOf(nodes[edge.from]) === selected || keyOf(nodes[edge.to]) === selected;
           return (
             <g className={lit ? "edge lit" : "edge"} key={index}>
               <line markerEnd="url(#arrow)" x1={from.x} x2={to.x} y1={from.y} y2={to.y} />
               {lit || edges.length <= 12 ? (
-                <text x={(from.x + to.x) / 2} y={(from.y + to.y) / 2 - 3}>
+                <text x={(from.x + to.x) / 2} y={(from.y + to.y) / 2 + 3}>
                   {edge.relation}
                 </text>
               ) : null}
@@ -157,6 +210,7 @@ export default function Graph({
         })}
         {nodes.map((node, index) => {
           const point = points[index];
+          const size = sizes[index];
           const chosen = isSelected ? isSelected(node) : keyOf(node) === selected;
           return (
             <g
@@ -176,24 +230,33 @@ export default function Graph({
               tabIndex={0}
               transform={`translate(${point.x} ${point.y})`}
             >
-              <rect rx="5" fill={colorOf(node.class)} height="18" width="18" x="-9" y="-9" />
-              {chosen ? <rect rx="9" className="ring" height="28" width="28" x="-14" y="-14" /> : null}
-              {labels || chosen || near.has(index) ? <text y="27">{node.label}</text> : null}
+              {labels ? (
+                <>
+                  <rect className={chosen ? "chip chosen" : "chip"} height={size.h} rx="10" width={size.w} x={-size.w / 2} y={-size.h / 2} />
+                  <rect fill={colorOf(node.class)} height="10" rx="3" width="10" x={-size.w / 2 + 11} y="-5" />
+                  <text x={-size.w / 2 + 27} y="4">{shorten(node.label)}<title>{node.label}</title></text>
+                </>
+              ) : (
+                <>
+                  <rect rx="5" fill={colorOf(node.class)} height="18" width="18" x="-9" y="-9" />
+                  {chosen ? <rect rx="9" className="ring" height="28" width="28" x="-14" y="-14" /> : null}
+                  {chosen || near.has(index) ? <text className="below" y="27">{node.label}</text> : null}
+                </>
+              )}
             </g>
           );
         })}
       </svg>
       <div className="graph-tools">
-        <button aria-label="Zoom in" onClick={() => zoom(1 / 1.3)} type="button">
-          +
-        </button>
-        <button aria-label="Zoom out" onClick={() => zoom(1.3)} type="button">
-          −
-        </button>
-        <button onClick={() => setBox(fit(points))} type="button">
-          Fit
-        </button>
-        {onExpand ? <span className="muted hint">Double-click a record to show its links</span> : null}
+        {([
+          ["Zoom in", "plus", () => zoom(1 / 1.3)],
+          ["Zoom out", "minus", () => zoom(1.3)],
+          ["Fit", "corners-out", showAll],
+        ] as const).map(([label, icon, act]) => (
+          <button aria-label={label} className="icon-button" key={label} onClick={act} title={label} type="button">
+            <Icon name={icon} />
+          </button>
+        ))}
       </div>
     </div>
   );

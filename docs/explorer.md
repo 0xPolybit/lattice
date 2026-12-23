@@ -22,12 +22,13 @@ The command prints an address and opens it. Use `--no-open` to only print it, an
 
 On the Explorer page you can:
 
-- untick a class to hide it
+- switch between **Graph** and **Records**, a table of the same records
+- click the coloured square of a class to hide it
 - search ids and values
-- pick a date to see the records as they were then
-- select a record to see its attributes, what it links to, and what links to it
+- pick a date under **As of** to see the records as they were then
+- select a record to open a panel with its attributes, what it links to, and what links to it
 
-Press **Refresh** after changing files. The graph starts with up to 60 records; select one and choose **Show links in graph** to see more. A record lists up to 50 linked records for each relation and counts the rest.
+Press the refresh icon beside the project name after changing files. The graph starts with up to 60 records; double-click one, or choose **Show links in graph** in its **⋯** menu, to see more. A record lists up to 50 linked records for each relation and counts the rest.
 
 ## Change the project
 
@@ -38,9 +39,11 @@ Press **Refresh** after changing files. The graph starts with up to 60 records; 
 | Explorer | Create, edit, and delete records; add and remove links |
 | Questions | Add, edit, and remove questions, or take the current answer as the expected one |
 
+On the Ontology page, the **+** beside a heading adds an item, and the **⋯** menu of an item holds rename, remove, and similar actions.
+
 Every change opens the same review: the lines that change, records that would newly fail the checks, and questions that would newly fail. Nothing is saved until you press **Apply**. If the files or the suggested edits changed in the meantime, you are asked to review again.
 
-For example, to add a delivery note to orders, open **Ontology**, choose `Order`, press **Add attribute**, name it `delivery_note`, and review.
+For example, to add a delivery note to orders, open **Ontology**, choose `Order`, press **+** beside **Attributes**, name it `delivery_note`, and review.
 
 - A question file needs at least one question for `lattice test`. Add a replacement before removing the last question.
 - **Rename** updates the ontology, records, questions, mappings, and `imports.json` together. It rewrites the old name in the record history.
@@ -53,7 +56,7 @@ For example, to add a delivery note to orders, open **Ontology**, choose `Order`
 
 Open **Settings** in the main sidebar. Use **Appearance** to follow your system theme or choose light or dark. Use **Project** to edit ontology metadata, imports, and mappings. These edits still show a preview before you apply them.
 
-Under **Providers**, Lattice checks for Claude Code (`claude`), Codex (`codex`), Antigravity (`agy`), and OpenCode (`opencode`) on the computer running Explorer. Install the CLI and sign in there, then choose **Rescan providers** and connect the ones you want to use. A connection means the CLI is available in Explorer. The first chat message still asks for consent to share project data with the provider.
+Under **Providers**, Lattice checks for Claude Code (`claude`), Codex (`codex`), Antigravity (`agy`), and OpenCode (`opencode`) on the computer running Explorer. Install the CLI and sign in there, then choose **Rescan** and connect the ones you want to use. A connection means the CLI is available in Explorer. The first chat message still asks for consent to share project data with the provider.
 
 Under **Chat**, pick a default connected provider, model, and effort where supported. These defaults apply to new chats, and you can override them in the composer. Preferences are stored by the browser for the Explorer address. If you want to reuse them on a later launch, use the same browser and a fixed port, for example `lattice explore --port 7331`.
 
@@ -74,7 +77,7 @@ Choose the agent name beside the send arrow to open **Agent settings**. Use **Mo
 
 Type **@** or choose the **@** button to attach a class, attribute, relation, enum, enum value, record, or saved question. For example, select `Customer / cust-ada` to ask about that person's record. Use `document:` to search filenames in the ingested document index. Chat sends the first 4,000 characters of each selected document. Document search supports ingest indexes up to 16 MiB. These references supply context, and the agent's Lattice tools can still read the wider project. Type **/** or choose the lightning bolt to fill a draft for a common task such as comparing records.
 
-Use the paperclip to attach up to five UTF-8 text, Markdown, YAML, JSON, JSONL, or CSV files totaling 256 KiB. Inspect or remove them before sending. The selected contents go to the agent with the message.
+Use the **+** button to attach up to five UTF-8 text, Markdown, YAML, JSON, JSONL, or CSV files totaling 256 KiB. Inspect or remove them before sending. The selected contents go to the agent with the message.
 
 Choose **Ask** beside an item, or use **Select items** to select up to 12 items from the ontology, graph, records table, links, and questions. **Ask**, **Compare**, and **Suggest change** open a separate conversation with its own agent, model, and effort. Selection chat starts with the main chat settings and has its own transcript. Closing it leaves the main chat and its draft in place. One agent can run at a time.
 

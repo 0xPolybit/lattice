@@ -6,7 +6,7 @@ export function LoadError({ what }: { what: string }) {
   return (
     <div className="load-error" role="alert">
       <span>{what} did not load. Check your connection.</span>
-      <Button onClick={() => window.location.reload()} size="sm" variant="outline">
+      <Button onClick={() => window.location.reload()} size="sm" variant="secondary">
         Try again
       </Button>
     </div>

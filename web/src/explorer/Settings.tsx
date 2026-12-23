@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import type { Agent, Api, Design } from "./api";
+import Icon from "./icons";
 import type { ChatDefaults } from "./Chat";
 import { useEdit } from "./Edit";
 import * as forms from "./forms";
@@ -98,12 +99,16 @@ export default function Settings({ api, design, editable, value, update, showPro
       <section className="settings-section" aria-labelledby="settings-section-title">
         <h2 id="settings-section-title">{section}</h2>
         {storageError && <p role="status">Changes apply for this visit. The browser could not save them.</p>}
-        {section === "Appearance" && <label className="settings-row">
-          <span><strong>Theme</strong><small>Choose how Explorer looks on this browser.</small></span>
-          <select value={value.theme} onChange={(event) => change({ ...value, theme: event.target.value as Preferences["theme"] })}>
-            <option value="system">Use system setting</option><option value="light">Light</option><option value="dark">Dark</option>
-          </select>
-        </label>}
+        {section === "Appearance" && <div className="settings-row">
+          <strong>Theme</strong>
+          <div aria-label="Theme" className="switch" role="group">
+            {(["system", "light", "dark"] as const).map((theme) => (
+              <button aria-pressed={value.theme === theme} key={theme} onClick={() => change({ ...value, theme })} type="button">
+                {theme[0].toUpperCase() + theme.slice(1)}
+              </button>
+            ))}
+          </div>
+        </div>}
         {section === "Project" && (edit && design ? [
           { title: "Project details", description: "Name, version, namespace, and other ontology metadata.", form: forms.editProject },
           { title: "Imports", description: "Reuse definitions from other ontologies.", form: forms.editImports },
@@ -111,7 +116,7 @@ export default function Settings({ api, design, editable, value, update, showPro
         ].map(({ title, description, form }) => (
           <div className="settings-row" key={title}>
             <div><strong>{title}</strong><small>{description}</small></div>
-            <button type="button" onClick={() => edit(form(design))}>Edit {title.toLowerCase()}</button>
+            <button aria-label={`Edit ${title.toLowerCase()}`} type="button" onClick={() => edit(form(design))}>Edit</button>
           </div>
         )) : <p>Project editing is unavailable in this view.</p>)}
         {section === "Chat" && <>
@@ -138,7 +143,7 @@ export default function Settings({ api, design, editable, value, update, showPro
         {section === "Providers" && <>
           <div className="settings-row settings-intro">
             <p className="muted">Install and sign in to a provider on the device running Lattice. Connecting makes it available in chat. Chat asks before sharing project data.</p>
-            <button type="button" onClick={scanAgain}>Rescan providers</button>
+            <button type="button" onClick={scanAgain}><Icon name="arrows-clockwise" />Rescan</button>
           </div>
           {error ? <p role="alert">{error}</p> : !agents ? <p role="status">Looking for installed providers…</p> : providers.map(({ id, name, command, icon }) => {
             const found = agents.find((agent) => agent.id === id);

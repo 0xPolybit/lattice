@@ -7,3 +7,6 @@ target/
 /.venv-python/
 # Derived caches from running the examples
 examples/*/.lattice/
+# Locally installed agent skills
+/.agents/skills/
+/.claude/skills/

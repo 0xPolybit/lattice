@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import type { Api, Editor } from "./api";
+import Icon from "./icons";
 import ChatPage, { type ChatDefaults } from "./Chat";
 import Suggestions from "./Suggestions";
 import { referenceLabel, type Reference } from "./ChatContext";
@@ -15,15 +16,19 @@ type Selection = {
 const Context = createContext<Selection | null>(null);
 export const useSelection = () => useContext(Context);
 
-export function SelectForChat({ reference, ask = false }: { reference: Reference; ask?: boolean }) {
+export function SelectForChat({ reference, ask = false }: { reference: Reference; ask?: boolean | "icon" }) {
   const selection = useSelection();
   if (!selection) return null;
   const label = referenceLabel(reference);
   if (selection.enabled) {
-    return <input type="checkbox" aria-label={`Select ${label}`}
+    return <input type="checkbox" aria-label={`Select ${label}`} className="select-item"
       checked={selection.contains(reference)} onChange={() => selection.toggle(reference)} />;
   }
-  return ask ? <button type="button" aria-label={`Ask about ${label}`} onClick={() => selection.open([reference])}>Ask</button> : null;
+  if (!ask) return null;
+  return <button type="button" className={ask === "icon" ? "icon-button" : undefined} aria-label={`Ask about ${label}`}
+    title={ask === "icon" ? "Ask" : undefined} onClick={() => selection.open([reference])}>
+    <Icon name="chat-circle" />{ask === "icon" ? null : "Ask"}
+  </button>;
 }
 
 export function SelectionProvider({ api, editor, defaults, enabledProviders, applied, version, heading, children }: {
@@ -106,11 +111,11 @@ export function SelectionProvider({ api, editor, defaults, enabledProviders, app
           {enabled ? <>
             <span role="status">{selected.length} selected{selected.length === 12 ? " (limit reached)" : ""}</span>
             <button type="button" disabled={!selected.length} onClick={() => setSelected([])}>Clear</button>
-            <button type="button" disabled={pending || !selected.length} onClick={() => void open(selected)}>Ask</button>
             <button type="button" disabled={pending || selected.length < 2}
               onClick={() => void open(selected, "Compare these items and explain the important differences.")}>Compare</button>
             <button type="button" disabled={pending || !selected.length || Boolean(historical)}
               onClick={() => void open(selected, "Suggest a change for me to review: ")}>Suggest change</button>
+            <button className="primary" type="button" disabled={pending || !selected.length} onClick={() => void open(selected)}>Ask</button>
           </> : null}
         </div> : null}
       </header> : null}

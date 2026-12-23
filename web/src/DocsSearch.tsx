@@ -1,12 +1,13 @@
 import { Command } from "cmdk";
 import { useEffect, useState } from "react";
+import Icon from "./explorer/icons";
 import { LoadError } from "./LoadError";
 import { slugify } from "./Markdown";
 import { docHref, loadAllDocs, readingOrder, type DocPage } from "./docs";
 
 const listed = new Set(readingOrder.map((item) => item.href));
 const shortcut = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘ K" : "Ctrl K";
-// Offered when nothing matches.
+// Offered before anything is typed, and when nothing matches.
 const suggestions = [
   ["quickstart", "Quickstart"],
   ["schema", "Schema language"],
@@ -94,7 +95,9 @@ export default function DocsSearch() {
   return (
     <>
       <button className="search-trigger" onClick={() => setOpen(true)} type="button">
-        Search docs <kbd>{shortcut}</kbd>
+        <Icon name="magnifying-glass" />
+        <span>Search docs</span>
+        <kbd>{shortcut}</kbd>
       </button>
       <Command.Dialog
         contentClassName="search-dialog"
@@ -104,7 +107,10 @@ export default function DocsSearch() {
         overlayClassName="overlay"
         shouldFilter={false}
       >
-        <Command.Input enterKeyHint="search" onValueChange={setQuery} placeholder="Search the documentation" value={query} />
+        <div className="search-field">
+          <Icon name="magnifying-glass" size={18} />
+          <Command.Input enterKeyHint="search" onValueChange={setQuery} placeholder="Search the documentation" value={query} />
+        </div>
         <Command.List>
           {failed ? <LoadError what="Search" /> : null}
           {query && !failed && results.length === 0 ? (
@@ -120,7 +126,7 @@ export default function DocsSearch() {
               </span>
             </Command.Item>
           ))}
-          {query && pages && results.length === 0
+          {(!query || pages) && !failed && results.length === 0
             ? suggestions.map(([slug, title]) => (
                 <Command.Item key={slug} onSelect={() => go(slug)} value={slug}>
                   <strong>{title}</strong>

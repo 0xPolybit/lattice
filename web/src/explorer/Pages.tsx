@@ -1,10 +1,12 @@
 import { SelectForChat, useSelection } from "./SelectionChat";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { keyOf, type Api, type Checks, type Design, type Edge, type Key, type Node, type Project, type Questions } from "./api";
 import { ClassDetails, Failure, show } from "./Details";
 import { useEdit } from "./Edit";
 import * as forms from "./forms";
 import Graph from "./Graph";
+import Icon from "./icons";
+import Menu from "./Menu";
 
 function useData<T>(api: Api, route: string, version: number) {
   const [data, setData] = useState<T | null>(null);
@@ -55,9 +57,16 @@ export function OntologyPage({
   // A renamed or removed class leaves the selection behind.
   const info = project.classes.find((item) => item.name === name) ?? project.classes[0];
   return (
-    <div className="explorer">
+    <div className="explorer inspecting">
       <aside aria-label="Classes and enums" className="pane classes">
-        <h3>Classes</h3>
+        <h3>
+          Classes
+          {edit ? (
+            <button aria-label="Add class" className="icon-button" onClick={() => edit(forms.newClass(project))} title="Add class" type="button">
+              <Icon name="plus" />
+            </button>
+          ) : null}
+        </h3>
         <ul>
           {project.classes.map((item) => (
             <li key={item.name}>
@@ -75,24 +84,26 @@ export function OntologyPage({
             </li>
           ))}
         </ul>
-        {edit ? (
-          <button onClick={() => edit(forms.newClass(project))} type="button">
-            Add class
-          </button>
-        ) : null}
-        <h3>Enums</h3>
-        {project.enums.length === 0 ? <p className="muted">None.</p> : null}
+        <h3>
+          Enums
+          {edit ? (
+            <button aria-label="Add enum" className="icon-button" onClick={() => edit(forms.newEnum(project))} title="Add enum" type="button">
+              <Icon name="plus" />
+            </button>
+          ) : null}
+        </h3>
+        {project.enums.length === 0 ? <p className="muted">None</p> : null}
         <ul>
           {project.enums.map((item) => (
             <li key={item.name}>
-              <SelectForChat ask reference={{ kind: "enum", name: item.name }} />
-              <details className="enum-details" open={selection?.enabled}><summary>{item.name} <span className="count">{item.values.length}</span></summary>
-              {selection?.enabled ? <ul>{item.values.map((value) => <li key={value}>
+              <SelectForChat reference={{ kind: "enum", name: item.name }} />
+              <details className="enum-details" open={selection?.enabled}><summary><Icon name="caret-right" size={12} /><span className="grow">{item.name}</span> <span className="count">{item.values.length}</span></summary>
+              <ul>{item.values.map((value) => <li key={value}>
                 <SelectForChat reference={{ kind: "enum_value", name: item.name, value }} /> {value}
-              </li>)}</ul> : null}
-              {!selection?.enabled && <p className="muted">{item.values.join(", ")}</p>}
-              {edit && design?.ontology.enums?.[item.name] ? (
-                <div className="actions">
+              </li>)}</ul>
+              {selection?.enabled ? null : <div className="actions">
+                <SelectForChat ask reference={{ kind: "enum", name: item.name }} />
+                {edit && design?.ontology.enums?.[item.name] ? <Menu label={`Actions for ${item.name}`}>
                   <button onClick={() => edit(forms.editEnum(design, item.name))} type="button">
                     Edit
                   </button>
@@ -102,20 +113,15 @@ export function OntologyPage({
                   <button onClick={() => edit(forms.renameValue(item.name, item.values))} type="button">
                     Rename a value
                   </button>
-                  <button onClick={() => edit(forms.remove(`Remove ${item.name}`, ["enums", item.name]))} type="button">
+                  <button className="danger" onClick={() => edit(forms.remove(`Remove ${item.name}`, ["enums", item.name]))} type="button">
                     Remove
                   </button>
-                </div>
-              ) : null}
+                </Menu> : null}
+              </div>}
               </details>
             </li>
           ))}
         </ul>
-        {edit ? (
-          <button onClick={() => edit(forms.newEnum(project))} type="button">
-            Add enum
-          </button>
-        ) : null}
       </aside>
       <section aria-label="Ontology graph" className="main">
         <Graph
@@ -146,9 +152,10 @@ export function QuestionsHeading({ project }: { project: Project }) {
   const edit = useEdit();
   return (
     <>
-      <h1>Competency questions</h1>
+      <h1>Questions</h1>
       {edit ? (
-        <button className="primary" onClick={() => edit(forms.questionForm(project))} type="button">
+        <button onClick={() => edit(forms.questionForm(project))} type="button">
+          <Icon name="plus" />
           Add question
         </button>
       ) : null}
@@ -191,9 +198,7 @@ export function QuestionsPage({
         </p>
       ) : (
         <div className="report-status">
-          <p className={failed ? "fail" : "pass"}>
-          {failed ? `${failed} of ${data.questions.length} failed` : `All ${data.questions.length} passed`}
-          </p>
+          <h2>{failed ? `${failed} of ${data.questions.length} failed` : `All ${data.questions.length} passed`}</h2>
           {failed > 0 && <label className="check"><input type="checkbox" checked={failedOnly}
             onChange={(event) => setFailedOnly(event.target.checked)} />Failed only</label>}
         </div>
@@ -201,11 +206,15 @@ export function QuestionsPage({
       <ul className="cards question-list">
         {data.questions.filter((item) => !failedOnly || !failed || !item.passed).map((item) => (
           <li key={item.number}>
-            <SelectForChat ask reference={{ kind: "question", number: item.number, text: item.question }} />
+            <SelectForChat ask="icon" reference={{ kind: "question", number: item.number, text: item.question }} />
             <details open={!item.passed}>
               <summary>
-                <span className={item.passed ? "badge pass" : "badge fail"}>{item.passed ? "Pass" : "Fail"}</span>
-                {item.question}
+                <span className={item.passed ? "result pass" : "result fail"} title={item.passed ? "Passed" : "Failed"}>
+                  <Icon name={item.passed ? "check-circle" : "x-circle"} size={18} />
+                  <span className="sr-only">{item.passed ? "Passed: " : "Failed: "}</span>
+                </span>
+                <span className="grow">{item.question}</span>
+                <Icon name="caret-right" size={14} />
               </summary>
               {item.passed ? null : (
                 <>
@@ -245,12 +254,12 @@ export function QuestionsPage({
                 </div>
               ) : null}
               <div className="compare">
-                <div>
+                {item.passed ? null : <div>
                   <h4>Expected</h4>
                   <pre>{JSON.stringify(item.expected, null, 2)}</pre>
-                </div>
+                </div>}
                 <div>
-                  <h4>Actual</h4>
+                  <h4>{item.passed ? "Answer" : "Actual"}</h4>
                   <pre>{JSON.stringify(item.actual, null, 2)}</pre>
                 </div>
               </div>
@@ -259,6 +268,32 @@ export function QuestionsPage({
         ))}
       </ul>
     </div>
+  );
+}
+
+export function ChecksHeading({ retry }: { retry: () => void }) {
+  return (
+    <>
+      <h1>Checks</h1>
+      <button onClick={retry} type="button">
+        <Icon name="arrows-clockwise" />
+        Run again
+      </button>
+    </>
+  );
+}
+
+/** One kind of check: whether it passed, and what it found. */
+function CheckGroup({ title, failed, children, summary }: { title: string; failed: boolean; summary: string; children?: ReactNode }) {
+  return (
+    <section className="check-group">
+      <h2>
+        <span className={failed ? "result fail" : "result pass"}><Icon name={failed ? "x-circle" : "check-circle"} size={18} /></span>
+        <span className="grow">{title}</span>
+        <span className="muted">{summary}</span>
+      </h2>
+      {children}
+    </section>
   );
 }
 
@@ -295,10 +330,7 @@ export function ChecksPage({
     });
   return (
     <div className="page report-page">
-      <div className="report-title"><h2>Checks</h2><button type="button" onClick={retry}>Run again</button></div>
-      <section className="check-group">
-      <h3>Ontology</h3>
-      <p>{data.summary}</p>
+      <CheckGroup failed={data.design.some((item) => item.severity === "error")} summary={data.summary} title="Ontology">
       <ul className="cards">
         {data.design.map((item, index) => (
           <li key={index}>
@@ -308,13 +340,10 @@ export function ChecksPage({
           </li>
         ))}
       </ul>
-      </section>
-      <section className="check-group">
-      <h3>Records { !data.record_error && <span className="count">{data.errors.length} errors · {data.warnings.length} warnings</span>}</h3>
+      </CheckGroup>
+      <CheckGroup failed={Boolean(data.record_error) || data.errors.length > 0} title="Records"
+        summary={data.record_error ? "Could not be checked" : `${data.errors.length} errors, ${data.warnings.length} warnings`}>
       {data.record_error ? <p className="banner">{data.record_error}</p> : null}
-      {!data.record_error && data.errors.length + data.warnings.length === 0 ? (
-        <p className="pass">No problems found in the records.</p>
-      ) : null}
       <ul className="cards">
         {data.errors.map((message) => (
           <li key={message}>
@@ -329,7 +358,7 @@ export function ChecksPage({
           </li>
         ))}
       </ul>
-      </section>
+      </CheckGroup>
     </div>
   );
 }

@@ -12,6 +12,7 @@ const notices = ["react", "react-dom", "scheduler", "d3-force", "d3-quadtree", "
   .concat("marked", "@fontsource-variable/manrope")
   .map((name) => `${name}\n\n${readFileSync(path(`node_modules/${name}/LICENSE`), "utf8").trim()}`)
   .concat(`Lobe Icons provider marks\n\n${readFileSync(path("src/explorer/provider-icons/LICENSE"), "utf8").trim()}`)
+  .concat(`Phosphor Icons\n\n${readFileSync(path("src/explorer/icons-LICENSE"), "utf8").trim()}`)
   .join("\n\n")
   .replaceAll("\r\n", "\n");
 
