@@ -40,6 +40,7 @@ export default function Graph({
   edges,
   colorOf,
   selected,
+  isSelected,
   onSelect,
   onExpand,
 }: {
@@ -47,6 +48,7 @@ export default function Graph({
   edges: Edge[];
   colorOf: (name: string) => string;
   selected: string | null;
+  isSelected?: (node: Node) => boolean;
   onSelect: (node: Node) => void;
   onExpand?: (node: Node) => void;
 }) {
@@ -155,7 +157,7 @@ export default function Graph({
         })}
         {nodes.map((node, index) => {
           const point = points[index];
-          const chosen = keyOf(node) === selected;
+          const chosen = isSelected ? isSelected(node) : keyOf(node) === selected;
           return (
             <g
               aria-label={`${node.class} ${node.label}`}
@@ -174,8 +176,8 @@ export default function Graph({
               tabIndex={0}
               transform={`translate(${point.x} ${point.y})`}
             >
-              <rect fill={colorOf(node.class)} height="18" width="18" x="-9" y="-9" />
-              {chosen ? <rect className="ring" height="28" width="28" x="-14" y="-14" /> : null}
+              <rect rx="5" fill={colorOf(node.class)} height="18" width="18" x="-9" y="-9" />
+              {chosen ? <rect rx="9" className="ring" height="28" width="28" x="-14" y="-14" /> : null}
               {labels || chosen || near.has(index) ? <text y="27">{node.label}</text> : null}
             </g>
           );

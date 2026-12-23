@@ -4,7 +4,7 @@
 
 ## Set up
 
-Name the project folder after `mcp`. If `lattice` is not on the app's `PATH`, use its full path.
+Name the project folder after `mcp`. Add `--read-only` to disable saving suggestions. If `lattice` is not on the app's `PATH`, use its full path.
 
 **Claude Code**
 

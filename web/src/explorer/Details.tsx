@@ -1,3 +1,5 @@
+import { SelectForChat } from "./SelectionChat";
+import type { Reference } from "./ChatContext";
 import { useState } from "react";
 import type { Api, ClassInfo, Design, Detail, Link, Node, Project } from "./api";
 import { Raw, useEdit } from "./Edit";
@@ -39,6 +41,7 @@ function Links({
   colorOf,
   onSelect,
   onRemove,
+  reference,
 }: {
   direction: "in" | "out";
   links: Link[];
@@ -47,6 +50,7 @@ function Links({
   onSelect: (node: Node) => void;
   /** Given for links that can be removed here. */
   onRemove?: (link: Link) => void;
+  reference: (link: Link) => Reference;
 }) {
   const relations = [...new Set(links.map((link) => link.relation))];
   return relations.map((relation) => {
@@ -61,6 +65,7 @@ function Links({
         <ul>
           {group.map((link) => (
             <li key={link.class + link.id}>
+              <SelectForChat reference={reference(link)} />
               <button className="row-button" onClick={() => onSelect(link)} type="button">
                 <span className="swatch" style={{ background: colorOf(link.class) }} />
                 <span className="grow">{link.label}</span>
@@ -83,7 +88,7 @@ function Links({
 export function RecordDetails({
   api,
   project,
-  past,
+  asOf,
   detail,
   info,
   colorOf,
@@ -94,7 +99,7 @@ export function RecordDetails({
   api: Api;
   project: Project;
   /** A record as it was on an earlier date, which cannot be changed. */
-  past: boolean;
+  asOf?: string;
   detail: Detail;
   info: ClassInfo | undefined;
   colorOf: (name: string) => string;
@@ -104,7 +109,7 @@ export function RecordDetails({
 }) {
   const [copied, setCopied] = useState("");
   const editor = useEdit();
-  const edit = past ? null : editor;
+  const edit = asOf ? null : editor;
   const { record } = detail;
   const node = { class: record.class, id: record.id, label: detail.label };
   const names = Object.keys(record.attrs);
@@ -131,6 +136,7 @@ export function RecordDetails({
           {record.source ? ` · from ${record.source}` : ""}
         </p>
         <div className="actions">
+          <SelectForChat ask reference={{ kind: "record", class: record.class, id: record.id, as_of: asOf }} />
           <button onClick={() => onExpand(node)} type="button">
             Show links in graph
           </button>
@@ -183,11 +189,15 @@ export function RecordDetails({
           colorOf={colorOf}
           counts={detail.out_counts}
           direction="out"
+          reference={(link) => ({ kind: "link", class: record.class, id: record.id, relation: link.relation,
+            target_class: link.class, target_id: link.id, as_of: asOf })}
           links={detail.out}
           onRemove={edit ? (link) => edit(forms.unlink(record.class, record.id, link)) : undefined}
           onSelect={onSelect}
         />
-        <Links colorOf={colorOf} counts={detail.in_counts} direction="in" links={detail.in} onSelect={onSelect} />
+        <Links reference={(link) => ({ kind: "link", class: link.class, id: link.id, relation: link.relation,
+          target_class: record.class, target_id: record.id, as_of: asOf })}
+          colorOf={colorOf} counts={detail.in_counts} direction="in" links={detail.in} onSelect={onSelect} />
       </section>
     </>
   );
@@ -235,6 +245,7 @@ export function ClassDetails({
           {info.parent ? ` · is a ${info.parent}` : ""}
         </p>
         <h2>{info.name}</h2>
+        <SelectForChat ask reference={{ kind: "class", name: info.name }} />
         {info.description ? <p>{info.description}</p> : null}
         {info.synonyms.length ? <p className="muted">Also called {info.synonyms.join(", ")}</p> : null}
         <p className="muted">{info.count} records</p>
@@ -272,6 +283,7 @@ export function ClassDetails({
             return (
               <div key={item.name}>
                 <dt>
+                  <SelectForChat reference={{ kind: "attribute", class: info.name, name: item.name }} />
                   <code>{item.name}</code> <span className="muted">{item.type}</span>
                 </dt>
                 <dd>
@@ -303,6 +315,7 @@ export function ClassDetails({
           {info.relations.map((item) => (
             <div key={item.name}>
               <dt>
+                <SelectForChat reference={{ kind: "relation", class: info.name, name: item.name }} />
                 <code>{item.name}</code> <span className="muted">→ {item.target}</span>
               </dt>
               <dd>

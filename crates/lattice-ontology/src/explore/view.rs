@@ -135,6 +135,65 @@ impl View {
         })
     }
 
+    pub(super) fn chat_context(
+        &mut self,
+        references: &[super::chat::Reference],
+    ) -> Result<String, String> {
+        use super::chat::Reference;
+
+        if references.len() > 12 {
+            return Err("select at most 12 project references".into());
+        }
+        let date = references.iter().find_map(Reference::as_of);
+        if date.is_some()
+            && references.iter().any(|reference| {
+                matches!(reference, Reference::Record { .. } | Reference::Link { .. })
+                    && reference.as_of() != date
+            })
+        {
+            return Err("select records and links from the same date".into());
+        }
+        self.load(date)?;
+        let loaded = self.loaded.as_ref().expect("the project was just loaded");
+        let summary = loaded.project_summary();
+        let mut resolved = Vec::with_capacity(references.len());
+        for reference in references {
+            let value = match reference {
+                Reference::Class { name } => find_named(&summary["classes"], name),
+                Reference::Enum { name } => find_named(&summary["enums"], name),
+                Reference::Attribute { class, name } => find_named(&summary["classes"], class)
+                    .and_then(|class| find_named(&class["attributes"], name)),
+                Reference::Relation { class, name } => find_named(&summary["classes"], class)
+                    .and_then(|class| find_named(&class["relations"], name)),
+                Reference::EnumValue { name, value } => find_named(&summary["enums"], name)
+                    .filter(|item| item["values"].as_array().is_some_and(|values| values.iter().any(|item| item == value)))
+                    .map(|_| json!({"enum": name, "value": value})),
+                Reference::Document { id, source } => super::documents::excerpt(&self.project_dir, id, source)?,
+                Reference::Question { number, text } => {
+                    let authored = design(&self.project_dir)?;
+                    number.checked_sub(1).and_then(|index| authored["questions"]["questions"].get(index))
+                        .filter(|question| question["question"] == text.as_str()).cloned()
+                }
+                Reference::Record { class, id, .. } => loaded.detail(class, id),
+                Reference::Link { class, id, relation, target_class, target_id, .. } => {
+                    loaded.record(class, id).filter(|record| loaded.outgoing(record).iter().any(
+                        |(name, target)| name == relation && &target.0 == target_class && &target.1 == target_id
+                    )).map(|_| json!({"from": loaded.detail(class, id), "to": loaded.detail(target_class, target_id), "relation": relation}))
+                }
+            }
+            .ok_or_else(|| {
+                "a project reference is no longer available. Remove it and select it again."
+                    .to_string()
+            })?;
+            resolved.push(json!({ "reference": reference, "data": value }));
+        }
+        let text = serde_json::to_string(&resolved).map_err(|error| error.to_string())?;
+        if text.len() > 256 * 1024 {
+            return Err("the selected project context exceeds 256 KiB. Select fewer items.".into());
+        }
+        Ok(text)
+    }
+
     fn load(&mut self, as_of: Option<&str>) -> Result<(), String> {
         let stamp = stamp(&self.project_dir);
         if self
@@ -210,6 +269,14 @@ fn design(project_dir: &Path) -> Result<Value, String> {
 }
 
 /// A node of the file as JSON. A word without quotes is a boolean or a number where it reads as one.
+fn find_named(items: &Value, name: &str) -> Option<Value> {
+    items
+        .as_array()?
+        .iter()
+        .find(|item| item["name"] == name)
+        .cloned()
+}
+
 fn authored(node: &yaml::Node) -> Value {
     match &node.value {
         yaml::Value::Scalar(scalar) if !scalar.quoted => {

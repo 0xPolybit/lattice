@@ -1,37 +1,26 @@
 /* The colours and shapes of the site, the docs, and the explorer. See DESIGN.md. */
 :root {
   color-scheme: light dark;
-  --background: #fbfaf9;
-  --card: #ffffff;
-  --foreground: #1a1512;
-  --muted-foreground: #6b625c;
-  --border: #e9e4e0;
-  --secondary: #f4f1ee;
+  --background: light-dark(#fbfaf9, #0f0d0c);
+  --card: light-dark(#ffffff, #171412);
+  --foreground: light-dark(#1a1512, #f7f4f2);
+  --muted-foreground: light-dark(#6b625c, #b3aaa4);
+  --border: light-dark(#e9e4e0, #2d2825);
+  --secondary: light-dark(#f4f1ee, #231f1c);
   --accent: var(--secondary);
   --primary: #ff5c00;
   --primary-foreground: #1c0a00;
-  --link: #b03f00;
-  --pass: #0b6b3a;
-  --fail: #b4232a;
+  --link: light-dark(#b03f00, #ff8a47);
+  --pass: light-dark(#0b6b3a, #6fd39b);
+  --fail: light-dark(#b4232a, #ff8f94);
   --radius: 16px;
   --motion-out: cubic-bezier(0.23, 1, 0.32, 1);
   --motion-fast: 150ms;
   --motion-medium: 200ms;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0f0d0c;
-    --card: #171412;
-    --foreground: #f7f4f2;
-    --muted-foreground: #b3aaa4;
-    --border: #2d2825;
-    --secondary: #231f1c;
-    --link: #ff8a47;
-    --pass: #6fd39b;
-    --fail: #ff8f94;
-  }
-}
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
 
 /* In the base layer, so that utility classes can override it. A button, or a link that looks like one
    (`press`), gives way a little when pressed. Full-width rows stay still. */

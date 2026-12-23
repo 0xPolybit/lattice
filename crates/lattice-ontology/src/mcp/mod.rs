@@ -18,7 +18,15 @@ const SERVER_NAME: &str = "lattice";
 
 /// Serves requests from `reader` and writes newline-delimited JSON-RPC responses to `writer`.
 /// A notification without an `id` produces no response. End of input returns `Ok(())`.
-pub fn serve<R: BufRead, W: Write + ?Sized>(mut reader: R, writer: &mut W) -> io::Result<()> {
+pub fn serve<R: BufRead, W: Write + ?Sized>(reader: R, writer: &mut W) -> io::Result<()> {
+    serve_with_mode(reader, writer, false)
+}
+
+pub(crate) fn serve_with_mode<R: BufRead, W: Write + ?Sized>(
+    mut reader: R,
+    writer: &mut W,
+    read_only: bool,
+) -> io::Result<()> {
     let view = ProjectView;
     let mut line = Vec::new();
     loop {
@@ -26,7 +34,7 @@ pub fn serve<R: BufRead, W: Write + ?Sized>(mut reader: R, writer: &mut W) -> io
         if reader.read_until(b'\n', &mut line)? == 0 {
             return Ok(());
         }
-        if let Some(response) = handle_line(&line, &view) {
+        if let Some(response) = handle_line(&line, &view, read_only) {
             serde_json::to_writer(&mut *writer, &response).map_err(io::Error::other)?;
             writer.write_all(b"\n")?;
             writer.flush()?;
@@ -34,7 +42,7 @@ pub fn serve<R: BufRead, W: Write + ?Sized>(mut reader: R, writer: &mut W) -> io
     }
 }
 
-fn handle_line(raw: &[u8], view: &ProjectView) -> Option<Value> {
+fn handle_line(raw: &[u8], view: &ProjectView, read_only: bool) -> Option<Value> {
     let value: Value = match serde_json::from_slice(raw) {
         Ok(value) => value,
         Err(_) => return Some(error_response(Value::Null, -32700, "Parse error")),
@@ -66,7 +74,7 @@ fn handle_line(raw: &[u8], view: &ProjectView) -> Option<Value> {
             "Invalid params: params must be an object",
         ));
     }
-    Some(match dispatch(method, params, view) {
+    Some(match dispatch(method, params, view, read_only) {
         Ok(result) => success_response(id, result),
         Err(DispatchError::MethodNotFound) => error_response(id, -32601, "Method not found"),
         Err(DispatchError::InvalidParams(message)) => {
@@ -92,6 +100,7 @@ fn dispatch(
     method: &str,
     params: Option<&Value>,
     view: &ProjectView,
+    read_only: bool,
 ) -> Result<Value, DispatchError> {
     match method {
         "initialize" => {
@@ -123,9 +132,13 @@ fn dispatch(
                     "tools/list takes no parameters; pagination is not supported".to_string(),
                 ));
             }
-            Ok(json!({ "tools": tools::list() }))
+            let mut tools = tools::list();
+            if read_only {
+                tools.retain(|tool| tool["name"] != "propose_changes");
+            }
+            Ok(json!({ "tools": tools }))
         }
-        "tools/call" => call_tool(params, view),
+        "tools/call" => call_tool(params, view, read_only),
         _ => Err(DispatchError::MethodNotFound),
     }
 }
@@ -145,7 +158,11 @@ fn has_arguments(params: Option<&Value>) -> Result<bool, DispatchError> {
     Ok(object_params(params)?.is_some_and(|object| object.keys().any(|key| key != "_meta")))
 }
 
-fn call_tool(params: Option<&Value>, view: &ProjectView) -> Result<Value, DispatchError> {
+fn call_tool(
+    params: Option<&Value>,
+    view: &ProjectView,
+    read_only: bool,
+) -> Result<Value, DispatchError> {
     let Some(object) = object_params(params)? else {
         return Err(DispatchError::InvalidParams(
             "tools/call requires a params object with a tool name".to_string(),
@@ -176,6 +193,11 @@ fn call_tool(params: Option<&Value>, view: &ProjectView) -> Result<Value, Dispat
             ))
         }
     };
+    if read_only && name == "propose_changes" {
+        return Err(DispatchError::InvalidParams(
+            "suggestions are disabled for this server".into(),
+        ));
+    }
     match tools::call(name, view, arguments) {
         Ok(text) => Ok(json!({
             "content": [{"type": "text", "text": text}],

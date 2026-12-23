@@ -89,18 +89,22 @@ export type Work = { changes: Change[] } | { proposal: string };
 
 export type Proposal = { id: string; summary: string };
 
-export type Agent = { id: string; name: string; limits: string; consented: boolean };
+export type Agent = { id: string; name: string; limits: string; consented: boolean; efforts: string[] };
 
 export type Chat = {
   /** Changes when a new conversation starts. */
   conversation: number;
   agent: string | null;
+  settings?: { model: string | null; effort: string | null };
+  /** The open branch, and how many there are after forking. */
+  branch?: number;
+  branches?: number;
   running: boolean;
   entries: { kind: "you" | "text" | "tool" | "error"; text: string }[];
 };
 
 export type Editor = {
-  chat: (action: "send" | "stop" | "new", body?: unknown) => Promise<unknown>;
+  chat: (action: "send" | "stop" | "new" | "fork" | "branch" | "open" | "close", body?: unknown, session?: string) => Promise<unknown>;
   preview: (work: Work) => Promise<Preview>;
   apply: (work: Work, base: string) => Promise<Preview>;
   discard: (proposal: string) => Promise<unknown>;
@@ -180,7 +184,7 @@ export function httpEditor(token: string): Editor {
     return (await response.json()) as Preview;
   };
   return {
-    chat: (action, body = {}) => post(`chat/${action}`, body),
+    chat: (action, body = {}, session) => post(`chat/${action}${session ? `?session=${encodeURIComponent(session)}` : ""}`, body),
     preview: (work) => post("preview", work),
     apply: (work, base) => post("apply", { ...work, base }),
     discard: (proposal) => post("discard", { proposal }),
