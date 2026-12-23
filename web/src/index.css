@@ -335,6 +335,7 @@
   color: var(--pass);
   font-weight: 650;
   font-variant-numeric: tabular-nums;
+  transition: color var(--motion-medium) var(--motion-out);
 }
 
 .demo-bar .fail {
@@ -511,6 +512,10 @@ tr:first-child .bar {
 
 summary::-webkit-details-marker {
   display: none;
+}
+
+summary > .icon {
+  transition: rotate var(--motion-medium) var(--motion-out);
 }
 
 details[open] > summary > .icon {
@@ -935,11 +940,14 @@ details[open] > summary > .icon {
   margin-bottom: 28px;
   border-radius: 10px;
   background: var(--panel);
+}
+
+:is(.docs-mobile-toc, .benchmark-more) {
   interpolate-size: allow-keywords;
 }
 
 /* Browsers without this open the list at once. */
-.docs-mobile-toc::details-content {
+:is(.docs-mobile-toc, .benchmark-more)::details-content {
   height: 0;
   overflow: clip;
   transition:
@@ -947,7 +955,7 @@ details[open] > summary > .icon {
     content-visibility var(--motion-medium) allow-discrete;
 }
 
-.docs-mobile-toc[open]::details-content {
+details[open]::details-content {
   height: auto;
 }
 
@@ -1215,6 +1223,114 @@ details[open] > summary > .icon {
 
   .ui-codec__copy::after {
     inset: -10px;
+  }
+}
+
+/* Animations. Only what has something to show moves; headings and text below the first screen are always there. */
+:is(.main-nav, .footer-links, .docs-index, .docs-pager) a,
+.search-trigger,
+.feature-grid h3 {
+  transition:
+    background-color var(--motion-fast) var(--motion-out),
+    color var(--motion-fast) var(--motion-out);
+}
+
+@media screen and (prefers-reduced-motion: no-preference) {
+  .hero-copy > *,
+  .hero-demo {
+    animation: rise 500ms var(--motion-out) backwards;
+  }
+
+  .hero-copy > :last-child {
+    animation-delay: 60ms;
+  }
+
+  .hero-demo {
+    animation-delay: 120ms;
+  }
+
+  /* Also when the demo starts afresh with the changed order. */
+  .live-demo > * {
+    animation: appear 250ms ease-out;
+  }
+
+  /* Kept after the end, so that `replay` can find them. */
+  .art :is(.pop, .grow, .link) {
+    animation: 450ms var(--motion-out) both;
+  }
+
+  .art .pop {
+    animation-name: pop;
+    transform-box: fill-box;
+    transform-origin: center;
+  }
+
+  .art .grow {
+    animation-name: grow;
+  }
+
+  .art .link {
+    animation-name: draw;
+    stroke-dasharray: 1;
+  }
+
+  .art .second {
+    animation-delay: 200ms;
+  }
+
+  .art .third {
+    animation-delay: 450ms;
+  }
+
+  .bar {
+    animation: grow linear backwards;
+  }
+
+  /* Output arrives line by line, or all at once in browsers without sibling-index(). */
+  [data-play] .ui-codec__line {
+    animation: appear 200ms ease-out backwards;
+    animation-delay: calc(min(sibling-index(), 10) * 70ms);
+  }
+
+  [data-play=""] * {
+    animation-play-state: paused !important;
+  }
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    translate: 0 16px;
+  }
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes pop {
+  from {
+    opacity: 0.3;
+    scale: 0.88;
+  }
+}
+
+/* Clipped, not scaled, so that round ends stay round. */
+@keyframes grow {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+
+  to {
+    clip-path: inset(0);
+  }
+}
+
+@keyframes draw {
+  from {
+    stroke-dashoffset: 1;
   }
 }
 

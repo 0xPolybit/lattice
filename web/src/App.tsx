@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from "react";
+import { lazy, type PointerEvent, Suspense, useEffect, useState } from "react";
 import { Toaster } from "sonner";
 import { CodeBlock } from "../vendor/affectui/code-block-clean";
 import { buttonVariants } from "./components/ui/button";
@@ -83,7 +83,29 @@ PASS Which products cost more than 10 euros?`,
   },
 ];
 
+/** Plays a drawing again, unless it is still playing. */
+function replay(event: PointerEvent) {
+  const drawing = event.currentTarget.getAnimations({ subtree: true }).filter((item) => item instanceof CSSAnimation);
+  if (drawing.every((item) => item.playState === "finished")) drawing.forEach((item) => item.play());
+}
+
 function HomePage() {
+  // Animations inside `data-play` wait until the reader gets there. See "Animations" in index.css.
+  useEffect(() => {
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const { isIntersecting, target } of entries) {
+          if (!isIntersecting) continue;
+          target.setAttribute("data-play", "seen");
+          observer.unobserve(target);
+        }
+      },
+      { rootMargin: "0px 0px -20% 0px" },
+    );
+    document.querySelectorAll("[data-play]").forEach((element) => observer.observe(element));
+    return () => observer.disconnect();
+  }, []);
+
   return (
     <div className="site-shell">
       <SiteHeader onHome />
@@ -102,11 +124,13 @@ function HomePage() {
               </div>
             </div>
           </div>
-          <LoadBoundary what="The demo">
-            <Suspense fallback={<div className="demo-frame demo-loading" role="status">Loading the demo…</div>}>
-              <LiveDemo />
-            </Suspense>
-          </LoadBoundary>
+          <div className="hero-demo">
+            <LoadBoundary what="The demo">
+              <Suspense fallback={<div className="demo-frame demo-loading" role="status">Loading the demo…</div>}>
+                <LiveDemo />
+              </Suspense>
+            </LoadBoundary>
+          </div>
         </section>
 
         <section aria-labelledby="workflow-title" className="section" id="workflow">
@@ -118,7 +142,9 @@ function HomePage() {
                 <p>{text}</p>
                 <a className="text-link" href={docHref(slug)}>{link}</a>
               </div>
-              <CodeBlock code={code} filename={filename} language={language} onCopy={copied} wrap />
+              <div data-play="">
+                <CodeBlock code={code} filename={filename} language={language} onCopy={copied} wrap />
+              </div>
             </div>
           ))}
         </section>
@@ -127,17 +153,17 @@ function HomePage() {
           <h2 id="explore-title">Explore and edit in your browser</h2>
           <p>Run <code>lattice explore</code> in a project. It works on your machine and needs no account.</p>
           <div className="feature-grid">
-            <a href={docHref("explorer", "pages")}>
+            <a data-play="" href={docHref("explorer", "pages")} onPointerEnter={replay}>
               <GraphArt />
               <h3>Follow the data</h3>
               <p>See who placed an order, what it contains, and how it looked on a past date.</p>
             </a>
-            <a href={docHref("explorer", "change-the-project")}>
+            <a data-play="" href={docHref("explorer", "change-the-project")} onPointerEnter={replay}>
               <ReviewArt />
               <h3>Review before saving</h3>
               <p>See which records and saved answers an edit would break before you apply it.</p>
             </a>
-            <a href={docHref("explorer", "chat-with-your-assistant")}>
+            <a data-play="" href={docHref("explorer", "chat-with-your-assistant")} onPointerEnter={replay}>
               <AskArt />
               <h3>Ask with context</h3>
               <p>Select records and ask your own AI assistant. It suggests changes, and you apply them.</p>
@@ -157,7 +183,7 @@ function HomePage() {
             </a>
           </div>
           <div>
-            <table className="benchmark-table">
+            <table className="benchmark-table" data-play="">
               <caption>Load and filter 10,000 items in a fresh process</caption>
               <thead>
                 <tr>
@@ -171,7 +197,11 @@ function HomePage() {
                   <tr key={tool}>
                     <th scope="row">{tool}</th>
                     <td className="bar-cell">
-                      <span className="bar" style={{ width: `calc((100% - 3.5rem) * ${time / slowest})` }} />
+                      {/* Each bar takes the time it stands for. */}
+                      <span
+                        className="bar"
+                        style={{ animationDuration: `${time}ms`, width: `calc((100% - 3.5rem) * ${time / slowest})` }}
+                      />
                       {time.toLocaleString("en-US")}
                     </td>
                     <td>{memory}</td>

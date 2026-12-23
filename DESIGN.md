@@ -50,13 +50,14 @@ Sentence case everywhere. No small label above a heading, and no monospace text 
 - Separate with space first, then a grey fill, then a 1px line. Buttons and panels have no border. Shadows only on things that float: dialogs, drawers, toasts. No gradients.
 - Spacing in steps of 4px. Home sections have 64px above and below, 44px on narrow screens.
 - The header, the content, and the footer share one width: `--page`, 1200px on the home page and 1320px in the docs.
-- Motion only shows a change: a press, a disclosure opening, the demo's count, a drawer, a toast. Respect `prefers-reduced-motion`.
+- Motion shows a change or explains something. See below. Respect `prefers-reduced-motion`.
 
 ## Motion and touch
 
-The values are `--motion-out`, `--motion-fast` (150ms), and `--motion-medium` (200ms) in `tokens.css`. Nothing in the interface takes longer than 300ms.
+The values are `--motion-out`, `--motion-fast` (150ms), and `--motion-medium` (200ms) in `tokens.css`. Nothing in the interface takes longer than 300ms; the home page's drawings and bars may.
 
 - A button, or a link styled as one, scales to 0.97 while pressed. Full-width rows do not.
+- On the home page, what is inside `data-play` moves once, when it is scrolled to: command output arrives line by line, the drawings act out what they show and play again on hover, and each benchmark bar takes the time it measured. Text outside code never waits for a scroll, and nothing loops.
 - No motion for what the keyboard drives or is used all day: docs search, the graph layout, table rows, page changes.
 - Hover styles go inside `@media (hover: hover) and (pointer: fine)`, so they do not stick after a tap.
 - On touch screens every control takes a tap over at least 44px. The website adds an invisible area around the control; the explorer makes its controls taller. Fields use 16px text.
