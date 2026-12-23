@@ -84,9 +84,15 @@ export type Preview = {
   notes: string[];
 };
 
+/** Changes made in the page, or the id of a suggestion that the server holds. */
+export type Work = { changes: Change[] } | { proposal: string };
+
+export type Proposal = { id: string; summary: string };
+
 export type Editor = {
-  preview: (changes: Change[]) => Promise<Preview>;
-  apply: (changes: Change[], base: string) => Promise<Preview>;
+  preview: (work: Work) => Promise<Preview>;
+  apply: (work: Work, base: string) => Promise<Preview>;
+  discard: (proposal: string) => Promise<unknown>;
 };
 
 export type RecordRow = Key & {
@@ -163,8 +169,9 @@ export function httpEditor(token: string): Editor {
     return (await response.json()) as Preview;
   };
   return {
-    preview: (changes) => post("preview", { changes }),
-    apply: (changes, base) => post("apply", { changes, base }),
+    preview: (work) => post("preview", work),
+    apply: (work, base) => post("apply", { ...work, base }),
+    discard: (proposal) => post("discard", { proposal }),
   };
 }
 

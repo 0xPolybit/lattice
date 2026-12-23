@@ -7,6 +7,7 @@ import { EditProvider } from "./Edit";
 import Explorer from "./Explorer";
 import { ChecksPage, OntologyPage, QuestionsPage } from "./Pages";
 import Status from "./Status";
+import Suggestions from "./Suggestions";
 
 const PAGES = ["Explorer", "Ontology", "Questions", "Checks"] as const;
 
@@ -113,6 +114,7 @@ export default function App({
               </button>
             </p>
           ) : null}
+          {editable && design ? <Suggestions api={api} applied={retry} editor={editor} version={version} /> : null}
           {page === "Explorer" ? <Status api={api} go={setPage} version={version} /> : null}
           {page === "Explorer" ? (
             <Explorer api={api} colorOf={colorOf} project={project} retry={retry} target={target} version={version} />

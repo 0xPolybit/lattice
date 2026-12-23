@@ -750,7 +750,7 @@ fn explicit_paths_with_spaces_and_metacharacters_run_directly_without_path_searc
 }
 
 #[test]
-fn mcp_still_exposes_only_the_seven_read_only_tools_and_no_plugin_path() {
+fn mcp_exposes_only_its_own_tools_and_no_plugin_path() {
     let scratch = Scratch::new("mcp");
     let input = format!(
         "{}\n{}\n{}\n",
@@ -792,7 +792,9 @@ fn mcp_still_exposes_only_the_seven_read_only_tools_and_no_plugin_path() {
             "query_records",
             "export_schema",
             "draft_proposals",
-            "run_questions"
+            "run_questions",
+            "read_questions",
+            "propose_changes"
         ]
     );
     for tool in tools {

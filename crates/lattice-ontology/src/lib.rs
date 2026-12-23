@@ -26,6 +26,7 @@ mod model;
 pub mod names;
 pub mod pkg;
 pub mod project;
+mod proposals;
 pub mod query;
 pub mod records;
 pub mod report;

@@ -334,3 +334,43 @@ fn the_design_route_answers_with_what_the_files_say() {
         "Order"
     );
 }
+
+#[test]
+fn a_suggestion_is_applied_by_its_id_or_discarded() {
+    let explorer = Explorer::start("proposals");
+    let origin = format!("http://{}", explorer.address);
+    let own = [origin.as_str(), explorer.token.as_str(), "application/json"];
+    let folder = explorer.project.join(".lattice/proposals");
+    std::fs::create_dir_all(&folder).unwrap();
+    for id in ["1a-1", "1a-2"] {
+        let proposal = format!(
+            r#"{{"id":"{id}","summary":"Describe it","changes":[{{"op":"set","path":["description"],"value":"Changed."}}]}}"#
+        );
+        std::fs::write(folder.join(format!("{id}.json")), proposal).unwrap();
+    }
+    let waiting = explorer.json("/api/proposals");
+    assert_eq!(waiting["proposals"][1]["id"], "1a-2");
+
+    let (status, body) = post(
+        &explorer,
+        "/api/discard",
+        own,
+        r#"{"proposal":"../../ontology"}"#,
+    );
+    assert_eq!(status, 400, "{body}");
+    let (status, body) = post(&explorer, "/api/discard", own, r#"{"proposal":"1a-2"}"#);
+    assert_eq!(status, 200, "{body}");
+
+    let (status, body) = post(&explorer, "/api/preview", own, r#"{"proposal":"1a-1"}"#);
+    assert_eq!(status, 200, "{body}");
+    let base = serde_json::from_str::<serde_json::Value>(&body).unwrap()["base"].clone();
+    let apply = format!(r#"{{"proposal":"1a-1","base":{base}}}"#);
+    let (status, body) = post(&explorer, "/api/apply", own, &apply);
+    assert_eq!(status, 200, "{body}");
+    let ontology = std::fs::read_to_string(explorer.project.join("ontology.yaml")).unwrap();
+    assert!(ontology.contains("description: Changed."));
+    assert_eq!(
+        explorer.json("/api/proposals")["proposals"],
+        serde_json::json!([])
+    );
+}

@@ -1,7 +1,7 @@
 /** The one dialog every edit goes through: a form, then what would change, then Apply. */
 
 import { createContext, useContext, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import type { Change, Editor, Preview } from "./api";
+import type { Change, Editor, Preview, Work } from "./api";
 
 export type Field = {
   name: string;
@@ -22,6 +22,8 @@ export type Spec = {
   /** With no fields, the dialog goes straight to the preview. */
   fields?: Field[];
   initial?: Record<string, unknown>;
+  /** A suggestion to look at, in place of fields and changes. */
+  proposal?: string;
   /** `after` holds each filled field, typed; `changed` names the ones that differ from `initial`. */
   changes: (after: Record<string, unknown>, changed: string[]) => Change[];
 };
@@ -98,16 +100,16 @@ function EditDialog({
   const [values, setValues] = useState<Values>(() =>
     Object.fromEntries(fields.map((field) => [field.name, asText(field.kind, spec.initial?.[field.name])])),
   );
-  const [review, setReview] = useState<{ changes: Change[]; preview: Preview } | null>(null);
+  const [review, setReview] = useState<{ work: Work; preview: Preview } | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
-  const show = (changes: Change[]) => {
+  const show = (work: Work) => {
     setBusy(true);
     setError("");
     editor
-      .preview(changes)
-      .then((preview) => setReview({ changes, preview }))
+      .preview(work)
+      .then((preview) => setReview({ work, preview }))
       .catch((reason: Error) => setError(reason.message))
       .finally(() => setBusy(false));
   };
@@ -123,7 +125,7 @@ function EditDialog({
       }
       const changes = spec.changes(after, changed);
       if (changes.length === 0) setError("Nothing was changed.");
-      else show(changes);
+      else show({ changes });
     } catch (reason) {
       setError((reason as Error).message);
     }
@@ -131,7 +133,8 @@ function EditDialog({
 
   useEffect(() => {
     dialog.current?.showModal();
-    if (fields.length === 0) submit();
+    if (spec.proposal) show({ proposal: spec.proposal });
+    else if (fields.length === 0) submit();
     // The dialog is made again for each edit.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -141,7 +144,7 @@ function EditDialog({
     setBusy(true);
     setError("");
     editor
-      .apply(review.changes, review.preview.base)
+      .apply(review.work, review.preview.base)
       .then(() => {
         applied();
         close();

@@ -723,3 +723,30 @@
     font-size: 16px;
   }
 }
+
+.lx .suggestions {
+  max-height: 30vh;
+  overflow: auto;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+
+.lx .suggestions h2 {
+  font-size: 14px;
+}
+
+.lx .suggestions ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lx .suggestions li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 0;
+}

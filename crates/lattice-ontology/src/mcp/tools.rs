@@ -1,4 +1,5 @@
-//! Closed read-only tool registry for the MCP server.
+//! Closed tool registry for the MCP server. No tool changes the ontology, the records, or the
+//! questions; `propose_changes` only saves a suggestion for a person to decide on.
 
 use serde::de::DeserializeOwned;
 use serde::Deserialize;
@@ -6,9 +7,12 @@ use serde_json::{json, Value};
 
 use super::view::ProjectView;
 
+#[cfg(test)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ToolAccess {
     ReadOnly,
+    /// Saves a suggestion and nothing else.
+    Suggest,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -20,10 +24,12 @@ pub(crate) enum Tool {
     ExportSchema,
     DraftProposals,
     RunQuestions,
+    ReadQuestions,
+    ProposeChanges,
 }
 
 impl Tool {
-    pub(crate) const ALL: [Tool; 7] = [
+    pub(crate) const ALL: [Tool; 9] = [
         Tool::ListSchema,
         Tool::ShowSchema,
         Tool::CheckSchema,
@@ -31,6 +37,8 @@ impl Tool {
         Tool::ExportSchema,
         Tool::DraftProposals,
         Tool::RunQuestions,
+        Tool::ReadQuestions,
+        Tool::ProposeChanges,
     ];
 
     fn name(self) -> &'static str {
@@ -42,6 +50,8 @@ impl Tool {
             Tool::ExportSchema => "export_schema",
             Tool::DraftProposals => "draft_proposals",
             Tool::RunQuestions => "run_questions",
+            Tool::ReadQuestions => "read_questions",
+            Tool::ProposeChanges => "propose_changes",
         }
     }
 
@@ -64,14 +74,39 @@ impl Tool {
             Tool::RunQuestions => {
                 "Run the project's competency-questions.json against its records and report each question as pass or fail, with expected and actual rows."
             }
+            Tool::ReadQuestions => {
+                "Return the project's competency questions as they are defined, with each query and its expected rows."
+            }
+            Tool::ProposeChanges => {
+                "Suggest changes to the ontology, mappings, records, or questions. Nothing is changed: the suggestion waits until a person applies or discards it in `lattice explore`. Returns what it would do, including record problems and questions that would fail."
+            }
         }
     }
 
     fn input_schema(self) -> Value {
         match self {
-            Tool::ListSchema | Tool::CheckSchema | Tool::RunQuestions => json!({
+            Tool::ListSchema | Tool::CheckSchema | Tool::RunQuestions | Tool::ReadQuestions => {
+                json!({
+                    "type": "object",
+                    "properties": {},
+                    "additionalProperties": false
+                })
+            }
+            Tool::ProposeChanges => json!({
                 "type": "object",
-                "properties": {},
+                "properties": {
+                    "summary": {
+                        "type": "string",
+                        "description": "One sentence that tells the person what this does and why"
+                    },
+                    "changes": {
+                        "type": "array",
+                        "minItems": 1,
+                        "items": {"type": "object"},
+                        "description": CHANGE_FORMS
+                    }
+                },
+                "required": ["summary", "changes"],
                 "additionalProperties": false
             }),
             Tool::ShowSchema => json!({
@@ -134,6 +169,7 @@ impl Tool {
         }
     }
 
+    #[cfg(test)]
     fn access(self) -> ToolAccess {
         match self {
             Tool::ListSchema
@@ -142,12 +178,13 @@ impl Tool {
             | Tool::QueryRecords
             | Tool::ExportSchema
             | Tool::DraftProposals
-            | Tool::RunQuestions => ToolAccess::ReadOnly,
+            | Tool::RunQuestions
+            | Tool::ReadQuestions => ToolAccess::ReadOnly,
+            Tool::ProposeChanges => ToolAccess::Suggest,
         }
     }
 
     fn call(self, view: &ProjectView, arguments: Value) -> Result<String, ToolCallError> {
-        debug_assert_eq!(self.access(), ToolAccess::ReadOnly);
         match self {
             Tool::ListSchema => {
                 let _: EmptyArgs = parse_arguments(self, arguments)?;
@@ -191,6 +228,15 @@ impl Tool {
                 let _: EmptyArgs = parse_arguments(self, arguments)?;
                 view.run_questions().map_err(ToolCallError::Execution)
             }
+            Tool::ReadQuestions => {
+                let _: EmptyArgs = parse_arguments(self, arguments)?;
+                view.read_questions().map_err(ToolCallError::Execution)
+            }
+            Tool::ProposeChanges => {
+                let args: ProposeChangesArgs = parse_arguments(self, arguments)?;
+                view.propose_changes(args.summary, args.changes)
+                    .map_err(ToolCallError::Execution)
+            }
         }
     }
 }
@@ -205,7 +251,6 @@ pub(crate) fn list() -> Vec<Value> {
     Tool::ALL
         .iter()
         .map(|tool| {
-            debug_assert_eq!(tool.access(), ToolAccess::ReadOnly);
             json!({
                 "name": tool.name(),
                 "description": tool.description(),
@@ -297,19 +342,39 @@ impl ExportFormatArg {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct ProposeChangesArgs {
+    summary: String,
+    changes: Vec<crate::change::Change>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct DraftProposalsArgs {
     #[serde(default)]
     min_support: Option<usize>,
 }
+
+const CHANGE_FORMS: &str = r#"Each item is one of:
+{"op":"set","path":["classes","Order","attributes","total"],"value":{"type":"decimal","required":true}} sets a part of ontology.yaml (add "file":"mappings" for mappings.yaml);
+{"op":"remove","path":["classes","Order","attributes","total"]};
+{"op":"rename","path":["classes","Customer"],"to":"Buyer"} (also attributes, relations, enums, and ["enums","OrderStatus","values","paid"]; it must be the only item);
+{"op":"put_record","class":"Order","id":"o-9","attrs":{"status":"paid","note":null}} creates or updates a record, and null clears a value;
+{"op":"delete_record","class":"Order","id":"o-9"};
+{"op":"link","class":"Order","id":"o-9","relation":"customer","to":"c-1"} and "unlink";
+{"op":"set_question","question":{"question":"Which orders are paid?","query":{"class":"Order","where":["status=paid"]},"expected":[]}} adds a question, or replaces one with "number";
+{"op":"remove_question","number":2}."#;
 
 #[cfg(test)]
 mod tests {
     use super::{Tool, ToolAccess};
 
     #[test]
-    fn every_registered_tool_is_read_only_and_has_an_object_schema() {
+    fn only_propose_changes_is_not_read_only_and_every_schema_is_an_object() {
         for tool in Tool::ALL {
-            assert_eq!(tool.access(), ToolAccess::ReadOnly);
+            assert_eq!(
+                tool.access() == ToolAccess::Suggest,
+                tool == Tool::ProposeChanges
+            );
             let schema = tool.input_schema();
             assert_eq!(schema["type"], "object");
             assert_eq!(schema["additionalProperties"], false);

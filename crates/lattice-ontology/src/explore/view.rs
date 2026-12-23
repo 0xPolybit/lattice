@@ -87,6 +87,13 @@ impl View {
         if route == "design" {
             return design(&self.project_dir).map(Some);
         }
+        if route == "proposals" {
+            let waiting: Vec<Value> = crate::proposals::list(&self.project_dir)
+                .into_iter()
+                .map(|p| json!({"id": p.id, "summary": p.summary}))
+                .collect();
+            return Ok(Some(json!({ "proposals": waiting })));
+        }
         let number = |name: &str, default: usize| {
             param(name)
                 .and_then(|value| value.parse().ok())

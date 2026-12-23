@@ -1,6 +1,6 @@
 //! The `lattice mcp` server: a synchronous MCP over newline-delimited JSON-RPC 2.0 on stdio.
-//! It exposes a closed read-only tool registry against the project in the process working
-//! directory and returns only tool results or JSON-RPC errors on its output stream.
+//! It exposes a closed tool registry, which cannot change project files, against the project in
+//! the process working directory and returns only tool results or JSON-RPC errors on its output stream.
 
 mod tools;
 mod view;

@@ -14,6 +14,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use crate::change::{self, Change};
+use crate::proposals;
 use view::View;
 
 const PAGE: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/explorer/index.html"));
@@ -34,11 +35,15 @@ struct Server {
     view: Mutex<View>,
 }
 
-/// The body of `POST /api/preview` and `/api/apply`.
+/// The body of `POST /api/preview`, `/api/apply`, and `/api/discard`: a list of changes, or the
+/// id of a suggestion, whose changes are read from disk.
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Request {
+    #[serde(default)]
     changes: Vec<Change>,
+    #[serde(default)]
+    proposal: Option<String>,
     /// The `base` of the preview that is applied.
     #[serde(default)]
     base: String,
@@ -173,7 +178,7 @@ impl Server {
             return plain("403 Forbidden", "unexpected Host header");
         }
         let (path, query) = target.split_once('?').unwrap_or((target, ""));
-        if method == "POST" && matches!(path, "/api/preview" | "/api/apply") {
+        if method == "POST" && matches!(path, "/api/preview" | "/api/apply" | "/api/discard") {
             // Another site's page can send a request here, but not with this origin.
             let own = header(request, "origin").is_some_and(|origin| {
                 local
@@ -192,7 +197,7 @@ impl Server {
             if self.read_only {
                 return plain("403 Forbidden", "editing is off");
             }
-            return self.change(path == "/api/apply", body);
+            return self.change(path, body);
         }
         if method != "GET" {
             return plain("405 Method Not Allowed", "only GET is supported");
@@ -227,19 +232,37 @@ impl Server {
 }
 
 impl Server {
-    fn change(&self, apply: bool, body: &[u8]) -> Response {
+    fn change(&self, path: &str, body: &[u8]) -> Response {
         let request: Request = match serde_json::from_slice(body) {
             Ok(request) => request,
             Err(problem) => return error(&format!("not a list of changes: {problem}")),
         };
         // Held throughout, so that the page is not read while files are replaced.
         let mut view = self.view.lock().unwrap_or_else(|error| error.into_inner());
-        let result = if apply {
-            let result = change::apply(&self.project_dir, &request.changes, &request.base);
+        if path == "/api/discard" {
+            let id = request.proposal.unwrap_or_default();
+            return match proposals::remove(&self.project_dir, &id) {
+                Ok(()) => json("200 OK", &serde_json::json!({})),
+                Err(problem) => error(&problem),
+            };
+        }
+        let changes = match &request.proposal {
+            Some(id) => match proposals::load(&self.project_dir, id) {
+                Ok(proposal) => proposal.changes,
+                Err(problem) => return error(&problem),
+            },
+            None => request.changes,
+        };
+        let result = if path == "/api/apply" {
+            let result = change::apply(&self.project_dir, &changes, &request.base);
             view.forget();
+            if let (Ok(_), Some(id)) = (&result, &request.proposal) {
+                // The changes are saved; a suggestion that stays behind can be discarded.
+                let _ = proposals::remove(&self.project_dir, id);
+            }
             result
         } else {
-            change::preview(&self.project_dir, &request.changes)
+            change::preview(&self.project_dir, &changes)
         };
         match result {
             Ok(preview) => match serde_json::to_value(preview) {

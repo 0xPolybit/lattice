@@ -30,7 +30,8 @@ pub(crate) use query::{
 };
 pub use query::{FollowedRecord, QueryOptions, QueryRecord};
 pub(crate) use questions::{
-    run_question, run_question_in_snapshot, run_suite, Question, QuestionSuite, QUESTION_FILE,
+    read_suite, run_question, run_question_in_snapshot, run_suite, Question, QuestionSuite,
+    QUESTION_FILE,
 };
 pub use questions::{QuestionReport, QuestionResult};
 pub(crate) use store::{
