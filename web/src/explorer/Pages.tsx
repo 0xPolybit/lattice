@@ -117,7 +117,7 @@ export function OntologyPage({
           ))}
         </ul>
         {edit ? (
-          <button onClick={() => edit(forms.newEnum())} type="button">
+          <button onClick={() => edit(forms.newEnum(project))} type="button">
             Add enum
           </button>
         ) : null}
@@ -229,9 +229,11 @@ export function QuestionsPage({
                       Use current answer
                     </button>
                   )}
-                  <button onClick={() => edit(forms.removeQuestion(item.number))} type="button">
-                    Remove
-                  </button>
+                  {data.questions.length > 1 ? (
+                    <button onClick={() => edit(forms.removeQuestion(item.number))} type="button">
+                      Remove
+                    </button>
+                  ) : null}
                 </div>
               ) : null}
               <div className="compare">

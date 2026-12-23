@@ -49,7 +49,7 @@ export type Project = {
   relations: Record<string, number>;
   records: number;
   links: number;
-  /** Not set in the website demo, which cannot change anything. */
+  /** False in the website demo and in read-only mode. */
   editable?: boolean;
 };
 

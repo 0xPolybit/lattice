@@ -1,6 +1,6 @@
 /** A conversation with an agent that is installed on this computer. */
 
-import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import type { Agent, Api, Chat, Editor } from "./api";
 
 export default function ChatPage({ api, editor }: { api: Api; editor: Editor }) {
@@ -10,19 +10,11 @@ export default function ChatPage({ api, editor }: { api: Api; editor: Editor }) 
   const [message, setMessage] = useState("");
   const [agreed, setAgreed] = useState(false);
   const [error, setError] = useState("");
+  const [sending, setSending] = useState(false);
   const [sent, setSent] = useState(0);
   const end = useRef<HTMLDivElement>(null);
 
   // The server keeps the conversation, so it is still there after a reload or another page.
-  const read = useCallback(
-    () =>
-      api<Chat>("chat").then((value) => {
-        setChat(value);
-        return value.running;
-      }),
-    [api],
-  );
-
   useEffect(() => {
     api<{ agents: Agent[] }>("agents")
       .then((value) => setAgents(value.agents))
@@ -33,9 +25,11 @@ export default function ChatPage({ api, editor }: { api: Api; editor: Editor }) 
     let live = true;
     let timer = 0;
     const poll = () =>
-      read()
-        .then((running) => {
-          if (live && running) timer = window.setTimeout(poll, 500);
+      api<Chat>("chat")
+        .then((value) => {
+          if (!live) return;
+          setChat(value);
+          if (value.running) timer = window.setTimeout(poll, 500);
         })
         .catch((reason: Error) => live && setError(reason.message));
     poll();
@@ -43,7 +37,7 @@ export default function ChatPage({ api, editor }: { api: Api; editor: Editor }) 
       live = false;
       clearTimeout(timer);
     };
-  }, [read, sent]);
+  }, [api, sent]);
 
   useEffect(() => {
     // Newer browsers return a promise here, which React would take for a cleanup function.
@@ -66,14 +60,16 @@ export default function ChatPage({ api, editor }: { api: Api; editor: Editor }) 
 
   const send = (event?: FormEvent) => {
     event?.preventDefault();
-    if (!agent || chat.running || !message.trim() || (mustAgree && !agreed)) return;
+    if (!agent || sending || chat.running || !message.trim() || (mustAgree && !agreed)) return;
+    setSending(true);
     act("send", { agent: agent.id, message, consent: mustAgree && agreed })
       .then(() => {
-        setMessage("");
+        setMessage((draft) => (draft === message ? "" : draft));
         setAgreed(false);
         setAgents((old) => old!.map((item) => (item.id === agent.id ? { ...item, consented: true } : item)));
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => setSending(false));
   };
 
   const keys = (event: KeyboardEvent) => {
@@ -109,7 +105,7 @@ export default function ChatPage({ api, editor }: { api: Api; editor: Editor }) 
         <label>
           Agent{" "}
           <select
-            disabled={chat.running}
+            disabled={sending || chat.running}
             onChange={(event) => {
               setChoice(event.target.value);
               setAgreed(false);
@@ -124,7 +120,7 @@ export default function ChatPage({ api, editor }: { api: Api; editor: Editor }) 
             ))}
           </select>
         </label>
-        <button disabled={!chat.entries.length} onClick={() => act("new").catch(() => {})} type="button">
+        <button disabled={sending || !chat.entries.length} onClick={() => act("new").catch(() => {})} type="button">
           New chat
         </button>
         <p className="muted">{agent.limits}</p>
@@ -171,7 +167,7 @@ export default function ChatPage({ api, editor }: { api: Api; editor: Editor }) 
           value={message}
         />
         <div className="actions">
-          <button className="primary" disabled={chat.running || !message.trim() || (mustAgree && !agreed)} type="submit">
+          <button className="primary" disabled={sending || chat.running || !message.trim() || (mustAgree && !agreed)} type="submit">
             Send
           </button>
           {chat.running ? (

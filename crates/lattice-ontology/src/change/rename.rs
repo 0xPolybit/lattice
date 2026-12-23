@@ -8,8 +8,8 @@ use std::path::{Path, PathBuf};
 use serde_json::Value;
 
 use super::{
-    answers, breaking, check_design, fail, read_optional, suite, text_error, version, ChangeError,
-    Plan, Writes,
+    answers, breaking, check_design, fail, read_optional, suite, text_error, ChangeError, Plan,
+    Writes,
 };
 use crate::edit::{self, Edit};
 use crate::names::{is_camel_case, is_reserved, is_snake_case};
@@ -449,7 +449,12 @@ fn replay_all(
         .collect()
 }
 
-pub(super) fn plan(project_dir: &Path, path: &[String], to: &str) -> Result<Plan, ChangeError> {
+pub(super) fn plan(
+    project_dir: &Path,
+    path: &[String],
+    to: &str,
+    base: String,
+) -> Result<Plan, ChangeError> {
     let ontology_path = project_dir.join("ontology.yaml");
     let Some(ontology) = read_optional(&ontology_path)? else {
         return fail("there is no ontology.yaml in this folder");
@@ -457,7 +462,6 @@ pub(super) fn plan(project_dir: &Path, path: &[String], to: &str) -> Result<Plan
     let mappings = read_optional(&project_dir.join("mappings.yaml"))?;
     let questions = read_optional(&project_dir.join(QUESTION_FILE))?;
     let imports = read_optional(&project_dir.join(IMPORT_LIST))?;
-    let base = version(project_dir)?;
 
     let before = load_file_with(&ontology_path, ontology.as_bytes(), None);
     let Some(old) = before
@@ -576,7 +580,7 @@ pub(super) fn plan(project_dir: &Path, path: &[String], to: &str) -> Result<Plan
         &records,
         suite(new_questions.as_deref().or(questions.as_deref()))?,
     );
-    for ((text, was), (_, is)) in old_answers.into_iter().zip(new_answers) {
+    for (((text, _), was), (_, is)) in old_answers.into_iter().zip(new_answers) {
         if was.is_ok() && (is.is_err() || (was == Ok(true) && is != Ok(true))) {
             return fail(format!("the question \"{text}\" would stop working"));
         }

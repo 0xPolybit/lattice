@@ -1634,11 +1634,17 @@ fn forget_confirms_lists_the_file_and_removes_only_the_selected_record_history()
         std::fs::write(proposals.join(file), text).unwrap();
     }
 
+    // A malformed suggestion must not cause a different suggestion to be removed.
+    let mismatched = std::fs::read_to_string(proposals.join("1-1.json"))
+        .unwrap()
+        .replace("1-1", "1-2");
+    std::fs::write(proposals.join("1-3.json"), mismatched).unwrap();
     let (code, out, err) = run_in(&dir, &["forget", "Customer", "c-1", "--yes"]);
     assert_eq!(code, 0, "{out}{err}");
     assert!(out.contains("removed 2 operation(s)"), "{out}");
     assert!(!proposals.join("1-1.json").exists());
     assert!(proposals.join("1-2.json").exists());
+    assert!(!proposals.join("1-3.json").exists());
     let remaining = std::fs::read_to_string(&log).unwrap();
     assert!(!remaining.contains("c-1"), "{remaining}");
     assert!(remaining.contains("c-2"), "{remaining}");

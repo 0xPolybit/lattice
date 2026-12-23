@@ -61,7 +61,11 @@ pub(crate) fn load(project_dir: &Path, id: &str) -> Result<Proposal, String> {
         return Err(problem);
     }
     let text = std::fs::read(&path).map_err(|_| "there is no such suggestion".to_string())?;
-    serde_json::from_slice(&text).map_err(|error| format!("cannot read the suggestion: {error}"))
+    let mut proposal: Proposal = serde_json::from_slice(&text)
+        .map_err(|error| format!("cannot read the suggestion: {error}"))?;
+    // Review, discard and forget must always refer to the file we actually read.
+    id.clone_into(&mut proposal.id);
+    Ok(proposal)
 }
 
 /// The waiting proposals, oldest first. A file that is not a proposal is left out.

@@ -38,21 +38,24 @@ export default function App({
   const editable = editor !== undefined && project?.editable === true;
 
   useEffect(() => {
+    let live = true;
+    setDesign(null);
     api<Project>("project")
-      .then((value) => {
+      .then(async (value) => {
+        if (!live) return;
         setProject(value);
         setError("");
+        if (editor && value.editable) {
+          const files = await api<Design>("design");
+          if (!files.ontology) throw new Error("Open a project with a nonempty ontology.yaml to edit it.");
+          if (live) setDesign(files);
+        }
       })
-      .catch((reason: Error) => setError(reason.message));
-  }, [api, version]);
-
-  useEffect(() => {
-    if (!editable) return;
-    api<Design>("design")
-      .then(setDesign)
-      // The forms need the files; without them the page still shows what it can.
-      .catch((reason: Error) => setError(reason.message));
-  }, [api, editable, version]);
+      .catch((reason: Error) => live && setError(reason.message));
+    return () => {
+      live = false;
+    };
+  }, [api, editor, version]);
 
   const retry = () => setVersion((old) => old + 1);
 

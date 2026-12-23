@@ -72,14 +72,15 @@ function editEntry(title: string, path: string[], fields: Field[], initial: Entr
   };
 }
 
-function addEntry(title: string, section: string[], fields: Field[], rest: (values: Entry) => Entry = (v) => v): Spec {
+function addEntry(title: string, section: string[], fields: Field[], existing: { name: string }[]): Spec {
   return {
     title,
     fields: [text("name", "Name", { required: true }), ...fields],
     changes: ({ name, ...values }) => {
       if (!name) throw new Error("A name is needed.");
+      if (existing.some((item) => item.name === name)) throw new Error(`${name} already exists. Choose another name or edit it instead.`);
       const filled = Object.fromEntries(Object.entries(values).filter(([, value]) => value !== undefined));
-      return [{ op: "set", path: [...section, String(name)], value: rest(filled) }];
+      return [{ op: "set", path: [...section, String(name)], value: filled }];
     },
   };
 }
@@ -96,13 +97,13 @@ export const rename = (title: string, path: string[]): Spec => ({
 const entry = (value: unknown): Entry => (value !== null && typeof value === "object" ? (value as Entry) : {});
 
 export const newClass = (project: Project) =>
-  addEntry("New class", ["classes"], classFields(project));
+  addEntry("New class", ["classes"], classFields(project), project.classes);
 
 export const editClass = (project: Project, design: Design, name: string) =>
   editEntry(`Edit ${name}`, ["classes", name], classFields(project, name), entry(design.ontology.classes?.[name]));
 
-export const newAttribute = (project: Project, owner: string) =>
-  addEntry(`New attribute of ${owner}`, ["classes", owner, "attributes"], attributeFields(project));
+export const newAttribute = (project: Project, owner: ClassInfo) =>
+  addEntry(`New attribute of ${owner.name}`, ["classes", owner.name, "attributes"], attributeFields(project), owner.attributes);
 
 export const editAttribute = (project: Project, design: Design, owner: string, name: string) =>
   editEntry(
@@ -112,8 +113,8 @@ export const editAttribute = (project: Project, design: Design, owner: string, n
     entry(design.ontology.classes?.[owner]?.attributes?.[name]),
   );
 
-export const newRelation = (project: Project, owner: string) =>
-  addEntry(`New relation of ${owner}`, ["classes", owner, "relations"], relationFields(project));
+export const newRelation = (project: Project, owner: ClassInfo) =>
+  addEntry(`New relation of ${owner.name}`, ["classes", owner.name, "relations"], relationFields(project), owner.relations);
 
 export const editRelation = (project: Project, design: Design, owner: string, name: string) =>
   editEntry(
@@ -132,7 +133,7 @@ const enumFields = (values: unknown): Field[] => [
   ...TERM,
 ];
 
-export const newEnum = () => addEntry("New enum", ["enums"], enumFields([]));
+export const newEnum = (project: Project) => addEntry("New enum", ["enums"], enumFields([]), project.enums);
 
 export const editEnum = (design: Design, name: string) => {
   const initial = entry(design.ontology.enums?.[name]);
@@ -162,7 +163,8 @@ function editList(title: string, file: "ontology" | "mappings", key: string, cur
     initial: { items: current ?? [] },
     changes: ({ items }, changed) => {
       if (!changed.length) return [];
-      const empty = !Array.isArray(items) || items.length === 0;
+      if (!Array.isArray(items)) throw new Error(`${title} must be a JSON array. Use [] to clear the list.`);
+      const empty = items.length === 0;
       if (empty && current === undefined) return [];
       // An empty mappings file still needs its key; an ontology just leaves imports out.
       if (empty && file === "ontology") return [{ op: "remove", path: [key] }];

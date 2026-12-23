@@ -290,7 +290,7 @@ export function ClassDetails({
           })}
         </dl>
         {edit && own ? (
-          <button onClick={() => edit(forms.newAttribute(project, info.name))} type="button">
+          <button onClick={() => edit(forms.newAttribute(project, info))} type="button">
             Add attribute
           </button>
         ) : null}
@@ -321,7 +321,7 @@ export function ClassDetails({
           ))}
         </dl>
         {edit && own ? (
-          <button onClick={() => edit(forms.newRelation(project, info.name))} type="button">
+          <button onClick={() => edit(forms.newRelation(project, info))} type="button">
             Add relation
           </button>
         ) : null}

@@ -276,3 +276,36 @@ fn a_rename_onto_a_taken_name_or_with_other_changes_is_refused() {
     }
     assert_eq!(shop.files(), before);
 }
+
+#[test]
+fn apply_requires_the_reviewed_operations() {
+    let shop = Shop::new("reviewed");
+    let before = shop.files();
+    let seen = preview(
+        &shop.0,
+        &changes(json!([{"op":"remove_question","number":1}])),
+    )
+    .unwrap();
+    let other = changes(json!([{"op":"remove_question","number":2}]));
+    assert!(apply(&shop.0, &other, &seen.base).is_err());
+    assert_eq!(shop.files(), before);
+}
+
+#[test]
+fn duplicate_question_text_does_not_hide_a_failure() {
+    let shop = Shop::new("duplicate");
+    let mut suite: Value = serde_json::from_str(&shop.read("competency-questions.json")).unwrap();
+    let second = suite["questions"][0].clone();
+    suite["questions"] = json!([second, second]);
+    std::fs::write(shop.0.join("competency-questions.json"), suite.to_string()).unwrap();
+    let mut first = second.clone();
+    first["expected"] = json!([]);
+    let edits = changes(json!([{"op":"set_question","number":1,"question":first}]));
+    assert_eq!(preview(&shop.0, &edits).unwrap().failing.len(), 1);
+    let remove =
+        changes(json!([{"op":"remove_question","number":1},{"op":"remove_question","number":1}]));
+    assert!(preview(&shop.0, &remove)
+        .unwrap_err()
+        .0
+        .contains("at least one question"));
+}

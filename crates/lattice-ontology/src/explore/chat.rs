@@ -432,10 +432,18 @@ impl Chat {
                     state.session = session;
                 }
             }
-            let status = child
-                .lock()
-                .unwrap_or_else(|error| error.into_inner())
-                .wait();
+            // An agent can close stdout before exiting. Leave the handle available to Stop.
+            let status = loop {
+                let status = child
+                    .lock()
+                    .unwrap_or_else(|error| error.into_inner())
+                    .try_wait();
+                match status {
+                    Ok(None) => std::thread::sleep(std::time::Duration::from_millis(50)),
+                    Ok(Some(status)) => break Ok(status),
+                    Err(error) => break Err(error),
+                }
+            };
             let errors = errors.join().unwrap_or_default();
             let mut state = locked(&shared);
             if state.run != run {

@@ -35,10 +35,11 @@ Press **Refresh** after changing files. The graph starts with up to 60 records; 
 | Explorer | Create, edit, and delete records; add and remove links |
 | Questions | Add, edit, and remove questions, or take the current answer as the expected one |
 
-Every change opens the same review: the lines that change, records that would newly fail the checks, and questions that would newly fail. Nothing is saved until you press **Apply**. If the files changed in the meantime, you are asked to review again.
+Every change opens the same review: the lines that change, records that would newly fail the checks, and questions that would newly fail. Nothing is saved until you press **Apply**. If the files or the suggested edits changed in the meantime, you are asked to review again.
 
 For example, to add a delivery note to orders, open **Ontology**, choose `Order`, press **Add attribute**, name it `delivery_note`, and review.
 
+- A question file needs at least one question for `lattice test`. Add a replacement before removing the last question.
 - **Rename** updates the ontology, records, questions, mappings, and `imports.json` together. It rewrites the old name in the record history.
 - Removing something that records or questions use is refused, with where it is used.
 - Comments in your YAML stay. If a change cannot be made without losing one, the page says so and writes nothing.

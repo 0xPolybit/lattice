@@ -154,7 +154,9 @@ pub fn apply(project_dir: &Path, changes: &[Change], base: &str) -> Result<Previ
     let _lock = project_lock(project_dir, true).map_err(text_error)?;
     let plan = plan(project_dir, changes)?;
     if plan.preview.base != base {
-        return fail("the files changed since the preview, so review the change again");
+        return fail(
+            "the files or proposed edits changed since the preview, so review the change again",
+        );
     }
     let writes: Vec<(&Path, &[u8])> = plan
         .writes
@@ -203,8 +205,9 @@ fn plan(project_dir: &Path, changes: &[Change]) -> Result<Plan, ChangeError> {
     if changes.is_empty() {
         return fail("there are no changes");
     }
+    let base = version(project_dir, changes)?;
     if let [Change::Rename { path, to }] = changes {
-        return rename::plan(project_dir, path, to);
+        return rename::plan(project_dir, path, to, base);
     }
     if changes.iter().any(|c| matches!(c, Change::Rename { .. })) {
         return fail("a rename must be the only change in its list");
@@ -215,7 +218,6 @@ fn plan(project_dir: &Path, changes: &[Change]) -> Result<Plan, ChangeError> {
     };
     let old_mappings = read_optional(&project_dir.join("mappings.yaml"))?;
     let old_questions = read_optional(&project_dir.join(QUESTION_FILE))?;
-    let base = version(project_dir)?;
 
     // The design.
     let mut ontology = old_ontology.clone();
@@ -287,12 +289,14 @@ fn plan(project_dir: &Path, changes: &[Change]) -> Result<Plan, ChangeError> {
         (Some(old), Some(records)) => answers(old, records, suite(old_questions.as_deref())?),
         _ => BTreeMap::new(),
     };
-    for (text, result) in answers(schema, &records, new_suite) {
-        let before = old_results.get(&text);
+    for (key, result) in answers(schema, &records, new_suite) {
+        let before = old_results.get(&key);
+        let (text, _) = key;
         match result {
             Ok(true) => {}
             Ok(false) if before != Some(&Ok(false)) => failing.push(text),
             Ok(false) => {}
+            Err(error) if matches!(before, Some(Err(old)) if old == &error) => {}
             Err(error) => {
                 if matches!(before, Some(Ok(_))) && design_changed {
                     return fail(format!(
@@ -409,8 +413,8 @@ fn breaking(old: Option<&Schema>, new: &Schema) -> Vec<String> {
     })
 }
 
-/// A fingerprint of every file a change can write.
-fn version(project_dir: &Path) -> Result<String, ChangeError> {
+/// Bind the preview to both the requested operations and the files they can write.
+fn version(project_dir: &Path, changes: &[Change]) -> Result<String, ChangeError> {
     let mut paths: Vec<PathBuf> = [
         "ontology.yaml",
         "mappings.yaml",
@@ -431,6 +435,7 @@ fn version(project_dir: &Path) -> Result<String, ChangeError> {
         hasher.update(&(bytes.len() as u64).to_le_bytes());
         hasher.update(bytes);
     };
+    add(&serde_json::to_vec(changes).map_err(text_error)?);
     for path in paths.iter().filter(|path| path.is_file()) {
         add(path.as_os_str().as_encoded_bytes());
         add(&std::fs::read(path).map_err(text_error)?);
@@ -689,18 +694,22 @@ fn changed_questions(old: Option<&str>, changes: &[Change]) -> Result<Option<Str
             _ => {}
         }
     }
+    if questions.is_empty() {
+        return fail("lattice test needs at least one question. Add a replacement before removing the last question");
+    }
     let mut text =
         serde_json::to_string_pretty(&QuestionSuite { questions }).map_err(text_error)?;
     text.push('\n');
     Ok(Some(text))
 }
 
-/// Whether each question passes, by its text.
+/// Occurrence distinguishes questions with the same wording but different queries.
 fn answers(
     schema: &Schema,
     records: &BTreeMap<String, Replay>,
     questions: Vec<Question>,
-) -> BTreeMap<String, Result<bool, String>> {
+) -> BTreeMap<(String, usize), Result<bool, String>> {
+    let mut counts = BTreeMap::new();
     questions
         .into_iter()
         .enumerate()
@@ -709,7 +718,9 @@ fn answers(
             let result = run_question_in_snapshot(schema, records, index + 1, item)
                 .map(|result| result.passed)
                 .map_err(|error| error.message);
-            (text, result)
+            let count = counts.entry(text.clone()).or_insert(0);
+            *count += 1;
+            ((text, *count), result)
         })
         .collect()
 }

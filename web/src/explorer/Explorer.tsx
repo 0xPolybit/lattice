@@ -87,7 +87,12 @@ export default function Explorer({
   const wide = useWide();
   const none = project.records === 0 ? (
     <>
-      This project has no records yet. Add one with <code>lattice add record</code>.
+      This project has no records yet.{" "}
+      {edit && !date && project.classes.some((item) => !item.abstract) ? (
+        <>Choose a class from <strong>New record</strong> to add one.</>
+      ) : (
+        <>Add one with <code>lattice add record</code>.</>
+      )}
     </>
   ) : (
     "No records match."
@@ -146,16 +151,13 @@ export default function Explorer({
   useEffect(() => {
     let live = true;
     setDetailError("");
-    if (!selected) {
-      setDetail(null);
-      return;
-    }
+    setDetail(null);
+    if (!selected) return;
     api<Detail>("record", { class: selected.class, id: selected.id, as_of: asOf })
       .then((data) => live && setDetail(data))
       // The record may not exist at the chosen date.
       .catch((reason: Error) => {
         if (!live) return;
-        setDetail(null);
         setDetailError(reason.message);
       });
     return () => {

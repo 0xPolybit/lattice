@@ -30,7 +30,9 @@ export type Spec = {
 
 /** A number sent as it was typed, so that a long decimal is not rounded. */
 export class Raw {
-  constructor(readonly text: string) {}
+  constructor(readonly text: string, label = "Each value") {
+    if (!/^-?(0|[1-9]\d*)(\.\d+)?([eE][+-]?\d+)?$/.test(text)) throw new Error(`${label} must be a number.`);
+  }
 }
 
 const asText = (kind: Field["kind"], value: unknown): string | boolean => {
@@ -47,8 +49,7 @@ function typed(field: Field, value: string | boolean): unknown {
   const text = field.kind === "long" || field.kind === "json" ? value : value.trim();
   if (text.trim() === "") return undefined;
   if (field.kind === "number") {
-    if (!/^-?(0|[1-9]\d*)(\.\d+)?([eE][+-]?\d+)?$/.test(text)) throw new Error(`${field.label} must be a number.`);
-    return new Raw(text);
+    return new Raw(text, field.label);
   }
   if (field.kind === "list") return text.split("\n").map((line) => line.trim()).filter(Boolean);
   if (field.kind === "json") {
