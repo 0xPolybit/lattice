@@ -1,12 +1,20 @@
 # Changelog
 
-## Unreleased
+## v0.3.0
 
-- `lattice explore` can now change every part of a project: the ontology, records, links, and questions. Each change is shown before it is saved. A rename updates everything that uses the old name. `--read-only` turns editing off.
-- Chat with Claude Code, Codex, or OpenCode in `lattice explore`. The agent reads the project and suggests changes; a person applies them.
-- New MCP tools `propose_changes` and `read_questions`, and `lattice mcp [DIR]` takes the project folder.
-- Record logs have a new `unset` operation that clears a value. Lattice 0.2.0 and earlier cannot read a log that uses it.
-- Fix `lattice mcp` refusing `ping` and `tools/list` requests that carry the standard `_meta` field, which stopped Codex from using it.
+### Explorer and chat
+
+- Edit classes, fields, relations, enums, records, links, and saved questions in `lattice explore`. Review the diff and its effect on validation and saved answers before applying.
+- Connect locally installed Claude Code, Codex, Antigravity, or OpenCode in Settings. Set the default provider, model, and effort for new chats.
+- Mention records and schema terms with `@`, attach files or indexed documents, and start common prompts with `/`. Open a separate chat from selected records or schema terms.
+- Copy answers or fork a conversation at an answer. Use the branch picker to return to the original conversation.
+- Redesigned Explorer pages, landing site, and documentation navigation.
+
+### CLI and integrations
+
+- `lattice mcp [DIR]` accepts a project folder. The new `read_questions` and `propose_changes` tools let assistants read saved questions and submit edits for review in Explorer.
+- MCP accepts the standard `_meta` field in `ping` and `tools/list`, fixing discovery in Codex.
+- Record logs support `unset` to clear an attribute. Use v0.3.0 or later to read any log that contains this operation.
 
 ## v0.2.0
 

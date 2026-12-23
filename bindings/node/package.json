@@ -1,6 +1,6 @@
 {
   "name": "lattice-ontology",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Ontology toolkit: check records against a plain-YAML definition of your data, and test the answers, with the same results as the lattice command line.",
   "license": "MIT",
   "main": "index.js",

@@ -2,28 +2,31 @@
 
 Lattice is an open-source ontology toolkit. You write down what your business data means in a YAML file, check every record against it, and test the answers your data gives. Everything runs on your machine, in ordinary files you keep in Git.
 
-New to ontologies? Read [what an ontology is](what-is-an-ontology.md). Want to try it? [Install Lattice](install.md) and follow the [quickstart](quickstart.md).
+Start with the [shop quickstart](quickstart.md) to define a customer and an order, link them, and save a test for orders waiting for payment. You can also try the [interactive shop](https://0xpolybit.github.io/lattice/#demo) before installing.
 
 ## Getting started
 
-1. [What is an ontology?](what-is-an-ontology.md)
-2. [Install](install.md)
-3. [Quickstart](quickstart.md)
-4. [Tutorial: model your own domain](tutorial.md)
+1. [Install](install.md)
+2. [Quickstart](quickstart.md)
+3. [What is an ontology?](what-is-an-ontology.md)
+4. [Model your own domain](tutorial.md)
 
-## Guides
+## Work with data
 
 1. [Records](records.md)
 2. [Import data](import.md)
 3. [Query](query.md)
-4. [Test the answers](testing.md)
-5. [Check changes in CI](ci.md)
-6. [Explore in a browser](explorer.md)
-7. [Export](export.md)
-8. [Draft from documents](drafting.md)
-9. [Document sources and plugins](sources.md)
-10. [Reuse and share ontologies](sharing.md)
-11. [Connect an AI assistant](mcp.md)
+4. [Explore and edit in a browser](explorer.md)
+5. [Test saved answers](testing.md)
+6. [Check changes in CI](ci.md)
+
+## Integrations
+
+1. [Connect an AI assistant](mcp.md)
+2. [Draft from documents](drafting.md)
+3. [Document sources and plugins](sources.md)
+4. [Reuse and share ontologies](sharing.md)
+5. [Export](export.md)
 
 ## Reference
 

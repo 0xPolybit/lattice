@@ -8,6 +8,7 @@
     <a href="https://github.com/0xPolybit/lattice/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/0xPolybit/lattice/actions/workflows/ci.yml/badge.svg?branch=main" /></a>
     <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/github/license/0xPolybit/lattice" /></a>
   </p>
+  <p><a href="https://0xpolybit.github.io/lattice/#demo">Live demo</a> · <a href="docs/quickstart.md">Quickstart</a> · <a href="docs/README.md">Documentation</a> · <a href="CHANGELOG.md">Changelog</a></p>
 </div>
 
 ## Valid data can still give the wrong answer
@@ -16,11 +17,11 @@ Order `ord-101` in a shop has already shipped. An update marks it as `pending`. 
 
 Lattice keeps that question with its expected answer, next to a written definition of what an order, a customer, and a status mean. When a change makes the answer wrong, `lattice test` fails, and the [impact report](docs/ci.md#impact-report) on the pull request shows which questions changed. [Run the shop checks yourself](docs/quickstart.md).
 
-## Who it is for
+## Explore a shop project
 
-Engineers and data teams who keep their work in Git and CI, especially teams connecting AI assistants to company data. Lattice runs on your machine, keeps everything in ordinary files, and needs no server, account, or model provider.
+Run `lattice explore examples/shop` from the repository root to open the shop graph. Select `ord-100` to see who placed the order and what it contains. Open **Questions** to see the expected answer for orders waiting for payment.
 
-**Why it matters, in one paragraph for the people who approve tools:** every company has words like "customer" and "paid order" that teams, reports, and AI tools interpret differently. Lattice is a version-controlled rulebook for those words. It checks the data against the rulebook and re-checks the answers the business depends on whenever something changes. A wrong answer is caught when a change is proposed, not after a customer sees it. The rulebook lives in files the company owns, and every change to it is reviewed.
+In v0.3.0, you can edit records and their definitions from the browser, then review the diff and affected checks before saving. You can connect a locally installed assistant in **Settings → Providers** and select **Ask** on a record to start a separate conversation with that record attached. See the [Explorer guide](docs/explorer.md) and [v0.3.0 changes](CHANGELOG.md#v030).
 
 ## Features
 
@@ -28,7 +29,7 @@ Engineers and data teams who keep their work in Git and CI, especially teams con
 - **Define what your data means.** Describe the things in your domain, such as customers, orders, and products, along with their fields, links, allowed values, and rules, in one YAML file. Lattice checks every record against it.
 - **Start from what you already have.** Draft a first version from documents, CSV, JSON, and JSON Lines tables, and WebVTT transcripts. Drafting runs offline by default or with a model provider you configure. Every suggestion shows its source quote and needs a person's approval before it is applied. Rejected suggestions are remembered.
 - **Look at it and change it in a browser.** `lattice explore` shows records as a graph or a table, the ontology, question results, and check findings. You can edit all of them, and every change is shown before it is saved. It stays on your machine ([guide](docs/explorer.md)).
-- **Work with your AI assistant.** Chat with Claude Code, Codex, or OpenCode in that page, or connect any assistant with `lattice mcp`. It reads the schema, queries records, and suggests changes; only you can apply them.
+- **Work with your AI assistant.** Chat with Claude Code, Codex, Antigravity, or OpenCode in that page, or connect any assistant with `lattice mcp`. It reads the schema, queries records, and suggests changes; only you can apply them.
 - **Work with records** using append-only JSONL files, CSV and JSON import (`import --all` repeats a saved list of imports), queries, `show-record` to see one record and what links to it, historical views, and deletion tools. Optional SQLite acceleration is available through a Cargo feature.
 - **Reuse and share** definitions through locked local paths, Git revisions, and installed Python or npm packages.
 - **Export** to OWL/Turtle, SHACL, JSON Schema, LinkML, Python dataclasses, TypeScript interfaces, and Markdown.
@@ -37,7 +38,7 @@ The core is written in Rust and provides a command-line interface and Rust, Pyth
 
 ## Installation
 
-**Windows x64** · Install the [v0.2.0 CLI release](https://github.com/0xPolybit/lattice/releases/tag/v0.2.0) from PowerShell. No Rust toolchain is required.
+**Windows x64** · The prebuilt [v0.2.0 CLI release](https://github.com/0xPolybit/lattice/releases/tag/v0.2.0) installs from PowerShell without a Rust toolchain. Build from source below to try the v0.3.0 features.
 
 ```powershell
 & ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/0xPolybit/lattice/v0.2.0/scripts/install-windows.ps1'))) -Version v0.2.0

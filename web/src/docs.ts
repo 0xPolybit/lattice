@@ -120,7 +120,7 @@ function parseSidebar(): SidebarGroup[] {
     const heading = line.match(/^##\s+(.+)$/);
     if (heading) {
       const title = heading[1].trim();
-      if (["Getting started", "Guides", "Reference"].includes(title)) {
+      if (["Getting started", "Work with data", "Integrations", "Reference"].includes(title)) {
         current = { title, items: [] };
         groups.push(current);
       } else {
