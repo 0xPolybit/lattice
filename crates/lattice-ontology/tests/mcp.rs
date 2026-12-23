@@ -396,6 +396,27 @@ fn protocol_handshake_lists_tools_and_reports_standard_errors() {
 }
 
 #[test]
+fn ping_and_tools_list_accept_the_meta_field() {
+    let input: String = ["ping", "tools/list"]
+        .iter()
+        .map(|method| {
+            let params = json!({"_meta": {"progressToken": 1}});
+            format!(
+                "{}\n",
+                serde_json::to_string(&request(1, method, params)).unwrap()
+            )
+        })
+        .collect();
+    let mut output = Vec::new();
+    lattice_ontology::mcp::serve(std::io::Cursor::new(input), &mut output).unwrap();
+    let responses = parse_responses(&String::from_utf8(output).unwrap());
+    assert!(
+        responses.iter().all(|response| response["error"].is_null()),
+        "{responses:#?}"
+    );
+}
+
+#[test]
 fn tools_list_is_the_exact_seven_tool_read_only_allowlist() {
     let input = format!(
         "{}\n",

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Fix `lattice mcp` refusing `ping` and `tools/list` requests that carry the standard `_meta` field, which stopped Codex from using it.
+
 ## v0.2.0
 
 - Rewrite the documentation as user guides with examples. Plans, research, and decision records are no longer in `docs/`; they remain in Git history.

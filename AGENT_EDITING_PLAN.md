@@ -107,6 +107,19 @@ Lattice starts the agent program the user already installed, using the user's ow
 
 **Considered: the Agent Client Protocol**, one protocol for many agents. OpenCode supports it directly, but Claude Code and Codex need extra Node packages, and I found no Antigravity support. Starting the programs directly needs no extra install. Revisit it if the adapters become hard to maintain.
 
+### Trial results (step 0)
+
+Claude Code 2.1.353, Codex 0.179.0, and OpenCode each called a Lattice tool, streamed events, resumed a session, and could not create a file. Antigravity is not installed, so it gets MCP setup only.
+
+| Agent | Settings that worked |
+|---|---|
+| Claude Code | `--tools "" --strict-mcp-config --mcp-config FILE --allowedTools mcp__lattice --setting-sources user` |
+| Codex | `--ignore-user-config`, and `-c` for `sandbox_mode='read-only'`, `approval_policy='never'`, and the server with `default_tools_approval_mode='approve'` |
+| OpenCode | `run --standalone`, with `OPENCODE_CONFIG_CONTENT` denying `*` and allowing `lattice_*` |
+
+- Codex could not use Lattice at first: the server refused the `_meta` field on `tools/list`. Fixed.
+- Run each agent in an empty folder, not in the project, so that a project's own agent settings are not loaded. This needs `lattice mcp` to accept the project folder.
+
 ## Order of work
 
 | Step | Result | Size |
