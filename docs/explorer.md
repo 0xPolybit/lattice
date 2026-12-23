@@ -58,11 +58,11 @@ The agent reads the project through the [Lattice tools](mcp.md#tools). It cannot
 | Codex | The Lattice tools, in a read-only sandbox. It can read other files on your computer |
 | OpenCode | The Lattice tools; every other tool is denied |
 
-Use **Model** to enter a model ID supported by the chosen agent, or leave it blank for the agent default. Claude Code and Codex offer **Effort**. OpenCode takes a provider-specific variant as part of the model ID, such as `provider/model#variant`. Start a new chat before changing these settings.
+Choose the agent name beside the send arrow to open **Agent settings**. Use **Model** to enter a model ID supported by the chosen agent, or leave it blank for the agent default. Claude Code and Codex offer **Effort**. OpenCode takes a provider-specific variant as part of the model ID, such as `provider/model#variant`. Start a new chat before changing these settings.
 
-Type **@** or choose **@ Context** to attach a class, attribute, relation, enum, enum value, record, or saved question. For example, select `Customer / cust-ada` to ask about that person's record. Use `document:` to search filenames in the ingested document index. Chat sends the first 4,000 characters of each selected document. Document search supports ingest indexes up to 16 MiB. These references supply context, and the agent's Lattice tools can still read the wider project. Use **/ Actions** to fill a draft for a common task such as comparing records.
+Type **@** or choose the **@** button to attach a class, attribute, relation, enum, enum value, record, or saved question. For example, select `Customer / cust-ada` to ask about that person's record. Use `document:` to search filenames in the ingested document index. Chat sends the first 4,000 characters of each selected document. Document search supports ingest indexes up to 16 MiB. These references supply context, and the agent's Lattice tools can still read the wider project. Type **/** or choose the lightning bolt to fill a draft for a common task such as comparing records.
 
-Attach up to five UTF-8 text, Markdown, YAML, JSON, JSONL, or CSV files totaling 256 KiB. Inspect or remove them before sending. The selected contents go to the agent with the message.
+Use the paperclip to attach up to five UTF-8 text, Markdown, YAML, JSON, JSONL, or CSV files totaling 256 KiB. Inspect or remove them before sending. The selected contents go to the agent with the message.
 
 Choose **Ask** beside an item, or use **Select items** to select up to 12 items from the ontology, graph, records table, links, and questions. **Ask**, **Compare**, and **Suggest change** open a separate conversation with its own agent, model, and effort. Selection chat starts with the main chat settings and has its own transcript. Closing it leaves the main chat and its draft in place. One agent can run at a time.
 

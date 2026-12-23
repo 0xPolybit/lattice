@@ -28,14 +28,15 @@ function render(tokens: Token[] = []): ReactNode[] {
   });
 }
 
-export default function ChatReply({ text }: { text: string }) {
+export default function ChatReply({ text, followUp }: { text: string; followUp: () => void }) {
   const content = useMemo(() => render(Lexer.lex(text)), [text]);
   const [status, setStatus] = useState("");
   return <div className="chat-reply">
     {content}
-    <button type="button" className="text-button" onClick={() => {
+    <div className="reply-actions"><button type="button" onClick={() => {
       navigator.clipboard.writeText(text).then(() => setStatus("Copied")).catch(() => setStatus("Could not copy"));
     }}>Copy answer</button>
-    <span className="muted" role="status">{status}</span>
+    <button type="button" onClick={followUp}>Explain with an example</button>
+    <span role="status">{status}</span></div>
   </div>;
 }

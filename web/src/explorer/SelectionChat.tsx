@@ -118,13 +118,10 @@ export function SelectionProvider({ api, editor, defaults, applied, version, chi
           event.preventDefault();
           void close();
         }}>
-          <div className="selection-chat-bar">
-            <button type="button" disabled={pending} onClick={() => void close()}>Close</button>
-            {error ? <p role="alert">{error}</p> : null}
-          </div>
+          {error ? <p role="alert">{error}</p> : null}
           <Suggestions api={api} editor={editor} applied={applied} version={version} />
           <ChatPage key={popup.id} api={api} editor={editor} active session={popup.id} scope={popup.scope}
-            initial={popup.initial} prompt={popup.prompt} onRunning={setRunning} />
+            onClose={() => void close()} initial={popup.initial} prompt={popup.prompt} onRunning={setRunning} />
         </dialog>
       ) : null}
     </Context.Provider>
