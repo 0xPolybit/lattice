@@ -754,3 +754,76 @@
   gap: 8px;
   padding: 4px 0;
 }
+
+/* Chat: the conversation scrolls between a fixed head and the message box. */
+.lx .chat {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+}
+
+.lx .chat-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.lx .chat-head p {
+  width: 100%;
+  margin: 0;
+  font-size: 12px;
+}
+
+.lx .chat-log {
+  min-height: 160px;
+  flex: 1;
+  overflow: auto;
+  padding: 8px 12px;
+  overflow-wrap: anywhere;
+}
+
+.lx .message p {
+  margin: 0;
+  white-space: pre-wrap;
+}
+
+.lx .message {
+  max-width: 70ch;
+  margin-bottom: 12px;
+}
+
+.lx .message.you {
+  padding: 8px 12px;
+  border-radius: 14px;
+  background: var(--secondary);
+}
+
+.lx .message .who {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.lx .message.error {
+  color: var(--fail);
+}
+
+.lx .chat-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 12px 12px;
+  border-top: 1px solid var(--border);
+}
+
+.lx .chat-form textarea {
+  width: 100%;
+}
+
+.lx .chat-form .check,
+.lx .chat-form .banner {
+  margin: 0;
+}

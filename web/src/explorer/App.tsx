@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import lightMark from "../../../assets/brand/lattice-mark-light.svg";
 import mark from "../../../assets/brand/lattice-mark.svg";
 import type { Api, Design, Editor, Key, Project } from "./api";
+import ChatPage from "./Chat";
 import { Failure } from "./Details";
 import { EditProvider } from "./Edit";
 import Explorer from "./Explorer";
@@ -9,7 +10,7 @@ import { ChecksPage, OntologyPage, QuestionsPage } from "./Pages";
 import Status from "./Status";
 import Suggestions from "./Suggestions";
 
-const PAGES = ["Explorer", "Ontology", "Questions", "Checks"] as const;
+const PAGES = ["Explorer", "Ontology", "Questions", "Checks", "Chat"] as const;
 
 // Chosen to stay apart under common colour blindness. Every mark also has a text label.
 const PALETTE = ["#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4", "#008300", "#4a3aa7", "#e34948"];
@@ -89,7 +90,7 @@ export default function App({
           </p>
           <p className="project-name">{project.name ?? "Unnamed project"}</p>
           <ul>
-            {PAGES.map((name) => (
+            {PAGES.filter((name) => editable || name !== "Chat").map((name) => (
               <li key={name}>
                 <button aria-current={page === name ? "page" : undefined} onClick={() => setPage(name)} type="button">
                   {name}
@@ -122,6 +123,8 @@ export default function App({
             <OntologyPage colorOf={colorOf} design={design} project={project} />
           ) : page === "Questions" ? (
             <QuestionsPage api={api} design={design} open={open} project={project} retry={retry} version={version} />
+          ) : page === "Chat" && editable ? (
+            <ChatPage api={api} editor={editor} />
           ) : (
             <ChecksPage api={api} open={open} retry={retry} version={version} />
           )}

@@ -1,9 +1,10 @@
 //! `lattice explore`: a web page over one project, for this machine only (ADR-024).
 //!
 //! The server answers `GET` for the three embedded page files and a few JSON routes, and `POST` for
-//! previewing and applying changes. It listens on the loopback address, checks the `Host` header,
+//! previewing and applying changes and for the chat panel. It listens on the loopback address, checks the `Host` header,
 //! and asks for a per-run token on every data route. A `POST` must also come from its own page.
 
+mod chat;
 mod view;
 
 use std::io::{self, Read, Write};
@@ -15,6 +16,7 @@ use std::time::Duration;
 
 use crate::change::{self, Change};
 use crate::proposals;
+use chat::Chat;
 use view::View;
 
 const PAGE: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/explorer/index.html"));
@@ -33,6 +35,7 @@ struct Server {
     project_dir: PathBuf,
     read_only: bool,
     view: Mutex<View>,
+    chat: Chat,
 }
 
 /// The body of `POST /api/preview`, `/api/apply`, and `/api/discard`: a list of changes, or the
@@ -65,9 +68,11 @@ pub(crate) fn serve(
     announce: &mut dyn FnMut(&str),
 ) -> io::Result<()> {
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, port))?;
+    let run_token = token()?;
     let server = Arc::new(Server {
         port: listener.local_addr()?.port(),
-        token: token()?,
+        chat: Chat::new(project_dir.clone(), &token()?),
+        token: run_token,
         view: Mutex::new(View::new(project_dir.clone())),
         project_dir,
         read_only,
@@ -178,7 +183,15 @@ impl Server {
             return plain("403 Forbidden", "unexpected Host header");
         }
         let (path, query) = target.split_once('?').unwrap_or((target, ""));
-        if method == "POST" && matches!(path, "/api/preview" | "/api/apply" | "/api/discard") {
+        let posts = [
+            "/api/preview",
+            "/api/apply",
+            "/api/discard",
+            "/api/chat/send",
+            "/api/chat/stop",
+            "/api/chat/new",
+        ];
+        if method == "POST" && posts.contains(&path) {
             // Another site's page can send a request here, but not with this origin.
             let own = header(request, "origin").is_some_and(|origin| {
                 local
@@ -197,7 +210,18 @@ impl Server {
             if self.read_only {
                 return plain("403 Forbidden", "editing is off");
             }
-            return self.change(path, body);
+            return match path {
+                "/api/chat/send" => self.send(body),
+                "/api/chat/stop" => {
+                    self.chat.stop();
+                    json("200 OK", &serde_json::json!({}))
+                }
+                "/api/chat/new" => {
+                    self.chat.start_over();
+                    json("200 OK", &serde_json::json!({}))
+                }
+                _ => self.change(path, body),
+            };
         }
         if method != "GET" {
             return plain("405 Method Not Allowed", "only GET is supported");
@@ -213,8 +237,24 @@ impl Server {
                 let query: Vec<(String, String)> = url::form_urlencoded::parse(query.as_bytes())
                     .into_owned()
                     .collect();
-                let mut view = self.view.lock().unwrap_or_else(|error| error.into_inner());
                 let route = &path["/api/".len()..];
+                if matches!(route, "agents" | "chat") {
+                    if self.read_only {
+                        return plain("403 Forbidden", "chat is off");
+                    }
+                    let after = query
+                        .iter()
+                        .find(|(key, _)| key == "after")
+                        .and_then(|(_, value)| value.parse().ok());
+                    return json(
+                        "200 OK",
+                        &match route {
+                            "agents" => self.chat.agents(),
+                            _ => self.chat.read(after.unwrap_or(0)),
+                        },
+                    );
+                }
+                let mut view = self.view.lock().unwrap_or_else(|error| error.into_inner());
                 match view.get(route, &query) {
                     Ok(Some(mut value)) => {
                         if route == "project" {
@@ -232,6 +272,17 @@ impl Server {
 }
 
 impl Server {
+    fn send(&self, body: &[u8]) -> Response {
+        let send = match serde_json::from_slice(body) {
+            Ok(send) => send,
+            Err(problem) => return error(&format!("not a message: {problem}")),
+        };
+        match self.chat.send(send) {
+            Ok(()) => json("200 OK", &serde_json::json!({})),
+            Err(problem) => error(&problem),
+        }
+    }
+
     fn change(&self, path: &str, body: &[u8]) -> Response {
         let request: Request = match serde_json::from_slice(body) {
             Ok(request) => request,

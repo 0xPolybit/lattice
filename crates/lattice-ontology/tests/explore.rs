@@ -31,6 +31,11 @@ impl Explorer {
     }
 
     fn start_with(label: &str, options: &[&str]) -> Explorer {
+        Explorer::start_on(label, options, None)
+    }
+
+    /// `programs` is searched before `PATH`, for a stand-in agent.
+    fn start_on(label: &str, options: &[&str], programs: Option<&Path>) -> Explorer {
         let project =
             std::env::temp_dir().join(format!("lattice-explore-{label}-{}", std::process::id()));
         let shop = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/shop");
@@ -44,7 +49,15 @@ impl Explorer {
         ] {
             std::fs::copy(shop.join(file), project.join(file)).unwrap();
         }
-        let mut child = Command::new(LATTICE)
+        let mut command = Command::new(LATTICE);
+        if let Some(programs) = programs {
+            let old = std::env::var_os("PATH").unwrap_or_default();
+            let path = [programs.to_path_buf()]
+                .into_iter()
+                .chain(std::env::split_paths(&old));
+            command.env("PATH", std::env::join_paths(path).unwrap());
+        }
+        let mut child = command
             .args(["explore", "--no-open"])
             .args(options)
             .current_dir(&project)
@@ -317,6 +330,14 @@ fn read_only_refuses_changes() {
     assert_eq!(explorer.json("/api/project")["editable"], false);
     assert_eq!(post(&explorer, "/api/preview", own, CHANGE).0, 403);
     assert_eq!(post(&explorer, "/api/apply", own, CHANGE).0, 403);
+    let message = r#"{"agent":"claude","message":"hi","consent":true}"#;
+    assert_eq!(post(&explorer, "/api/chat/send", own, message).0, 403);
+    assert_eq!(
+        explorer
+            .request("GET", "/api/agents", &explorer.address, &explorer.token)
+            .0,
+        403
+    );
     assert_eq!(explorer.files(), before);
 }
 
@@ -373,4 +394,89 @@ fn a_suggestion_is_applied_by_its_id_or_discarded() {
         explorer.json("/api/proposals")["proposals"],
         serde_json::json!([])
     );
+}
+
+/// A program that stands in for Claude Code: it keeps what it was given and prints a fixed answer.
+fn fake_claude(folder: &Path) {
+    std::fs::create_dir_all(folder).unwrap();
+    let answer = concat!(
+        r#"{"type":"assistant","session_id":"s-1","message":{"content":[{"type":"tool_use","name":"mcp__lattice__list_schema"},{"type":"text","text":"Three classes."}]}}"#,
+        "\n",
+    );
+    std::fs::write(folder.join("answer.jsonl"), answer).unwrap();
+    if cfg!(windows) {
+        let script = "@echo off\r\nmore > \"%~dp0prompt.txt\"\r\necho %*> \"%~dp0args.txt\"\r\ntype \"%~dp0answer.jsonl\"\r\n";
+        std::fs::write(folder.join("claude.cmd"), script).unwrap();
+    } else {
+        let script = "#!/bin/sh\nhere=$(dirname \"$0\")\ncat > \"$here/prompt.txt\"\necho \"$@\" > \"$here/args.txt\"\ncat \"$here/answer.jsonl\"\n";
+        let path = folder.join("claude");
+        std::fs::write(&path, script).unwrap();
+        #[cfg(unix)]
+        std::fs::set_permissions(&path, std::os::unix::fs::PermissionsExt::from_mode(0o755))
+            .unwrap();
+    }
+}
+
+/// Sends a message and waits for the answer.
+fn chat(explorer: &Explorer, body: &str) -> Value {
+    let origin = format!("http://{}", explorer.address);
+    let own = [origin.as_str(), explorer.token.as_str(), "application/json"];
+    let (status, answer) = post(explorer, "/api/chat/send", own, body);
+    assert_eq!(status, 200, "{answer}");
+    for _ in 0..200 {
+        let chat = explorer.json("/api/chat?after=0");
+        if chat["running"] == false {
+            return chat;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    panic!("the agent did not finish");
+}
+
+#[test]
+fn chat_asks_first_then_runs_the_agent_and_continues_its_session() {
+    let programs = std::env::temp_dir().join(format!("lattice-fake-agent-{}", std::process::id()));
+    fake_claude(&programs);
+    let explorer = Explorer::start_on("chat", &[], Some(&programs));
+    let before = explorer.files();
+    let origin = format!("http://{}", explorer.address);
+    let own = [origin.as_str(), explorer.token.as_str(), "application/json"];
+    let read = |name: &str| std::fs::read_to_string(programs.join(name)).unwrap();
+
+    let agents = explorer.json("/api/agents");
+    assert_eq!(agents["agents"][0]["id"], "claude", "{agents}");
+    assert_eq!(agents["agents"][0]["consented"], false);
+
+    let unasked = r#"{"agent":"claude","message":"How many classes?"}"#;
+    let (status, body) = post(&explorer, "/api/chat/send", own, unasked);
+    assert_eq!(status, 400);
+    assert!(body.contains("agree first"), "{body}");
+
+    let first = chat(
+        &explorer,
+        r#"{"agent":"claude","message":"How many classes?","consent":true}"#,
+    );
+    let entries = serde_json::json!([
+        {"kind": "you", "text": "How many classes?"},
+        {"kind": "tool", "text": "list_schema"},
+        {"kind": "text", "text": "Three classes."}
+    ]);
+    assert_eq!(first["entries"], entries);
+    let prompt = read("prompt.txt");
+    assert!(prompt.contains("propose_changes") && prompt.contains("How many classes?"));
+    let args = read("args.txt");
+    assert!(args.contains("--strict-mcp-config") && !args.contains("--resume"));
+    assert!(!args.contains("How many"), "the prompt is not an argument");
+
+    let second = chat(&explorer, r#"{"agent":"claude","message":"And enums?"}"#);
+    assert_eq!(second["entries"].as_array().unwrap().len(), 6);
+    assert!(read("args.txt").contains("--resume s-1"));
+    assert!(!read("prompt.txt").contains("propose_changes"));
+
+    assert_eq!(post(&explorer, "/api/chat/new", own, "{}").0, 200);
+    let cleared = explorer.json("/api/chat");
+    assert_eq!(cleared["entries"], serde_json::json!([]));
+    assert_ne!(cleared["conversation"], second["conversation"]);
+    assert_eq!(explorer.files(), before);
+    let _ = std::fs::remove_dir_all(&programs);
 }

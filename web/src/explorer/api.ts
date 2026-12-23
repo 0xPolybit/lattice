@@ -89,7 +89,18 @@ export type Work = { changes: Change[] } | { proposal: string };
 
 export type Proposal = { id: string; summary: string };
 
+export type Agent = { id: string; name: string; limits: string; consented: boolean };
+
+export type Chat = {
+  /** Changes when a new conversation starts. */
+  conversation: number;
+  agent: string | null;
+  running: boolean;
+  entries: { kind: "you" | "text" | "tool" | "error"; text: string }[];
+};
+
 export type Editor = {
+  chat: (action: "send" | "stop" | "new", body?: unknown) => Promise<unknown>;
   preview: (work: Work) => Promise<Preview>;
   apply: (work: Work, base: string) => Promise<Preview>;
   discard: (proposal: string) => Promise<unknown>;
@@ -169,6 +180,7 @@ export function httpEditor(token: string): Editor {
     return (await response.json()) as Preview;
   };
   return {
+    chat: (action, body = {}) => post(`chat/${action}`, body),
     preview: (work) => post("preview", work),
     apply: (work, base) => post("apply", { ...work, base }),
     discard: (proposal) => post("discard", { proposal }),

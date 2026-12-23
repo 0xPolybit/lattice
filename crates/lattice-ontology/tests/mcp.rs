@@ -1337,3 +1337,27 @@ fn propose_changes_saves_a_suggestion_and_leaves_the_project_alone() {
         1
     );
 }
+
+#[test]
+fn mcp_takes_the_project_folder() {
+    let scratch = Scratch::new("folder");
+    write_shop_project(&scratch.path().join("shop"));
+    let input = messages_input(&[call_request(1, "list_schema", json!({}))]);
+    let mut child = Command::new(env!("CARGO_BIN_EXE_lattice"))
+        .args(["mcp", "shop"])
+        .current_dir(scratch.path())
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(input.as_bytes())
+        .unwrap();
+    let output = child.wait_with_output().unwrap();
+    let responses = parse_responses(&String::from_utf8(output.stdout).unwrap());
+    let (is_error, text) = tool_text(&responses[0]);
+    assert!(!is_error && text.contains("Customer"), "{text}");
+}
