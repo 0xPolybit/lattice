@@ -15,12 +15,12 @@ function Mark({ size }: { size: number }) {
 export function SiteHeader({ onHome = false, children }: { onHome?: boolean; children?: ReactNode }) {
   const section = (id: string) => (onHome ? `#${id}` : `${base}#${id}`);
   return (
-    <header className="site-header mx-auto flex w-full max-w-[1440px] items-center justify-between gap-4 px-5 py-5 sm:px-8 lg:px-12">
+    <header className="site-header">
       <a className="skip-link" href="#top">
         Skip to content
       </a>
       <a aria-label="Lattice home" className="brand-lockup" href={onHome ? "#top" : base}>
-        <Mark size={32} />
+        <Mark size={24} />
         <span>Lattice</span>
       </a>
       <nav aria-label="Main navigation" className="main-nav">
@@ -41,12 +41,11 @@ export function SiteHeader({ onHome = false, children }: { onHome?: boolean; chi
 
 export function SiteFooter() {
   return (
-    <footer className="site-footer mx-auto flex w-full max-w-[1440px] flex-col gap-6 px-5 py-10 sm:flex-row sm:items-center sm:justify-between sm:px-8 lg:px-12">
+    <footer className="site-footer">
       <a aria-label="Lattice home" className="brand-lockup" href={base}>
-        <Mark size={28} />
+        <Mark size={22} />
         <span>Lattice</span>
       </a>
-      <p>Tests for what your data means.</p>
       <div className="footer-links">
         <a href={docHref("quickstart")}>Quickstart</a>
         <a href={docHref("README")}>Docs</a>

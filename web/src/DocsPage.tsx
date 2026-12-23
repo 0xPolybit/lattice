@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Drawer } from "vaul";
 import DocsSearch from "./DocsSearch";
+import Icon from "./explorer/icons";
 import { cachedDoc, docHref, hasDoc, loadDoc, readingOrder, sidebar, type DocPage, type SidebarGroup } from "./docs";
 import { LoadError } from "./LoadError";
 import { renderMarkdown, type TocEntry } from "./Markdown";
@@ -153,7 +154,12 @@ export default function DocsPage({ slug, hash }: { slug: string; hash: string })
         </aside>
         <main className="docs-main" id="top">
           <Drawer.Root open={menuOpen} onOpenChange={setMenuOpen}>
-            <Drawer.Trigger className="docs-menu">Docs menu</Drawer.Trigger>
+            <Drawer.Trigger className="docs-menu">
+              <span className="sr-only">Docs menu: </span>
+              {group ? <span className="muted">{group.title}</span> : null}
+              <span>{readingOrder[at]?.label ?? "Overview"}</span>
+              <Icon name="caret-down" />
+            </Drawer.Trigger>
             <Drawer.Portal>
               <Drawer.Overlay className="overlay" />
               <Drawer.Content aria-describedby={undefined} className="drawer">
@@ -170,18 +176,11 @@ export default function DocsPage({ slug, hash }: { slug: string; hash: string })
           </Drawer.Root>
           {rendered.toc.length > 0 ? (
             <details className="docs-mobile-toc">
-              <summary>On this page</summary>
+              <summary>On this page<Icon name="caret-right" /></summary>
               <Toc entries={rendered.toc} />
             </details>
           ) : null}
-          {group && (
-            <nav className="docs-breadcrumb" aria-label="Breadcrumb">
-              <a href={docHref("README")}>Docs</a>
-              <span aria-hidden="true">/</span>
-              <span>{group.title}</span>
-            </nav>
-          )}
-          <article className="docs-article">{rendered.content}</article>
+          <article className={currentSlug === "README" ? "docs-article docs-index" : "docs-article"}>{rendered.content}</article>
           <nav aria-label="Previous and next page" className="docs-pager">
             {previous ? (
               <a href={previous.href}>

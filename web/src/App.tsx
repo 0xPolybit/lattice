@@ -6,7 +6,8 @@ import { Tabs } from "./components/ui/tabs";
 import { copied } from "./lib/utils";
 import { LoadBoundary } from "./LoadError";
 import { SiteFooter, SiteHeader } from "./SiteChrome";
-import ShopPreview from "./ShopPreview";
+import { AskArt, GraphArt, ReviewArt } from "./FeatureArt";
+import Icon from "./explorer/icons";
 import { base, docHref, github } from "./docs";
 import shopYaml from "../../examples/shop/ontology.yaml?raw";
 
@@ -43,9 +44,43 @@ const recordBenchmarks = [
 ];
 
 const lookupBenchmarks = [
-  ["Lattice", "36", "17.3"],
-  ["PyOxigraph 0.5.14", "322", "37.3"],
-  ["RDFLib 7.6.0", "1,405", "69.8"],
+  ["Lattice", 36, "17.3"],
+  ["PyOxigraph 0.5.14", 322, "37.3"],
+  ["RDFLib 7.6.0", 1405, "69.8"],
+] as const;
+const slowest = Math.max(...lookupBenchmarks.map(([, time]) => time));
+
+// The output is what the shop example prints after one link, or one status, is changed.
+const steps = [
+  {
+    title: "Define what things mean",
+    text: "An ontology is a written definition of the things a business deals with and how they relate. In this shop, an order has a status and belongs to one customer.",
+    link: "What is an ontology?",
+    slug: "what-is-an-ontology",
+    code: shopYaml.slice(shopYaml.indexOf("  Order:")).trimEnd().replace(/^ {2}/gm, ""),
+    filename: "ontology.yaml",
+    language: "yaml",
+  },
+  {
+    title: "Check every record",
+    text: "Lattice finds missing link targets, wrong types, missing values, and duplicates, and names the line to fix.",
+    link: "Work with records",
+    slug: "records",
+    code: `error: data/order.jsonl: line 6: record 'Order:ord-101' relation 'customer' points to missing 'Customer:cust-grce'
+Record data has 1 error(s).`,
+    filename: "lattice check-data",
+  },
+  {
+    title: "Test the answers",
+    text: "Save a question with the rows it should return. A change that keeps the data valid but alters an answer fails the pull request.",
+    link: "Check changes in CI",
+    slug: "ci",
+    code: `FAIL Which orders are still waiting for payment?
+Expected: [{"attrs":{"status":"pending"},"id":"ord-100"}]
+Actual: [{…,"id":"ord-100",…},{…,"id":"ord-101",…}]
+PASS Which products cost more than 10 euros?`,
+    filename: "lattice test",
+  },
 ];
 
 function HomePage() {
@@ -53,196 +88,75 @@ function HomePage() {
     <div className="site-shell">
       <SiteHeader onHome />
       <main id="top">
-        <section className="home-hero section-wrap" aria-labelledby="home-title">
+        <section className="hero" aria-labelledby="home-title" id="demo">
           <div className="hero-copy">
-            <p className="hero-kicker">Open-source ontology toolkit</p>
-            <h1 id="home-title" className="display-title">Tests for what your data means.</h1>
-            <p className="hero-lead">
-              Define customers, orders, and the links between them in YAML. Validate your records and test the
-              answers your team relies on before a change reaches production.
-            </p>
-            <div className="actions">
-              <a className={buttonVariants()} href={docHref("quickstart")}>Run the quickstart</a>
-              <a className={buttonVariants({ variant: "outline" })} href="#demo">Try the live demo <span aria-hidden="true">↓</span></a>
+            <h1 id="home-title">Tests for what your data means.</h1>
+            <div>
+              <p>
+                Lattice is an open-source ontology toolkit. Define customers, orders, and the links between them in
+                YAML, then test the answers your team relies on.
+              </p>
+              <div className="actions">
+                <a className={buttonVariants()} href={docHref("quickstart")}>Run the quickstart</a>
+                <a className={buttonVariants({ variant: "secondary" })} href="#start">Install</a>
+              </div>
             </div>
           </div>
-          <ShopPreview />
-        </section>
-
-        <section className="section-wrap release-features" aria-labelledby="explore-title">
-          <div className="feature-heading">
-            <h2 id="explore-title">Explore and edit in your browser</h2>
-            <p>Open a project with <code>lattice explore</code> to follow links, review changes, and work with a local assistant.</p>
-          </div>
-          <div className="feature-grid">
-            <a href={docHref("explorer", "pages")}>
-              <code>Graph + records</code>
-              <h3>Follow the data</h3>
-              <p>See who placed an order, what it contains, and how those records looked on a past date.</p>
-            </a>
-            <a href={docHref("explorer", "change-the-project")}>
-              <code>Preview + apply</code>
-              <h3>Review before saving</h3>
-              <p>See which records and saved answers an edit would affect.</p>
-            </a>
-            <a href={docHref("explorer", "chat-with-your-assistant")}>
-              <code>@ mentions · selection chat</code>
-              <h3>Ask with context</h3>
-              <p>Open a separate chat from selected records, or attach them to a conversation with your assistant.</p>
-            </a>
-          </div>
-        </section>
-
-        <section aria-labelledby="demo-title" className="demo-section section-wrap" id="demo">
-          <div className="feature-heading">
-            <h2 id="demo-title">Try the shop example</h2>
-            <p>Inspect an order in the graph, then run the saved questions against a changed snapshot.</p>
-          </div>
           <LoadBoundary what="The demo">
-            <Suspense fallback={<p>Loading the demo…</p>}>
+            <Suspense fallback={<div className="demo-frame demo-loading" role="status">Loading the demo…</div>}>
               <LiveDemo />
             </Suspense>
           </LoadBoundary>
-          <p className="demo-note">
-            This is the Lattice Explorer over a snapshot of the shop example. <code>lattice explore</code> opens it on
-            your own project: <a href={docHref("explorer")}>read the guide</a>.
-          </p>
         </section>
 
-        <section aria-labelledby="workflow-title" className="section-wrap" id="workflow">
-          <div>
-            <div className="steps-heading">
-              <h2 id="workflow-title">Define it. Check it. Test it in CI.</h2>
-              <p>
-                Keep the ontology in your repository with the data it describes. Run the same checks on a laptop and
-                in a pull request.
-              </p>
-            </div>
-            <div className="steps-list">
-              <div className="step">
-                <h3>Define the meaning</h3>
-                <div>
-                  <p>
-                    Describe classes, attributes, relations, and constraints in plain YAML. Import shared terms from
-                    packages instead of copying them.
-                  </p>
-                  <code>ontology.yaml</code>
-                </div>
+        <section aria-labelledby="workflow-title" className="section" id="workflow">
+          <h2 id="workflow-title">From a definition to a tested answer</h2>
+          {steps.map(({ title, text, link, slug, code, filename, language }) => (
+            <div className="step" key={title}>
+              <div>
+                <h3>{title}</h3>
+                <p>{text}</p>
+                <a className="text-link" href={docHref(slug)}>{link}</a>
               </div>
-              <div className="step">
-                <h3>Check every record</h3>
-                <div>
-                  <p>
-                    Validate JSONL records against the design. Find missing link targets, wrong types, missing
-                    required values, and duplicate unique attributes.
-                  </p>
-                  <code>lattice check-data</code>
-                </div>
-              </div>
-              <div className="step">
-                <h3>Test the answers in CI</h3>
-                <div>
-                  <p>
-                    Save competency questions with the rows they should return. A change that keeps the data valid but
-                    changes an answer fails the pull request.
-                  </p>
-                  <code>lattice test</code>
-                </div>
-              </div>
+              <CodeBlock code={code} filename={filename} language={language} onCopy={copied} wrap />
             </div>
-            <div className="steps-actions">
-              <a className="text-link" href={docHref("quickstart")}>
-                Follow the shop quickstart
-              </a>
-              <a className="text-link" href={docHref("ci")}>
-                Add an impact report to CI
-              </a>
-            </div>
-          </div>
+          ))}
         </section>
 
-        <section aria-labelledby="ontology-title" className="section-wrap split" id="ontology">
-          <div>
-            <h2 id="ontology-title">What is an ontology?</h2>
-            <p>
-              A written definition of the things your business deals with, the facts each one has, and how they
-              relate. A shop has customers, orders, and products. An order has a status, and belongs to one customer.
-            </p>
-            <p>
-              Because it is written down, a computer can check every record against it, and you can save the
-              questions whose answers must not change.
-            </p>
-            <a className="text-link" href={docHref("what-is-an-ontology")}>
-              Read the short explanation
+        <section className="section" aria-labelledby="explore-title" id="explorer">
+          <h2 id="explore-title">Explore and edit in your browser</h2>
+          <p>Run <code>lattice explore</code> in a project. It works on your machine and needs no account.</p>
+          <div className="feature-grid">
+            <a href={docHref("explorer", "pages")}>
+              <GraphArt />
+              <h3>Follow the data</h3>
+              <p>See who placed an order, what it contains, and how it looked on a past date.</p>
+            </a>
+            <a href={docHref("explorer", "change-the-project")}>
+              <ReviewArt />
+              <h3>Review before saving</h3>
+              <p>See which records and saved answers an edit would break before you apply it.</p>
+            </a>
+            <a href={docHref("explorer", "chat-with-your-assistant")}>
+              <AskArt />
+              <h3>Ask with context</h3>
+              <p>Select records and ask your own AI assistant. It suggests changes, and you apply them.</p>
             </a>
           </div>
-          <CodeBlock
-            code={shopYaml}
-            filename="examples/shop/ontology.yaml"
-            language="yaml"
-            maxHeight="26rem"
-            onCopy={copied}
-            wrap
-          />
         </section>
 
-        <section aria-labelledby="start-title" className="section-wrap" id="start">
-          <div className="split">
-            <div>
-              <h2 id="start-title">Install Lattice.</h2>
-              <p>
-                Install the {version} CLI on Windows x64 without a Rust toolchain. Build from source on macOS
-                and Linux.
-              </p>
-              <div className="actions">
-                <a className={buttonVariants()} href={windowsDownload}>
-                  Download for Windows x64
-                </a>
-                <a className={buttonVariants({ variant: "outline" })} href={releaseUrl}>
-                  Release notes and checksum
-                </a>
-              </div>
-              <p className="start-links">
-                <a className="text-link" href={docHref("install")}>
-                  Install guide
-                </a>
-                {" · "}
-                <a className="text-link" href={docHref("install", "build-from-source")}>
-                  Build from source
-                </a>
-                {" · "}
-                <a className="text-link" href={docHref("quickstart")}>
-                  Shop quickstart
-                </a>
-              </p>
-            </div>
-            <div>
-              <Tabs
-                items={[
-                  {
-                    name: "Windows",
-                    content: (
-                      <CodeBlock code={windowsInstall} filename="PowerShell" language="bash" onCopy={copied} wrap />
-                    ),
-                  },
-                  {
-                    name: "From source",
-                    content: (
-                      <CodeBlock code={sourceInstall} filename="Needs Rust" language="bash" onCopy={copied} wrap />
-                    ),
-                  },
-                ]}
-                label="Ways to install"
-              />
-            </div>
+        <section aria-labelledby="performance-title" className="section split" id="performance">
+          <div>
+            <h2 id="performance-title">Fast enough for every commit</h2>
+            <p>
+              Validating one million records took 2.06 seconds and peaked at 670 MiB in the build tested for v0.2.0, on
+              one Windows x64 machine.
+            </p>
+            <a className="text-link" href={`${github}/blob/0e89d0fa31ba5a75f9eb41c36f335a46ef5439dc/scripts/PERFORMANCE.md`}>
+              Method and steps to reproduce
+            </a>
           </div>
-        </section>
-
-        <section aria-labelledby="performance-title" className="section-wrap" id="performance">
-          <h2 id="performance-title">Performance benchmarks</h2>
-          <p>
-            Validating one million records took 2.06 seconds and peaked at 670 MiB in the build tested for v0.2.0.
-          </p>
+          <div>
             <table className="benchmark-table">
               <caption>Load and filter 10,000 items in a fresh process</caption>
               <thead>
@@ -256,45 +170,72 @@ function HomePage() {
                 {lookupBenchmarks.map(([tool, time, memory]) => (
                   <tr key={tool}>
                     <th scope="row">{tool}</th>
-                    <td>{time}</td>
+                    <td className="bar-cell">
+                      <span className="bar" style={{ width: `calc((100% - 3.5rem) * ${time / slowest})` }} />
+                      {time.toLocaleString("en-US")}
+                    </td>
                     <td>{memory}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
-          <details className="benchmark-more">
-            <summary>Show all measurements</summary>
-            <table className="benchmark-table">
-              <caption>Earlier build (9477429) → v0.2.0 development build</caption>
-              <thead>
-                <tr>
-                  <th scope="col">Operation</th>
-                  <th scope="col">Time (s)</th>
-                  <th scope="col">Peak memory (MiB)</th>
-                </tr>
-              </thead>
-              <tbody>
-                {recordBenchmarks.map(([operation, time, memory]) => (
-                  <tr key={operation}>
-                    <th scope="row">{operation}</th>
-                    <td>{time}</td>
-                    <td>{memory}</td>
+            <details className="benchmark-more">
+              <summary><Icon name="caret-right" size={14} />All measurements and how they were taken</summary>
+              <p>
+                Median of three runs, including process startup. Memory is the highest peak working set. The three tools
+                returned the same 100 IDs: Lattice loaded JSONL and YAML and emitted full records, while PyOxigraph and
+                RDFLib loaded N-Triples and returned IDs through SPARQL.
+              </p>
+              <table className="benchmark-table">
+                <caption>Earlier build (9477429) → v0.2.0 development build</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Operation</th>
+                    <th scope="col">Time (s)</th>
+                    <th scope="col">Peak memory (MiB)</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </details>
-          <p>
-            Measured on one Windows x64 machine with three runs per case. Time is the median including process startup.
-            Memory is the highest peak working set. The CSV import builds were timed in separate sessions.
-          </p>
-          <p>
-            The three tools returned the same 100 IDs. Lattice loaded JSONL and YAML and emitted full records.
-            PyOxigraph and RDFLib loaded N-Triples and returned IDs through SPARQL.
-          </p>
-          <a className="text-link" href={`${github}/blob/0e89d0fa31ba5a75f9eb41c36f335a46ef5439dc/scripts/PERFORMANCE.md`}>
-            Benchmark methodology and reproduction steps
-          </a>
+                </thead>
+                <tbody>
+                  {recordBenchmarks.map(([operation, time, memory]) => (
+                    <tr key={operation}>
+                      <th scope="row">{operation}</th>
+                      <td>{time}</td>
+                      <td>{memory}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <p>The CSV import builds were timed in separate sessions.</p>
+            </details>
+          </div>
+        </section>
+
+        <section aria-labelledby="start-title" className="section split" id="start">
+          <div>
+            <h2 id="start-title">Install Lattice</h2>
+            <p>
+              The {version} command line runs on Windows x64 without a Rust toolchain. On macOS and Linux, build it from
+              source.
+            </p>
+            <div className="actions">
+              <a className={buttonVariants()} href={windowsDownload}>Download for Windows</a>
+              <a className={buttonVariants({ variant: "secondary" })} href={docHref("install")}>Install guide</a>
+            </div>
+            <a className="text-link" href={releaseUrl}>Release notes and checksum</a>
+          </div>
+          <Tabs
+            items={[
+              {
+                name: "Windows",
+                content: <CodeBlock code={windowsInstall} filename="PowerShell" language="bash" onCopy={copied} wrap />,
+              },
+              {
+                name: "From source",
+                content: <CodeBlock code={sourceInstall} filename="Needs Rust" language="bash" onCopy={copied} wrap />,
+              },
+            ]}
+            label="Ways to install"
+          />
         </section>
       </main>
       <SiteFooter />

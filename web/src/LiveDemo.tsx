@@ -14,14 +14,13 @@ export default function LiveDemo() {
   const failed = questions.filter((question) => !question.passed).length;
 
   return (
-    <>
+    <div className="demo-frame">
       <div className="demo-bar">
         <p>
-          Change one status and watch a correct answer turn wrong. Order <code>ord-101</code> has shipped: mark it pending,
-          and the data stays valid.
+          Order ord-101 has shipped. Mark it as pending: every record stays valid, but saved answers turn wrong.
         </p>
-        <Button onClick={() => setChanged(!changed)} size="sm">
-          {changed ? "Restore shipped status" : "Mark shipped order as pending"}
+        <Button onClick={() => setChanged(!changed)} size="sm" variant="secondary">
+          {changed ? "Restore the order" : "Mark as pending"}
         </Button>
         <p aria-live="polite" className={failed ? "fail" : "pass"}>
           <NumberFlow value={questions.length - failed} /> of {questions.length} questions passed
@@ -32,6 +31,6 @@ export default function LiveDemo() {
         {/* A new key starts the explorer afresh, on the page that shows what changed. */}
         <App api={api} embedded key={String(changed)} start={changed ? "Questions" : "Explorer"} />
       </div>
-    </>
+    </div>
   );
 }

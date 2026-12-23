@@ -4,10 +4,10 @@ import type { ReactNode } from "react";
 export function Tabs({ label, items }: { label: string; items: { name: string; content: ReactNode }[] }) {
   return (
     <Base.Root defaultValue={items[0].name}>
-      <Base.List aria-label={label} className="mb-3 inline-flex gap-1 rounded-full border border-border bg-card p-1">
+      <Base.List aria-label={label} className="mb-3 inline-flex gap-0.5 rounded-xl bg-secondary p-0.5">
         {items.map(({ name }) => (
           <Base.Tab
-            className="press cursor-pointer rounded-full border-0 bg-transparent px-4 py-1.5 text-sm font-semibold text-muted-foreground data-[active]:bg-secondary data-[active]:text-foreground"
+            className="press cursor-pointer rounded-[10px] border-0 bg-transparent px-3 py-1 text-sm font-semibold text-muted-foreground data-[active]:bg-[light-dark(#fff,#353535)] data-[active]:text-foreground"
             key={name}
             value={name}
           >

@@ -10,12 +10,13 @@ Both themes follow the reader's system setting. Variable names are shadcn/ui's, 
 
 | Variable | Light | Dark | Use |
 |---|---|---|---|
-| `--background` | #FBFAF9 | #0F0D0C | Page |
-| `--card` | #FFFFFF | #171412 | Cards, panes, dialogs |
-| `--foreground` | #1A1512 | #F7F4F2 | Text |
-| `--muted-foreground` | #6B625C | #B3AAA4 | Supporting text |
-| `--border` | #E9E4E0 | #2D2825 | Hairlines |
-| `--secondary`, `--accent` | #F4F1EE | #231F1C | Hover and selection |
+| `--background` | #FFFFFF | #0C0C0C | Page |
+| `--card` | #FFFFFF | #151515 | Dialogs, the explorer's sheet |
+| `--panel` | #F7F7F7 | #151515 | Code blocks, drawings, quiet links |
+| `--foreground` | #171717 | #F2F2F2 | Text |
+| `--muted-foreground` | #666666 | #A3A3A3 | Supporting text |
+| `--border` | #E8E8E8 | #262626 | Hairlines |
+| `--secondary`, `--accent` | #F1F1F1 | #212121 | Buttons, hover, selection |
 | `--primary` | #FF5C00 | #FF5C00 | Primary action, selection marks |
 | `--primary-foreground` | #1C0A00 | #1C0A00 | Text on orange |
 | `--link` | #B03F00 | #FF8A47 | Orange text: links, current page, focus ring |
@@ -26,7 +27,7 @@ Rules:
 - **Never put white text on #FF5C00.** It is about 3:1. Use `--primary-foreground`.
 - **Never set text in #FF5C00 on a light page.** Use `--link`.
 - One orange element should lead each screen. Do not use orange for long text or large fills.
-- Code blocks are dark in both themes.
+- Greys are neutral. Code blocks follow the theme.
 - The explorer's graph has its own class colours, chosen to stay apart under common colour blindness, and shows every node as a chip with its name inside. Above 150 nodes it draws squares and names the selected ones.
 
 ## Type
@@ -35,18 +36,20 @@ Rules:
 
 | Role | Size | Weight |
 |---|---|---|
-| Page title | clamp(2.5rem, 6vw, 4.25rem), tracking -0.04em | 750 |
-| Section title | clamp(1.7rem, 3vw, 2.4rem), tracking -0.03em | 700 |
+| Home title | clamp(2.5rem, 5vw, 4rem), tracking -0.045em | 650 |
+| Docs title | clamp(1.9rem, 3vw, 2.375rem), tracking -0.04em | 650 |
+| Section title | clamp(1.75rem, 3vw, 2.25rem), tracking -0.03em | 650 |
 | Body | 16–17px, line height 1.6 | 400 |
 | Labels and buttons | 0.875–0.95rem | 600 |
 
-Sentence case everywhere.
+Sentence case everywhere. No small label above a heading, and no monospace text that is not code, a command, or a file name.
 
 ## Shape and space
 
-- Radius: buttons, search, and navigation items are pills (`999px`); cards, panes, and code blocks `--radius` (16px); inputs and small controls 10px.
-- Separate with space and a 1px border. Shadows only on things that float: dialogs, drawers, toasts.
-- Spacing in steps of 4px. Sections sit 5rem apart on wide screens, 3.5rem on phones.
+- Radius: buttons, search, and navigation items 9–10px; code blocks and panels 14px; dialogs and drawings 18px. A panel inside another has the outer radius less the gap, as in the demo's frame.
+- Separate with space first, then a grey fill, then a 1px line. Buttons and panels have no border. Shadows only on things that float: dialogs, drawers, toasts. No gradients.
+- Spacing in steps of 4px. Home sections have 64px above and below, 44px on narrow screens.
+- The header, the content, and the footer share one width: `--page`, 1200px on the home page and 1320px in the docs.
 - Motion only shows a change: a press, a disclosure opening, the demo's count, a drawer, a toast. Respect `prefers-reduced-motion`.
 
 ## Motion and touch
@@ -65,6 +68,7 @@ Own the source, in `web/src/components/ui`, shadcn style: `cva` variants, `cn` t
 | Need | Use | Where |
 |---|---|---|
 | Buttons | shadcn/ui button | Home, demo |
+| Icons | Phosphor, in `explorer/icons.tsx` | Search, docs menu, disclosures |
 | Tabs, dialogs, menus, popovers | [Base UI](https://base-ui.com) | Install tabs |
 | Command menu | [cmdk](https://cmdk.paco.me) | Docs search, Ctrl or ⌘ + K |
 | Bottom drawer | [Vaul](https://vaul.emilkowal.ski) | Docs menu on phones |
@@ -74,7 +78,7 @@ Own the source, in `web/src/components/ui`, shadcn style: `cva` variants, `cn` t
 
 [Radix](https://www.radix-ui.com) arrives with cmdk and Vaul. Use Base UI for new primitives so that there is one choice.
 
-The dot background behind the hero is a CSS gradient; it needs no component.
+The home page shows the product, not pictures of it: the live demo leads, and the workflow uses the shop's own YAML and the CLI's real output. The three drawings in `FeatureArt.tsx` are abstract and use the tokens. When the CLI's messages change, update the output in `App.tsx`.
 
 ### Before copying from a gallery
 
@@ -92,8 +96,7 @@ The project accepts only permissive licences (MIT, Apache-2.0, BSD, ISC, and sim
 
 It is compiled into the CLI, so it stays small: the same tokens and Manrope, plain elements, React, and d3-force. None of the component libraries above.
 
-- It is a work surface, so its greys are neutral. `web/src/explorer/explorer.css` sets them for `.lx` over the shared tokens; the orange stays.
-- The sidebar lies on the background, and the work is on one raised sheet. What is selected opens a panel; nothing is reserved for it while nothing is selected.
+- The sidebar lies on a light grey, which `explorer.css` sets as `--background` for `.lx`, and the work is on one raised sheet. What is selected opens a panel; nothing is reserved for it while nothing is selected.
 - The current row has a grey fill, with no coloured bar at its side. Orange is for the main action, the current page's icon, and the selected node.
 - Controls are 32px high with 9px corners and no border. A row shows one or two actions; the others are in its "⋯" menu, a native popover (`Menu.tsx`).
 - Icons are [Phosphor](https://phosphoricons.com) regular (MIT), copied into `icons.tsx`. An icon alone needs an `aria-label` and a `title` or a tooltip.

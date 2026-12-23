@@ -127,7 +127,7 @@ export function renderMarkdown(
         ? (LANGUAGE_LABELS[rawLanguage.toLowerCase()] ?? rawLanguage)
         : undefined;
       content.push(
-        <div className="doc-code" key={`code-${index}`}>
+        <div className={language === "sh" || language === "bash" ? "doc-code plain" : "doc-code"} key={`code-${index}`}>
           <CodeBlock
             onCopy={copied}
             code={code.text}

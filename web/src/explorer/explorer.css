@@ -8,15 +8,10 @@
   src: url("@fontsource-variable/manrope/files/manrope-latin-wght-normal.woff2") format("woff2");
 }
 
-/* The explorer is a work surface, so its greys are neutral; the orange is that of the site. */
+/* The sidebar lies on a light grey, so that the sheet with the work stands out. */
 .lx {
   --background: light-dark(#f4f4f4, #0c0c0c);
-  --card: light-dark(#ffffff, #151515);
   --raised: light-dark(#ffffff, #1f1f1f);
-  --foreground: light-dark(#171717, #f2f2f2);
-  --muted-foreground: light-dark(#666666, #a3a3a3);
-  --border: light-dark(#e8e8e8, #262626);
-  --secondary: light-dark(#f1f1f1, #212121);
   --selected: light-dark(#e6e6e6, #242424);
   --control: 32px;
   --control-radius: 9px;

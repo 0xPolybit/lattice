@@ -2,16 +2,16 @@ import { cva, type VariantProps } from "class-variance-authority";
 import type { ComponentProps } from "react";
 import { cn } from "@/lib/utils";
 
-/** shadcn/ui's button, with this project's pill shape. Use `buttonVariants` to style a link. */
+/** shadcn/ui's button, with this project's shape. Use `buttonVariants` to style a link. */
 export const buttonVariants = cva(
-  "press inline-flex cursor-pointer items-center justify-center gap-2 rounded-full border font-semibold whitespace-nowrap no-underline transition-[filter,background-color,scale]",
+  "press inline-flex cursor-pointer items-center justify-center gap-2 rounded-[10px] font-semibold whitespace-nowrap no-underline transition-[filter,background-color,scale]",
   {
     variants: {
       variant: {
-        default: "border-transparent bg-primary text-primary-foreground hover:brightness-105",
-        outline: "border-border bg-card text-foreground hover:bg-secondary",
+        default: "bg-primary text-primary-foreground hover:brightness-105",
+        secondary: "bg-secondary text-foreground hover:brightness-95 dark:hover:brightness-125",
       },
-      size: { default: "h-11 px-5 text-[0.95rem]", sm: "h-9 px-4 text-sm" },
+      size: { default: "h-10 px-4 text-[0.95rem]", sm: "h-8 px-3 text-sm" },
     },
     defaultVariants: { variant: "default", size: "default" },
   },
