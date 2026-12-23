@@ -1,6 +1,6 @@
 //! Locked, append-only writes to a project's per-class JSONL logs.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::fs::{File, OpenOptions};
 use std::io::{BufRead, Read, Seek, SeekFrom, Write};
@@ -11,8 +11,8 @@ use time::OffsetDateTime;
 use super::import::{AppendImportReport, ImportMode, ImportRow};
 use super::validation::UniqueIndex;
 use super::{
-    apply_event, class_log_names, load_project_records, ClassMembers, RecordError, RecordErrorKind,
-    RecordEvent, RecordOperation, Replay, MAX_RECORD_LINE_BYTES,
+    apply_event, class_log_names, load_project_records, resolve_target, ClassMembers, RecordError,
+    RecordErrorKind, RecordEvent, RecordOperation, Replay, TargetResolution, MAX_RECORD_LINE_BYTES,
 };
 use crate::files::link_problem;
 use crate::query::ClassInfo;
@@ -228,6 +228,45 @@ impl<'a> ImportTarget<'a> {
         })
     }
 
+    /// The record that `id` of this class was merged into, when it was.
+    fn merged_into<'b>(&'b self, class: &ClassInfo, id: &'b str) -> Option<&'b str> {
+        self.current.get(&class.name)?.merged_into(id)
+    }
+
+    /// Points each link to a merged record at the record it was merged into.
+    fn redirect_links(
+        &self,
+        schema: &Schema,
+        class: &ClassInfo,
+        events: &mut [RecordEvent],
+        report: &mut AppendImportReport,
+    ) {
+        for event in events {
+            let RecordOperation::Link { relation, to } = &mut event.op else {
+                continue;
+            };
+            let Some(relation) = class.relations.iter().find(|r| r.name == *relation) else {
+                continue;
+            };
+            // Only a link with no live record to mean can mean a merged one.
+            let TargetResolution::Deleted { classes } =
+                resolve_target(schema, &self.current, &relation.target, to)
+            else {
+                continue;
+            };
+            let Some(kept) = classes
+                .iter()
+                .find_map(|class| self.current.get(class)?.merged_into(to))
+            else {
+                continue;
+            };
+            report.redirected.insert(format!(
+                "links to '{to}' now point to '{kept}', which it was merged into"
+            ));
+            *to = kept.to_string();
+        }
+    }
+
     /// Stage every operation of a row, or none and say why.
     fn stage(
         &mut self,
@@ -302,6 +341,9 @@ impl<'a> ImportWriter<'a> {
                 imported_rows: 0,
                 row_errors: Vec::new(),
                 stopped_on_error: false,
+                merged_rows: 0,
+                skipped: Vec::new(),
+                redirected: BTreeSet::new(),
             },
         }
     }
@@ -316,11 +358,23 @@ impl<'a> ImportWriter<'a> {
             return;
         }
         let target = self.target.as_mut().expect("the target was loaded above");
-        let staged = row
-            .result
-            .and_then(|events| target.stage(self.schema, self.class, events));
+        let staged = row.result.and_then(|mut events| {
+            if let Some((id, kept)) = events
+                .first()
+                .and_then(|event| Some((&event.id, target.merged_into(self.class, &event.id)?)))
+            {
+                self.report.skipped.push(format!(
+                    "row {}: skipped '{id}', which was merged into '{kept}'",
+                    row.number
+                ));
+                return Ok(false);
+            }
+            target.redirect_links(self.schema, self.class, &mut events, &mut self.report);
+            target.stage(self.schema, self.class, events).map(|()| true)
+        });
         match staged {
-            Ok(()) => self.report.imported_rows += 1,
+            Ok(true) => self.report.imported_rows += 1,
+            Ok(false) => self.report.merged_rows += 1,
             Err(message) => {
                 self.report.row_errors.push((row.number, message));
                 self.report.stopped_on_error = self.mode == ImportMode::Fail;

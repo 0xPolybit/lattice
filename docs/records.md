@@ -31,6 +31,38 @@ lattice show-record Customer cust-001 --as-of 2026-12-31T00:00:00Z
 
 It shows the attributes, the links, where the values came from, the last change, and the records that link to this one.
 
+## Duplicates
+
+The same customer can end up as two records, say after two imports. `lattice duplicates` lists records that match once case, spacing, and punctuation are ignored:
+
+```sh
+lattice duplicates Customer
+lattice duplicates Customer --by name
+```
+
+```text
+Customer email "ada@example.org": cust-001, cust-007
+To merge two, keeping the first: lattice merge <CLASS> <KEEP_ID> <OTHER_ID>
+```
+
+It compares the class's unique text attributes, or the ones you name with `--by`. A match is only a candidate, and nothing is merged until you say so:
+
+```sh
+lattice merge Customer cust-001 cust-007
+```
+
+Lattice shows what will happen and asks before writing (`--yes` skips the question):
+
+- The first record's values win. It takes the values only the second one has, and lists are combined.
+- Every link to the second record moves to the first.
+- The second record is deleted. Views with `--as-of` an earlier time still show both.
+
+In [`lattice explore`](explorer.md), the **Checks** page lists the duplicates, with a **Merge…** button for each. Choose **Compare** to match another text attribute, such as a name. To merge any two records, open one and choose **More actions**, then **Merge with…**. Both show the changes before you apply them.
+
+Both records must be of the same class. There is no undo command, so commit your data first.
+
+Importing the same file again keeps the merge: [`lattice import`](import.md#merged-records) skips the row of the merged record. If you add that record again with `lattice add record`, it is a record of its own again. `lattice forget` removes the record's history, including the merge, so an import can create it again.
+
 ## Delete and forget
 
 | Command | What happens |

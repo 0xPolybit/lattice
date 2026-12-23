@@ -790,6 +790,7 @@ fn mcp_exposes_only_its_own_tools_and_no_plugin_path() {
             "show_schema",
             "check_schema",
             "query_records",
+            "find_duplicates",
             "export_schema",
             "draft_proposals",
             "run_questions",

@@ -76,6 +76,16 @@ Entries run in order, and each may set `on_error`. The list stops at the first e
 
 Importing a row for an existing id updates that record.
 
+## Merged records
+
+After [`lattice merge`](records.md#duplicates), a file may still hold the old record. Lattice skips that row, so later changes to it are not imported, and points links to it at the kept record:
+
+```text
+warning: customers.csv: row 3: skipped 'cust-007', which was merged into 'cust-001'
+```
+
+Skipped rows do not count as rejected, and the command still succeeds.
+
 ## Large files
 
 An import keeps the records it is writing in memory until it finishes. In one measurement on Windows, a million customer rows (a 56 MB file) took 8 seconds and peaked at about 1.3 GB. Split files that would not fit.

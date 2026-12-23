@@ -70,6 +70,7 @@ export type Change =
   | { op: "remove"; file?: "ontology" | "mappings"; path: string[] }
   | { op: "put_record"; class: string; id: string; attrs: Entry }
   | { op: "delete_record"; class: string; id: string }
+  | { op: "merge"; class: string; keep: string; other: string }
   | { op: "link" | "unlink"; class: string; id: string; relation: string; to: string }
   | { op: "set_question"; number?: number; question: unknown }
   | { op: "remove_question"; number: number }
@@ -146,6 +147,12 @@ export type Checks = {
   errors: string[];
   warnings: string[];
   record_error: string | null;
+};
+
+/** Records of one class that are probably the same thing. */
+export type Duplicates = {
+  total: number;
+  groups: { class: string; attribute: string; value: string; records: Node[] }[];
 };
 
 export type Params = Record<string, string | number | string[] | undefined>;

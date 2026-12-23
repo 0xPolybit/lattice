@@ -5,6 +5,7 @@
 //! timestamp on each event and compares parsed instants for historical reads.
 
 mod check;
+mod duplicates;
 mod import;
 mod index;
 mod members;
@@ -20,6 +21,7 @@ mod view;
 pub(super) const SQLITE_INDEX_FILE: &str = "records-index.sqlite3";
 
 pub(crate) use check::check_data;
+pub(crate) use duplicates::find_duplicates;
 pub(crate) use import::{import_file, ImportMode};
 pub(crate) use index::RecordIndex;
 pub(crate) use members::ClassMembers;
@@ -60,6 +62,9 @@ use time::{Date, OffsetDateTime};
 use crate::files::link_problem;
 use crate::names;
 use crate::schema::Schema;
+
+/// Starts the `source` of a delete that a merge wrote; the id of the kept record follows.
+pub(crate) const MERGE_SOURCE: &str = "merge:";
 
 /// Maximum UTF-8 JSON operation size, excluding an optional LF or CRLF line ending.
 pub const MAX_RECORD_LINE_BYTES: usize = 1024 * 1024;
@@ -603,6 +608,22 @@ impl Replay {
     pub fn live_records(&self) -> impl Iterator<Item = &Record> {
         self.records.values().filter(|record| !record.deleted)
     }
+
+    /// The id that the record `id` was merged into, following later merges of that one.
+    pub(crate) fn merged_into<'a>(&'a self, id: &'a str) -> Option<&'a str> {
+        let mut seen = BTreeSet::new();
+        let mut at = id;
+        // `seen` stops at a loop, which only a hand-edited log can hold.
+        while let Some(next) = self
+            .records
+            .get(at)
+            .filter(|record| record.deleted && seen.insert(at))
+            .and_then(|record| record.source.as_deref()?.strip_prefix(MERGE_SOURCE))
+        {
+            at = next;
+        }
+        (at != id).then_some(at)
+    }
 }
 
 /// Parse a zoned RFC 3339 timestamp and normalize it to an instant.
@@ -1089,7 +1110,10 @@ pub(crate) fn apply_event(
     };
 
     if let RecordOperation::Put { .. } = &event.op {
-        // A delete already cleared every other field.
+        // A delete cleared every other field, except where a merged record went.
+        if record.deleted {
+            record.source = None;
+        }
         record.deleted = false;
     } else if record.deleted {
         // A delete remains effective until a later put re-creates the record.
@@ -1149,7 +1173,9 @@ pub(crate) fn apply_event(
             record.attrs = Members::default();
             record.relations = Members::default();
             record.relation_target_lines = Members::default();
-            record.source = None;
+            record
+                .source
+                .take_if(|source| !source.starts_with(MERGE_SOURCE));
             record.valid_from = None;
             record.valid_to = None;
             record.deleted = true;

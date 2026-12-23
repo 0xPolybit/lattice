@@ -99,6 +99,18 @@ impl ProjectView {
         encode(&records)
     }
 
+    pub(crate) fn find_duplicates(&self, class: &str, by: &[String]) -> Result<String, String> {
+        let project = open()?;
+        let Some(schema) = project.schema() else {
+            return Err(ProjectError::Invalid(project.report().clone()).to_string());
+        };
+        let records = crate::records::load_project_records(Path::new(PROJECT_DIR), schema, None)
+            .map_err(|error| error.to_string())?;
+        encode(&crate::records::find_duplicates(
+            schema, &records, class, by,
+        )?)
+    }
+
     pub(crate) fn export_schema(&self, format: Format) -> Result<String, String> {
         open()?.export(format).map_err(|error| error.to_string())
     }
