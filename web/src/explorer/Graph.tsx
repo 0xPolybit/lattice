@@ -176,8 +176,8 @@ export default function Graph({
               tabIndex={0}
               transform={`translate(${point.x} ${point.y})`}
             >
-              <rect fill={colorOf(node.class)} height="18" width="18" x="-9" y="-9" />
-              {chosen ? <rect className="ring" height="28" width="28" x="-14" y="-14" /> : null}
+              <rect rx="5" fill={colorOf(node.class)} height="18" width="18" x="-9" y="-9" />
+              {chosen ? <rect rx="9" className="ring" height="28" width="28" x="-14" y="-14" /> : null}
               {labels || chosen || near.has(index) ? <text y="27">{node.label}</text> : null}
             </g>
           );

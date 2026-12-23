@@ -58,7 +58,7 @@ export function OntologyPage({
     <div className="explorer">
       <aside aria-label="Classes and enums" className="pane classes">
         {edit && design ? (
-          <div className="actions">
+          <details className="project-tools"><summary>Project settings</summary><div className="actions">
             <button onClick={() => edit(forms.editProject(design))} type="button">
               Project
             </button>
@@ -68,7 +68,7 @@ export function OntologyPage({
             <button onClick={() => edit(forms.editMappings(design))} type="button">
               Mappings
             </button>
-          </div>
+          </div></details>
         ) : null}
         <h3>Classes</h3>
         <ul>
@@ -99,11 +99,11 @@ export function OntologyPage({
           {project.enums.map((item) => (
             <li key={item.name}>
               <SelectForChat ask reference={{ kind: "enum", name: item.name }} />
-              <strong>{item.name}</strong>
+              <details className="enum-details" open={selection?.enabled}><summary>{item.name} <span className="count">{item.values.length}</span></summary>
               {selection?.enabled ? <ul>{item.values.map((value) => <li key={value}>
                 <SelectForChat reference={{ kind: "enum_value", name: item.name, value }} /> {value}
               </li>)}</ul> : null}
-              <p className="muted">{item.values.join(", ")}</p>
+              {!selection?.enabled && <p className="muted">{item.values.join(", ")}</p>}
               {edit && design?.ontology.enums?.[item.name] ? (
                 <div className="actions">
                   <button onClick={() => edit(forms.editEnum(design, item.name))} type="button">
@@ -120,6 +120,7 @@ export function OntologyPage({
                   </button>
                 </div>
               ) : null}
+              </details>
             </li>
           ))}
         </ul>
@@ -134,7 +135,8 @@ export function OntologyPage({
           colorOf={colorOf}
           edges={edges}
           nodes={nodes}
-          onSelect={(node) => setName(node.class)}
+          onSelect={(node) => selection?.enabled ? selection.toggle({ kind: "class", name: node.class }) : setName(node.class)}
+          isSelected={selection?.enabled ? (node) => selection.contains({ kind: "class", name: node.class }) : undefined}
           selected={info ? keyOf({ class: info.name, id: info.name }) : null}
         />
       </section>
@@ -153,6 +155,20 @@ function missing(from: unknown[], other: unknown[]): string[] {
   return ids(from).filter((id) => !present.has(id));
 }
 
+export function QuestionsHeading({ project }: { project: Project }) {
+  const edit = useEdit();
+  return (
+    <>
+      <h1>Competency questions</h1>
+      {edit ? (
+        <button className="primary" onClick={() => edit(forms.questionForm(project))} type="button">
+          Add question
+        </button>
+      ) : null}
+    </>
+  );
+}
+
 export function QuestionsPage({
   api,
   project,
@@ -169,21 +185,14 @@ export function QuestionsPage({
   retry: () => void;
 }) {
   const edit = useEdit();
+  const [failedOnly, setFailedOnly] = useState(false);
   const written = design?.questions?.questions ?? [];
   const { data, error } = useData<Questions>(api, "questions", version);
   if (error) return <Failure message={error} retry={retry} />;
   if (!data) return <p className="page muted">Running the questions…</p>;
   const failed = data.questions.filter((item) => !item.passed).length;
   return (
-    <div className="page">
-      <h2>Competency questions</h2>
-      {edit ? (
-        <div className="actions">
-          <button onClick={() => edit(forms.questionForm(project))} type="button">
-            Add question
-          </button>
-        </div>
-      ) : null}
+    <div className="page report-page">
       {data.questions.length === 0 ? (
         <p>
           This project has no questions yet. Save them with their expected rows in{" "}
@@ -194,12 +203,16 @@ export function QuestionsPage({
           shows.
         </p>
       ) : (
-        <p className={failed ? "fail" : "pass"}>
+        <div className="report-status">
+          <p className={failed ? "fail" : "pass"}>
           {failed ? `${failed} of ${data.questions.length} failed` : `All ${data.questions.length} passed`}
-        </p>
+          </p>
+          {failed > 0 && <label className="check"><input type="checkbox" checked={failedOnly}
+            onChange={(event) => setFailedOnly(event.target.checked)} />Failed only</label>}
+        </div>
       )}
-      <ul className="cards">
-        {data.questions.map((item) => (
+      <ul className="cards question-list">
+        {data.questions.filter((item) => !failedOnly || !failed || !item.passed).map((item) => (
           <li key={item.number}>
             <SelectForChat ask reference={{ kind: "question", number: item.number, text: item.question }} />
             <details open={!item.passed}>
@@ -294,8 +307,9 @@ export function ChecksPage({
       );
     });
   return (
-    <div className="page">
-      <h2>Checks</h2>
+    <div className="page report-page">
+      <div className="report-title"><h2>Checks</h2><button type="button" onClick={retry}>Run again</button></div>
+      <section className="check-group">
       <h3>Ontology</h3>
       <p>{data.summary}</p>
       <ul className="cards">
@@ -307,7 +321,9 @@ export function ChecksPage({
           </li>
         ))}
       </ul>
-      <h3>Records</h3>
+      </section>
+      <section className="check-group">
+      <h3>Records { !data.record_error && <span className="count">{data.errors.length} errors · {data.warnings.length} warnings</span>}</h3>
       {data.record_error ? <p className="banner">{data.record_error}</p> : null}
       {!data.record_error && data.errors.length + data.warnings.length === 0 ? (
         <p className="pass">No problems found in the records.</p>
@@ -326,6 +342,7 @@ export function ChecksPage({
           </li>
         ))}
       </ul>
+      </section>
     </div>
   );
 }

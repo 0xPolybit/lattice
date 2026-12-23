@@ -188,16 +188,16 @@ export default function Explorer({
     <div className="explorer">
       <aside aria-label="Classes and relations" className="pane classes">
         {/* Beside the graph it is always open; on a narrow screen it starts closed, under the graph. */}
-        <details open={wide}>
+        <details className="graph-filters" open={wide}>
           <summary>Classes and relations</summary>
         <input
           aria-label="Filter classes and relations"
           onChange={(event) => setFilter(event.target.value)}
-          placeholder="Filter classes"
+          placeholder="Filter by name"
           type="search"
           value={filter}
         />
-        <h3>Classes</h3>
+        <h3>Classes {hidden.length > 0 && <button className="text-button" type="button" onClick={() => setHidden([])}>Show all</button>}</h3>
         <ul>
           {project.classes
             .filter((item) => matching(item.name))
@@ -280,7 +280,7 @@ export default function Explorer({
               </select>
             </label>
           ) : null}
-          <span aria-live="polite" className="muted">
+          <span aria-live="polite" className="view-total muted">
             {view === "graph"
               ? `${visible.nodes.length} of ${graph.total} records · ${visible.edges.length} of ${project.links} links`
               : `${table.total} records`}

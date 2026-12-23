@@ -26,10 +26,11 @@ export function SelectForChat({ reference, ask = false }: { reference: Reference
   return ask ? <button type="button" aria-label={`Ask about ${label}`} onClick={() => selection.open([reference])}>Ask</button> : null;
 }
 
-export function SelectionProvider({ api, editor, defaults, applied, version, children }: {
+export function SelectionProvider({ api, editor, defaults, applied, version, heading, children }: {
   api: Api;
   editor?: Editor;
   defaults: ChatDefaults;
+  heading: ReactNode;
   applied: () => void;
   version: number;
   children: ReactNode;
@@ -95,8 +96,9 @@ export function SelectionProvider({ api, editor, defaults, applied, version, chi
 
   return (
     <Context.Provider value={value}>
-      {editor ? (
-        <div className="selection-tools" aria-label="Ask about project items">
+      {heading || editor ? <header className="workspace-head">
+        {heading}
+        {editor ? <div className="selection-tools" aria-label="Ask about project items">
           <button type="button" aria-pressed={enabled} onClick={() => { setEnabled(!enabled); setSelected([]); }}>
             {enabled ? "Exit selection" : "Select items"}
           </button>
@@ -109,8 +111,8 @@ export function SelectionProvider({ api, editor, defaults, applied, version, chi
             <button type="button" disabled={pending || !selected.length || Boolean(historical)}
               onClick={() => void open(selected, "Suggest a change for me to review: ")}>Suggest change</button>
           </> : null}
-        </div>
-      ) : null}
+        </div> : null}
+      </header> : null}
       {error && !popup ? <p role="alert">{error}</p> : null}
       {children}
       {popup && editor ? (

@@ -389,11 +389,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* The selected row of the table. */
-.lx tr[aria-selected="true"] > :first-child {
-  box-shadow: inset 3px 0 0 var(--primary);
-}
-
 .lx .status {
   padding: 6px 12px;
   border-bottom: 1px solid var(--border);
@@ -502,7 +497,7 @@
 }
 
 @media (min-width: 1001px) {
-  .lx .classes summary {
+  .lx .graph-filters > summary {
     display: none;
   }
 }
@@ -617,15 +612,493 @@
   border-radius: 14px;
 }
 
-.lx .rail button[aria-current]::before {
-  display: inline-block;
+/* Shared navigation and project views */
+.lx .rail {
+  gap: 20px;
+  padding: 20px 12px;
+  overflow: auto;
+}
+
+.lx .brand {
+  padding-inline: 10px;
+  letter-spacing: -0.04em;
+  font-weight: 750;
+}
+
+.lx .project-name {
+  border: 0;
+  border-radius: 10px;
+  background: var(--secondary);
+  font-weight: 650;
+  padding: 10px 12px;
+}
+
+.lx .rail button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  font-weight: 600;
+}
+
+.lx .rail ul {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.lx .rail .refresh {
+  justify-content: center;
+}
+
+.lx .rail > .muted {
+  font-size: 12px;
+  padding-inline: 8px;
+}
+
+.lx .workspace-head,
+.lx .report-title,
+.lx .report-status,
+.lx .check-group h3,
+.lx .pane h3 {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.lx .workspace-head {
+  padding: 12px 20px;
+  min-height: 62px;
+  border-bottom: 1px solid var(--border);
+  background: var(--card);
+}
+
+.lx .workspace-head h1 {
+  margin: 0;
+  font-size: 16px;
+  letter-spacing: -0.02em;
+}
+
+.lx .workspace-head .status,
+.lx .workspace-head > .muted {
+  border: 0;
+  padding: 0;
+  font-size: 13px;
+}
+
+.lx .status.muted::before {
+  content: "✓";
+  margin-right: 6px;
+  color: var(--pass);
+  font-weight: 750;
+}
+
+.lx .workspace-head .selection-tools {
+  padding: 0;
+  margin-left: auto;
+  border: 0;
+}
+
+.lx .workspace-head button[aria-pressed="true"] {
+  color: var(--link);
+  background: var(--secondary);
+}
+
+.lx .pane {
+  padding: 18px 14px;
+}
+
+.lx .classes input[type="search"] {
+  width: 100%;
+  min-width: 0;
+  padding: 8px 12px;
+  font-size: 13px;
+}
+
+.lx .pane h3 {
+  margin: 22px 4px 10px;
+  justify-content: space-between;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.lx .pane .count {
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.lx .class-row,
+.lx .row-button {
+  min-height: 38px;
+  padding-inline: 10px;
+}
+
+.lx .swatch {
+  border-radius: 3px;
+}
+
+.lx label.class-row {
+  cursor: pointer;
+}
+
+.lx input[type="checkbox"] {
+  accent-color: var(--foreground);
+  width: 15px;
+  height: 15px;
+  flex: none;
+}
+
+.lx .classes > ul > li:has(.row-button) {
+  display: flex;
+  align-items: center;
+}
+
+.lx .classes > ul > li > .row-button {
+  min-width: 0;
+}
+
+.lx .classes > button {
+  margin-top: 8px;
+  width: 100%;
+  font-weight: 600;
+}
+
+.lx .classes > button::before {
+  content: "+";
+  margin-right: 6px;
+}
+
+.lx .project-tools,
+.lx .enum-details {
+  padding: 8px 4px;
+}
+
+.lx .enum-details summary {
+  padding-block: 4px;
+  overflow-wrap: anywhere;
+}
+
+.lx .enum-details .count {
+  margin-left: 6px;
+}
+
+.lx .classes > ul > li:has(.enum-details) {
+  display: flow-root;
+  border-bottom: 1px solid var(--border);
+}
+
+.lx .classes > ul > li:has(.enum-details) > :is(button, input) {
+  float: right;
+  margin: 8px 0 4px 6px;
+}
+
+.lx .toolbar {
+  padding: 12px 16px;
+  gap: 10px;
+  background: var(--card);
+}
+
+.lx .toolbar .switch {
+  background: var(--secondary);
+  border-color: transparent;
+  padding: 3px;
+}
+
+.lx .switch button {
+  font-size: 13px;
+  font-weight: 600;
+  background: transparent;
+  color: var(--muted-foreground);
+}
+
+.lx .switch button[aria-pressed="true"] {
+  background: var(--card);
+  color: var(--foreground);
+}
+
+.lx .toolbar .view-total {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.lx .graph {
+  background-image: radial-gradient(color-mix(in srgb, var(--foreground) 13%, transparent) 0.8px, transparent 1px);
+  background-size: 20px 20px;
+}
+
+.lx .graph-tools {
+  align-items: center;
+  bottom: 16px;
+  left: 16px;
+}
+
+.lx .graph-tools button {
+  min-width: 34px;
+  min-height: 34px;
+  font-weight: 650;
+}
+
+.lx .graph-tools .hint {
+  background: var(--background);
+}
+
+.lx .details {
+  padding: 20px;
+}
+
+.lx .details-head {
+  gap: 8px;
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--border);
+}
+
+.lx .details-head > button {
+  justify-self: start;
+}
+
+.lx .details h2 {
+  font-size: 22px;
+  letter-spacing: -0.035em;
+}
+
+.lx .details dl > div {
+  padding: 12px 4px;
+}
+
+.lx .details dt {
+  font-weight: 650;
+  margin-bottom: 4px;
+}
+
+.lx .pane .actions button,
+.lx .details-head button:not(.text-button),
+.lx .cards .actions button {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.lx .details > .empty {
+  text-align: center;
+  margin: 32px auto;
+  max-width: 24ch;
+}
+
+.lx .table-wrap {
+  padding: 16px;
+}
+
+.lx .table-wrap table {
+  margin-top: 16px;
+}
+
+.lx .table-wrap thead th {
+  top: -16px;
+  font-size: 13px;
+  background: var(--secondary);
+}
+
+.lx .table-wrap :is(th, td) {
+  padding: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.lx .pager {
+  justify-content: space-between;
+  font-size: 13px;
+}
+
+.lx .report-page {
+  width: min(100%, 950px);
+  margin-inline: auto;
+  padding: clamp(16px, 4vw, 48px);
+}
+
+.lx .report-title,
+.lx .report-status,
+.lx .check-group h3 {
+  justify-content: space-between;
+}
+
+.lx .report-title h2 {
+  font-size: clamp(22px, 3vw, 30px);
+  letter-spacing: -0.04em;
+}
+
+.lx .report-status {
+  margin: 12px 0 24px;
+  font-weight: 600;
+}
+
+.lx .report-page .cards > li {
+  padding: 16px 20px;
+  border-radius: var(--radius);
+}
+
+.lx .question-list > li {
+  display: flex;
+  flex-direction: row-reverse;
+  align-items: start;
+  gap: 12px;
+}
+
+.lx .question-list details {
+  flex: 1;
+  min-width: 0;
+}
+
+.lx .question-list summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 34px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.lx .question-list summary::before {
+  content: "";
   width: 6px;
   height: 6px;
-  margin-right: 8px;
-  border-radius: 50%;
-  background: var(--primary);
-  content: "";
-  vertical-align: middle;
+  flex: none;
+  border: solid var(--muted-foreground);
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(-45deg);
+}
+
+.lx .question-list details[open] summary::before {
+  transform: rotate(45deg);
+}
+
+.lx .question-list .actions {
+  margin-top: 16px;
+}
+
+.lx .badge {
+  margin: 0 4px 0 0;
+  padding: 3px 9px;
+  font-size: 12px;
+  font-weight: 650;
+  border: none;
+  background: color-mix(in srgb, currentColor 9%, transparent);
+}
+
+.lx .compare {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 255px), 1fr));
+}
+
+.lx .compare pre {
+  padding: 14px;
+  border-radius: 12px;
+  background: #171412;
+  color: #f7f4f2;
+}
+
+.lx .check-group {
+  margin-top: 20px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 20px;
+  overflow-wrap: anywhere;
+}
+
+.lx .check-group h3 {
+  font-size: 17px;
+  color: var(--foreground);
+  margin: 0 0 14px;
+}
+
+.lx .check-group .count {
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.lx .check-group .cards > li {
+  border: 0;
+  border-top: 1px solid var(--border);
+  border-radius: 0;
+  padding: 14px 0 0;
+}
+
+@media (min-width: 1001px) {
+  .lx .explorer {
+    grid-template-columns: clamp(190px, 17vw, 248px) minmax(0, 1fr) clamp(264px, 23vw, 340px);
+  }
+}
+
+@media (max-width: 1000px) {
+  .lx .rail {
+    gap: 8px;
+    padding: 10px 12px;
+  }
+
+  .lx .rail ul {
+    order: 1;
+    flex-direction: row;
+    width: 100%;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+  }
+
+  .lx .rail ul button {
+    justify-content: center;
+    min-height: 44px;
+  }
+
+  .lx .rail .refresh {
+    margin-left: auto;
+  }
+
+  .lx .project-name {
+    max-width: 35%;
+    padding: 6px 10px;
+  }
+
+  .lx .workspace-head {
+    padding: 10px 12px;
+  }
+
+  .lx .workspace-head .status {
+    order: 2;
+    width: 100%;
+  }
+
+  .lx .classes summary {
+    margin-bottom: 10px;
+  }
+}
+
+@media (max-width: 620px) {
+  .lx .rail ul li {
+    flex: 1;
+  }
+
+  .lx .rail ul button {
+    flex-direction: column;
+    font-size: 12px;
+    gap: 4px;
+    padding: 6px 4px;
+    border-radius: 12px;
+  }
+
+  .lx .rail .brand {
+    padding: 0;
+  }
+
+  .lx .report-page .cards > li {
+    padding: 12px;
+  }
+
+  .lx .question-list summary {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .lx .toolbar .field {
+    min-width: 0;
+  }
 }
 
 /* Editing: a dialog with a form, then the changed lines. */

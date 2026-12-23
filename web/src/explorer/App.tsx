@@ -7,11 +7,25 @@ import { SelectionProvider } from "./SelectionChat";
 import { Failure } from "./Details";
 import { EditProvider } from "./Edit";
 import Explorer from "./Explorer";
-import { ChecksPage, OntologyPage, QuestionsPage } from "./Pages";
+import { ChecksPage, OntologyPage, QuestionsHeading, QuestionsPage } from "./Pages";
 import Status from "./Status";
 import Suggestions from "./Suggestions";
 
 const PAGES = ["Explorer", "Ontology", "Questions", "Checks", "Chat"] as const;
+
+const paths = {
+  Explorer: "M10 4a6 6 0 1 0 0 12 6 6 0 1 0 0-12m5 11 6 6",
+  Ontology: "M9 3h6v5H9zM3 16h6v5H3zM15 16h6v5h-6zM12 8v4M6 16v-4h12v4",
+  Questions: "M4 4h16v13H9l-5 4zM10 9a2 2 0 1 1 3 1.7q-1 .5-1 1.3M12 14h.01",
+  Checks: "M21 12a9 9 0 1 1-9-9 9 9 0 0 1 9 9M8 12l3 3 5-6",
+  Chat: "M21 11a9 8 0 0 1-9 8 10 10 0 0 1-4-.8L3 20l1.5-4A8 8 0 0 1 3 11a9 8 0 0 1 18 0M8 10h8M8 13h5",
+  Refresh: "M20 10a8 8 0 1 0-1 7M20 4v6h-6",
+};
+
+function PageIcon({ name }: { name: keyof typeof paths }) {
+  return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+    strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.7" aria-hidden="true"><path d={paths[name]} /></svg>;
+}
 
 // Chosen to stay apart under common colour blindness. Every mark also has a text label.
 const PALETTE = ["#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4", "#008300", "#4a3aa7", "#e34948"];
@@ -98,13 +112,13 @@ export default function App({
             {PAGES.filter((name) => editable || name !== "Chat").map((name) => (
               <li key={name}>
                 <button aria-current={page === name ? "page" : undefined} onClick={() => setPage(name)} type="button">
-                  {name}
+                  <PageIcon name={name} />{name}
                 </button>
               </li>
             ))}
           </ul>
           <button className="refresh" onClick={retry} type="button">
-            Refresh
+            <PageIcon name="Refresh" />Refresh
           </button>
           <p className="muted">
             {editable ? "Each change is shown before it is saved." : "Read-only. Change the files to change the data."}
@@ -121,8 +135,10 @@ export default function App({
             </p>
           ) : null}
           {editable && design ? <Suggestions api={api} applied={retry} editor={editor} version={version} /> : null}
-          {page === "Explorer" ? <Status api={api} go={setPage} version={version} /> : null}
           <SelectionProvider api={api} editor={editable && page !== "Chat" && page !== "Checks" ? editor : undefined}
+            heading={page === "Questions" ? <QuestionsHeading project={project} /> : page === "Explorer" || page === "Ontology" ? <><h1>{page}</h1>
+              {page === "Explorer" ? <Status api={api} go={setPage} version={version} /> :
+                <span className="muted">{project.classes.length} {project.classes.length === 1 ? "class" : "classes"} · {project.enums.length} {project.enums.length === 1 ? "enum" : "enums"}</span>}</> : null}
             defaults={chatDefaults} applied={retry} version={version}>
           {editable ? <ChatPage api={api} editor={editor} active={page === "Chat"} onSettings={setChatDefaults} /> : null}
           {page === "Explorer" ? (
