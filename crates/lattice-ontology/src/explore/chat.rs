@@ -29,16 +29,23 @@ pub(super) enum Agent {
     Claude,
     Codex,
     OpenCode,
+    Antigravity,
 }
 
 impl Agent {
-    const ALL: [Agent; 3] = [Agent::Claude, Agent::Codex, Agent::OpenCode];
+    const ALL: [Agent; 4] = [
+        Agent::Claude,
+        Agent::Codex,
+        Agent::OpenCode,
+        Agent::Antigravity,
+    ];
 
     fn program(self) -> &'static str {
         match self {
             Agent::Claude => "claude",
             Agent::Codex => "codex",
             Agent::OpenCode => "opencode",
+            Agent::Antigravity => "agy",
         }
     }
 
@@ -47,6 +54,7 @@ impl Agent {
             Agent::Claude => "Claude Code",
             Agent::Codex => "Codex",
             Agent::OpenCode => "OpenCode",
+            Agent::Antigravity => "Antigravity",
         }
     }
 
@@ -61,6 +69,7 @@ impl Agent {
                 "It runs in a read-only sandbox: it cannot change files, but it can read files on \
                  this computer. Your Codex settings file is not used."
             }
+            Agent::Antigravity => "File access, shell commands, and browser tools are blocked. Your Antigravity account and user configuration still apply.",
             Agent::OpenCode => {
                 "Every tool except those of Lattice is denied. Your other OpenCode settings apply."
             }
@@ -72,6 +81,7 @@ impl Agent {
             Self::Claude => &["low", "medium", "high", "xhigh", "max"],
             Self::Codex => &["minimal", "low", "medium", "high", "xhigh"],
             Self::OpenCode => &[],
+            Self::Antigravity => &["low", "medium", "high", "xhigh", "max"],
         }
     }
 
@@ -123,6 +133,35 @@ impl Agent {
                     command.arg("-c").arg(setting);
                 }
             }
+            Agent::Antigravity => {
+                let config = folder.join(".agents");
+                std::fs::create_dir_all(&config)?;
+                let servers = json!({"mcpServers": {"lattice": {
+                    "command": lattice,
+                    "args": mcp_args
+                }}});
+                std::fs::write(config.join("mcp_config.json"), servers.to_string())?;
+                let settings = json!({"permissions": {
+                    "allow": ["mcp(lattice/*)"],
+                    "deny": ["read_file(*)", "write_file(*)", "command(*)", "unsandboxed(*)",
+                        "read_url(*)", "execute_url(*)"]
+                }, "toolPermission": "request-review"});
+                command
+                    .args([
+                        "--input-format",
+                        "stream-json",
+                        "--output-format",
+                        "stream-json",
+                        "--mode",
+                        "default",
+                        "--disable-slash-commands",
+                        "--settings",
+                    ])
+                    .arg(settings.to_string());
+                if let Some(session) = session {
+                    command.args(["--conversation", session]);
+                }
+            }
             Agent::OpenCode => {
                 command.args(["run", "--standalone", "--format", "json"]);
                 if let Some(session) = session {
@@ -144,7 +183,7 @@ impl Agent {
         }
         if let Some(effort) = &settings.effort {
             match self {
-                Self::Claude => {
+                Self::Claude | Self::Antigravity => {
                     command.args(["--effort", effort]);
                 }
                 Self::Codex => {
@@ -225,6 +264,30 @@ fn read_line(agent: Agent, line: &str) -> (Vec<Entry>, Option<String>) {
                 _ => {}
             }
             &event["thread_id"]
+        }
+        Agent::Antigravity => {
+            if event["event"] == "result" {
+                let result = &event["result"];
+                if result["status"] == "SUCCESS" {
+                    entries.push(entry("text", text(&result["response"])));
+                } else {
+                    entries.push(entry(
+                        "error",
+                        result["error"]
+                            .as_str()
+                            .unwrap_or("Antigravity did not complete the turn"),
+                    ));
+                }
+                &result["conversation_id"]
+            } else {
+                let step = &event["step_update"];
+                if step["step_type"] == "tool" && step["state"] == "DONE" {
+                    if let Some(name) = step["tool_name"].as_str() {
+                        entries.push(tool(name));
+                    }
+                }
+                &Value::Null
+            }
         }
         Agent::OpenCode => {
             match kind {
@@ -686,7 +749,15 @@ impl Chat {
         let mut stderr = child.stderr.take().expect("stderr was piped");
         std::thread::spawn(move || {
             // An agent that ends early says why on its standard error.
-            let _ = stdin.write_all(prompt.as_bytes());
+            if agent == Agent::Antigravity {
+                let _ = writeln!(
+                    stdin,
+                    "{}",
+                    json!({"event": "user", "message": {"content": prompt}})
+                );
+            } else {
+                let _ = stdin.write_all(prompt.as_bytes());
+            }
         });
         let errors = std::thread::spawn(move || {
             let mut text = Vec::new();
@@ -794,6 +865,14 @@ mod tests {
             [entry("text", "Three.")]
         );
 
+        let agy = r#"{"event":"result","result":{"conversation_id":"agy-session","response":"Five orders.","status":"SUCCESS"}}"#;
+        assert_eq!(
+            read_line(Agent::Antigravity, agy),
+            (
+                vec![entry("text", "Five orders.")],
+                Some("agy-session".into())
+            )
+        );
         assert_eq!(read_line(Agent::Claude, "not JSON"), (vec![], None));
     }
 }

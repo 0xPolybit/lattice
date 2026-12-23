@@ -26,10 +26,11 @@ export function SelectForChat({ reference, ask = false }: { reference: Reference
   return ask ? <button type="button" aria-label={`Ask about ${label}`} onClick={() => selection.open([reference])}>Ask</button> : null;
 }
 
-export function SelectionProvider({ api, editor, defaults, applied, version, heading, children }: {
+export function SelectionProvider({ api, editor, defaults, enabledProviders, applied, version, heading, children }: {
   api: Api;
   editor?: Editor;
   defaults: ChatDefaults;
+  enabledProviders: string[];
   heading: ReactNode;
   applied: () => void;
   version: number;
@@ -123,7 +124,7 @@ export function SelectionProvider({ api, editor, defaults, applied, version, hea
           {error ? <p role="alert">{error}</p> : null}
           <Suggestions api={api} editor={editor} applied={applied} version={version} />
           <ChatPage key={popup.id} api={api} editor={editor} active session={popup.id} scope={popup.scope}
-            onClose={() => void close()} initial={popup.initial} prompt={popup.prompt} onRunning={setRunning} />
+            onClose={() => void close()} initial={popup.initial} enabled={enabledProviders} prompt={popup.prompt} onRunning={setRunning} />
         </dialog>
       ) : null}
     </Context.Provider>

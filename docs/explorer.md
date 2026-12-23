@@ -46,9 +46,17 @@ For example, to add a delivery note to orders, open **Ontology**, choose `Order`
 - Imported classes are changed in the project they come from. After changing imports, run `lattice lock`.
 - Past dates are read-only, and `lattice forget` stays a command.
 
+## Settings
+
+Open **Settings** in the main sidebar. Use **Appearance** to follow your system theme or choose light or dark. Use **Project** to edit ontology metadata, imports, and mappings. These edits still show a preview before you apply them.
+
+Under **Providers**, Lattice checks for Claude Code (`claude`), Codex (`codex`), Antigravity (`agy`), and OpenCode (`opencode`) on the computer running Explorer. Install the CLI and sign in there, then choose **Rescan providers** and connect the ones you want to use. A connection means the CLI is available in Explorer. The first chat message still asks for consent to share project data with the provider.
+
+Under **Chat**, pick a default connected provider, model, and effort where supported. These defaults apply to new chats, and you can override them in the composer. Preferences are stored by the browser for the Explorer address. If you want to reuse them on a later launch, use the same browser and a fixed port, for example `lattice explore --port 7331`.
+
 ## Chat with your assistant
 
-The **Chat** page talks to Claude Code, Codex, or OpenCode, whichever is installed and signed in on your computer. Lattice stores no keys. Before your first message to an agent, you agree that it may send your project, including records, to its provider.
+The **Chat** page talks to Claude Code, Codex, Antigravity, or OpenCode, whichever is installed and signed in on your computer. Lattice stores no keys. Before your first message to an agent, you agree that it may send your project, including records, to its provider.
 
 The agent reads the project through the [Lattice tools](mcp.md#tools). It cannot apply a change: it makes a **suggestion**, which appears at the top of the page for you to review, apply, or discard. An assistant connected [from your terminal](mcp.md) adds suggestions the same way.
 
@@ -58,7 +66,7 @@ The agent reads the project through the [Lattice tools](mcp.md#tools). It cannot
 | Codex | The Lattice tools, in a read-only sandbox. It can read other files on your computer |
 | OpenCode | The Lattice tools; every other tool is denied |
 
-Choose the agent name beside the send arrow to open **Agent settings**. Use **Model** to enter a model ID supported by the chosen agent, or leave it blank for the agent default. Claude Code and Codex offer **Effort**. OpenCode takes a provider-specific variant as part of the model ID, such as `provider/model#variant`. Start a new chat before changing these settings.
+Choose the agent name beside the send arrow to open **Agent settings**. Use **Model** to enter a model ID supported by the chosen agent, or leave it blank for the agent default. Claude Code, Codex, and Antigravity offer **Effort**. OpenCode takes a provider-specific variant as part of the model ID, such as `provider/model#variant`. Start a new chat before changing these settings.
 
 Type **@** or choose the **@** button to attach a class, attribute, relation, enum, enum value, record, or saved question. For example, select `Customer / cust-ada` to ask about that person's record. Use `document:` to search filenames in the ingested document index. Chat sends the first 4,000 characters of each selected document. Document search supports ingest indexes up to 16 MiB. These references supply context, and the agent's Lattice tools can still read the wider project. Type **/** or choose the lightning bolt to fill a draft for a common task such as comparing records.
 

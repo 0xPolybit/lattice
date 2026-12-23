@@ -57,19 +57,6 @@ export function OntologyPage({
   return (
     <div className="explorer">
       <aside aria-label="Classes and enums" className="pane classes">
-        {edit && design ? (
-          <details className="project-tools"><summary>Project settings</summary><div className="actions">
-            <button onClick={() => edit(forms.editProject(design))} type="button">
-              Project
-            </button>
-            <button onClick={() => edit(forms.editImports(design))} type="button">
-              Imports
-            </button>
-            <button onClick={() => edit(forms.editMappings(design))} type="button">
-              Mappings
-            </button>
-          </div></details>
-        ) : null}
         <h3>Classes</h3>
         <ul>
           {project.classes.map((item) => (

@@ -43,7 +43,7 @@ function Working({ tool }: { tool?: string }) {
 
 export type ChatDefaults = { agent: string; model: string; effort: string };
 
-export default function ChatPage({ api, editor, active, session, scope = [], initial, prompt = "", onClose, onSettings, onRunning }: {
+export default function ChatPage({ api, editor, active, session, scope = [], initial, prompt = "", onClose, onSettings, onRunning, enabled, onProviders }: {
   api: Api;
   editor: Editor;
   active: boolean;
@@ -54,6 +54,8 @@ export default function ChatPage({ api, editor, active, session, scope = [], ini
   onClose?: () => void;
   onSettings?: (settings: ChatDefaults) => void;
   onRunning?: (running: boolean) => void;
+  enabled: string[];
+  onProviders?: () => void;
 }) {
   const [agents, setAgents] = useState<Agent[] | null>(null);
   const [choice, setChoice] = useState(initial?.agent ?? "");
@@ -109,10 +111,21 @@ export default function ChatPage({ api, editor, active, session, scope = [], ini
     if (follow.current && log.current) log.current.scrollTop = log.current.scrollHeight;
   }, [chat.entries.length]);
 
-  const agent = agents?.find((item) => item.id === (chat.entries.length ? chat.agent : choice || chat.agent)) ?? agents?.[0];
+  useEffect(() => {
+    setChoice(initial?.agent ?? "");
+    setModel(initial?.model ?? "");
+    setEffort(initial?.effort ?? "");
+    setAgreed(false);
+  }, [initial]);
+
+  const connected = agents?.filter((item) => enabled.includes(item.id));
+  const agent = chat.entries.length
+    ? agents?.find((item) => item.id === chat.agent)
+    : connected?.find((item) => item.id === choice) ?? connected?.[0];
+  const disconnected = agent !== undefined && !enabled.includes(agent.id);
   const agentId = agent?.id ?? "";
-  const currentModel = chat.entries.length ? chat.settings?.model ?? "" : model;
-  const currentEffort = chat.entries.length ? chat.settings?.effort ?? "" : effort;
+  const currentModel = chat.entries.length ? chat.settings?.model ?? "" : choice === agentId ? model : "";
+  const currentEffort = chat.entries.length ? chat.settings?.effort ?? "" : choice === agentId ? effort : "";
   useEffect(() => {
     onSettings?.({ agent: agentId, model: currentModel, effort: currentEffort });
   }, [agentId, currentModel, currentEffort, onSettings]);
@@ -161,7 +174,7 @@ export default function ChatPage({ api, editor, active, session, scope = [], ini
 
   const send = (event?: FormEvent) => {
     event?.preventDefault();
-    if (!agent || reading || sending || chat.running || !message.trim() || (mustAgree && !agreed)) return;
+    if (!agent || disconnected || reading || sending || chat.running || !message.trim() || (mustAgree && !agreed)) return;
     setSending(true);
     follow.current = true;
     setShowLatest(false);
@@ -169,7 +182,7 @@ export default function ChatPage({ api, editor, active, session, scope = [], ini
       agent: agent.id,
       message,
       consent: mustAgree && agreed,
-      settings: chat.entries.length ? chat.settings : { model: model.trim() || null, effort: effort || null },
+      settings: chat.entries.length ? chat.settings : { model: currentModel.trim() || null, effort: currentEffort || null },
       references,
       attachments: attachments.map(({ name, text }) => ({ name, text })),
     })
@@ -224,9 +237,11 @@ export default function ChatPage({ api, editor, active, session, scope = [], ini
       <div className="page">{closeButton}
         <h1>{session ? "Ask about selection" : "Chat"}</h1>
         <p>
-          No agent was found. Install Claude Code, Codex, or OpenCode, sign in to it, and start{" "}
-          <code>lattice explore</code> again. Any other agent can connect with <code>lattice mcp</code>.
+          {chat.entries.length ? "The provider for this conversation is no longer available." :
+            "Connect an installed provider in Settings to start a chat."}
         </p>
+        {onProviders && <button type="button" onClick={onProviders}>Open Settings</button>}
+        {chat.entries.length > 0 && <button type="button" onClick={() => act("new").catch(() => {})}>New chat</button>}
       </div>
     );
   }
@@ -242,6 +257,7 @@ export default function ChatPage({ api, editor, active, session, scope = [], ini
     <div className={chat.entries.length ? "chat" : "chat fresh"}>
       <div className="chat-head">
         <h1>{session ? "Ask about selection" : "Chat"}</h1>
+        {disconnected && <p role="status">Reconnect {agent.name} in Settings to continue.</p>}
         {(chat.branches ?? 1) > 1 ? <select aria-label="Conversation branch" disabled={sending || chat.running} value={chat.branch}
           onChange={(event) => act("branch", Number(event.target.value)).catch(() => {})}>
           {Array.from({ length: chat.branches! }, (_, at) => <option key={at} value={at}>{at ? `Fork ${at}` : "Original"}</option>)}
@@ -377,21 +393,21 @@ export default function ChatPage({ api, editor, active, session, scope = [], ini
               setModel("");
               setEffort("");
             }} value={agent.id}>
-              {agents.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+              {(settingsLocked ? agents : connected ?? []).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
             </select>
           </label>
           <label>
             Model
             <input disabled={settingsLocked} maxLength={128}
-              onChange={(event) => setModel(event.target.value)}
+              onChange={(event) => { setChoice(agentId); setModel(event.target.value); }}
               placeholder={agent.id === "opencode" ? "provider/model#variant" : "Agent default"}
-              value={chat.entries.length ? chat.settings?.model ?? "" : model} />
+              value={chat.entries.length ? chat.settings?.model ?? "" : choice === agentId ? model : ""} />
           </label>
           {agent.efforts.length > 0 ? (
             <label>
               Effort
-              <select disabled={settingsLocked} onChange={(event) => setEffort(event.target.value)}
-                value={chat.entries.length ? chat.settings?.effort ?? "" : effort}>
+              <select disabled={settingsLocked} onChange={(event) => { setChoice(agentId); setEffort(event.target.value); }}
+                value={chat.entries.length ? chat.settings?.effort ?? "" : choice === agentId ? effort : ""}>
                 <option value="">Agent default</option>
                 {agent.efforts.map((level) => <option key={level}>{level}</option>)}
               </select>
@@ -405,7 +421,7 @@ export default function ChatPage({ api, editor, active, session, scope = [], ini
           {chat.running ? (
             <button className="primary chat-send" onClick={() => act("stop").catch(() => {})} type="button" aria-label="Stop" title="Stop"><Icon name="stop" /></button>
           ) : (
-            <button className="primary chat-send" disabled={reading || sending || !message.trim() || (mustAgree && !agreed)}
+            <button className="primary chat-send" disabled={disconnected || reading || sending || !message.trim() || (mustAgree && !agreed)}
               type="submit" aria-label="Send" title="Send"><Icon name="send" /><span className="sr-only">Send</span></button>
           )}
         </div>

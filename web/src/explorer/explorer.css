@@ -770,7 +770,6 @@
   margin-right: 6px;
 }
 
-.lx .project-tools,
 .lx .enum-details {
   padding: 8px 4px;
 }
@@ -1740,4 +1739,102 @@
 .lx .selection-chat .suggestions {
   max-height: 24%;
   overflow: auto;
+}
+
+
+.lx .settings-layout {
+  display: grid;
+  grid-template-columns: 180px minmax(0, 1fr);
+  flex: 1;
+}
+
+.lx .settings-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 16px;
+  border-inline-end: 1px solid var(--border);
+}
+
+.lx .settings-nav button {
+  min-height: 44px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  text-align: start;
+}
+
+.lx .settings-nav button[aria-current="page"] {
+  background: var(--secondary);
+  color: var(--link);
+  font-weight: 700;
+}
+
+.lx .settings-section {
+  width: min(100%, 760px);
+  padding: clamp(16px, 4vw, 36px);
+}
+
+.lx .settings-section h2 {
+  margin-bottom: 14px;
+}
+
+.lx .settings-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 24px;
+  padding: 16px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.lx .settings-row small {
+  display: block;
+  color: var(--muted-foreground);
+}
+
+.lx .settings-row :is(button, input, select) {
+  min-height: 44px;
+  max-width: 100%;
+}
+
+.lx .settings-row button {
+  flex-shrink: 0;
+}
+
+@media (max-width: 720px) {
+  .lx .settings-layout { grid-template-columns: minmax(0, 1fr); }
+  .lx .settings-nav {
+    flex-flow: row wrap;
+    border-inline-end: 0;
+    border-bottom: 1px solid var(--border);
+    padding: 8px 12px;
+  }
+  .lx .settings-row { flex-wrap: wrap; }
+}
+
+
+:root[data-theme="light"] .lx .chat picture img {
+  content: url("../../../assets/brand/lattice-mark.svg");
+}
+
+:root[data-theme="dark"] .lx .chat picture img {
+  content: url("../../../assets/brand/lattice-mark-light.svg");
+}
+
+
+.lx .provider-identity {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.lx .provider-icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 36px;
+  height: 36px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: #231f1c;
 }
