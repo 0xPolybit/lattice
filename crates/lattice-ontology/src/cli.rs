@@ -156,7 +156,7 @@ where
         Some(("ingest", sub)) => ingest_from_args(sub, console),
         Some(("draft", sub)) => draft_from_args(sub, console),
         Some(("review", sub)) => review_from_args(sub, console),
-        Some(("mcp", _)) => mcp_server(console),
+        Some(("mcp", args)) => mcp_server(args, console),
         Some(("explore", sub)) => explore(sub, console),
         #[cfg(feature = "sparql")]
         Some(("sparql", sub)) => sparql::from_args(sub, console),
@@ -451,11 +451,23 @@ fn command() -> Command {
         )
         .subcommand(
             Command::new("mcp")
-                .about("Run a read-only MCP server over standard input and output"),
+                .about("Run an MCP server over standard input and output; it changes no project file")
+                .arg(
+                    Arg::new("dir")
+                        .value_name("DIR")
+                        .value_parser(clap::value_parser!(PathBuf))
+                        .help("The project folder, when it is not the current one"),
+                ),
         )
         .subcommand(
             Command::new("explore")
-                .about("Look at the ontology and records in a browser, read-only, on this machine")
+                .about("Look at and edit the ontology and records in a browser, on this machine")
+                .arg(
+                    Arg::new("read-only")
+                        .long("read-only")
+                        .action(ArgAction::SetTrue)
+                        .help("Turn off editing"),
+                )
                 .arg(
                     Arg::new("port")
                         .long("port")
@@ -764,8 +776,14 @@ fn review_from_args(args: &ArgMatches, console: &mut Console<'_>) -> u8 {
     }
 }
 
-/// Runs the read-only MCP server over standard input and output in the current folder.
-fn mcp_server(console: &mut Console<'_>) -> u8 {
+/// Runs the MCP server over standard input and output, in the current folder or the one named.
+fn mcp_server(args: &ArgMatches, console: &mut Console<'_>) -> u8 {
+    if let Some(dir) = args.get_one::<PathBuf>("dir") {
+        if let Err(error) = std::env::set_current_dir(dir) {
+            console.warn_line(format!("lattice: cannot open {}: {error}", dir.display()));
+            return 2;
+        }
+    }
     let stdin = io::stdin();
     let mut input = stdin.lock();
     let result = crate::mcp::serve(&mut input, &mut *console.stdout);
@@ -787,10 +805,14 @@ fn explore(args: &ArgMatches, console: &mut Console<'_>) -> u8 {
     }
     let port = *args.get_one::<u16>("port").expect("port has a default");
     let open = !args.get_flag("no-open");
-    let result = crate::explore::serve(PathBuf::from("."), port, open, &mut |url| {
+    let read_only = args.get_flag("read-only");
+    let result = crate::explore::serve(PathBuf::from("."), port, open, read_only, &mut |url| {
         console.say_line(format!("Lattice Explorer: {url}"));
-        console
-            .say_line("It is read-only and only this machine can reach it. Press Ctrl+C to stop.");
+        console.say_line(if read_only {
+            "It is read-only and only this machine can reach it. Press Ctrl+C to stop."
+        } else {
+            "Only this machine can reach it. Anyone with this address can edit the project. Press Ctrl+C to stop."
+        });
         console.flush_stdout();
     });
     match result {

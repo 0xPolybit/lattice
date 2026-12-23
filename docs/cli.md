@@ -31,7 +31,7 @@ Run commands inside a project folder. `lattice <command> --help` shows every opt
 | `lattice import --all` | Runs `imports.json` |
 | `lattice query <CLASS>` | [Queries](query.md) (`--where`, `--follow`, `--as-of`, `--format`) |
 | `lattice test [FILE]` | Runs [competency questions](testing.md) (`--question-numbers`) |
-| `lattice explore` | Opens the [browser view](explorer.md) (`--port`, `--no-open`). |
+| `lattice explore` | Opens the [browser view](explorer.md) to look at, change, and chat about the project (`--port`, `--no-open`, `--read-only`). |
 
 ## Drafting
 
@@ -47,7 +47,7 @@ Run commands inside a project folder. `lattice <command> --help` shows every opt
 |---|---|
 | `lattice lock [PATH]` | Records [imports](sharing.md) in `ontology.lock.json` |
 | `lattice pkg add\|check\|update` | Manages package imports |
-| `lattice mcp` | Serves [MCP](mcp.md) to an AI assistant |
+| `lattice mcp [DIR]` | Serves [MCP](mcp.md) to an AI assistant |
 | `lattice sparql --query <FILE>` | [SPARQL](export.md#sparql), in `sparql` builds only |
 
 ## Exit codes

@@ -389,9 +389,8 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* One mark for what is selected: a row, a class, or (as its ring) a node. */
-.lx tr[aria-selected="true"] > :first-child,
-.lx .row-button[aria-pressed="true"] {
+/* The selected row of the table. */
+.lx tr[aria-selected="true"] > :first-child {
   box-shadow: inset 3px 0 0 var(--primary);
 }
 
@@ -580,17 +579,22 @@
   }
 }
 
+/* A selected class in a sidebar looks like the current page in the main one. */
+.lx .row-button[aria-pressed="true"] {
+  color: var(--link);
+}
+
 /* Shapes, as in DESIGN.md: pills for navigation and buttons, soft corners elsewhere. */
 .lx button,
 .lx .rail ul button,
 .lx .project-name,
+.lx .row-button,
 .lx input[type="search"] {
   border-radius: 999px;
 }
 
 .lx select,
 .lx input[type="date"],
-.lx .row-button,
 .lx .class-row {
   border-radius: 10px;
 }
@@ -622,4 +626,204 @@
   background: var(--primary);
   content: "";
   vertical-align: middle;
+}
+
+/* Editing: a dialog with a form, then the changed lines. */
+.lx select,
+.lx textarea {
+  max-width: 100%;
+}
+
+.lx textarea {
+  width: 100%;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--card);
+  color: inherit;
+  font: inherit;
+  padding: 5px 10px;
+  resize: vertical;
+}
+
+.lx .actions {
+  flex-wrap: wrap;
+}
+
+.lx dialog.edit {
+  width: min(640px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--background);
+  color: inherit;
+  padding: 20px;
+}
+
+.lx dialog.edit::backdrop {
+  background: rgb(0 0 0 / 0.4);
+}
+
+.lx dialog.edit > h2,
+.lx .form-field {
+  margin-bottom: 12px;
+}
+
+.lx .form-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.lx .form-field input {
+  width: 100%;
+}
+
+.lx .check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.lx dialog.edit > .actions {
+  margin-top: 16px;
+}
+
+.lx button.primary {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font-weight: 600;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .lx button.primary:hover:not(:disabled) {
+    background: var(--primary);
+    filter: brightness(1.08);
+  }
+}
+
+.lx .review section + section {
+  margin-top: 12px;
+}
+
+.lx .diff {
+  overflow: auto;
+  max-height: 40vh;
+  font-size: 12px;
+}
+
+.lx .diff .added {
+  background: color-mix(in srgb, #008300 18%, transparent);
+}
+
+.lx .diff .removed {
+  background: color-mix(in srgb, #e34948 18%, transparent);
+}
+
+@media (pointer: coarse) {
+  .lx textarea {
+    font-size: 16px;
+  }
+}
+
+.lx .suggestions {
+  max-height: 30vh;
+  overflow: auto;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+
+.lx .suggestions h2 {
+  font-size: 14px;
+}
+
+.lx .suggestions ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lx .suggestions li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 0;
+}
+
+/* Chat: the conversation scrolls between a fixed head and the message box. */
+.lx .chat {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+}
+
+.lx .chat-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.lx .chat-head p {
+  width: 100%;
+  margin: 0;
+  font-size: 12px;
+}
+
+.lx .chat-log {
+  min-height: 160px;
+  flex: 1;
+  overflow: auto;
+  padding: 8px 12px;
+  overflow-wrap: anywhere;
+}
+
+.lx .message p {
+  margin: 0;
+  white-space: pre-wrap;
+}
+
+.lx .message {
+  max-width: 70ch;
+  margin-bottom: 12px;
+}
+
+.lx .message.you {
+  padding: 8px 12px;
+  border-radius: 14px;
+  background: var(--secondary);
+}
+
+.lx .message .who {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.lx .message.error {
+  color: var(--fail);
+}
+
+.lx .chat-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 12px 12px;
+  border-top: 1px solid var(--border);
+}
+
+.lx .chat-form textarea {
+  width: 100%;
+}
+
+.lx .chat-form .check,
+.lx .chat-form .banner {
+  margin: 0;
 }

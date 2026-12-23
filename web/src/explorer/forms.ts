@@ -1,0 +1,309 @@
+/** What each thing in a project looks like as a form, and the changes its values make. */
+
+import type { Api, Change, ClassInfo, Design, Detail, Entry, Link, Project, RecordRow } from "./api";
+import type { Field, Spec } from "./Edit";
+
+const BUILT_IN = ["string", "integer", "decimal", "boolean", "date", "datetime"];
+
+const text = (name: string, label: string, extra: Partial<Field> = {}): Field => ({ name, label, kind: "text", ...extra });
+const check = (name: string, label: string): Field => ({ name, label, kind: "check" });
+const list = (name: string, label: string): Field => ({ name, label, kind: "list" });
+const long = (name: string, label: string): Field => ({ name, label, kind: "long" });
+const select = (name: string, label: string, options: string[], required = false): Field => ({
+  name,
+  label,
+  kind: "select",
+  options,
+  required,
+});
+
+const TERM = [text("iri", "IRI"), text("deprecated", "Deprecated", { hint: "Why, and what to use instead." })];
+
+function classFields(project: Project, self?: string): Field[] {
+  return [
+    long("description", "Description"),
+    select("is_a", "Is a kind of", project.classes.map((item) => item.name).filter((name) => name !== self)),
+    check("abstract", "Abstract: has no records of its own"),
+    list("synonyms", "Also called"),
+    list("examples", "Examples"),
+    ...TERM,
+  ];
+}
+
+function attributeFields(project: Project): Field[] {
+  return [
+    select("type", "Type", [...BUILT_IN, ...project.enums.map((item) => item.name)], true),
+    check("required", "Required"),
+    check("unique", "Unique"),
+    check("many", "Holds many values"),
+    long("description", "Description"),
+    text("unit", "Unit"),
+    { name: "min", label: "At least", kind: "number" },
+    { name: "max", label: "At most", kind: "number" },
+    text("pattern", "Pattern", { hint: "A regular expression that a text value must match." }),
+    list("synonyms", "Also called"),
+    list("examples", "Examples"),
+    ...TERM,
+  ];
+}
+
+function relationFields(project: Project): Field[] {
+  return [
+    select("to", "Points at", project.classes.map((item) => item.name), true),
+    check("required", "Required"),
+    check("many", "Holds many records"),
+    long("description", "Description"),
+    text("inverse", "Name of the other direction"),
+    ...TERM,
+  ];
+}
+
+/** Only the fields that changed are written, so the rest of the entry stays as it is. */
+function editEntry(title: string, path: string[], fields: Field[], initial: Entry): Spec {
+  return {
+    title,
+    fields,
+    initial,
+    changes: (after, changed) =>
+      changed.flatMap((name): Change[] => {
+        if (after[name] !== undefined) return [{ op: "set", path: [...path, name], value: after[name] }];
+        return name in initial ? [{ op: "remove", path: [...path, name] }] : [];
+      }),
+  };
+}
+
+function addEntry(title: string, section: string[], fields: Field[], existing: { name: string }[]): Spec {
+  return {
+    title,
+    fields: [text("name", "Name", { required: true }), ...fields],
+    changes: ({ name, ...values }) => {
+      if (!name) throw new Error("A name is needed.");
+      if (existing.some((item) => item.name === name)) throw new Error(`${name} already exists. Choose another name or edit it instead.`);
+      const filled = Object.fromEntries(Object.entries(values).filter(([, value]) => value !== undefined));
+      return [{ op: "set", path: [...section, String(name)], value: filled }];
+    },
+  };
+}
+
+export const remove = (title: string, path: string[]): Spec => ({ title, changes: () => [{ op: "remove", path }] });
+
+export const rename = (title: string, path: string[]): Spec => ({
+  title,
+  fields: [text("to", "New name", { required: true, hint: "Every use of the old name changes too." })],
+  initial: { to: path[path.length - 1] },
+  changes: ({ to }, changed) => (to && changed.length ? [{ op: "rename", path, to: String(to) }] : []),
+});
+
+const entry = (value: unknown): Entry => (value !== null && typeof value === "object" ? (value as Entry) : {});
+
+export const newClass = (project: Project) =>
+  addEntry("New class", ["classes"], classFields(project), project.classes);
+
+export const editClass = (project: Project, design: Design, name: string) =>
+  editEntry(`Edit ${name}`, ["classes", name], classFields(project, name), entry(design.ontology.classes?.[name]));
+
+export const newAttribute = (project: Project, owner: ClassInfo) =>
+  addEntry(`New attribute of ${owner.name}`, ["classes", owner.name, "attributes"], attributeFields(project), owner.attributes);
+
+export const editAttribute = (project: Project, design: Design, owner: string, name: string) =>
+  editEntry(
+    `Edit ${owner}.${name}`,
+    ["classes", owner, "attributes", name],
+    attributeFields(project),
+    entry(design.ontology.classes?.[owner]?.attributes?.[name]),
+  );
+
+export const newRelation = (project: Project, owner: ClassInfo) =>
+  addEntry(`New relation of ${owner.name}`, ["classes", owner.name, "relations"], relationFields(project), owner.relations);
+
+export const editRelation = (project: Project, design: Design, owner: string, name: string) =>
+  editEntry(
+    `Edit ${owner}.${name}`,
+    ["classes", owner, "relations", name],
+    relationFields(project),
+    entry(design.ontology.classes?.[owner]?.relations?.[name]),
+  );
+
+const enumFields = (values: unknown): Field[] => [
+  // Values that carry an IRI or a note are written as mappings, which a list of words would lose.
+  Array.isArray(values) && values.some((value) => typeof value === "object")
+    ? { name: "values", label: "Values", kind: "json" }
+    : list("values", "Values"),
+  long("description", "Description"),
+  ...TERM,
+];
+
+export const newEnum = (project: Project) => addEntry("New enum", ["enums"], enumFields([]), project.enums);
+
+export const editEnum = (design: Design, name: string) => {
+  const initial = entry(design.ontology.enums?.[name]);
+  return editEntry(`Edit ${name}`, ["enums", name], enumFields(initial.values), initial);
+};
+
+export const renameValue = (name: string, values: string[]): Spec => ({
+  title: `Rename a value of ${name}`,
+  fields: [select("from", "Value", values, true), text("to", "New name", { required: true })],
+  changes: ({ from, to }) =>
+    from && to ? [{ op: "rename", path: ["enums", name, "values", String(from)], to: String(to) }] : [],
+});
+
+export const editProject = (design: Design): Spec =>
+  editEntry(
+    "Project details",
+    [],
+    [text("name", "Name"), text("version", "Version"), long("description", "Description"), text("namespace", "Namespace")],
+    design.ontology,
+  );
+
+/** Imports and mappings are short lists of small records, edited as JSON. */
+function editList(title: string, file: "ontology" | "mappings", key: string, current: unknown, hint: string): Spec {
+  return {
+    title,
+    fields: [{ name: "items", label: title, kind: "json", hint }],
+    initial: { items: current ?? [] },
+    changes: ({ items }, changed) => {
+      if (!changed.length) return [];
+      if (!Array.isArray(items)) throw new Error(`${title} must be a JSON array. Use [] to clear the list.`);
+      const empty = items.length === 0;
+      if (empty && current === undefined) return [];
+      // An empty mappings file still needs its key; an ontology just leaves imports out.
+      if (empty && file === "ontology") return [{ op: "remove", path: [key] }];
+      return [{ op: "set", file, path: [key], value: empty ? [] : items }];
+    },
+  };
+}
+
+export const editImports = (design: Design) =>
+  editList("Imports", "ontology", "imports", design.ontology.imports, 'For example [{"path": "core.yaml"}].');
+
+export const editMappings = (design: Design) =>
+  editList(
+    "Mappings",
+    "mappings",
+    "mappings",
+    design.mappings?.mappings,
+    'For example [{"from": "Customer", "to": "Client", "match": "close", "evidence": "Why"}].',
+  );
+
+function valueField(project: Project, attribute: ClassInfo["attributes"][number]): Field {
+  const { name, type, many, required } = attribute;
+  const label = `${name} (${type}${many ? ", many" : ""}${required ? ", required" : ""})`;
+  const values = project.enums.find((item) => item.name === type)?.values;
+  if (many) return list(name, label);
+  if (values) return select(name, label, values);
+  if (type === "boolean") return select(name, label, ["true", "false"]);
+  if (type === "integer" || type === "decimal") return { name, label, kind: "number" };
+  return text(name, label, type === "date" ? { hint: "Such as 2026-12-01." } : type === "datetime" ? { hint: "Such as 2026-12-01T10:00:00Z." } : {});
+}
+
+/** A `many` value arrives as lines of text, which are turned into the attribute's type. */
+function ofType(type: string, value: unknown, asRaw: (text: string) => unknown): unknown {
+  if (Array.isArray(value)) return value.map((item) => ofType(type, item, asRaw));
+  if (type === "boolean" && (value === "true" || value === "false")) return value === "true";
+  if ((type === "integer" || type === "decimal") && typeof value === "string") return asRaw(value);
+  return value;
+}
+
+export function recordForm(
+  project: Project,
+  info: ClassInfo,
+  asRaw: (text: string) => unknown,
+  record?: Detail["record"],
+): Spec {
+  const id = text("id", "ID", { required: true });
+  return {
+    title: record ? `Edit ${record.id}` : `New ${info.name}`,
+    fields: [...(record ? [] : [id]), ...info.attributes.map((item) => valueField(project, item))],
+    initial: record?.attrs,
+    changes: (after, changed) => {
+      const key = record?.id ?? String(after.id ?? "");
+      if (!key) throw new Error("An ID is needed.");
+      const names = record ? changed : info.attributes.map((item) => item.name).filter((name) => after[name] !== undefined);
+      if (record && names.length === 0) return [];
+      const attrs = Object.fromEntries(
+        names.map((name) => {
+          const type = info.attributes.find((item) => item.name === name)!.type;
+          return [name, after[name] === undefined ? null : ofType(type, after[name], asRaw)];
+        }),
+      );
+      return [{ op: "put_record", class: info.name, id: key, attrs }];
+    },
+  };
+}
+
+export const deleteRecord = (class_: string, id: string): Spec => ({
+  title: `Delete ${id}`,
+  changes: () => [{ op: "delete_record", class: class_, id }],
+});
+
+export const addLink = (api: Api, info: ClassInfo, id: string): Spec => ({
+  title: `Link ${id}`,
+  fields: [
+    select("relation", "Relation", info.relations.map((item) => item.name), true),
+    text("to", "Record ID", {
+      required: true,
+      suggest: async (values) => {
+        const target = info.relations.find((item) => item.name === values.relation)?.target;
+        if (!target) return [];
+        const found = await api<{ rows: RecordRow[] }>("records", { class: target, limit: 200 });
+        return found.rows.map((row) => row.id);
+      },
+    }),
+  ],
+  changes: ({ relation, to }) =>
+    relation && to ? [{ op: "link", class: info.name, id, relation: String(relation), to: String(to) }] : [],
+});
+
+export const unlink = (class_: string, id: string, link: Link): Spec => ({
+  title: `Remove the link to ${link.label}`,
+  changes: () => [{ op: "unlink", class: class_, id, relation: link.relation, to: link.id }],
+});
+
+export function questionForm(project: Project, number?: number, current?: unknown): Spec {
+  const question = entry(current);
+  const query = entry(question.query);
+  return {
+    title: number ? `Edit question ${number}` : "New question",
+    fields: [
+      long("question", "Question"),
+      select("class", "Class it asks about", project.classes.map((item) => item.name), true),
+      { name: "where", label: "Where", kind: "list", hint: "One filter per line, such as status=pending." },
+      list("follow", "Follow these relations"),
+      {
+        name: "expected",
+        label: "Expected rows",
+        kind: "json",
+        hint: "For a new question, leave [] and then use the current answer.",
+      },
+    ],
+    initial: {
+      question: question.question,
+      class: query.class,
+      where: query.where,
+      follow: query.follow,
+      expected: question.expected ?? [],
+    },
+    changes: (after, changed) => {
+      if (number && !changed.length) return [];
+      if (!after.question || !after.class) throw new Error("A question and a class are needed.");
+      const asked = { class: after.class, where: after.where, follow: after.follow };
+      return [
+        {
+          op: "set_question",
+          number,
+          question: { question: after.question, query: asked, expected: after.expected ?? [] },
+        },
+      ];
+    },
+  };
+}
+
+export const useAnswer = (number: number, current: unknown, actual: unknown[]): Spec => ({
+  title: `Use the current answer for question ${number}`,
+  changes: () => [{ op: "set_question", number, question: { ...entry(current), expected: actual } }],
+});
+
+export const removeQuestion = (number: number): Spec => ({
+  title: `Remove question ${number}`,
+  changes: () => [{ op: "remove_question", number }],
+});

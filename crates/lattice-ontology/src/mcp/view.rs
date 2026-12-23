@@ -1,4 +1,4 @@
-//! The read-only project view behind every MCP tool. Each method opens the project in the
+//! The project view behind every MCP tool. It changes nothing except to save a suggestion. Each method opens the project in the
 //! process working directory, reads only the logged data it needs, and returns text for the
 //! protocol layer.
 
@@ -120,6 +120,23 @@ impl ProjectView {
             Path::new(QUESTION_FILE),
             None,
         )?)
+    }
+
+    pub(crate) fn read_questions(&self) -> Result<String, String> {
+        encode(&crate::records::read_suite(Path::new(QUESTION_FILE))?)
+    }
+
+    pub(crate) fn propose_changes(
+        &self,
+        summary: String,
+        changes: Vec<crate::change::Change>,
+    ) -> Result<String, String> {
+        let (id, preview) = crate::proposals::save(Path::new(PROJECT_DIR), summary, changes)?;
+        encode(&serde_json::json!({
+            "suggestion": id,
+            "waiting": "A person has to apply it in `lattice explore`.",
+            "preview": preview
+        }))
     }
 }
 

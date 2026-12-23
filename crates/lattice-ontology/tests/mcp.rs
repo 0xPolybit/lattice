@@ -342,7 +342,7 @@ fn protocol_handshake_lists_tools_and_reports_standard_errors() {
     assert_eq!(initialized["serverInfo"]["name"], "lattice");
     assert_eq!(responses[1]["result"], json!({}));
     let tools = responses[2]["result"]["tools"].as_array().unwrap();
-    assert_eq!(tools.len(), 7);
+    assert_eq!(tools.len(), 9);
     for tool in tools {
         assert!(tool["name"].is_string());
         assert!(tool["description"]
@@ -396,7 +396,28 @@ fn protocol_handshake_lists_tools_and_reports_standard_errors() {
 }
 
 #[test]
-fn tools_list_is_the_exact_seven_tool_read_only_allowlist() {
+fn ping_and_tools_list_accept_the_meta_field() {
+    let input: String = ["ping", "tools/list"]
+        .iter()
+        .map(|method| {
+            let params = json!({"_meta": {"progressToken": 1}});
+            format!(
+                "{}\n",
+                serde_json::to_string(&request(1, method, params)).unwrap()
+            )
+        })
+        .collect();
+    let mut output = Vec::new();
+    lattice_ontology::mcp::serve(std::io::Cursor::new(input), &mut output).unwrap();
+    let responses = parse_responses(&String::from_utf8(output).unwrap());
+    assert!(
+        responses.iter().all(|response| response["error"].is_null()),
+        "{responses:#?}"
+    );
+}
+
+#[test]
+fn tools_list_is_the_exact_allowlist() {
     let input = format!(
         "{}\n",
         serde_json::to_string(&request(1, "tools/list", json!({}))).unwrap()
@@ -419,7 +440,9 @@ fn tools_list_is_the_exact_seven_tool_read_only_allowlist() {
             "query_records",
             "export_schema",
             "draft_proposals",
-            "run_questions"
+            "run_questions",
+            "read_questions",
+            "propose_changes"
         ]
     );
     for tool in tools {
@@ -684,7 +707,7 @@ fn mcp_sources_cannot_reach_write_model_review_or_lock_apis() {
         );
     }
     assert!(tools.contains("enum Tool"));
-    assert!(tools.contains("const ALL: [Tool; 7]"));
+    assert!(tools.contains("const ALL: [Tool; 9]"));
     assert!(tools.contains("ToolAccess::ReadOnly"));
 
     let forbidden_in_boundary = [
@@ -1272,4 +1295,69 @@ fn run_questions_reports_each_outcome_read_only() {
         "{text}"
     );
     assert_unchanged_read_only(scratch.path(), &before);
+}
+
+#[test]
+fn propose_changes_saves_a_suggestion_and_leaves_the_project_alone() {
+    let scratch = Scratch::new("propose");
+    write_shop_project(scratch.path());
+    let before = snapshot(scratch.path());
+
+    let (is_error, text) = run_tool(
+        scratch.path(),
+        "propose_changes",
+        json!({"summary": "Add a total", "changes": [
+            {"op": "set", "path": ["classes", "Order", "attributes", "total"], "value": {"type": "decimal"}},
+            {"op": "put_record", "class": "Order", "id": "o-1", "attrs": {"total": 12.50}}
+        ]}),
+    );
+    assert!(!is_error, "{text}");
+    let answer: Value = serde_json::from_str(&text).unwrap();
+    let id = answer["suggestion"].as_str().unwrap();
+    assert!(scratch
+        .path()
+        .join(format!(".lattice/proposals/{id}.json"))
+        .is_file());
+    let after = snapshot(scratch.path());
+    for (name, value) in &before {
+        assert_eq!(after.get(name), Some(value), "{name} changed");
+    }
+
+    // A change that cannot be made is refused, and nothing is saved.
+    let (is_error, text) = run_tool(
+        scratch.path(),
+        "propose_changes",
+        json!({"summary": "x", "changes": [{"op": "remove", "path": ["classes", "Customer"]}]}),
+    );
+    assert!(is_error, "{text}");
+    assert_eq!(
+        std::fs::read_dir(scratch.path().join(".lattice/proposals"))
+            .unwrap()
+            .count(),
+        1
+    );
+}
+
+#[test]
+fn mcp_takes_the_project_folder() {
+    let scratch = Scratch::new("folder");
+    write_shop_project(&scratch.path().join("shop"));
+    let input = messages_input(&[call_request(1, "list_schema", json!({}))]);
+    let mut child = Command::new(env!("CARGO_BIN_EXE_lattice"))
+        .args(["mcp", "shop"])
+        .current_dir(scratch.path())
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(input.as_bytes())
+        .unwrap();
+    let output = child.wait_with_output().unwrap();
+    let responses = parse_responses(&String::from_utf8(output.stdout).unwrap());
+    let (is_error, text) = tool_text(&responses[0]);
+    assert!(!is_error && text.contains("Customer"), "{text}");
 }

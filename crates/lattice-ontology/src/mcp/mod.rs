@@ -1,6 +1,6 @@
 //! The `lattice mcp` server: a synchronous MCP over newline-delimited JSON-RPC 2.0 on stdio.
-//! It exposes a closed read-only tool registry against the project in the process working
-//! directory and returns only tool results or JSON-RPC errors on its output stream.
+//! It exposes a closed tool registry, which cannot change project files, against the project in
+//! the process working directory and returns only tool results or JSON-RPC errors on its output stream.
 
 mod tools;
 mod view;
@@ -110,8 +110,7 @@ fn dispatch(
             }))
         }
         "ping" => {
-            let object = object_params(params)?;
-            if object.is_some_and(|object| !object.is_empty()) {
+            if has_arguments(params)? {
                 return Err(DispatchError::InvalidParams(
                     "ping takes no parameters".to_string(),
                 ));
@@ -119,8 +118,7 @@ fn dispatch(
             Ok(json!({}))
         }
         "tools/list" => {
-            let object = object_params(params)?;
-            if object.is_some_and(|object| !object.is_empty()) {
+            if has_arguments(params)? {
                 return Err(DispatchError::InvalidParams(
                     "tools/list takes no parameters; pagination is not supported".to_string(),
                 ));
@@ -140,6 +138,11 @@ fn object_params(params: Option<&Value>) -> Result<Option<&Map<String, Value>>, 
             "params must be an object".to_string(),
         )),
     }
+}
+
+/// Whether there is a parameter besides `_meta`, which a client may add to any request.
+fn has_arguments(params: Option<&Value>) -> Result<bool, DispatchError> {
+    Ok(object_params(params)?.is_some_and(|object| object.keys().any(|key| key != "_meta")))
 }
 
 fn call_tool(params: Option<&Value>, view: &ProjectView) -> Result<Value, DispatchError> {

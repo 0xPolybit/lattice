@@ -9,11 +9,13 @@
 
 pub mod add;
 pub mod canon;
+pub mod change;
 pub mod check;
 pub mod cli;
 pub mod diagnostic;
 pub mod diff;
 mod draft;
+pub mod edit;
 mod explore;
 pub mod export;
 pub mod files;
@@ -24,6 +26,7 @@ mod model;
 pub mod names;
 pub mod pkg;
 pub mod project;
+mod proposals;
 pub mod query;
 pub mod records;
 pub mod report;

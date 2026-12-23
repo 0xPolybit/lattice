@@ -27,6 +27,15 @@ impl Drop for Explorer {
 
 impl Explorer {
     fn start(label: &str) -> Explorer {
+        Explorer::start_with(label, &[])
+    }
+
+    fn start_with(label: &str, options: &[&str]) -> Explorer {
+        Explorer::start_on(label, options, None)
+    }
+
+    /// `programs` is searched before `PATH`, for a stand-in agent.
+    fn start_on(label: &str, options: &[&str], programs: Option<&Path>) -> Explorer {
         let project =
             std::env::temp_dir().join(format!("lattice-explore-{label}-{}", std::process::id()));
         let shop = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/shop");
@@ -40,8 +49,17 @@ impl Explorer {
         ] {
             std::fs::copy(shop.join(file), project.join(file)).unwrap();
         }
-        let mut child = Command::new(LATTICE)
+        let mut command = Command::new(LATTICE);
+        if let Some(programs) = programs {
+            let old = std::env::var_os("PATH").unwrap_or_default();
+            let path = [programs.to_path_buf()]
+                .into_iter()
+                .chain(std::env::split_paths(&old));
+            command.env("PATH", std::env::join_paths(path).unwrap());
+        }
+        let mut child = command
             .args(["explore", "--no-open"])
+            .args(options)
             .current_dir(&project)
             .stdout(Stdio::piped())
             .spawn()
@@ -247,4 +265,218 @@ fn a_changed_log_is_read_again() {
         .unwrap();
     assert!(added.status.success());
     assert_eq!(explorer.json("/api/records?class=Customer")["total"], 3);
+}
+
+/// A `POST` as the page sends it, unless a header is replaced.
+fn post(explorer: &Explorer, path: &str, headers: [&str; 3], body: &str) -> (u16, String) {
+    let [origin, token, kind] = headers;
+    let request = format!(
+        "POST {path} HTTP/1.1\r\nHost: {}\r\nOrigin: {origin}\r\nX-Lattice-Token: {token}\r\n\
+         Content-Type: {kind}\r\nContent-Length: {}\r\n\r\n{body}",
+        explorer.address,
+        body.len()
+    );
+    let (status, _, body) = explorer.send(request);
+    (status, body)
+}
+
+const CHANGE: &str = r#"{"changes":[{"op":"set","path":["description"],"value":"Changed."}]}"#;
+
+#[test]
+fn only_the_page_can_change_the_project() {
+    let explorer = Explorer::start("edit");
+    let before = explorer.files();
+    let origin = format!("http://{}", explorer.address);
+    let own = [origin.as_str(), explorer.token.as_str(), "application/json"];
+    assert_eq!(explorer.json("/api/project")["editable"], true);
+
+    for (headers, status) in [
+        (["http://example.com", own[1], own[2]], 403),
+        (["null", own[1], own[2]], 403),
+        ([own[0], "wrong", own[2]], 401),
+        ([own[0], own[1], "text/plain"], 415),
+    ] {
+        assert_eq!(post(&explorer, "/api/preview", headers, CHANGE).0, status);
+        assert_eq!(post(&explorer, "/api/apply", headers, CHANGE).0, status);
+    }
+    let large = format!(
+        "POST /api/apply HTTP/1.1\r\nHost: {}\r\nContent-Length: 2000000\r\n\r\n",
+        explorer.address
+    );
+    assert_eq!(explorer.send(large).0, 413);
+    assert_eq!(post(&explorer, "/api/apply", own, "{}").0, 400);
+    assert_eq!(post(&explorer, "/api/apply", own, CHANGE).0, 400);
+
+    let (status, body) = post(&explorer, "/api/preview", own, CHANGE);
+    assert_eq!(status, 200, "{body}");
+    let base = serde_json::from_str::<Value>(&body).unwrap()["base"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let apply = CHANGE.replacen('{', &format!("{{\"base\":\"{base}\","), 1);
+    let (status, body) = post(&explorer, "/api/apply", own, &apply);
+    assert_eq!(status, 200, "{body}");
+    assert_ne!(explorer.files(), before);
+    let ontology = std::fs::read_to_string(explorer.project.join("ontology.yaml")).unwrap();
+    assert!(ontology.contains("description: Changed."), "{ontology}");
+}
+
+#[test]
+fn read_only_refuses_changes() {
+    let explorer = Explorer::start_with("read-only", &["--read-only"]);
+    let before = explorer.files();
+    let origin = format!("http://{}", explorer.address);
+    let own = [origin.as_str(), explorer.token.as_str(), "application/json"];
+    assert_eq!(explorer.json("/api/project")["editable"], false);
+    assert_eq!(post(&explorer, "/api/preview", own, CHANGE).0, 403);
+    assert_eq!(post(&explorer, "/api/apply", own, CHANGE).0, 403);
+    let message = r#"{"agent":"claude","message":"hi","consent":true}"#;
+    assert_eq!(post(&explorer, "/api/chat/send", own, message).0, 403);
+    assert_eq!(
+        explorer
+            .request("GET", "/api/agents", &explorer.address, &explorer.token)
+            .0,
+        403
+    );
+    assert_eq!(explorer.files(), before);
+}
+
+#[test]
+fn the_design_route_answers_with_what_the_files_say() {
+    let explorer = Explorer::start("design");
+    let design = explorer.json("/api/design");
+    let price = &design["ontology"]["classes"]["Product"]["attributes"]["price"];
+    assert_eq!(price["min"], 0);
+    assert_eq!(price["required"], true);
+    assert_eq!(design["ontology"]["version"], "0.1.0");
+    assert!(design["mappings"].is_null());
+    assert_eq!(
+        design["questions"]["questions"][0]["query"]["class"],
+        "Order"
+    );
+}
+
+#[test]
+fn a_suggestion_is_applied_by_its_id_or_discarded() {
+    let explorer = Explorer::start("proposals");
+    let origin = format!("http://{}", explorer.address);
+    let own = [origin.as_str(), explorer.token.as_str(), "application/json"];
+    let folder = explorer.project.join(".lattice/proposals");
+    std::fs::create_dir_all(&folder).unwrap();
+    for id in ["1a-1", "1a-2"] {
+        let proposal = format!(
+            r#"{{"id":"{id}","summary":"Describe it","changes":[{{"op":"set","path":["description"],"value":"Changed."}}]}}"#
+        );
+        std::fs::write(folder.join(format!("{id}.json")), proposal).unwrap();
+    }
+    let waiting = explorer.json("/api/proposals");
+    assert_eq!(waiting["proposals"][1]["id"], "1a-2");
+
+    let (status, body) = post(
+        &explorer,
+        "/api/discard",
+        own,
+        r#"{"proposal":"../../ontology"}"#,
+    );
+    assert_eq!(status, 400, "{body}");
+    let (status, body) = post(&explorer, "/api/discard", own, r#"{"proposal":"1a-2"}"#);
+    assert_eq!(status, 200, "{body}");
+
+    let (status, body) = post(&explorer, "/api/preview", own, r#"{"proposal":"1a-1"}"#);
+    assert_eq!(status, 200, "{body}");
+    let base = serde_json::from_str::<serde_json::Value>(&body).unwrap()["base"].clone();
+    let apply = format!(r#"{{"proposal":"1a-1","base":{base}}}"#);
+    let (status, body) = post(&explorer, "/api/apply", own, &apply);
+    assert_eq!(status, 200, "{body}");
+    let ontology = std::fs::read_to_string(explorer.project.join("ontology.yaml")).unwrap();
+    assert!(ontology.contains("description: Changed."));
+    assert_eq!(
+        explorer.json("/api/proposals")["proposals"],
+        serde_json::json!([])
+    );
+}
+
+/// A program that stands in for Claude Code: it keeps what it was given and prints a fixed answer.
+fn fake_claude(folder: &Path) {
+    std::fs::create_dir_all(folder).unwrap();
+    let answer = concat!(
+        r#"{"type":"assistant","session_id":"s-1","message":{"content":[{"type":"tool_use","name":"mcp__lattice__list_schema"},{"type":"text","text":"Three classes."}]}}"#,
+        "\n",
+    );
+    std::fs::write(folder.join("answer.jsonl"), answer).unwrap();
+    if cfg!(windows) {
+        let script = "@echo off\r\nmore > \"%~dp0prompt.txt\"\r\necho %*> \"%~dp0args.txt\"\r\ntype \"%~dp0answer.jsonl\"\r\n";
+        std::fs::write(folder.join("claude.cmd"), script).unwrap();
+    } else {
+        let script = "#!/bin/sh\nhere=$(dirname \"$0\")\ncat > \"$here/prompt.txt\"\necho \"$@\" > \"$here/args.txt\"\ncat \"$here/answer.jsonl\"\n";
+        let path = folder.join("claude");
+        std::fs::write(&path, script).unwrap();
+        #[cfg(unix)]
+        std::fs::set_permissions(&path, std::os::unix::fs::PermissionsExt::from_mode(0o755))
+            .unwrap();
+    }
+}
+
+/// Sends a message and waits for the answer.
+fn chat(explorer: &Explorer, body: &str) -> Value {
+    let origin = format!("http://{}", explorer.address);
+    let own = [origin.as_str(), explorer.token.as_str(), "application/json"];
+    let (status, answer) = post(explorer, "/api/chat/send", own, body);
+    assert_eq!(status, 200, "{answer}");
+    for _ in 0..200 {
+        let chat = explorer.json("/api/chat?after=0");
+        if chat["running"] == false {
+            return chat;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    panic!("the agent did not finish");
+}
+
+#[test]
+fn chat_asks_first_then_runs_the_agent_and_continues_its_session() {
+    let programs = std::env::temp_dir().join(format!("lattice-fake-agent-{}", std::process::id()));
+    fake_claude(&programs);
+    let explorer = Explorer::start_on("chat", &[], Some(&programs));
+    let before = explorer.files();
+    let origin = format!("http://{}", explorer.address);
+    let own = [origin.as_str(), explorer.token.as_str(), "application/json"];
+    let read = |name: &str| std::fs::read_to_string(programs.join(name)).unwrap();
+
+    let agents = explorer.json("/api/agents");
+    assert_eq!(agents["agents"][0]["id"], "claude", "{agents}");
+    assert_eq!(agents["agents"][0]["consented"], false);
+
+    let unasked = r#"{"agent":"claude","message":"How many classes?"}"#;
+    let (status, body) = post(&explorer, "/api/chat/send", own, unasked);
+    assert_eq!(status, 400);
+    assert!(body.contains("agree first"), "{body}");
+
+    let first = chat(
+        &explorer,
+        r#"{"agent":"claude","message":"How many classes?","consent":true}"#,
+    );
+    let entries = serde_json::json!([
+        {"kind": "you", "text": "How many classes?"},
+        {"kind": "tool", "text": "list_schema"},
+        {"kind": "text", "text": "Three classes."}
+    ]);
+    assert_eq!(first["entries"], entries);
+    let prompt = read("prompt.txt");
+    assert!(prompt.contains("propose_changes") && prompt.contains("How many classes?"));
+    let args = read("args.txt");
+    assert!(args.contains("--strict-mcp-config") && !args.contains("--resume"));
+    assert!(!args.contains("How many"), "the prompt is not an argument");
+
+    let second = chat(&explorer, r#"{"agent":"claude","message":"And enums?"}"#);
+    assert_eq!(second["entries"].as_array().unwrap().len(), 6);
+    assert!(read("args.txt").contains("--resume s-1"));
+    assert!(!read("prompt.txt").contains("propose_changes"));
+
+    assert_eq!(post(&explorer, "/api/chat/new", own, "{}").0, 200);
+    let cleared = explorer.json("/api/chat");
+    assert_eq!(cleared["entries"], serde_json::json!([]));
+    assert_ne!(cleared["conversation"], second["conversation"]);
+    assert_eq!(explorer.files(), before);
+    let _ = std::fs::remove_dir_all(&programs);
 }

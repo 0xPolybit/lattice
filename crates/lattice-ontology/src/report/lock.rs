@@ -36,7 +36,7 @@ pub fn write_import_lock(path: &Path) -> Result<usize, LockError> {
     let authored_classes = schema.classes.len();
     let authored_enums = schema.enums.len();
     let resolved = resolve_imports(path, &mut schema, &mut report, GitAccess::Network);
-    load_mappings(path, &mut schema, &mut report);
+    load_mappings(path, &mut schema, &mut report, None);
     check::check_resolved(
         &schema,
         authored_classes,
@@ -221,7 +221,7 @@ pub(crate) fn resolve_project_bytes(path: &Path, bytes: &[u8]) -> ProjectCheck {
     let authored_classes = schema.classes.len();
     let authored_enums = schema.enums.len();
     let resolved = resolve_imports(path, &mut schema, &mut report, GitAccess::CacheOnly);
-    load_mappings(path, &mut schema, &mut report);
+    load_mappings(path, &mut schema, &mut report, None);
     check::check_resolved(
         &schema,
         authored_classes,

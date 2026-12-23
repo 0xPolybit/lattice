@@ -1,6 +1,6 @@
 # Explore in a browser
 
-`lattice explore` opens your ontology and records in a browser on your own machine. It is read-only, needs no account or internet connection, and runs until you press Ctrl+C.
+`lattice explore` opens your ontology and records in a browser on your own machine, where you can also change them or ask an AI assistant about them. It needs no account and runs until you press Ctrl+C. Use `--read-only` to turn off editing and chat.
 
 ```sh
 cd shop
@@ -27,9 +27,42 @@ On the Explorer page you can:
 
 Press **Refresh** after changing files. The graph starts with up to 60 records; select one and choose **Show links in graph** to see more. A record lists up to 50 linked records for each relation and counts the rest.
 
+## Change the project
+
+| Where | What you can do |
+|---|---|
+| Ontology | Add, edit, rename, and remove classes, attributes, relations, and enums; edit the project details, imports, and mappings |
+| Explorer | Create, edit, and delete records; add and remove links |
+| Questions | Add, edit, and remove questions, or take the current answer as the expected one |
+
+Every change opens the same review: the lines that change, records that would newly fail the checks, and questions that would newly fail. Nothing is saved until you press **Apply**. If the files or the suggested edits changed in the meantime, you are asked to review again.
+
+For example, to add a delivery note to orders, open **Ontology**, choose `Order`, press **Add attribute**, name it `delivery_note`, and review.
+
+- A question file needs at least one question for `lattice test`. Add a replacement before removing the last question.
+- **Rename** updates the ontology, records, questions, mappings, and `imports.json` together. It rewrites the old name in the record history.
+- Removing something that records or questions use is refused, with where it is used.
+- Comments in your YAML stay. If a change cannot be made without losing one, the page says so and writes nothing.
+- Imported classes are changed in the project they come from. After changing imports, run `lattice lock`.
+- Past dates are read-only, and `lattice forget` stays a command.
+
+## Chat with your assistant
+
+The **Chat** page talks to Claude Code, Codex, or OpenCode, whichever is installed and signed in on your computer. Lattice stores no keys. Before your first message to an agent, you agree that it may send your project, including records, to its provider.
+
+The agent reads the project through the [Lattice tools](mcp.md#tools). It cannot apply a change: it makes a **suggestion**, which appears at the top of the page for you to review, apply, or discard. An assistant connected [from your terminal](mcp.md) adds suggestions the same way.
+
+| Agent | What it can reach |
+|---|---|
+| Claude Code | The Lattice tools; its own file and command tools are off. Your user settings, such as hooks and plugins, still load |
+| Codex | The Lattice tools, in a read-only sandbox. It can read other files on your computer |
+| OpenCode | The Lattice tools; every other tool is denied |
+
+**Stop** ends the agent's answer. **New chat** forgets the conversation in the page; the agent may keep its own history.
+
 ## Privacy
 
-Only your machine can reach the page, and it writes nothing. The address holds a token made for that run: anyone who has it while the command runs can read your records, so do not share it.
+Only your machine can reach the page. The address holds a token made for that run: anyone who has it while the command runs can read and change your project and use your assistant, so do not share it.
 
 The command keeps the whole project in memory, about as much as `lattice check-data` uses.
 

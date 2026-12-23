@@ -1623,9 +1623,28 @@ fn forget_confirms_lists_the_file_and_removes_only_the_selected_record_history()
     assert!(out.contains("Canceled."), "{out}");
     assert_eq!(std::fs::read(&log).unwrap(), original);
 
+    // A waiting suggestion that names the record goes too.
+    let proposals = dir.join(".lattice/proposals");
+    std::fs::create_dir_all(&proposals).unwrap();
+    for (file, id) in [("1-1.json", "c-1"), ("1-2.json", "c-2")] {
+        let text = format!(
+            r#"{{"id":"{}","summary":"x","changes":[{{"op":"delete_record","class":"Customer","id":"{id}"}}]}}"#,
+            file.trim_end_matches(".json")
+        );
+        std::fs::write(proposals.join(file), text).unwrap();
+    }
+
+    // A malformed suggestion must not cause a different suggestion to be removed.
+    let mismatched = std::fs::read_to_string(proposals.join("1-1.json"))
+        .unwrap()
+        .replace("1-1", "1-2");
+    std::fs::write(proposals.join("1-3.json"), mismatched).unwrap();
     let (code, out, err) = run_in(&dir, &["forget", "Customer", "c-1", "--yes"]);
     assert_eq!(code, 0, "{out}{err}");
     assert!(out.contains("removed 2 operation(s)"), "{out}");
+    assert!(!proposals.join("1-1.json").exists());
+    assert!(proposals.join("1-2.json").exists());
+    assert!(!proposals.join("1-3.json").exists());
     let remaining = std::fs::read_to_string(&log).unwrap();
     assert!(!remaining.contains("c-1"), "{remaining}");
     assert!(remaining.contains("c-2"), "{remaining}");

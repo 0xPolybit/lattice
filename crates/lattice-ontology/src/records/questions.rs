@@ -13,13 +13,13 @@ use super::{
 };
 use crate::schema::Schema;
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct QuestionSuite {
     pub(crate) questions: Vec<Question>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Question {
     pub(crate) question: String,
@@ -27,13 +27,13 @@ pub(crate) struct Question {
     pub(crate) expected: Vec<Value>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct QuestionQuery {
     pub(crate) class: String,
-    #[serde(default, rename = "where")]
+    #[serde(default, rename = "where", skip_serializing_if = "Vec::is_empty")]
     pub(crate) filters: Vec<String>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) follow: Vec<String>,
 }
 
@@ -110,7 +110,7 @@ pub(crate) fn run_suite(
 }
 
 /// Runs one question against a snapshot that was already loaded.
-fn run_question_in_snapshot(
+pub(crate) fn run_question_in_snapshot(
     schema: &Schema,
     snapshot: &BTreeMap<String, Replay>,
     number: usize,

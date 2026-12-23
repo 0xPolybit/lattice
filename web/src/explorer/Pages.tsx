@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
-import { keyOf, type Api, type Checks, type Edge, type Key, type Node, type Project, type Questions } from "./api";
+import { keyOf, type Api, type Checks, type Design, type Edge, type Key, type Node, type Project, type Questions } from "./api";
 import { ClassDetails, Failure, show } from "./Details";
+import { useEdit } from "./Edit";
+import * as forms from "./forms";
 import Graph from "./Graph";
 
 function useData<T>(api: Api, route: string, version: number) {
@@ -22,7 +24,16 @@ function useData<T>(api: Api, route: string, version: number) {
   return { data, error };
 }
 
-export function OntologyPage({ project, colorOf }: { project: Project; colorOf: (name: string) => string }) {
+export function OntologyPage({
+  project,
+  design,
+  colorOf,
+}: {
+  project: Project;
+  design: Design | null;
+  colorOf: (name: string) => string;
+}) {
+  const edit = useEdit();
   const [name, setName] = useState(project.classes[0]?.name ?? "");
   const { nodes, edges } = useMemo(() => {
     const nodes: Node[] = project.classes.map((item) => ({ class: item.name, id: item.name, label: item.name }));
@@ -39,16 +50,30 @@ export function OntologyPage({ project, colorOf }: { project: Project; colorOf: 
     }
     return { nodes, edges };
   }, [project]);
-  const info = project.classes.find((item) => item.name === name);
+  // A renamed or removed class leaves the selection behind.
+  const info = project.classes.find((item) => item.name === name) ?? project.classes[0];
   return (
     <div className="explorer">
       <aside aria-label="Classes and enums" className="pane classes">
+        {edit && design ? (
+          <div className="actions">
+            <button onClick={() => edit(forms.editProject(design))} type="button">
+              Project
+            </button>
+            <button onClick={() => edit(forms.editImports(design))} type="button">
+              Imports
+            </button>
+            <button onClick={() => edit(forms.editMappings(design))} type="button">
+              Mappings
+            </button>
+          </div>
+        ) : null}
         <h3>Classes</h3>
         <ul>
           {project.classes.map((item) => (
             <li key={item.name}>
               <button
-                aria-pressed={item.name === name}
+                aria-pressed={item.name === info?.name}
                 className="row-button"
                 onClick={() => setName(item.name)}
                 type="button"
@@ -60,6 +85,11 @@ export function OntologyPage({ project, colorOf }: { project: Project; colorOf: 
             </li>
           ))}
         </ul>
+        {edit ? (
+          <button onClick={() => edit(forms.newClass(project))} type="button">
+            Add class
+          </button>
+        ) : null}
         <h3>Enums</h3>
         {project.enums.length === 0 ? <p className="muted">None.</p> : null}
         <ul>
@@ -67,9 +97,30 @@ export function OntologyPage({ project, colorOf }: { project: Project; colorOf: 
             <li key={item.name}>
               <strong>{item.name}</strong>
               <p className="muted">{item.values.join(", ")}</p>
+              {edit && design?.ontology.enums?.[item.name] ? (
+                <div className="actions">
+                  <button onClick={() => edit(forms.editEnum(design, item.name))} type="button">
+                    Edit
+                  </button>
+                  <button onClick={() => edit(forms.rename(`Rename ${item.name}`, ["enums", item.name]))} type="button">
+                    Rename
+                  </button>
+                  <button onClick={() => edit(forms.renameValue(item.name, item.values))} type="button">
+                    Rename a value
+                  </button>
+                  <button onClick={() => edit(forms.remove(`Remove ${item.name}`, ["enums", item.name]))} type="button">
+                    Remove
+                  </button>
+                </div>
+              ) : null}
             </li>
           ))}
         </ul>
+        {edit ? (
+          <button onClick={() => edit(forms.newEnum(project))} type="button">
+            Add enum
+          </button>
+        ) : null}
       </aside>
       <section aria-label="Ontology graph" className="main">
         <Graph
@@ -81,7 +132,7 @@ export function OntologyPage({ project, colorOf }: { project: Project; colorOf: 
         />
       </section>
       <aside aria-label="Selected class" className="pane details">
-        {info ? <ClassDetails colorOf={colorOf} info={info} project={project} /> : null}
+        {info ? <ClassDetails colorOf={colorOf} design={design} info={info} project={project} /> : null}
       </aside>
     </div>
   );
@@ -97,15 +148,21 @@ function missing(from: unknown[], other: unknown[]): string[] {
 
 export function QuestionsPage({
   api,
+  project,
+  design,
   version,
   open,
   retry,
 }: {
   api: Api;
+  project: Project;
+  design: Design | null;
   version: number;
   open: (key: Key) => void;
   retry: () => void;
 }) {
+  const edit = useEdit();
+  const written = design?.questions?.questions ?? [];
   const { data, error } = useData<Questions>(api, "questions", version);
   if (error) return <Failure message={error} retry={retry} />;
   if (!data) return <p className="page muted">Running the questions…</p>;
@@ -113,6 +170,13 @@ export function QuestionsPage({
   return (
     <div className="page">
       <h2>Competency questions</h2>
+      {edit ? (
+        <div className="actions">
+          <button onClick={() => edit(forms.questionForm(project))} type="button">
+            Add question
+          </button>
+        </div>
+      ) : null}
       {data.questions.length === 0 ? (
         <p>
           This project has no questions yet. Save them with their expected rows in{" "}
@@ -152,6 +216,26 @@ export function QuestionsPage({
                   ))}
                 </>
               )}
+              {edit && written[item.number - 1] !== undefined ? (
+                <div className="actions">
+                  <button onClick={() => edit(forms.questionForm(project, item.number, written[item.number - 1]))} type="button">
+                    Edit
+                  </button>
+                  {item.passed ? null : (
+                    <button
+                      onClick={() => edit(forms.useAnswer(item.number, written[item.number - 1], item.actual))}
+                      type="button"
+                    >
+                      Use current answer
+                    </button>
+                  )}
+                  {data.questions.length > 1 ? (
+                    <button onClick={() => edit(forms.removeQuestion(item.number))} type="button">
+                      Remove
+                    </button>
+                  ) : null}
+                </div>
+              ) : null}
               <div className="compare">
                 <div>
                   <h4>Expected</h4>

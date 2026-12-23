@@ -126,6 +126,7 @@
           "synonyms": []
         }
       ],
+      "editable": false,
       "enums": [
         {
           "description": null,
@@ -787,6 +788,7 @@
           "synonyms": []
         }
       ],
+      "editable": false,
       "enums": [
         {
           "description": null,

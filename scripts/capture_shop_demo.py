@@ -17,7 +17,7 @@ OUTPUT = ROOT / "web/src/data/shop-demo.json"
 def capture(binary, project):
     """What `lattice explore` answers for a project, with every record and its links."""
     server = subprocess.Popen(
-        [str(binary), "explore", "--port", "0", "--no-open"],
+        [str(binary), "explore", "--port", "0", "--no-open", "--read-only"],
         cwd=project, stdout=subprocess.PIPE, text=True, encoding="utf-8",
     )
     try:

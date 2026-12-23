@@ -108,6 +108,14 @@ pub(crate) fn forget_record(
         )));
     }
 
+    // A waiting suggestion may hold the values that are being erased.
+    crate::proposals::remove_mentioning(project_dir, id).map_err(|error| {
+        StoreError::Io(RecordError::io(
+            0,
+            format!("cannot remove the suggestions that name '{id}': {error}"),
+        ))
+    })?;
+
     let log_path = project_dir.join("data").join(log_name);
     check_log_writable(&log_path)?;
     let original = std::fs::read(&log_path).map_err(|error| {
@@ -622,7 +630,7 @@ fn classify_log_error(mut error: RecordError) -> StoreError {
     }
 }
 
-pub(super) fn project_lock(project_dir: &Path, exclusive: bool) -> Result<File, RecordError> {
+pub(crate) fn project_lock(project_dir: &Path, exclusive: bool) -> Result<File, RecordError> {
     let lock_dir = project_dir.join(".lattice");
     std::fs::create_dir_all(project_dir).map_err(|error| {
         RecordError::io(
