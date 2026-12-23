@@ -6,7 +6,9 @@ use serde_json::Value;
 
 use super::{fail, text_error, ChangeError};
 use crate::query;
-use crate::records::{resolve_target, Record, RecordOperation, Replay, TargetResolution};
+use crate::records::{
+    resolve_target, Record, RecordOperation, Replay, TargetResolution, MERGE_SOURCE,
+};
 use crate::schema::Schema;
 
 /// One operation of a merge. Only the delete names a source, which records where the duplicate went.
@@ -137,7 +139,7 @@ pub(super) fn steps(
 
     let mut steps = unlinks;
     steps.push(Step {
-        source: Some(format!("merge:{keep}")),
+        source: Some(format!("{MERGE_SOURCE}{keep}")),
         ..step(class, other, RecordOperation::Delete)
     });
     // After the delete, so that a unique value of the duplicate is free to take.

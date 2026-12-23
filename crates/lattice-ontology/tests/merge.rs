@@ -169,3 +169,44 @@ fn a_merge_refuses_what_it_cannot_do() {
         assert_eq!(p.run(&["merge", "Person", keep, other, "--yes"]).0, 1);
     }
 }
+
+#[test]
+fn an_import_skips_merged_rows_and_moves_their_links() {
+    let p = Project::new("import");
+    let people = "id,name\na,Ada\ndup,ada\nold,A\n";
+    let orders = "id,buyer\no1,dup\no2,old\n";
+    std::fs::write(p.0.join("people.csv"), people).unwrap();
+    std::fs::write(p.0.join("orders.csv"), orders).unwrap();
+    let import =
+        |file: &str, class: &str| p.ok(&["import", file, "--as", class, "--id-column", "id"]);
+    import("people.csv", "Person");
+    // `old` goes into `dup`, which then goes into `a`.
+    p.ok(&["merge", "Person", "dup", "old", "--yes"]);
+    p.ok(&["merge", "Person", "a", "dup", "--yes"]);
+
+    let text = import("people.csv", "Person");
+    assert!(
+        text.contains("skipped 'old', which was merged into 'a'"),
+        "{text}"
+    );
+    assert!(
+        text.contains("Imported 1 row(s) into Person; rejected 0 row(s); skipped 2 merged row(s)."),
+        "{text}"
+    );
+    assert_eq!(p.run(&["show-record", "Person", "dup"]).0, 1);
+
+    let text = import("orders.csv", "Order");
+    assert!(text.contains("links to 'old' now point to 'a'"), "{text}");
+    let order = p.ok(&["show-record", "Order", "o2", "--format", "json"]);
+    assert!(!order.contains("\"old\""), "{order}");
+    p.ok(&["check-data"]);
+
+    // Adding the record again on purpose ends the redirect.
+    p.add("Person", "dup", r#"{"name":"Someone else"}"#);
+    let shown = p.ok(&["show-record", "Person", "dup"]);
+    assert!(!shown.contains("merge:"), "{shown}");
+    let text = import("people.csv", "Person");
+    assert!(text.contains("skipped 1 merged row(s)"), "{text}");
+    p.ok(&["delete", "Person", "dup"]);
+    assert!(!import("people.csv", "Person").contains("skipped 'dup'"));
+}

@@ -57,7 +57,9 @@ Lattice shows what will happen and asks before writing (`--yes` skips the questi
 - Every link to the second record moves to the first.
 - The second record is deleted. Views with `--as-of` an earlier time still show both.
 
-Both records must be of the same class. There is no undo command, so commit your data first. Importing the file that held the second record creates it again.
+Both records must be of the same class. There is no undo command, so commit your data first.
+
+Importing the same file again keeps the merge: [`lattice import`](import.md#merged-records) skips the row of the merged record. If you add that record again with `lattice add record`, it is a record of its own again. `lattice forget` removes the record's history, including the merge, so an import can create it again.
 
 ## Delete and forget
 

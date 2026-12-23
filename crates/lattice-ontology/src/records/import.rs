@@ -29,6 +29,8 @@ pub(crate) struct ImportRow {
 #[derive(Debug)]
 pub(crate) struct ImportReport {
     pub imported_rows: usize,
+    /// Rows left out because their record was merged into another.
+    pub merged_rows: usize,
     pub row_errors: Vec<(usize, String)>,
     pub terminal_error: Option<RecordError>,
     pub warnings: Vec<String>,
@@ -46,6 +48,11 @@ pub(crate) struct AppendImportReport {
     pub imported_rows: usize,
     pub row_errors: Vec<(usize, String)>,
     pub stopped_on_error: bool,
+    pub merged_rows: usize,
+    /// The rows that merges left out.
+    pub skipped: Vec<String>,
+    /// The links that merges moved, each said once.
+    pub redirected: BTreeSet<String>,
 }
 
 #[derive(Debug)]
@@ -149,6 +156,7 @@ fn finish_import(
     {
         return Ok(ImportReport {
             imported_rows: 0,
+            merged_rows: 0,
             row_errors: Vec::new(),
             terminal_error,
             warnings: warnings.into_iter().collect(),
@@ -161,11 +169,15 @@ fn finish_import(
     } else {
         terminal_error
     };
+    let mut warnings: Vec<String> = warnings.into_iter().collect();
+    warnings.extend(appended.skipped);
+    warnings.extend(appended.redirected);
     Ok(ImportReport {
         imported_rows: appended.imported_rows,
+        merged_rows: appended.merged_rows,
         row_errors: appended.row_errors,
         terminal_error,
-        warnings: warnings.into_iter().collect(),
+        warnings,
     })
 }
 

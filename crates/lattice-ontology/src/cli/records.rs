@@ -397,8 +397,12 @@ fn import_one(
             let failed = !report.row_errors.is_empty() || report.terminal_error.is_some();
             let rejected_rows =
                 report.row_errors.len() + usize::from(report.terminal_error.is_some());
+            let merged = match report.merged_rows {
+                0 => String::new(),
+                count => format!("; skipped {count} merged row(s)"),
+            };
             console.say_line(format!(
-                "Imported {} row(s) into {class}; rejected {} row(s).",
+                "Imported {} row(s) into {class}; rejected {} row(s){merged}.",
                 report.imported_rows, rejected_rows
             ));
             if let Some(error) = &report.terminal_error {
