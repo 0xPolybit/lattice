@@ -27,6 +27,10 @@ impl Drop for Explorer {
 
 impl Explorer {
     fn start(label: &str) -> Explorer {
+        Explorer::start_with(label, &[])
+    }
+
+    fn start_with(label: &str, options: &[&str]) -> Explorer {
         let project =
             std::env::temp_dir().join(format!("lattice-explore-{label}-{}", std::process::id()));
         let shop = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/shop");
@@ -42,6 +46,7 @@ impl Explorer {
         }
         let mut child = Command::new(LATTICE)
             .args(["explore", "--no-open"])
+            .args(options)
             .current_dir(&project)
             .stdout(Stdio::piped())
             .spawn()
@@ -247,4 +252,70 @@ fn a_changed_log_is_read_again() {
         .unwrap();
     assert!(added.status.success());
     assert_eq!(explorer.json("/api/records?class=Customer")["total"], 3);
+}
+
+/// A `POST` as the page sends it, unless a header is replaced.
+fn post(explorer: &Explorer, path: &str, headers: [&str; 3], body: &str) -> (u16, String) {
+    let [origin, token, kind] = headers;
+    let request = format!(
+        "POST {path} HTTP/1.1\r\nHost: {}\r\nOrigin: {origin}\r\nX-Lattice-Token: {token}\r\n\
+         Content-Type: {kind}\r\nContent-Length: {}\r\n\r\n{body}",
+        explorer.address,
+        body.len()
+    );
+    let (status, _, body) = explorer.send(request);
+    (status, body)
+}
+
+const CHANGE: &str = r#"{"changes":[{"op":"set","path":["description"],"value":"Changed."}]}"#;
+
+#[test]
+fn only_the_page_can_change_the_project() {
+    let explorer = Explorer::start("edit");
+    let before = explorer.files();
+    let origin = format!("http://{}", explorer.address);
+    let own = [origin.as_str(), explorer.token.as_str(), "application/json"];
+    assert_eq!(explorer.json("/api/project")["editable"], true);
+
+    for (headers, status) in [
+        (["http://example.com", own[1], own[2]], 403),
+        (["null", own[1], own[2]], 403),
+        ([own[0], "wrong", own[2]], 401),
+        ([own[0], own[1], "text/plain"], 415),
+    ] {
+        assert_eq!(post(&explorer, "/api/preview", headers, CHANGE).0, status);
+        assert_eq!(post(&explorer, "/api/apply", headers, CHANGE).0, status);
+    }
+    let large = format!(
+        "POST /api/apply HTTP/1.1\r\nHost: {}\r\nContent-Length: 2000000\r\n\r\n",
+        explorer.address
+    );
+    assert_eq!(explorer.send(large).0, 413);
+    assert_eq!(post(&explorer, "/api/apply", own, "{}").0, 400);
+    assert_eq!(post(&explorer, "/api/apply", own, CHANGE).0, 400);
+
+    let (status, body) = post(&explorer, "/api/preview", own, CHANGE);
+    assert_eq!(status, 200, "{body}");
+    let base = serde_json::from_str::<Value>(&body).unwrap()["base"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let apply = CHANGE.replacen('{', &format!("{{\"base\":\"{base}\","), 1);
+    let (status, body) = post(&explorer, "/api/apply", own, &apply);
+    assert_eq!(status, 200, "{body}");
+    assert_ne!(explorer.files(), before);
+    let ontology = std::fs::read_to_string(explorer.project.join("ontology.yaml")).unwrap();
+    assert!(ontology.contains("description: Changed."), "{ontology}");
+}
+
+#[test]
+fn read_only_refuses_changes() {
+    let explorer = Explorer::start_with("read-only", &["--read-only"]);
+    let before = explorer.files();
+    let origin = format!("http://{}", explorer.address);
+    let own = [origin.as_str(), explorer.token.as_str(), "application/json"];
+    assert_eq!(explorer.json("/api/project")["editable"], false);
+    assert_eq!(post(&explorer, "/api/preview", own, CHANGE).0, 403);
+    assert_eq!(post(&explorer, "/api/apply", own, CHANGE).0, 403);
+    assert_eq!(explorer.files(), before);
 }

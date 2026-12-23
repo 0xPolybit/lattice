@@ -66,6 +66,11 @@ impl View {
         }
     }
 
+    /// Drops what was read, so that the next answer reads the files again.
+    pub(super) fn forget(&mut self) {
+        self.loaded = None;
+    }
+
     /// The answer of one route, or `None` when there is no such route or record.
     pub(super) fn get(
         &mut self,
@@ -171,6 +176,7 @@ fn stamp(project_dir: &Path) -> Stamp {
     let mut files = vec![
         project_dir.join("ontology.yaml"),
         project_dir.join("ontology.lock.json"),
+        project_dir.join("mappings.yaml"),
     ];
     if let Ok(entries) = fs::read_dir(project_dir.join("data")) {
         files.extend(entries.flatten().map(|entry| entry.path()));
