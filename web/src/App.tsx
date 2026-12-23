@@ -10,7 +10,7 @@ import ShopPreview from "./ShopPreview";
 import { base, docHref, github } from "./docs";
 import shopYaml from "../../examples/shop/ontology.yaml?raw";
 
-const version = "v0.2.0";
+const version = "v0.3.0";
 const releaseUrl = `${github}/releases/tag/${version}`;
 const windowsDownload = `${github}/releases/download/${version}/lattice-windows-x64.zip`;
 const sourceInstall = `git clone ${github}
@@ -191,8 +191,8 @@ function HomePage() {
             <div>
               <h2 id="start-title">Install Lattice.</h2>
               <p>
-                The published {version} CLI runs on Windows x64 without a Rust toolchain. Build from source to try
-                the v0.3.0 features or run Lattice on macOS and Linux.
+                Install the {version} CLI on Windows x64 without a Rust toolchain. Build from source on macOS
+                and Linux.
               </p>
               <div className="actions">
                 <a className={buttonVariants()} href={windowsDownload}>
