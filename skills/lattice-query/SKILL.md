@@ -1,0 +1,75 @@
+---
+name: lattice-query
+description: Use before answering any question about the business data in a folder with an ontology.yaml, such as "how much did we sell", "which orders are open", "how many customers do we have", or "what counts as revenue". Finds what the words mean in this project and works out the answer with the lattice command, in place of reading the data files. Also saves an answer as a test.
+---
+
+# Answer questions with Lattice
+
+Lattice keeps the meaning of business data in `ontology.yaml` and the records in `data/`. Answer from those definitions and not from what a word usually means. Run `lattice` in the folder that holds `ontology.yaml`. The examples use a shop with customers, products, and orders.
+
+If you have Lattice's MCP tools, use them. They take the same filters and totals: `find_terms`, `show_schema`, `query_records`, `run_questions`.
+
+If `lattice` is missing, point the person to https://github.com/0xPolybit/lattice/blob/main/docs/install.md. If it does not know a command below, it is an older version: `lattice --help` lists what it has.
+
+## 1. Find the term
+
+```sh
+lattice find client
+lattice show Order
+```
+
+`find` looks at names, synonyms, allowed values, and descriptions. Try another word when nothing fits. If the project does not define the term, say so and ask what it means. Do not invent a definition.
+
+## 2. Ask
+
+```sh
+lattice query Order --where status=pending --follow customer --format json
+lattice query Order --where 'customer.name~Ada'
+lattice query Order --where 'placed_at>=2026-12-01T00:00:00Z' --total count --group-by status
+lattice query Order --total sum:items.price --group-by placed_at:month
+lattice show-record Customer cust-ada
+```
+
+- Filters are `=`, `~` (contains), `>`, `>=`, `<`, and `<=`. Quote any that has `>`, `<`, or a space. Repeat `--where` to require all of them; there is no "or" and no "not", so ask twice.
+- `--follow` adds the linked records. A path such as `customer.name` or `items.price` reads them.
+- Totals are `count`, `sum`, `average`, `min`, `max`, or the name of a metric.
+- **If a metric fits the question, use its name**, as in `--total revenue`, and do not write its sum yourself. It is the definition people agreed on.
+- Let Lattice add up. Do not total records yourself or read `data/*.jsonl`: it is a log that also holds old values and deleted records.
+- `--as-of 2026-12-31T00:00:00Z` answers as the records stood then.
+
+More: https://github.com/0xPolybit/lattice/blob/main/docs/query.md
+
+## 3. Answer
+
+- Give the number or the records with their ids, and say which definition you used: "Revenue counts shipped orders only."
+- Totals have no unit. `lattice show Product` gives it, such as EUR for `price`.
+- An empty result means that no record matches. It does not show that a thing never happened.
+- When `show` or `find` says that a definition changed since its review, say that too.
+- Reading is enough to answer. Do not change `ontology.yaml` or `data/`.
+
+## Save an answer that must not change
+
+When the person wants an answer checked from now on, add it to the `questions` list in `competency-questions.json`:
+
+```json
+{
+  "questions": [
+    {
+      "question": "Which orders are waiting for payment?",
+      "query": {"class": "Order", "where": ["status=pending"]},
+      "expected": [{"id": "ord-100"}]
+    },
+    {
+      "question": "What are the shipped orders worth?",
+      "query": {"class": "Order", "where": ["status=shipped"], "totals": ["sum:items.price"]},
+      "expected": [{"totals": {"sum:items.price": 4}}]
+    }
+  ]
+}
+```
+
+```sh
+lattice test
+```
+
+Write the answer that the person confirms is right. Do not copy whatever the query returns today. Only the fields in `expected` are compared.

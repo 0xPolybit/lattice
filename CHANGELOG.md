@@ -14,6 +14,10 @@
 
 - `lattice export ossie` writes an [Apache Ossie](https://ossie.apache.org/) semantic model, which moves your classes, links, and metrics into tools such as NVIDIA Auto-Ontology. See [Apache Ossie](docs/export.md#apache-ossie).
 
+### Coding agents
+
+- Two skills teach agents such as Claude Code and Codex to use Lattice: `lattice-query` answers questions, and `lattice-ontology` changes the ontology. See [teach a coding agent](docs/mcp.md#teach-a-coding-agent).
+
 ### Queries
 
 - `lattice query` works out totals with `--total` (`count`, `sum`, `average`, `min`, `max`) and `--group-by`. Saved questions, `query_records` for assistants, and the Python and Node libraries take the same totals.

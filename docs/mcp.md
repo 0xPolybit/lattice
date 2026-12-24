@@ -65,6 +65,29 @@ For example, the arguments of a `query_records` call:
 
 With the server connected, ask things like "Which orders are waiting for payment, and who placed them?"
 
+## Teach a coding agent
+
+Agents that run commands, such as Claude Code and Codex, can use `lattice` without the server. Two short guides, called skills, teach them how:
+
+| Skill | For |
+|---|---|
+| [`lattice-query`](https://github.com/0xPolybit/lattice/blob/main/skills/lattice-query/SKILL.md) | Answering questions from your definitions and records |
+| [`lattice-ontology`](https://github.com/0xPolybit/lattice/blob/main/skills/lattice-ontology/SKILL.md) | Changing the ontology and loading records |
+
+In your project folder, install them with the [skills](https://github.com/vercel-labs/skills) tool, which needs Node. You can also copy the two folders to `.claude/skills/` for Claude Code, or `.agents/skills/` for Codex.
+
+```sh
+npx skills add 0xPolybit/lattice
+```
+
+Then add this line to the project's `CLAUDE.md` or `AGENTS.md`. Without it, an agent may read the data files itself and add them up wrongly.
+
+```text
+The business data here is a Lattice project. Use the lattice-query skill to answer questions about it, and the lattice-ontology skill to change it.
+```
+
+Unlike the server, an agent that runs commands can change your files. The guides tell it to ask before it removes or merges records, and never to mark a definition as reviewed by itself. That is advice to the agent, not a lock, so keep the project in Git.
+
 ## Measure the difference
 
 A script in the repository asks a model your questions twice, once with plain tables and once with Lattice, and compares the right answers, tokens, time, and cost. [Results for a generated shop, and how to run it on your project](https://github.com/0xPolybit/lattice/blob/main/scripts/ANSWERS.md).
