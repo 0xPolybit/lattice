@@ -21,9 +21,47 @@ Quote any filter that contains `>`, `<`, or spaces, so the shell passes it throu
 
 Repeat `--where` to require all of them. For a `many` attribute, a record matches when any value matches. Querying a class includes its subclasses.
 
+A field can go through relations. This finds the orders placed by Ada, whatever her id is:
+
+```sh
+lattice query Order --where 'customer.name~Ada'
+```
+
+When a relation has several targets, one that matches is enough.
+
 ## Follow relations
 
 `--follow customer` adds the linked records to each result, one step deep. Repeat it for more relations.
+
+## Totals
+
+`--total` works out amounts instead of listing records. Repeat it for more than one.
+
+```sh
+lattice query Order --where status=shipped --total count --total sum:items.price
+lattice query Order --total count --group-by status
+lattice query Order --total sum:items.price --group-by placed_at:month
+```
+
+| `--total` | Gives |
+|---|---|
+| `count` | The number of records |
+| `sum:price`, `average:price` | For numbers. An average is rounded to 6 decimal places. |
+| `min:price`, `max:price` | For numbers and dates |
+
+`--group-by` gives one line for each value, and counts when you name no total:
+
+```text
+status	count
+pending	1
+shipped	1
+```
+
+- Both accept a path such as `customer.name`. Group dates with `:year`, `:month`, or `:day`; date-times are read in UTC.
+- Sums are exact: `0.1` and `0.2` give `0.3`.
+- A value is added once for each record that reaches it, so a product in two orders counts twice in `sum:items.price`.
+- `sum` and `average` cannot be grouped by something a record can have several of, such as `items.sku`: the same order would be added to several groups.
+- `--follow` lists records, so it does not combine with totals.
 
 ## Output
 

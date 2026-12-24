@@ -401,6 +401,18 @@ classes:
                 result[0]["followed"]["owns"][0]["attrs"]["amount"],
                 Decimal("0.10000000000000000002"),
             )
+            totals = lattice.Project.open(path).query_totals(
+                "Party", totals=["sum:owns.amount"], group_by=["name"]
+            )
+            self.assertEqual(
+                totals,
+                [
+                    {
+                        "group": {"name": "Ada Lovelace"},
+                        "totals": {"sum:owns.amount": Decimal("0.10000000000000000002")},
+                    }
+                ],
+            )
 
     def test_query_records_requires_a_project_directory(self):
         with self.assertRaises(lattice.LatticeError) as caught:

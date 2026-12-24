@@ -16,7 +16,7 @@ use lattice_ontology::add::{AddError, AttributeSpec, Change, RelationSpec};
 use lattice_ontology::diagnostic::Diagnostic;
 use lattice_ontology::export::Format;
 use lattice_ontology::query::{AttributeInfo, ClassInfo, EnumInfo, RelationInfo};
-use lattice_ontology::records::QueryOptions;
+use lattice_ontology::records::{QueryOptions, TotalsOptions};
 use lattice_ontology::schema::Number;
 use lattice_ontology::{OpenError, Project, ProjectError, Severity};
 
@@ -190,6 +190,37 @@ impl PyProject {
         let json = serde_json::to_string(&records).map_err(|error| {
             PyValueError::new_err(format!("cannot encode query results: {error}"))
         })?;
+        json_to_python(py, json)
+    }
+
+    /// Work out totals over the records a query matches. `totals` holds `count`, or `sum:`, `average:`, `min:`, or
+    /// `max:` with an attribute, such as `sum:items.price`; `group_by` holds attributes such as `status`.
+    /// Returns a list of dictionaries with `group` and `totals`; amounts are `decimal.Decimal`.
+    #[pyo3(signature = (class_name, *, totals=None, group_by=None, filters=None, as_of=None))]
+    fn query_totals<'py>(
+        &self,
+        py: Python<'py>,
+        class_name: &str,
+        totals: Option<Vec<String>>,
+        group_by: Option<Vec<String>>,
+        filters: Option<Vec<String>>,
+        as_of: Option<String>,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        let options = QueryOptions {
+            filters: filters.unwrap_or_default(),
+            follow: Vec::new(),
+            as_of,
+        };
+        let wanted = TotalsOptions {
+            totals: totals.unwrap_or_default(),
+            group_by: group_by.unwrap_or_default(),
+        };
+        let rows = self
+            .inner
+            .query_totals(class_name, &options, &wanted)
+            .map_err(|error| project_error(py, error))?;
+        let json = serde_json::to_string(&rows)
+            .map_err(|error| PyValueError::new_err(format!("cannot encode totals: {error}")))?;
         json_to_python(py, json)
     }
 

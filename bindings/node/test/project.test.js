@@ -510,6 +510,16 @@ test('queryRecords filters records and supports an event-time cutoff', () => {
   });
 });
 
+test('queryTotals adds up linked records for each group', () => {
+  assert.deepEqual(
+    Project.open(SHOP).queryTotals('Order', { totals: ['count', 'sum:items.price'], groupBy: ['status'] }),
+    [
+      { group: { status: 'pending' }, totals: { count: 1, 'sum:items.price': 28.45 } },
+      { group: { status: 'shipped' }, totals: { count: 1, 'sum:items.price': 4 } },
+    ],
+  );
+});
+
 test('runQuestions passes every shop question, as lattice test does', () => {
   const report = Project.open(SHOP).runQuestions();
   assert.equal(report.passed, true);

@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Queries
+
+- `lattice query` works out totals with `--total` (`count`, `sum`, `average`, `min`, `max`) and `--group-by`. Saved questions, `query_records` for assistants, and the Python and Node libraries take the same totals.
+- Filters can go through relations, as in `--where 'customer.name~Ada'`.
+- Saved answers compare numbers by value, so `20` matches `20.00`.
+
 ### Drafting
 
 - `lattice draft` compares the values of your tables to find relations that column names do not show, and to question the ones that do not fit.

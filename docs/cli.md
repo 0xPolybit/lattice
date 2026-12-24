@@ -31,7 +31,7 @@ Run commands inside a project folder. `lattice <command> --help` shows every opt
 | `lattice show-record <CLASS> <ID>` | Shows one record (`--as-of`, `--format text\|json`) |
 | `lattice import <FILE> --as <CLASS> --id-column <COL>` | [Imports](import.md) CSV or JSON (`--map`, `--on-error`) |
 | `lattice import --all` | Runs `imports.json` |
-| `lattice query <CLASS>` | [Queries](query.md) (`--where`, `--follow`, `--as-of`, `--format`) |
+| `lattice query <CLASS>` | [Queries](query.md) (`--where`, `--follow`, `--total`, `--group-by`, `--as-of`, `--format`) |
 | `lattice test [FILE]` | Runs [competency questions](testing.md) (`--question-numbers`) |
 | `lattice explore` | Opens the [browser view](explorer.md) to look at, change, and chat about the project (`--port`, `--no-open`, `--read-only`). |
 

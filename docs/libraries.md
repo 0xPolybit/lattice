@@ -13,6 +13,7 @@ project.classes()                       # ['Customer', 'Product', 'Order']
 project.class_info("Order")             # a dict, including inherited members
 
 orders = project.query_records("Order", filters=["status=pending"], follow=["customer"])
+by_status = project.query_totals("Order", totals=["count", "sum:items.price"], group_by=["status"])
 orders[0]["followed"]["customer"][0]["attrs"]["name"]   # 'Ada Lovelace'
 
 report = project.run_questions()        # the same checks as `lattice test`
@@ -36,6 +37,10 @@ const orders = project.queryRecords('Order', {
   filters: ['status=pending'],
   follow: ['customer'],
   asOf: '2026-12-31T00:00:00Z',
+});
+const byStatus = project.queryTotals('Order', {
+  totals: ['count', 'sum:items.price'],
+  groupBy: ['status'],
 });
 
 const report = project.runQuestions();   // { passed, questions }
@@ -77,6 +82,6 @@ let report = project.run_questions()?;
 project.add_attribute("Order", "note:string", write=True)
 ```
 
-The libraries read and query records but do not write them; use the [command line](cli.md). A project made from text (`from_text`, `fromText`) has no folder, so it cannot query records or run questions.
+The libraries read and query records but do not write them; use the [command line](cli.md). A project made from text (`from_text`, `fromText`) has no folder, so it cannot query records or run questions. [Totals](query.md#totals) are `query_totals` in Python and Rust, and `queryTotals` in Node.
 
 The Python and Node packages also install the `lattice` command.

@@ -135,12 +135,22 @@ impl Tool {
                     "filters": {
                         "type": "array",
                         "items": {"type": "string"},
-                        "description": "Filters as FIELD=VALUE, FIELD~TEXT, or FIELD>=VALUE"
+                        "description": "Filters as FIELD=VALUE, FIELD~TEXT, or FIELD>=VALUE. FIELD may go through relations, such as customer.name"
                     },
                     "follow": {
                         "type": "array",
                         "items": {"type": "string"},
                         "description": "Relation names whose targets to include one level deep"
+                    },
+                    "totals": {
+                        "type": "array",
+                        "items": {"type": "string"},
+                        "description": "Return totals instead of records: count, sum:FIELD, average:FIELD, min:FIELD, or max:FIELD, such as sum:items.price. Prefer this to adding up records yourself"
+                    },
+                    "group_by": {
+                        "type": "array",
+                        "items": {"type": "string"},
+                        "description": "Totals for each value of these fields, such as status, customer.name, or placed_at:month"
                     },
                     "as_of": {
                         "type": "string",
@@ -224,6 +234,18 @@ impl Tool {
             }
             Tool::QueryRecords => {
                 let args: QueryRecordsArgs = parse_arguments(self, arguments)?;
+                if !args.totals.is_empty() || !args.group_by.is_empty() {
+                    return view
+                        .query_totals(
+                            &args.class,
+                            &args.filters,
+                            &args.follow,
+                            args.as_of.as_deref(),
+                            args.totals,
+                            args.group_by,
+                        )
+                        .map_err(ToolCallError::Execution);
+                }
                 view.query_records(
                     &args.class,
                     &args.filters,
@@ -327,6 +349,10 @@ struct QueryRecordsArgs {
     #[serde(default)]
     follow: Vec<String>,
     #[serde(default)]
+    totals: Vec<String>,
+    #[serde(default)]
+    group_by: Vec<String>,
+    #[serde(default)]
     as_of: Option<String>,
 }
 
@@ -398,7 +424,7 @@ const CHANGE_FORMS: &str = r#"Each item is one of:
 {"op":"delete_record","class":"Order","id":"o-9"};
 {"op":"merge","class":"Customer","keep":"c-1","other":"c-7"} moves the values and links of "other" to "keep", whose values win, then deletes "other";
 {"op":"link","class":"Order","id":"o-9","relation":"customer","to":"c-1"} and "unlink";
-{"op":"set_question","question":{"question":"Which orders are paid?","query":{"class":"Order","where":["status=paid"]},"expected":[]}} adds a question, or replaces one with "number";
+{"op":"set_question","question":{"question":"Which orders are paid?","query":{"class":"Order","where":["status=paid"]},"expected":[]}} adds a question, or replaces one with "number"; its query also takes "follow", "totals", and "group_by" as query_records does;
 {"op":"remove_question","number":2}."#;
 
 #[cfg(test)]

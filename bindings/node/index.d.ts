@@ -54,6 +54,8 @@ export declare class Project {
   classInfo(name: string): ClassInfo
   /** Query records stored beside this project's schema. */
   queryRecords(className: string, options?: RecordQueryOptions | undefined | null): Array<RecordQueryResult>
+  /** Work out totals, such as a count or a sum, over the records a query matches. */
+  queryTotals(className: string, options?: TotalsQueryOptions | undefined | null): Array<TotalsResult>
   /** Runs the competency questions in `competency-questions.json` beside the design, as `lattice test` does. */
   runQuestions(): QuestionReport
   /** The differences from this design to `other`. Both designs must have no errors. */
@@ -225,6 +227,21 @@ export interface RelationInfo {
  * and `stderr` functions of the optional streams object, which receive each piece of text in order.
  */
 export declare function runCli(args: Array<string>, streams?: object | undefined | null): number
+
+/** What to work out about the records a query matches, such as `totals: ['sum:items.price']`. */
+export interface TotalsQueryOptions {
+  totals?: Array<string>
+  groupBy?: Array<string>
+  filters?: Array<string>
+  /** Inclusive RFC 3339 event-time cutoff. */
+  asOf?: string
+}
+
+/** The totals of one group, keyed by the text that asked for them. */
+export interface TotalsResult {
+  group: Record<string, any>
+  totals: Record<string, any>
+}
 
 /** Options for the methods that change the design. With `write`, the file is changed as `lattice add` changes it. */
 export interface WriteOptions {
