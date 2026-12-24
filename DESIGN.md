@@ -47,9 +47,10 @@ Sentence case everywhere. No small label above a heading, and no monospace text 
 ## Shape and space
 
 - Radius: buttons, search, and navigation items 9–10px; code blocks and panels 14px; dialogs and drawings 18px. A panel inside another has the outer radius less the gap, as in the demo's frame.
-- Separate with space first, then a grey fill, then a 1px line. Buttons and panels have no border. Shadows only on things that float: dialogs, drawers, toasts. No gradients.
+- Separate with space first, then a grey fill, then a 1px line. Buttons and panels have no border. Shadows only on things that float: dialogs, drawers, toasts. No colour gradients; a pattern may fade out at its edge.
 - Spacing in steps of 4px. Home sections have 64px above and below, 44px on narrow screens.
 - The header, the content, and the footer share one width: `--page`, 1200px on the home page and 1320px in the docs.
+- The home page's background is the brand mark's grid, `.lattice` in `index.css`: faint 60px cells behind the first and the last section, lined up with the content's edges, with orange only near the pointer. The explorer section is a full-width `--panel` band, and its drawings lie on the dots of the explorer's graph. Everything else, and the docs, stay plain.
 - Motion shows a change or explains something. See below. Respect `prefers-reduced-motion`.
 
 ## Motion and touch

@@ -47,6 +47,10 @@
 - It reads the schema of a database from a `.sql` file, such as the output of `pg_dump --schema-only`, with its types, foreign keys, required and unique columns, allowed values, and comments. See [databases](docs/sources.md#databases).
 - With a model, it proposes descriptions and synonyms copied from your documents. Table rows are no longer sent to the model.
 
+### Website
+
+- The home page has a background: the grid of the Lattice mark behind the first and last sections, which lights up near the pointer, and a grey band behind the explorer section.
+
 ## v0.3.0
 
 ### Explorer and chat

@@ -7,6 +7,7 @@ import { copied } from "./lib/utils";
 import { LoadBoundary } from "./LoadError";
 import { SiteFooter, SiteHeader } from "./SiteChrome";
 import { AskArt, GraphArt, ReviewArt } from "./FeatureArt";
+import { LatticeLinks, light } from "./Lattice";
 import Icon from "./explorer/icons";
 import { base, docHref, github } from "./docs";
 import shopYaml from "../../examples/shop/ontology.yaml?raw";
@@ -110,7 +111,8 @@ function HomePage() {
     <div className="site-shell">
       <SiteHeader onHome />
       <main id="top">
-        <section className="hero" aria-labelledby="home-title" id="demo">
+        <section className="hero lattice" aria-labelledby="home-title" id="demo" onPointerMove={light}>
+          <LatticeLinks />
           <div className="hero-copy">
             <h1 id="home-title">Tests for what your data means.</h1>
             <div>
@@ -149,7 +151,7 @@ function HomePage() {
           ))}
         </section>
 
-        <section className="section" aria-labelledby="explore-title" id="explorer">
+        <section className="section band" aria-labelledby="explore-title" id="explorer">
           <h2 id="explore-title">Explore and edit in your browser</h2>
           <p>Run <code>lattice explore</code> in a project. It works on your machine and needs no account.</p>
           <div className="feature-grid">
@@ -240,7 +242,7 @@ function HomePage() {
           </div>
         </section>
 
-        <section aria-labelledby="start-title" className="section split" id="start">
+        <section aria-labelledby="start-title" className="section split lattice" id="start" onPointerMove={light}>
           <div>
             <h2 id="start-title">Install Lattice</h2>
             <p>
