@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 use std::fs::File;
 use std::io::BufReader;
 use std::str::FromStr;
+use std::sync::LazyLock;
 
 use serde::Serialize;
 use serde_json::{Number as JsonNumber, Value};
@@ -98,6 +99,32 @@ pub(super) struct PreparedQuery {
     pub(super) as_of: Option<OffsetDateTime>,
 }
 
+/// The id of a record, which a query can use like an attribute. No attribute can have this name.
+static ID: LazyLock<AttributeInfo> = LazyLock::new(|| AttributeInfo {
+    name: "id".to_string(),
+    iri: None,
+    deprecated: None,
+    owner: String::new(),
+    ty: "string".to_string(),
+    required: true,
+    unique: true,
+    many: false,
+    pattern: None,
+    min: None,
+    max: None,
+    unit: None,
+    description: None,
+    synonyms: Vec::new(),
+    examples: Vec::new(),
+});
+
+fn attribute_named<'a>(attributes: &'a [AttributeInfo], name: &str) -> Option<&'a AttributeInfo> {
+    if name == ID.name {
+        return Some(&ID);
+    }
+    attributes.iter().find(|item| item.name == name)
+}
+
 /// An attribute, reached from a record through zero or more relations, such as `customer.name`.
 pub(super) struct Reach {
     /// For each relation on the way: its name, and its target for each class that has it.
@@ -165,10 +192,7 @@ impl Reach {
         let ends: BTreeMap<String, AttributeInfo> = classes
             .iter()
             .filter_map(|(class, info)| {
-                let found = info
-                    .attributes
-                    .iter()
-                    .find(|item| item.name == *attribute)?;
+                let found = attribute_named(&info.attributes, attribute)?;
                 Some((class.clone(), found.clone()))
             })
             .collect();
@@ -230,7 +254,7 @@ impl Reach {
         snapshot: &'a BTreeMap<String, Replay>,
         schema: &Schema,
         record: &'a Record,
-    ) -> Vec<(&'a Value, &'a str)> {
+    ) -> Vec<(Cow<'a, Value>, &'a str)> {
         self.records(snapshot, schema, record)
             .into_iter()
             .filter_map(|record| Some((record, self.ends.get(&record.class)?)))
@@ -720,6 +744,12 @@ fn indexed_candidates(
         let mut candidates = Vec::new();
         let mut complete = true;
         for (class, info) in candidate_classes {
+            if filter.field == ID.name {
+                if let Some(class) = index.class_index(class) {
+                    candidates.extend(index.find_record(class, &filter.value)?);
+                }
+                continue;
+            }
             let Some(attribute) = info
                 .attributes
                 .iter()
@@ -909,7 +939,7 @@ fn class_filters<'a>(
     filters
         .iter()
         .map(|filter| {
-            let attribute = attributes.iter().find(|item| item.name == filter.field)?;
+            let attribute = attribute_named(attributes, &filter.field)?;
             class_filter(filter, attribute, schema)
         })
         .collect()
@@ -930,10 +960,12 @@ fn class_filter<'a>(
 
 impl ClassFilter<'_> {
     fn matches(&self, record: &Record) -> bool {
-        let Some(value) = record.attrs.get(&self.attribute.name) else {
+        let id = (self.attribute.name == ID.name).then(|| Value::from(record.id.as_str()));
+        let Some(value) = id.as_ref().or(record.attrs.get(&self.attribute.name)) else {
             return false;
         };
-        values(value, self.attribute.many).any(|value| {
+        let mut found = values(value, self.attribute.many);
+        found.any(|value| {
             if self.operator == Operator::Contains {
                 return value
                     .as_str()

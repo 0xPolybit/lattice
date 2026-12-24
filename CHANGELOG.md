@@ -5,7 +5,7 @@
 ### Queries
 
 - `lattice query` works out totals with `--total` (`count`, `sum`, `average`, `min`, `max`) and `--group-by`. Saved questions, `query_records` for assistants, and the Python and Node libraries take the same totals.
-- Filters can go through relations, as in `--where 'customer.name~Ada'`.
+- Filters can go through relations, as in `--where 'customer.name~Ada'`, and can use the record's `id`.
 - Saved answers compare numbers by value, so `20` matches `20.00`.
 
 ### Finding terms

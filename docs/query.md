@@ -17,6 +17,7 @@ Quote any filter that contains `>`, `<`, or spaces, so the shell passes it throu
 |---|---|
 | `status=pending` | equal |
 | `name~Ada` | text containing `Ada` |
+| `id=ord-100` | the record with that id |
 | `price>10`, `price>=10`, `price<10`, `price<=10` | comparisons |
 
 Repeat `--where` to require all of them. For a `many` attribute, a record matches when any value matches. Querying a class includes its subclasses.
@@ -57,7 +58,7 @@ pending	1
 shipped	1
 ```
 
-- Both accept a path such as `customer.name`. Group dates with `:year`, `:month`, or `:day`; date-times are read in UTC.
+- Both accept a path such as `customer.name`. Group by `customer.id` when two customers can share a name. Group dates with `:year`, `:month`, or `:day`; date-times are read in UTC.
 - Sums are exact: `0.1` and `0.2` give `0.3`.
 - A value is added once for each record that reaches it, so a product in two orders counts twice in `sum:items.price`.
 - `sum` and `average` cannot be grouped by something a record can have several of, such as `items.sku`: the same order would be added to several groups.

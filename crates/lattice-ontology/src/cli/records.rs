@@ -153,7 +153,7 @@ pub(super) fn query_command() -> Command {
                 .long("where")
                 .value_name("FILTER")
                 .action(ArgAction::Append)
-                .help("Filter with FIELD=VALUE, FIELD~TEXT, or FIELD>=VALUE; may be repeated. FIELD can go through relations, as in customer.name"),
+                .help("Filter with FIELD=VALUE, FIELD~TEXT, or FIELD>=VALUE; may be repeated. FIELD can be id, and can go through relations, as in customer.name"),
         )
         .arg(
             Arg::new("follow")

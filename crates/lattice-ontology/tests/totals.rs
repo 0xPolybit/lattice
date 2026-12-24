@@ -150,6 +150,33 @@ fn filters_can_go_through_relations() {
 }
 
 #[test]
+fn a_record_id_works_like_an_attribute() {
+    let shop = Shop::new();
+    let ids = |filters: &[&str]| -> Vec<Value> {
+        let mut args = Vec::new();
+        for filter in filters {
+            args.extend(["--where", filter]);
+        }
+        let rows = shop.query(&args);
+        let rows = rows.as_array().unwrap().iter();
+        rows.map(|row| row["id"].clone()).collect()
+    };
+    // An equal filter is answered from the index, and the others by reading the records.
+    assert_eq!(ids(&["id=ord-101"]), ["ord-101"]);
+    assert_eq!(ids(&["id=ord-101", "status=pending"]), [""; 0]);
+    assert_eq!(ids(&["id=ord-999"]), [""; 0]);
+    assert_eq!(ids(&["id~100"]), ["ord-100"]);
+    assert_eq!(ids(&["customer.id=cust-grace"]), ["ord-101"]);
+    assert_eq!(
+        shop.query(&["--group-by", "customer.id"]),
+        json!([
+            {"group": {"customer.id": "cust-ada"}, "totals": {"count": 1}},
+            {"group": {"customer.id": "cust-grace"}, "totals": {"count": 1}}
+        ])
+    );
+}
+
+#[test]
 fn totals_that_would_mislead_or_mean_nothing_are_refused() {
     let shop = Shop::new();
     for (args, message) in [

@@ -248,10 +248,10 @@ impl GroupKey {
         for (value, ty) in self.reach.values(snapshot, schema, record) {
             let (id, value) = match self.part {
                 Some(part) => {
-                    let text = part.of(value, ty);
+                    let text = part.of(&value, ty);
                     (Some(text.clone()), Value::from(text))
                 }
-                None => (canonical_value(value, ty), value.clone()),
+                None => (canonical_value(&value, ty), value.into_owned()),
             };
             found.entry(id).or_insert(value);
         }
@@ -294,7 +294,7 @@ impl Measure {
             .iter()
             .flat_map(|record| reach.values(snapshot, schema, record));
         if matches!(function, Function::Min | Function::Max) {
-            let operands = found.map(|(value, ty)| Operand::new(Cow::Borrowed(value), ty));
+            let operands = found.map(|(value, ty)| Operand::new(value, ty));
             let best = if *function == Function::Min {
                 operands.min_by(Operand::compare)
             } else {
@@ -305,7 +305,7 @@ impl Measure {
         let mut count: i128 = 0;
         let mut sum = Decimal::ZERO;
         for (value, _) in found {
-            let next = Decimal::read(value).and_then(|number| sum.plus(number));
+            let next = Decimal::read(&value).and_then(|number| sum.plus(number));
             sum = next.ok_or_else(|| {
                 invalid(format!(
                     "'{}' has too many digits to add exactly",
@@ -482,11 +482,14 @@ fn group_key(
 pub(super) fn attribute_values<'a>(
     record: &'a Record,
     attribute: &crate::query::AttributeInfo,
-) -> Vec<&'a Value> {
+) -> Vec<Cow<'a, Value>> {
+    if attribute.name == "id" {
+        return vec![Cow::Owned(Value::from(record.id.as_str()))];
+    }
     record
         .attrs
         .get(&attribute.name)
-        .map(|value| values(value, attribute.many).collect())
+        .map(|value| values(value, attribute.many).map(Cow::Borrowed).collect())
         .unwrap_or_default()
 }
 

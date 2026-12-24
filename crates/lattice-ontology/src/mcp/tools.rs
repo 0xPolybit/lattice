@@ -152,7 +152,7 @@ impl Tool {
                     "filters": {
                         "type": "array",
                         "items": {"type": "string"},
-                        "description": "Filters as FIELD=VALUE, FIELD~TEXT, or FIELD>=VALUE. FIELD may go through relations, such as customer.name"
+                        "description": "Filters as FIELD=VALUE, FIELD~TEXT, or FIELD>=VALUE. FIELD is an attribute or id, and may go through relations, such as customer.name or customer.id"
                     },
                     "follow": {
                         "type": "array",
