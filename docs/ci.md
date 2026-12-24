@@ -41,7 +41,7 @@ If the ontology has [imports](sharing.md), the old copy cannot resolve them from
 | Change | Class |
 |---|---|
 | Add a class, an optional attribute or relation, or a metric | additive |
-| Change a description, synonym, or example | cosmetic |
+| Change a description, synonym, example, owner, or review | cosmetic |
 | Remove or rename anything | breaking |
 | Add a required attribute or relation, or make one required | breaking |
 | Change a type, tighten a limit or pattern, or change a relation's target | breaking |

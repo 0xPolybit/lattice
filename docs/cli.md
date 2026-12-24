@@ -14,6 +14,7 @@ Run commands inside a project folder. `lattice <command> --help` shows every opt
 | `lattice add class <NAME>` | Adds a class |
 | `lattice add attr <CLASS> <NAME>:<TYPE>[:required]` | Adds an attribute |
 | `lattice add rel <CLASS> <NAME>:<TARGET>:<one\|many>` | Adds a relation |
+| `lattice mark-reviewed <TERM>... --by <NAME>` | Records a [review](schema.md#owners-and-reviews) of a class, metric, or enum |
 | `lattice diff <OLD> <NEW> [--fail-on breaking]` | Compares two versions |
 | `lattice export <FORMAT>` | [Exports](export.md) `owl`, `shacl`, `jsonschema`, `python`, `typescript`, `markdown`, or `linkml` |
 

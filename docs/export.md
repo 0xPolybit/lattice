@@ -35,7 +35,7 @@ Exports describe the definitions, not the records. Imported definitions are incl
 
 ## What a format cannot say
 
-No export keeps every rule. `lattice check-data` remains the complete check. [Metrics](schema.md#metrics) appear only in the `markdown` export.
+No export keeps every rule. `lattice check-data` remains the complete check. [Metrics](schema.md#metrics), owners, and reviews appear only in the `markdown` export.
 
 | Format | Not expressed |
 |---|---|

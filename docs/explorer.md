@@ -39,6 +39,8 @@ Press the refresh icon beside the project name after changing files. The graph s
 | Explorer | Create, edit, and delete records; add and remove links |
 | Questions | Add, edit, and remove questions, or take the current answer as the expected one |
 
+To record that you agree with a class, metric, or enum, choose **Mark as reviewed** in its **⋯** menu. The page then says when it [changed after that](schema.md#owners-and-reviews).
+
 On the Ontology page, the **+** beside a heading adds an item, and the **⋯** menu of an item holds rename, remove, and similar actions.
 
 Every change opens the same review: the lines that change, records that would newly fail the checks, and questions that would newly fail. Nothing is saved until you press **Apply**. If the files or the suggested edits changed in the meantime, you are asked to review again.
