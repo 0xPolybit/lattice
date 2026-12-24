@@ -7,7 +7,7 @@ import { copied } from "./lib/utils";
 import { LoadBoundary } from "./LoadError";
 import { SiteFooter, SiteHeader } from "./SiteChrome";
 import { AskArt, GraphArt, ReviewArt } from "./FeatureArt";
-import { LatticeLinks, light } from "./Lattice";
+import { LatticeStreaks, light } from "./Lattice";
 import Icon from "./explorer/icons";
 import { base, docHref, github } from "./docs";
 import pages from "./pages.json";
@@ -115,7 +115,7 @@ function HomePage() {
       <SiteHeader onHome />
       <main id="top">
         <section className="hero lattice" aria-labelledby="home-title" id="demo" onPointerMove={light}>
-          <LatticeLinks />
+          <LatticeStreaks />
           <div className="hero-copy">
             <h1 id="home-title">Tests for what your data means.</h1>
             <div>

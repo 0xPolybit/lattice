@@ -9,7 +9,7 @@ import shopQuestions from "../../examples/shop/competency-questions.json";
 import { buttonVariants } from "./components/ui/button";
 import { Tabs } from "./components/ui/tabs";
 import { docHref, github } from "./docs";
-import { light } from "./Lattice";
+import { LatticeStreaks, light } from "./Lattice";
 import { copied } from "./lib/utils";
 import pages from "./pages.json";
 import { SiteFooter, SiteHeader } from "./SiteChrome";
@@ -126,6 +126,7 @@ export default function ExamplesPage() {
       <SiteHeader />
       <main id="top">
         <section aria-labelledby="page-title" className="hero lattice" onPointerMove={light}>
+          <LatticeStreaks />
           <div className="hero-copy">
             <h1 id="page-title">{heading}</h1>
             <div>

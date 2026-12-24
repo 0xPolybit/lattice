@@ -2,7 +2,7 @@ import { CodeBlock } from "../vendor/affectui/code-block-clean";
 import { buttonVariants } from "./components/ui/button";
 import { Tabs } from "./components/ui/tabs";
 import { docHref, github } from "./docs";
-import { light, LatticeLinks } from "./Lattice";
+import { light, LatticeStreaks } from "./Lattice";
 import { copied } from "./lib/utils";
 import pages from "./pages.json";
 import { SiteFooter, SiteHeader } from "./SiteChrome";
@@ -40,7 +40,7 @@ export default function AssistantsPage() {
       <SiteHeader />
       <main id="top">
         <section aria-labelledby="page-title" className="hero lattice" onPointerMove={light}>
-          <LatticeLinks />
+          <LatticeStreaks />
           <div className="hero-copy">
             <h1 id="page-title">{heading}</h1>
             <div>
