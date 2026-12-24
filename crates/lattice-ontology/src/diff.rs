@@ -9,7 +9,9 @@
 use std::cmp::Ordering;
 
 use crate::query::metric_info;
-use crate::schema::{Attribute, Class, Mapping, Metric, Number, Relation, Schema, Spanned, Text};
+use crate::schema::{
+    Attribute, Class, Mapping, Metric, Number, Relation, Reviewed, Schema, Spanned, Text,
+};
 
 /// How a change affects the people and programs that use the design.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -289,6 +291,12 @@ fn enum_changes(old: &Schema, new: &Schema, out: &mut Vec<Change>) {
                     before.description.as_ref(),
                     after.description.as_ref(),
                 );
+                cosmetic_review(
+                    out,
+                    location,
+                    (&before.owner, &before.reviewed),
+                    (&after.owner, &after.reviewed),
+                );
             }
         }
     }
@@ -391,6 +399,12 @@ fn class_pair(
     );
     cosmetic_list(out, location, "synonyms", &old.synonyms, &new.synonyms);
     cosmetic_list(out, location, "examples", &old.examples, &new.examples);
+    cosmetic_review(
+        out,
+        location,
+        (&old.owner, &old.reviewed),
+        (&new.owner, &new.reviewed),
+    );
 
     for after in &new.attributes {
         let member = format!("{}.{}", location, after.name.value);
@@ -490,6 +504,12 @@ fn metric_pair(old: &Metric, new: &Metric, member: &str, out: &mut Vec<Change>) 
         new.description.as_ref(),
     );
     cosmetic_list(out, member, "synonyms", &old.synonyms, &new.synonyms);
+    cosmetic_review(
+        out,
+        member,
+        (&old.owner, &old.reviewed),
+        (&new.owner, &new.reviewed),
+    );
 }
 
 fn attribute_pair(
@@ -1020,6 +1040,19 @@ fn unit_change(out: &mut Vec<Change>, member: &str, old: Option<&Text>, new: Opt
             format!("unit added: {after}"),
         ),
         _ => {}
+    }
+}
+
+type Review<'a> = (&'a Option<Text>, &'a Option<Reviewed>);
+
+fn cosmetic_review(out: &mut Vec<Change>, location: &str, old: Review<'_>, new: Review<'_>) {
+    cosmetic_text(out, location, "owner", old.0.as_ref(), new.0.as_ref());
+    let said = |review: Review<'_>| {
+        let review = review.1.as_ref()?;
+        Some([&review.by, &review.date, &review.digest].map(|text| text.value.clone()))
+    };
+    if said(old) != said(new) {
+        push(out, Category::Cosmetic, location, "review changed");
     }
 }
 

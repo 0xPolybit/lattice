@@ -1,9 +1,64 @@
 //! The schema query: the design as plain values, with the members that a class inherits, for code and
 //! for the language bindings. Each function reads a schema that has passed the checks.
 
+use std::fmt;
+
+use serde::Serialize;
+
+use crate::canon::{class_digest, enum_digest, metric_digest};
 use crate::names::closest;
-use crate::schema::{Attribute, Class, Enum, Metric, Number, Relation, Schema, Text};
+use crate::schema::{Attribute, Class, Enum, Metric, Number, Relation, Reviewed, Schema, Text};
 use crate::show::{ancestors, is_set, ShowError};
+
+/// Who last agreed with a definition, and whether it still says what it said then.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Review {
+    pub by: String,
+    pub date: String,
+    /// `false` when the definition changed after the review.
+    pub current: bool,
+}
+
+impl fmt::Display for Review {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let Review { by, date, current } = self;
+        if *current {
+            write!(f, "reviewed by {by} on {date}")
+        } else {
+            write!(f, "changed since {by} reviewed it on {date}")
+        }
+    }
+}
+
+pub(crate) fn class_review(class: &Class) -> Option<Review> {
+    review(&class.reviewed, || class_digest(class))
+}
+
+pub(crate) fn enum_review(enum_def: &Enum) -> Option<Review> {
+    review(&enum_def.reviewed, || enum_digest(enum_def))
+}
+
+pub(crate) fn metric_review(metric: &Metric) -> Option<Review> {
+    review(&metric.reviewed, || metric_digest(metric))
+}
+
+fn review(reviewed: &Option<Reviewed>, digest: impl Fn() -> String) -> Option<Review> {
+    reviewed.as_ref().map(|review| Review {
+        by: review.by.value.clone(),
+        date: review.date.value.clone(),
+        current: review.digest.value == digest(),
+    })
+}
+
+/// Such as `owner sales, reviewed by Ada on 2026-12-24`, or nothing.
+pub(crate) fn review_note(owner: Option<&str>, review: Option<&Review>) -> Option<String> {
+    let owner = owner.map(|owner| format!("owner {owner}"));
+    let parts: Vec<String> = owner
+        .into_iter()
+        .chain(review.map(Review::to_string))
+        .collect();
+    (!parts.is_empty()).then(|| parts.join(", "))
+}
 
 /// A class, with its own members and the members it inherits.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -23,6 +78,9 @@ pub struct ClassInfo {
     pub relations: Vec<RelationInfo>,
     /// The class's own metrics, then those of each parent, in the same order.
     pub metrics: Vec<MetricInfo>,
+    /// The person or team that answers for it, from `owner` in the file.
+    pub owned_by: Option<String>,
+    pub review: Option<Review>,
 }
 
 /// An attribute with the rules that the file states. `owner` is the class that declares it, which
@@ -73,6 +131,9 @@ pub struct MetricInfo {
     pub filters: Vec<String>,
     pub description: Option<String>,
     pub synonyms: Vec<String>,
+    /// The person or team that answers for it, from `owner` in the file.
+    pub owned_by: Option<String>,
+    pub review: Option<Review>,
 }
 
 impl MetricInfo {
@@ -95,6 +156,9 @@ pub struct EnumInfo {
     pub description: Option<String>,
     pub values: Vec<String>,
     pub value_details: Vec<EnumValueInfo>,
+    /// The person or team that answers for it, from `owner` in the file.
+    pub owned_by: Option<String>,
+    pub review: Option<Review>,
 }
 
 /// Stable identity and deprecation note for an enum value.
@@ -145,6 +209,8 @@ pub fn class(schema: &Schema, name: &str) -> Result<ClassInfo, ShowError> {
         attributes: Vec::new(),
         relations: Vec::new(),
         metrics: Vec::new(),
+        owned_by: optional_text(&target.owner),
+        review: class_review(target),
     };
     let mut owners: Vec<&Class> = vec![target];
     owners.extend(ancestors(schema, target));
@@ -191,6 +257,8 @@ fn enum_info(enum_def: &Enum) -> EnumInfo {
                 deprecated: optional_text(&value.deprecated),
             })
             .collect(),
+        owned_by: optional_text(&enum_def.owner),
+        review: enum_review(enum_def),
     }
 }
 
@@ -246,6 +314,8 @@ pub(crate) fn metric_info(metric: &Metric, owner: &str) -> MetricInfo {
         filters: texts(&metric.filters),
         description: optional_text(&metric.description),
         synonyms: texts(&metric.synonyms),
+        owned_by: optional_text(&metric.owner),
+        review: metric_review(metric),
     }
 }
 

@@ -6,7 +6,7 @@
 use std::fmt;
 
 use crate::names::closest;
-use crate::query::metric_info;
+use crate::query::{class_review, enum_review, metric_info, review_note};
 use crate::schema::{Attribute, Class, Relation, Schema, Spanned};
 
 /// Why a class cannot be shown.
@@ -97,10 +97,13 @@ fn enums(schema: &Schema) -> String {
     let mut out = String::from("Enums\n");
     for e in &schema.enums {
         let values: Vec<&str> = e.values.iter().map(|v| v.name.value.as_str()).collect();
+        let owner = e.owner.as_ref().map(|owner| owner.value.as_str());
+        let note = review_note(owner, enum_review(e).as_ref());
         out.push_str(&format!(
-            "  {:<width$}  {}\n",
+            "  {:<width$}  {}{}\n",
             e.name.value,
-            values.join(", ")
+            values.join(", "),
+            in_brackets(note)
         ));
     }
     out
@@ -111,6 +114,10 @@ fn class_block(class: &Class) -> String {
     let mut out = format!("{}\n", class_heading(class));
     if let Some(description) = &class.description {
         out.push_str(&format!("  {}\n", description.value));
+    }
+    let owner = class.owner.as_ref().map(|owner| owner.value.as_str());
+    if let Some(note) = review_note(owner, class_review(class).as_ref()) {
+        out.push_str(&format!("  {note}\n"));
     }
     push_members(&mut out, class, 2);
     out
@@ -173,13 +180,20 @@ fn push_members(out: &mut String, class: &Class, indent: usize) {
         out.push_str(&format!("{heading}metrics\n"));
         let name_width = widest(class.metrics.iter().map(|m| m.name.value.as_str()));
         for m in &class.metrics {
+            let info = metric_info(m, "");
+            let note = review_note(info.owned_by.as_deref(), info.review.as_ref());
             out.push_str(&format!(
-                "{item}{:<name_width$}  {}\n",
-                m.name.value,
-                metric_info(m, "").definition()
+                "{item}{:<name_width$}  {}{}\n",
+                info.name,
+                info.definition(),
+                in_brackets(note)
             ));
         }
     }
+}
+
+fn in_brackets(note: Option<String>) -> String {
+    note.map_or_else(String::new, |note| format!("  ({note})"))
 }
 
 /// The width of the longest text, counted in characters, so that the columns line up.

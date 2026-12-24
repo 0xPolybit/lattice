@@ -453,6 +453,8 @@ fn expected_design(
                     attributes: Vec::new(),
                     relations: Vec::new(),
                     metrics: Vec::new(),
+                    owner: None,
+                    reviewed: None,
                 },
             );
         }

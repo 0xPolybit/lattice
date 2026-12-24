@@ -222,6 +222,8 @@ fn a_class_lists_its_own_members_and_the_members_it_inherits_under_their_owner()
                 ..relation("owns", "Party", "Asset")
             }],
             metrics: Vec::new(),
+            owned_by: None,
+            review: None,
         }
     );
     assert_eq!(
@@ -244,6 +246,8 @@ fn a_class_lists_its_own_members_and_the_members_it_inherits_under_their_owner()
                 ..relation("owns", "Party", "Asset")
             }],
             metrics: Vec::new(),
+            owned_by: None,
+            review: None,
         }
     );
 }
@@ -258,6 +262,8 @@ fn enums_are_listed_with_their_values_in_file_order() {
             iri: None,
             deprecated: None,
             description: None,
+            owned_by: None,
+            review: None,
             values: ["pending", "paid", "shipped", "cancelled"]
                 .map(String::from)
                 .to_vec(),

@@ -11,6 +11,7 @@ use crate::names::{
     closest, is_camel_case, is_package_name, is_reserved, is_snake_case, to_camel_case,
     to_snake_case,
 };
+use crate::query::{class_review, enum_review, metric_review, Review};
 use crate::records::{check_filter, check_total};
 use crate::schema::{Attribute, Class, Enum, Import, Relation, Schema, Text};
 
@@ -64,9 +65,19 @@ fn check_with_import_context(
     let index = Index::new(schema);
     for enum_def in schema.enums.iter().take(authored_enums) {
         check_enum(enum_def, diags);
+        check_review(&enum_def.name, "", enum_review(enum_def), diags);
     }
     for class in schema.classes.iter().take(authored_classes) {
         check_class(class, &index, diags);
+        check_review(&class.name, "", class_review(class), diags);
+        for metric in &class.metrics {
+            check_review(
+                &metric.name,
+                &class.name.value,
+                metric_review(metric),
+                diags,
+            );
+        }
     }
     check_inheritance(schema, &index, diags);
     let clean = |diags: &[Diagnostic]| !diags.iter().any(|d| d.severity() == Severity::Error);
@@ -487,6 +498,28 @@ fn check_class(class: &Class, index: &Index<'_>, diags: &mut Vec<Diagnostic>) {
             );
         }
     }
+}
+
+fn check_review(name: &Text, owner: &str, review: Option<Review>, diags: &mut Vec<Diagnostic>) {
+    let Some(review) = review.filter(|review| !review.current) else {
+        return;
+    };
+    let term = if owner.is_empty() {
+        name.value.clone()
+    } else {
+        format!("{owner}.{}", name.value)
+    };
+    diags.push(
+        Diagnostic::new(
+            "LAT-W004",
+            name.pos,
+            name.len,
+            format!("'{term}' has {review}"),
+        )
+        .with_help(format!(
+            "read the definition again, then run: lattice mark-reviewed {term} --by \"your name\""
+        )),
+    );
 }
 
 /// A metric's total and filters must be ones that a query of the class accepts.

@@ -10,7 +10,7 @@ use std::fmt;
 use serde::Serialize;
 
 use crate::names::{closest, to_snake_case};
-use crate::query::{class, enums};
+use crate::query::{class, enums, Review};
 use crate::schema::Schema;
 
 const NAME: usize = 12;
@@ -43,6 +43,11 @@ pub struct FoundTerm {
     pub values: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub deprecated: Option<String>,
+    /// The person or team that answers for a class, metric, or enum.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub owned_by: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub review: Option<Review>,
 }
 
 impl fmt::Display for FoundTerm {
@@ -64,6 +69,9 @@ impl fmt::Display for FoundTerm {
         }
         if let Some(note) = &self.deprecated {
             write!(f, " [deprecated: {note}]")?;
+        }
+        if let Some(review) = self.review.as_ref().filter(|review| !review.current) {
+            write!(f, " [{review}]")?;
         }
         Ok(())
     }
@@ -185,6 +193,8 @@ fn terms(schema: &Schema) -> Vec<FoundTerm> {
             synonyms: info.synonyms,
             values: Vec::new(),
             deprecated: info.deprecated,
+            owned_by: info.owned_by,
+            review: info.review,
         });
         for attribute in info.attributes.into_iter().filter(|a| a.owner == info.name) {
             let values = enums.iter().find(|item| item.name == attribute.ty);
@@ -196,6 +206,8 @@ fn terms(schema: &Schema) -> Vec<FoundTerm> {
                 description: attribute.description,
                 synonyms: attribute.synonyms,
                 deprecated: attribute.deprecated,
+                owned_by: None,
+                review: None,
             });
         }
         for relation in info.relations.into_iter().filter(|r| r.owner == info.name) {
@@ -208,6 +220,8 @@ fn terms(schema: &Schema) -> Vec<FoundTerm> {
                 synonyms: relation.inverse.into_iter().collect(),
                 values: Vec::new(),
                 deprecated: relation.deprecated,
+                owned_by: None,
+                review: None,
             });
         }
         for metric in info.metrics.into_iter().filter(|m| m.owner == info.name) {
@@ -219,6 +233,8 @@ fn terms(schema: &Schema) -> Vec<FoundTerm> {
                 synonyms: metric.synonyms,
                 values: Vec::new(),
                 deprecated: metric.deprecated,
+                owned_by: metric.owned_by,
+                review: metric.review,
             });
         }
     }
@@ -230,6 +246,8 @@ fn terms(schema: &Schema) -> Vec<FoundTerm> {
         synonyms: Vec::new(),
         values: item.values,
         deprecated: item.deprecated,
+        owned_by: item.owned_by,
+        review: item.review,
     }));
     terms
 }

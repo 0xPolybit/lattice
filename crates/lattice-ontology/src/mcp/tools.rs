@@ -67,7 +67,7 @@ impl Tool {
                 "List the classes and enums in ontology.yaml in project order. Read-only; changes nothing."
             }
             Tool::FindTerms => {
-                "Find the classes, attributes, relations, metrics, and enums that some words are about, best match first. Start here to turn a question into the project's own terms. It compares words with names, synonyms, allowed values, and descriptions, so try another word when nothing fits. If no term fits, say that the project does not define it. Read-only; changes nothing."
+                "Find the classes, attributes, relations, metrics, and enums that some words are about, best match first. Start here to turn a question into the project's own terms. It compares words with names, synonyms, allowed values, and descriptions, so try another word when nothing fits. When a term says `current: false`, its definition changed after a person agreed with it, so say so. If no term fits, say that the project does not define it. Read-only; changes nothing."
             }
             Tool::ShowSchema => "Show the whole design or one class as plain text.",
             Tool::CheckSchema => {

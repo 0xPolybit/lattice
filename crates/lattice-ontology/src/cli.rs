@@ -145,6 +145,7 @@ where
         Some(("find", sub)) => find_terms(sub, console),
         Some(("fmt", sub)) => format_file(sub.get_flag("check"), console),
         Some(("add", sub)) => add_from_args(sub, console),
+        Some(("mark-reviewed", sub)) => mark_reviewed(sub, console),
         Some(("link", sub)) => records::write_from_args("link", sub, console),
         Some(("unlink", sub)) => records::write_from_args("unlink", sub, console),
         Some(("delete", sub)) => records::write_from_args("delete", sub, console),
@@ -312,6 +313,24 @@ fn command() -> Command {
                         ),
                 )
                 .subcommand(records::record_command()),
+        )
+        .subcommand(
+            Command::new("mark-reviewed")
+                .about("Record that a person agrees with a definition, so that check warns when it changes")
+                .arg(
+                    Arg::new("terms")
+                        .value_name("TERM")
+                        .required(true)
+                        .num_args(1..)
+                        .help("A class, metric, or enum, such as Order, Order.revenue, or OrderStatus"),
+                )
+                .arg(
+                    Arg::new("by")
+                        .long("by")
+                        .value_name("NAME")
+                        .required(true)
+                        .help("Who read the definition"),
+                ),
         )
         .subcommand(
             Command::new("diff")
@@ -544,7 +563,15 @@ const GROUPS: [(&str, &[&str]); 4] = [
     (
         "The ontology",
         &[
-            "init", "check", "show", "find", "fmt", "add", "diff", "export",
+            "init",
+            "check",
+            "show",
+            "find",
+            "fmt",
+            "add",
+            "mark-reviewed",
+            "diff",
+            "export",
         ],
     ),
     (
@@ -1104,6 +1131,65 @@ fn add_command(change: &Change, console: &mut Console<'_>) -> u8 {
         }
         Err(error) => refuse_add(&error, console),
     }
+}
+
+/// Writes `reviewed` under each term, for all of them or none.
+fn mark_reviewed(args: &ArgMatches, console: &mut Console<'_>) -> u8 {
+    let schema = match read_design(Path::new("ontology.yaml"), console) {
+        Ok(schema) => schema,
+        Err(code) => return code,
+    };
+    let by = text_arg(args, "by");
+    let date = time::OffsetDateTime::now_utc().date().to_string();
+    let terms: Vec<&String> = args.get_many("terms").into_iter().flatten().collect();
+    let mut changes = Vec::new();
+    for term in &terms {
+        let Some((mut path, digest)) = definition(&schema, term) else {
+            console.warn_line(format!(
+                "lattice: there is no class, metric, or enum named '{term}'. The file was not changed."
+            ));
+            return 2;
+        };
+        path.push("reviewed".to_string());
+        changes.push(crate::change::Change::Set {
+            file: Default::default(),
+            path,
+            value: serde_json::json!({"by": by, "date": date, "digest": digest}),
+        });
+    }
+    let here = Path::new(".");
+    let result = crate::change::preview(here, &changes)
+        .and_then(|seen| crate::change::apply(here, &changes, &seen.base));
+    match result {
+        Ok(_) => {
+            for term in terms {
+                console.say_line(format!("Marked {term} as reviewed by {by} on {date}."));
+            }
+            0
+        }
+        Err(error) => {
+            console.warn_line(format!("lattice: {error}. The file was not changed."));
+            1
+        }
+    }
+}
+
+/// Where a class, metric, or enum is written, and the digest of what it says.
+fn definition(schema: &crate::schema::Schema, term: &str) -> Option<(Vec<String>, String)> {
+    let path = |parts: &[&str]| parts.iter().map(|part| part.to_string()).collect();
+    if let Some((owner, name)) = term.split_once('.') {
+        let class = schema.classes.iter().find(|c| c.name.value == owner)?;
+        let metric = class.metrics.iter().find(|m| m.name.value == name)?;
+        return Some((
+            path(&["classes", owner, "metrics", name]),
+            crate::canon::metric_digest(metric),
+        ));
+    }
+    if let Some(class) = schema.classes.iter().find(|c| c.name.value == term) {
+        return Some((path(&["classes", term]), crate::canon::class_digest(class)));
+    }
+    let found = schema.enums.iter().find(|e| e.name.value == term)?;
+    Some((path(&["enums", term]), crate::canon::enum_digest(found)))
 }
 
 fn added_message(change: &Change) -> String {

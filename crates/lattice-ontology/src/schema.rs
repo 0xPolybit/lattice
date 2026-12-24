@@ -193,6 +193,17 @@ pub struct Enum {
     pub deprecated: Option<Text>,
     pub values: Vec<EnumValue>,
     pub description: Option<Text>,
+    pub owner: Option<Text>,
+    pub reviewed: Option<Reviewed>,
+}
+
+/// Who last agreed with a definition, and what it said then.
+#[derive(Debug, Clone)]
+pub struct Reviewed {
+    pub by: Text,
+    pub date: Text,
+    /// `canon::class_digest` and its siblings, at the time of the review.
+    pub digest: Text,
 }
 
 #[derive(Debug, Clone)]
@@ -215,6 +226,8 @@ pub struct Class {
     pub attributes: Vec<Attribute>,
     pub relations: Vec<Relation>,
     pub metrics: Vec<Metric>,
+    pub owner: Option<Text>,
+    pub reviewed: Option<Reviewed>,
 }
 
 #[derive(Debug, Clone)]
@@ -258,6 +271,8 @@ pub struct Metric {
     pub filters: Vec<Text>,
     pub description: Option<Text>,
     pub synonyms: Vec<Text>,
+    pub owner: Option<Text>,
+    pub reviewed: Option<Reviewed>,
 }
 
 const TOP_KEYS: [&str; 7] = [
@@ -269,7 +284,7 @@ const TOP_KEYS: [&str; 7] = [
     "enums",
     "classes",
 ];
-const CLASS_KEYS: [&str; 10] = [
+const CLASS_KEYS: [&str; 12] = [
     "description",
     "synonyms",
     "examples",
@@ -280,6 +295,8 @@ const CLASS_KEYS: [&str; 10] = [
     "metrics",
     "iri",
     "deprecated",
+    "owner",
+    "reviewed",
 ];
 const ATTRIBUTE_KEYS: [&str; 13] = [
     "type",
@@ -305,8 +322,23 @@ const RELATION_KEYS: [&str; 7] = [
     "iri",
     "deprecated",
 ];
-const METRIC_KEYS: [&str; 5] = ["total", "where", "description", "synonyms", "deprecated"];
-const ENUM_KEYS: [&str; 4] = ["values", "description", "iri", "deprecated"];
+const METRIC_KEYS: [&str; 7] = [
+    "total",
+    "where",
+    "description",
+    "synonyms",
+    "deprecated",
+    "owner",
+    "reviewed",
+];
+const ENUM_KEYS: [&str; 6] = [
+    "values",
+    "description",
+    "iri",
+    "deprecated",
+    "owner",
+    "reviewed",
+];
 const ENUM_VALUE_KEYS: [&str; 3] = ["name", "iri", "deprecated"];
 
 /// Builds the schema from the root of the tree. Problems are added to `diags`, and the build
@@ -570,12 +602,16 @@ fn enum_def(entry: &Entry, diags: &mut Vec<Diagnostic>) -> Option<Enum> {
     let mut description = None;
     let mut iri = None;
     let mut deprecated = None;
+    let mut owner = None;
+    let mut review = None;
     for e in entries {
         match e.key.as_str() {
             "values" => values = enum_values(e, diags),
             "description" => description = text(e, diags),
             "iri" => iri = text(e, diags),
             "deprecated" => deprecated = text(e, diags),
+            "owner" => owner = text(e, diags),
+            "reviewed" => review = reviewed(e, diags),
             _ => {}
         }
     }
@@ -585,6 +621,34 @@ fn enum_def(entry: &Entry, diags: &mut Vec<Diagnostic>) -> Option<Enum> {
         deprecated,
         values,
         description,
+        owner,
+        reviewed: review,
+    })
+}
+
+fn reviewed(entry: &Entry, diags: &mut Vec<Diagnostic>) -> Option<Reviewed> {
+    let fields = mapping(&entry.value, "'reviewed'", diags)?;
+    check_keys(fields, &["by", "date", "digest"], "'reviewed'", diags);
+    let mut field = |key: &str| match fields.iter().find(|field| field.key == key) {
+        Some(field) => text(field, diags),
+        None => {
+            diags.push(
+                Diagnostic::new(
+                    "LAT-E015",
+                    entry.key_pos,
+                    entry.key_len,
+                    format!("'reviewed' is missing the required key '{key}'"),
+                )
+                .with_help("remove it, and let `lattice mark-reviewed` write it"),
+            );
+            None
+        }
+    };
+    let (by, date, digest) = (field("by"), field("date"), field("digest"));
+    Some(Reviewed {
+        by: by?,
+        date: date?,
+        digest: digest?,
     })
 }
 
@@ -696,6 +760,8 @@ fn class_def(entry: &Entry, diags: &mut Vec<Diagnostic>) -> Option<Class> {
         attributes: Vec::new(),
         relations: Vec::new(),
         metrics: Vec::new(),
+        owner: None,
+        reviewed: None,
     };
     for e in entries {
         match e.key.as_str() {
@@ -709,6 +775,8 @@ fn class_def(entry: &Entry, diags: &mut Vec<Diagnostic>) -> Option<Class> {
             "metrics" => class.metrics = metrics(e, diags),
             "iri" => class.iri = text(e, diags),
             "deprecated" => class.deprecated = text(e, diags),
+            "owner" => class.owner = text(e, diags),
+            "reviewed" => class.reviewed = reviewed(e, diags),
             _ => {}
         }
     }
@@ -850,6 +918,8 @@ fn metric(entry: &Entry, diags: &mut Vec<Diagnostic>) -> Option<Metric> {
         filters: Vec::new(),
         description: None,
         synonyms: Vec::new(),
+        owner: None,
+        reviewed: None,
     };
     for e in entries {
         match e.key.as_str() {
@@ -858,6 +928,8 @@ fn metric(entry: &Entry, diags: &mut Vec<Diagnostic>) -> Option<Metric> {
             "description" => metric.description = text(e, diags),
             "synonyms" => metric.synonyms = text_list(e, diags),
             "deprecated" => metric.deprecated = text(e, diags),
+            "owner" => metric.owner = text(e, diags),
+            "reviewed" => metric.reviewed = reviewed(e, diags),
             _ => {}
         }
     }
