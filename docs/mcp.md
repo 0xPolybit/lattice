@@ -65,6 +65,10 @@ For example, the arguments of a `query_records` call:
 
 With the server connected, ask things like "Which orders are waiting for payment, and who placed them?"
 
+## Measure the difference
+
+A script in the repository asks a model your questions twice, once with plain tables and once with Lattice, and compares the right answers, tokens, time, and cost. [Results for a generated shop, and how to run it on your project](https://github.com/0xPolybit/lattice/blob/main/scripts/ANSWERS.md).
+
 ## Suggested changes
 
 Ask "Add an optional phone number to customers". The assistant calls `propose_changes`:

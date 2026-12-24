@@ -12,6 +12,10 @@
 
 - `lattice find client` finds `Customer` through its synonyms, and looks at names, allowed values, and descriptions. Assistants get the same search as `find_terms`, and the libraries as `find`.
 
+### Answers measured
+
+- `scripts/measure_answers.py` compares a model's answers with and without Lattice, on a generated shop or on your own project and questions. See [the results](scripts/ANSWERS.md).
+
 ### Chat
 
 - Above an answer in the Explorer, see the searches, filters, and records it rests on. Class, field, and record names link to the project.
