@@ -1,4 +1,4 @@
-//! Finds the classes, attributes, relations, and allowed values that a few words are about, so a
+//! Finds the classes, attributes, relations, metrics, and allowed values that a few words are about, so a
 //! person or an assistant can go from "client" to `Customer` without reading the whole design.
 //!
 //! It compares words with names, synonyms, allowed values, examples, and descriptions. It knows
@@ -27,11 +27,11 @@ const STOP_WORDS: [&str; 24] = [
 /// Something the ontology defines, and what it says about it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct FoundTerm {
-    /// `class`, `attribute`, `relation`, or `enum`.
+    /// `class`, `attribute`, `relation`, `metric`, or `enum`.
     pub kind: &'static str,
     /// Such as `Order`, or `Order.status`.
     pub name: String,
-    /// The type of an attribute, or the target of a relation.
+    /// The type of an attribute, the target of a relation, or what a metric works out.
     #[serde(rename = "type", skip_serializing_if = "Option::is_none")]
     pub ty: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -208,6 +208,17 @@ fn terms(schema: &Schema) -> Vec<FoundTerm> {
                 synonyms: relation.inverse.into_iter().collect(),
                 values: Vec::new(),
                 deprecated: relation.deprecated,
+            });
+        }
+        for metric in info.metrics.into_iter().filter(|m| m.owner == info.name) {
+            terms.push(FoundTerm {
+                kind: "metric",
+                name: format!("{}.{}", info.name, metric.name),
+                ty: Some(metric.definition()),
+                description: metric.description,
+                synonyms: metric.synonyms,
+                values: Vec::new(),
+                deprecated: metric.deprecated,
             });
         }
     }

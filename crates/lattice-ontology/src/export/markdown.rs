@@ -8,7 +8,8 @@
 //! text can be a Markdown document.
 
 use super::{flag, ABSTRACT_NOTE};
-use crate::schema::{Attribute, Class, Enum, Import, Relation, Schema, Text};
+use crate::query::metric_info;
+use crate::schema::{Attribute, Class, Enum, Import, Metric, Relation, Schema, Text};
 
 /// Writes the design as a Markdown document, with a trailing line break.
 pub fn write(schema: &Schema) -> String {
@@ -151,7 +152,34 @@ fn class_section(class: &Class) -> String {
     if !class.relations.is_empty() {
         section.push_str(&relation_table(&class.relations));
     }
+    if !class.metrics.is_empty() {
+        section.push_str(&metric_table(&class.metrics));
+    }
     section
+}
+
+fn metric_table(metrics: &[Metric]) -> String {
+    let mut table = String::from("| Metric | Total | Description |\n|---|---|---|\n");
+    for metric in metrics {
+        let mut notes: Vec<String> = Vec::new();
+        if let Some(description) = &metric.description {
+            notes.push(escape(&description.value));
+        }
+        if !metric.synonyms.is_empty() {
+            notes.push(format!("Also called {}.", texts(&metric.synonyms)));
+        }
+        if let Some(note) = &metric.deprecated {
+            notes.push(format!("Deprecated: {}", escape(&note.value)));
+        }
+        table.push_str(&format!(
+            "| {} | {} | {} |\n",
+            table_code(&metric.name.value),
+            table_code(&metric_info(metric, "").definition()),
+            notes.join(" "),
+        ));
+    }
+    table.push('\n');
+    table
 }
 
 fn attribute_table(attributes: &[Attribute]) -> String {

@@ -226,3 +226,151 @@ fn a_saved_question_can_test_an_amount() {
     assert_eq!(shop.run(&["check-data"]).0, 0);
     assert!(!shop.test(query, right));
 }
+
+/// The shop with a `revenue` metric, and any other lines given for the class `Order`.
+fn shop_with_metrics(metrics: &str) -> Shop {
+    let shop = Shop::new();
+    let path = shop.0.join("ontology.yaml");
+    let text = std::fs::read_to_string(&path)
+        .unwrap()
+        .replace("\r\n", "\n");
+    std::fs::write(
+        &path,
+        format!("{}\n    metrics:\n{metrics}", text.trim_end()),
+    )
+    .unwrap();
+    shop
+}
+
+const REVENUE: &str = "      revenue: {total: sum:items.price, where: [status=shipped], description: What shipped orders are worth., synonyms: [turnover]}\n";
+
+#[test]
+fn a_metric_gives_its_own_total_wherever_it_is_named() {
+    let shop = shop_with_metrics(&format!(
+        "{REVENUE}      from_ada: {{total: count, where: [customer.name~Ada]}}\n"
+    ));
+    let (code, text) = shop.run(&["check"]);
+    assert_eq!(code, 0, "{text}");
+
+    // Each metric keeps to its own records, beside totals of them all.
+    assert_eq!(
+        shop.query(&[
+            "--total",
+            "revenue",
+            "--total",
+            "count",
+            "--total",
+            "from_ada",
+            "--group-by",
+            "status"
+        ]),
+        json!([
+            {"group": {"status": "pending"}, "totals": {"revenue": 0, "count": 1, "from_ada": 1}},
+            {"group": {"status": "shipped"}, "totals": {"revenue": 4, "count": 1, "from_ada": 0}}
+        ])
+    );
+    // A filter of the query narrows it further.
+    assert_eq!(
+        shop.query(&["--total", "revenue", "--where", "status=pending"]),
+        json!([{"group": {}, "totals": {"revenue": 0}}])
+    );
+    let query = json!({"class": "Order", "totals": ["revenue"]});
+    assert!(shop.test(query.clone(), json!([{"totals": {"revenue": 4}}])));
+    assert!(!shop.test(query, json!([{"totals": {"revenue": 5}}])));
+
+    let (_, text) = shop.run(&["query", "Order", "--total", "revenu"]);
+    assert!(text.contains("did you mean 'revenue'?"), "{text}");
+    let (_, text) = shop.run(&[
+        "query",
+        "Order",
+        "--total",
+        "revenue",
+        "--group-by",
+        "items.sku",
+    ]);
+    assert!(text.contains("counted more than once"), "{text}");
+
+    let definition = "sum:items.price where status=shipped";
+    for args in [
+        &["show", "Order"][..],
+        &["find", "turnover"],
+        &["export", "markdown"],
+    ] {
+        let (code, text) = shop.run(args);
+        assert!(code == 0 && text.contains(definition), "{text}");
+    }
+    let (code, text) = shop.run(&["find", "turnover"]);
+    assert!(
+        code == 0 && text.starts_with("metric Order.revenue"),
+        "{text}"
+    );
+}
+
+#[test]
+fn a_subclass_has_the_metrics_of_its_parent() {
+    let shop = shop_with_metrics(&format!(
+        "{REVENUE}  WebOrder:\n    description: An order from the site.\n    is_a: Order\n"
+    ));
+    let (code, text) = shop.run(&["query", "WebOrder", "--total", "revenue"]);
+    assert_eq!((code, text.as_str()), (0, "revenue\n0\n"));
+}
+
+#[test]
+fn a_metric_that_cannot_be_worked_out_is_an_error() {
+    for (metric, problem) in [
+        (
+            "revenue: {total: sum:items.cost}",
+            "unknown attribute 'cost'",
+        ),
+        ("revenue: {total: sum:status}", "needs a number"),
+        (
+            "revenue: {total: count, where: [state=paid]}",
+            "unknown attribute 'state'",
+        ),
+        (
+            "revenue: {total: count, where: [status=payed]}",
+            "invalid operator or value",
+        ),
+        (
+            "a: {total: count}\n      b: {total: a}",
+            "unknown total 'a'",
+        ),
+        ("count: {total: count}", "cannot be named 'count'"),
+        ("status: {total: count}", "used twice in class 'Order'"),
+        (
+            "revenue: {description: Money.}",
+            "missing required key 'total'",
+        ),
+    ] {
+        let shop = shop_with_metrics(&format!("      {metric}\n"));
+        let (code, text) = shop.run(&["check"]);
+        assert!(code == 1 && text.contains(problem), "{metric}: {text}");
+    }
+}
+
+#[test]
+fn a_changed_metric_is_a_breaking_change_and_survives_formatting() {
+    let shop = shop_with_metrics(REVENUE);
+    let path = shop.0.join("ontology.yaml");
+    let text = std::fs::read_to_string(&path).unwrap();
+    let plain: Vec<&str> = text
+        .lines()
+        .map(|line| line.split("   #").next().unwrap())
+        .collect();
+    std::fs::write(&path, plain.join("\n") + "\n").unwrap();
+    std::fs::copy(&path, shop.0.join("old.yaml")).unwrap();
+
+    let (code, text) = shop.run(&["fmt"]);
+    assert_eq!(code, 0, "{text}");
+    let (_, text) = shop.run(&["diff", "old.yaml", "ontology.yaml"]);
+    assert!(text.contains("No changes."), "{text}");
+
+    let text = std::fs::read_to_string(&path).unwrap();
+    std::fs::write(&path, text.replace("status=shipped", "status=paid")).unwrap();
+    let (code, text) = shop.run(&["diff", "--fail-on", "breaking", "old.yaml", "ontology.yaml"]);
+    assert_eq!(code, 1, "{text}");
+    assert!(
+        text.contains("changed from sum:items.price where status=shipped to sum:items.price where status=paid"),
+        "{text}"
+    );
+}

@@ -275,7 +275,7 @@ pub(super) fn unknown_class(error: ShowError) -> RecordError {
     RecordError::at(0, format!("{error}{help}"))
 }
 
-fn did_you_mean<'a>(name: &str, known: impl Iterator<Item = &'a str>) -> String {
+pub(super) fn did_you_mean<'a>(name: &str, known: impl Iterator<Item = &'a str>) -> String {
     crate::names::closest(name, known)
         .map_or_else(String::new, |close| format!("; did you mean '{close}'?"))
 }

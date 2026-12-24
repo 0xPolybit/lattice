@@ -2,7 +2,7 @@
 //! for the language bindings. Each function reads a schema that has passed the checks.
 
 use crate::names::closest;
-use crate::schema::{Attribute, Class, Enum, Number, Relation, Schema, Text};
+use crate::schema::{Attribute, Class, Enum, Metric, Number, Relation, Schema, Text};
 use crate::show::{ancestors, is_set, ShowError};
 
 /// A class, with its own members and the members it inherits.
@@ -21,6 +21,8 @@ pub struct ClassInfo {
     pub attributes: Vec<AttributeInfo>,
     /// The class's own relations, then those of each parent, in the same order.
     pub relations: Vec<RelationInfo>,
+    /// The class's own metrics, then those of each parent, in the same order.
+    pub metrics: Vec<MetricInfo>,
 }
 
 /// An attribute with the rules that the file states. `owner` is the class that declares it, which
@@ -57,6 +59,31 @@ pub struct RelationInfo {
     pub many: bool,
     pub inverse: Option<String>,
     pub description: Option<String>,
+}
+
+/// A named total. `owner` is the class that declares it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MetricInfo {
+    pub name: String,
+    pub deprecated: Option<String>,
+    pub owner: String,
+    /// `count`, or a total such as `sum:items.price`.
+    pub total: String,
+    /// The records that count, as query filters.
+    pub filters: Vec<String>,
+    pub description: Option<String>,
+    pub synonyms: Vec<String>,
+}
+
+impl MetricInfo {
+    /// What it works out, such as `sum:items.price where status=shipped`.
+    pub fn definition(&self) -> String {
+        if self.filters.is_empty() {
+            self.total.clone()
+        } else {
+            format!("{} where {}", self.total, self.filters.join(" and "))
+        }
+    }
 }
 
 /// An enum and its values, in file order.
@@ -117,6 +144,7 @@ pub fn class(schema: &Schema, name: &str) -> Result<ClassInfo, ShowError> {
         examples: texts(&target.examples),
         attributes: Vec::new(),
         relations: Vec::new(),
+        metrics: Vec::new(),
     };
     let mut owners: Vec<&Class> = vec![target];
     owners.extend(ancestors(schema, target));
@@ -132,6 +160,12 @@ pub fn class(schema: &Schema, name: &str) -> Result<ClassInfo, ShowError> {
                 .relations
                 .iter()
                 .map(|relation| relation_info(relation, &owner.name.value)),
+        );
+        info.metrics.extend(
+            owner
+                .metrics
+                .iter()
+                .map(|metric| metric_info(metric, &owner.name.value)),
         );
     }
     Ok(info)
@@ -200,6 +234,18 @@ fn relation_info(relation: &Relation, owner: &str) -> RelationInfo {
         many: is_set(relation.many.as_ref()),
         inverse: relation.inverse.as_ref().map(|text| text.value.clone()),
         description: relation.description.as_ref().map(|text| text.value.clone()),
+    }
+}
+
+pub(crate) fn metric_info(metric: &Metric, owner: &str) -> MetricInfo {
+    MetricInfo {
+        name: metric.name.value.clone(),
+        deprecated: optional_text(&metric.deprecated),
+        owner: owner.to_string(),
+        total: optional_text(&metric.total).unwrap_or_default(),
+        filters: texts(&metric.filters),
+        description: optional_text(&metric.description),
+        synonyms: texts(&metric.synonyms),
     }
 }
 

@@ -8,7 +8,8 @@
 
 use std::cmp::Ordering;
 
-use crate::schema::{Attribute, Class, Mapping, Number, Relation, Schema, Spanned, Text};
+use crate::query::metric_info;
+use crate::schema::{Attribute, Class, Mapping, Metric, Number, Relation, Schema, Spanned, Text};
 
 /// How a change affects the people and programs that use the design.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -439,6 +440,56 @@ fn class_pair(
             push(out, Category::Breaking, &member, "relation removed");
         }
     }
+    for after in &new.metrics {
+        let member = format!("{}.{}", location, after.name.value);
+        match old
+            .metrics
+            .iter()
+            .find(|m| m.name.value == after.name.value)
+        {
+            None => push(out, Category::Additive, &member, "metric added"),
+            Some(before) => metric_pair(before, after, &member, out),
+        }
+    }
+    for before in &old.metrics {
+        if !new
+            .metrics
+            .iter()
+            .any(|m| m.name.value == before.name.value)
+        {
+            let member = format!("{}.{}", location, before.name.value);
+            push(out, Category::Breaking, &member, "metric removed");
+        }
+    }
+}
+
+/// A metric that works out something else gives everyone who uses it another number.
+fn metric_pair(old: &Metric, new: &Metric, member: &str, out: &mut Vec<Change>) {
+    let before = metric_info(old, "").definition();
+    let after = metric_info(new, "").definition();
+    if before != after {
+        push(
+            out,
+            Category::Breaking,
+            member,
+            format!("changed from {before} to {after}"),
+        );
+    }
+    cosmetic_text(
+        out,
+        member,
+        "deprecation note",
+        old.deprecated.as_ref(),
+        new.deprecated.as_ref(),
+    );
+    cosmetic_text(
+        out,
+        member,
+        "description",
+        old.description.as_ref(),
+        new.description.as_ref(),
+    );
+    cosmetic_list(out, member, "synonyms", &old.synonyms, &new.synonyms);
 }
 
 fn attribute_pair(

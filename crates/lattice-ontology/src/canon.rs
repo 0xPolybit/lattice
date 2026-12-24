@@ -12,7 +12,7 @@ use std::sync::OnceLock;
 use regex::Regex;
 
 use crate::report::{load_bytes, load_text, parse_text, Report};
-use crate::schema::{Attribute, Class, Number, Relation, Schema, Spanned, Text};
+use crate::schema::{Attribute, Class, Metric, Number, Relation, Schema, Spanned, Text};
 use crate::yaml;
 
 /// The widest line that a list is written on, in flow style.
@@ -203,7 +203,8 @@ fn class_lines(class: &Class, lines: &mut Vec<String>) {
         && class.iri.is_none()
         && class.deprecated.is_none()
         && class.attributes.is_empty()
-        && class.relations.is_empty();
+        && class.relations.is_empty()
+        && class.metrics.is_empty();
     if empty {
         // Written as an empty mapping. A bare `Name:` is read as null by other YAML readers.
         lines.push(format!("  {}: {{}}", text_value(&class.name.value)));
@@ -233,6 +234,12 @@ fn class_lines(class: &Class, lines: &mut Vec<String>) {
         lines.push("    relations:".to_string());
         for relation in &class.relations {
             relation_lines(relation, lines);
+        }
+    }
+    if !class.metrics.is_empty() {
+        lines.push("    metrics:".to_string());
+        for metric in &class.metrics {
+            metric_lines(metric, lines);
         }
     }
 }
@@ -295,6 +302,22 @@ fn relation_lines(relation: &Relation, lines: &mut Vec<String>) {
         relation.deprecated.as_ref(),
         lines,
     );
+}
+
+fn metric_lines(metric: &Metric, lines: &mut Vec<String>) {
+    lines.push(format!("      {}:", text_value(&metric.name.value)));
+    if let Some(total) = &metric.total {
+        lines.push(format!("        total: {}", text_value(&total.value)));
+    }
+    list_line(8, "where", &metric.filters, lines);
+    if let Some(description) = &metric.description {
+        lines.push(format!(
+            "        description: {}",
+            text_value(&description.value)
+        ));
+    }
+    list_line(8, "synonyms", &metric.synonyms, lines);
+    term_metadata_lines(8, None, metric.deprecated.as_ref(), lines);
 }
 
 fn enum_values_lines(enum_def: &crate::schema::Enum, lines: &mut Vec<String>) {
@@ -512,6 +535,18 @@ pub fn fingerprint(schema: &Schema) -> String {
                 flag_of(relation.required.as_ref()),
                 text_of(&relation.inverse),
                 text_of(&relation.description),
+            ));
+        }
+        for metric in &class.metrics {
+            out.push_str(&format!(
+                "metric {:?} of {:?} deprecated {:?} total {:?} where {:?} description {:?} synonyms {:?}\n",
+                metric.name.value,
+                class.name.value,
+                text_of(&metric.deprecated),
+                text_of(&metric.total),
+                texts_of(&metric.filters),
+                text_of(&metric.description),
+                texts_of(&metric.synonyms),
             ));
         }
     }

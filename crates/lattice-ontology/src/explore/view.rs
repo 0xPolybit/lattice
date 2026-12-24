@@ -374,6 +374,12 @@ fn class_json(info: ClassInfo, count: usize) -> Value {
             "many": item.many,
             "description": item.description,
         })).collect::<Vec<_>>(),
+        "metrics": info.metrics.iter().map(|item| json!({
+            "name": item.name,
+            "definition": item.definition(),
+            "synonyms": item.synonyms,
+            "description": item.description,
+        })).collect::<Vec<_>>(),
     })
 }
 

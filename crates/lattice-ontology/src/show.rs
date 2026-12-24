@@ -6,6 +6,7 @@
 use std::fmt;
 
 use crate::names::closest;
+use crate::query::metric_info;
 use crate::schema::{Attribute, Class, Relation, Schema, Spanned};
 
 /// Why a class cannot be shown.
@@ -67,11 +68,12 @@ pub fn class(schema: &Schema, name: &str) -> Result<String, ShowError> {
     };
     let mut out = class_block(target);
     for parent in ancestors(schema, target) {
-        if parent.attributes.is_empty() && parent.relations.is_empty() {
+        if parent.attributes.is_empty() && parent.relations.is_empty() && parent.metrics.is_empty()
+        {
             continue;
         }
         out.push_str(&format!("  inherited from {}\n", parent.name.value));
-        push_members(&mut out, &parent.attributes, &parent.relations, 4);
+        push_members(&mut out, parent, 4);
     }
     Ok(out)
 }
@@ -104,13 +106,13 @@ fn enums(schema: &Schema) -> String {
     out
 }
 
-/// A class's heading, its description, and its own attributes and relations.
+/// A class's heading, its description, and its own members.
 fn class_block(class: &Class) -> String {
     let mut out = format!("{}\n", class_heading(class));
     if let Some(description) = &class.description {
         out.push_str(&format!("  {}\n", description.value));
     }
-    push_members(&mut out, &class.attributes, &class.relations, 2);
+    push_members(&mut out, class, 2);
     out
 }
 
@@ -131,9 +133,10 @@ fn class_heading(class: &Class) -> String {
     }
 }
 
-/// Writes the attributes, then the relations, of one class. The headings are indented by
+/// Writes the attributes, the relations, and then the metrics of one class. The headings are indented by
 /// `indent` spaces, and the items under them by two more.
-fn push_members(out: &mut String, attributes: &[Attribute], relations: &[Relation], indent: usize) {
+fn push_members(out: &mut String, class: &Class, indent: usize) {
+    let (attributes, relations) = (&class.attributes, &class.relations);
     let heading = " ".repeat(indent);
     let item = " ".repeat(indent + 2);
     if !attributes.is_empty() {
@@ -164,6 +167,17 @@ fn push_members(out: &mut String, attributes: &[Attribute], relations: &[Relatio
             );
             out.push_str(line.trim_end());
             out.push('\n');
+        }
+    }
+    if !class.metrics.is_empty() {
+        out.push_str(&format!("{heading}metrics\n"));
+        let name_width = widest(class.metrics.iter().map(|m| m.name.value.as_str()));
+        for m in &class.metrics {
+            out.push_str(&format!(
+                "{item}{:<name_width$}  {}\n",
+                m.name.value,
+                metric_info(m, "").definition()
+            ));
         }
     }
 }
