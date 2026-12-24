@@ -167,6 +167,19 @@ impl PyProject {
         class_dict(py, &info)
     }
 
+    /// The terms that a few words are about, best match first, as dictionaries with `kind` and `name`, and
+    /// `type`, `description`, `synonyms`, `values`, and `deprecated` where the design has them.
+    #[pyo3(signature = (text, *, limit=10))]
+    fn find<'py>(&self, py: Python<'py>, text: &str, limit: usize) -> PyResult<Bound<'py, PyAny>> {
+        let found = self
+            .inner
+            .find(text, limit)
+            .map_err(|error| project_error(py, error))?;
+        let json = serde_json::to_string(&found)
+            .map_err(|error| PyValueError::new_err(format!("cannot encode terms: {error}")))?;
+        json_to_python(py, json)
+    }
+
     /// Query records in the project. Filters use `field=value`, `field~text`, or comparisons such as `age>=18`.
     /// The result is a list of dictionaries; JSON decimal values become `decimal.Decimal` to retain their digits.
     #[pyo3(signature = (class_name, *, filters=None, follow=None, as_of=None))]

@@ -12,6 +12,7 @@ use crate::add::{self, AddError, Change};
 use crate::canon::{self, FormatError};
 use crate::diff;
 use crate::export::{self, ExportError, Format};
+use crate::find::{self, FoundTerm};
 use crate::query::{self, ClassInfo, EnumInfo};
 use crate::records::{
     run_suite, Accelerator, QueryOptions, QueryRecord, QuestionReport, RecordError, TotalsOptions,
@@ -170,6 +171,11 @@ impl Project {
     /// One class, with the members that it inherits.
     pub fn class(&self, name: &str) -> Result<ClassInfo, ProjectError> {
         query::class(self.checked()?, name).map_err(ProjectError::Class)
+    }
+
+    /// The terms that a few words are about, best match first, as the `find` command lists them.
+    pub fn find(&self, text: &str, limit: usize) -> Result<Vec<FoundTerm>, ProjectError> {
+        Ok(find::find(self.checked()?, text, limit))
     }
 
     /// Queries records stored beside the schema. A project created with `from_text` has no record directory.

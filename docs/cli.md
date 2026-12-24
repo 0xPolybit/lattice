@@ -9,6 +9,7 @@ Run commands inside a project folder. `lattice <command> --help` shows every opt
 | `lattice init <NAME> [--template blank\|shop]` | Creates a project |
 | `lattice check [PATH]` | Checks the ontology and its imports |
 | `lattice show [NAME]` | Prints classes, attributes, and relations |
+| `lattice find <WORDS>` | Finds the [terms](schema.md#find-a-term) some words are about (`--format text\|json`) |
 | `lattice fmt [--check]` | Rewrites the file in a standard layout |
 | `lattice add class <NAME>` | Adds a class |
 | `lattice add attr <CLASS> <NAME>:<TYPE>[:required]` | Adds an attribute |

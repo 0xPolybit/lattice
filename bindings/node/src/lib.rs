@@ -134,6 +134,21 @@ pub struct WriteOptions {
     pub write: Option<bool>,
 }
 
+/// Something the ontology defines, such as the attribute `Order.status`.
+#[napi(object)]
+pub struct FoundTerm {
+    /// `class`, `attribute`, `relation`, or `enum`.
+    pub kind: String,
+    pub name: String,
+    /// The type of an attribute, or the target of a relation.
+    #[napi(js_name = "type")]
+    pub ty: Option<String>,
+    pub description: Option<String>,
+    pub synonyms: Vec<String>,
+    pub values: Vec<String>,
+    pub deprecated: Option<String>,
+}
+
 /// Filters and relation targets to include in a record query.
 #[napi(object)]
 pub struct RecordQueryOptions {
@@ -317,6 +332,27 @@ impl Project {
             .class(&name)
             .map_err(|error| project_error(&env, error))?;
         Ok(class_js(info))
+    }
+
+    /// The terms that a few words are about, best match first. The limit is 10 when none is given.
+    #[napi]
+    pub fn find(&self, env: Env, text: String, limit: Option<u32>) -> Result<Vec<FoundTerm>> {
+        let found = self
+            .inner
+            .find(&text, limit.unwrap_or(10) as usize)
+            .map_err(|error| project_error(&env, error))?;
+        Ok(found
+            .into_iter()
+            .map(|term| FoundTerm {
+                kind: term.kind.to_string(),
+                name: term.name,
+                ty: term.ty,
+                description: term.description,
+                synonyms: term.synonyms,
+                values: term.values,
+                deprecated: term.deprecated,
+            })
+            .collect())
     }
 
     /// Query records stored beside this project's schema.

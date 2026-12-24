@@ -510,6 +510,12 @@ test('queryRecords filters records and supports an event-time cutoff', () => {
   });
 });
 
+test('find leads from a synonym to the term', () => {
+  const [term] = Project.open(SHOP).find('client', 1);
+  assert.equal(term.name, 'Customer');
+  assert.deepEqual(term.synonyms, ['client', 'buyer']);
+});
+
 test('queryTotals adds up linked records for each group', () => {
   assert.deepEqual(
     Project.open(SHOP).queryTotals('Order', { totals: ['count', 'sum:items.price'], groupBy: ['status'] }),

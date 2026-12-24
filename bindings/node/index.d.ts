@@ -52,6 +52,8 @@ export declare class Project {
    * it.
    */
   classInfo(name: string): ClassInfo
+  /** The terms that a few words are about, best match first. The limit is 10 when none is given. */
+  find(text: string, limit?: number | undefined | null): Array<FoundTerm>
   /** Query records stored beside this project's schema. */
   queryRecords(className: string, options?: RecordQueryOptions | undefined | null): Array<RecordQueryResult>
   /** Work out totals, such as a count or a sum, over the records a query matches. */
@@ -170,6 +172,19 @@ export interface FollowedQueryResult {
   validFrom: string | null
   validTo: string | null
   updatedAt: string
+}
+
+/** Something the ontology defines, such as the attribute `Order.status`. */
+export interface FoundTerm {
+  /** `class`, `attribute`, `relation`, or `enum`. */
+  kind: string
+  name: string
+  /** The type of an attribute, or the target of a relation. */
+  type?: string
+  description?: string
+  synonyms: Array<string>
+  values: Array<string>
+  deprecated?: string
 }
 
 /** The outcome of every competency question. `passed` is true only when all of them pass. */

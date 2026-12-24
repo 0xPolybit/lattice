@@ -18,6 +18,7 @@ pub(crate) enum ToolAccess {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Tool {
     ListSchema,
+    FindTerms,
     ShowSchema,
     CheckSchema,
     QueryRecords,
@@ -30,8 +31,9 @@ pub(crate) enum Tool {
 }
 
 impl Tool {
-    pub(crate) const ALL: [Tool; 10] = [
+    pub(crate) const ALL: [Tool; 11] = [
         Tool::ListSchema,
+        Tool::FindTerms,
         Tool::ShowSchema,
         Tool::CheckSchema,
         Tool::QueryRecords,
@@ -46,6 +48,7 @@ impl Tool {
     fn name(self) -> &'static str {
         match self {
             Tool::ListSchema => "list_schema",
+            Tool::FindTerms => "find_terms",
             Tool::ShowSchema => "show_schema",
             Tool::CheckSchema => "check_schema",
             Tool::QueryRecords => "query_records",
@@ -62,6 +65,9 @@ impl Tool {
         match self {
             Tool::ListSchema => {
                 "List the classes and enums in ontology.yaml in project order. Read-only; changes nothing."
+            }
+            Tool::FindTerms => {
+                "Find the classes, attributes, relations, and enums that some words are about, best match first. Start here to turn a question into the project's own terms. It compares words with names, synonyms, allowed values, and descriptions, so try another word when nothing fits. If no term fits, say that the project does not define it. Read-only; changes nothing."
             }
             Tool::ShowSchema => "Show the whole design or one class as plain text.",
             Tool::CheckSchema => {
@@ -113,6 +119,17 @@ impl Tool {
                     }
                 },
                 "required": ["summary", "changes"],
+                "additionalProperties": false
+            }),
+            Tool::FindTerms => json!({
+                "type": "object",
+                "properties": {
+                    "text": {
+                        "type": "string",
+                        "description": "A few words, such as client or order status"
+                    }
+                },
+                "required": ["text"],
                 "additionalProperties": false
             }),
             Tool::ShowSchema => json!({
@@ -205,6 +222,7 @@ impl Tool {
     fn access(self) -> ToolAccess {
         match self {
             Tool::ListSchema
+            | Tool::FindTerms
             | Tool::ShowSchema
             | Tool::CheckSchema
             | Tool::QueryRecords
@@ -222,6 +240,11 @@ impl Tool {
             Tool::ListSchema => {
                 let _: EmptyArgs = parse_arguments(self, arguments)?;
                 view.list_schema().map_err(ToolCallError::Execution)
+            }
+            Tool::FindTerms => {
+                let args: FindTermsArgs = parse_arguments(self, arguments)?;
+                view.find_terms(&args.text)
+                    .map_err(ToolCallError::Execution)
             }
             Tool::ShowSchema => {
                 let args: ShowSchemaArgs = parse_arguments(self, arguments)?;
@@ -332,6 +355,12 @@ fn parse_arguments<T: DeserializeOwned>(tool: Tool, arguments: Value) -> Result<
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct EmptyArgs {}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct FindTermsArgs {
+    text: String,
+}
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]

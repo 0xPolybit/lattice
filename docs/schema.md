@@ -138,6 +138,20 @@ classes:
 - Attributes, relations, and enum values: `snake_case`
 - `id`, `op`, `at`, `source`, and `class` cannot name attributes or relations
 
+## Find a term
+
+`lattice find` goes from everyday words to the names your ontology uses:
+
+```sh
+lattice find client
+```
+
+```text
+class Customer, also client, buyer — A person or company that buys from the shop.
+```
+
+It looks at names, synonyms, allowed values, and descriptions, and forgives plurals and small typos. It knows only the words you wrote down, so add a synonym when a search finds nothing. Assistants search the same way.
+
 ## What the language cannot express
 
 | You want | Do this instead |

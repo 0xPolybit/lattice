@@ -142,6 +142,7 @@ where
             let name = sub.get_one::<String>("name").map(String::as_str);
             show_design(name, console)
         }
+        Some(("find", sub)) => find_terms(sub, console),
         Some(("fmt", sub)) => format_file(sub.get_flag("check"), console),
         Some(("add", sub)) => add_from_args(sub, console),
         Some(("link", sub)) => records::write_from_args("link", sub, console),
@@ -231,6 +232,25 @@ fn command() -> Command {
                 .arg(Arg::new("name").value_name("NAME").help(
                     "A class to show, such as Order. Without it, the whole design is shown.",
                 )),
+        )
+        .subcommand(
+            Command::new("find")
+                .about("Find the class, attribute, or relation that some words are about")
+                .arg(
+                    Arg::new("words")
+                        .value_name("WORDS")
+                        .required(true)
+                        .num_args(1..)
+                        .help("Words to look for in names, synonyms, values, and descriptions, such as client"),
+                )
+                .arg(
+                    Arg::new("format")
+                        .long("format")
+                        .value_name("FORMAT")
+                        .value_parser(["text", "json"])
+                        .default_value("text")
+                        .help("Output as text or JSON"),
+                ),
         )
         .subcommand(
             Command::new("fmt")
@@ -523,7 +543,9 @@ fn command() -> Command {
 const GROUPS: [(&str, &[&str]); 4] = [
     (
         "The ontology",
-        &["init", "check", "show", "fmt", "add", "diff", "export"],
+        &[
+            "init", "check", "show", "find", "fmt", "add", "diff", "export",
+        ],
     ),
     (
         "Records",
@@ -936,6 +958,33 @@ fn show_design(name: Option<&str>, console: &mut Console<'_>) -> u8 {
         },
     };
     console.say(text);
+    0
+}
+
+fn find_terms(args: &ArgMatches, console: &mut Console<'_>) -> u8 {
+    let schema = match read_design(Path::new("ontology.yaml"), console) {
+        Ok(schema) => schema,
+        Err(code) => return code,
+    };
+    let words: Vec<&str> = args
+        .get_many::<String>("words")
+        .into_iter()
+        .flatten()
+        .map(String::as_str)
+        .collect();
+    let words = words.join(" ");
+    let found = crate::find::find(&schema, &words, 10);
+    if args.get_one::<String>("format").map(String::as_str) == Some("json") {
+        console.say_line(serde_json::to_string_pretty(&found).expect("terms serialize"));
+    } else if found.is_empty() {
+        console.say_line(format!(
+            "Nothing in the ontology matches '{words}'. Try another word, or add it as a synonym."
+        ));
+    } else {
+        for term in found {
+            console.say_line(term.to_string());
+        }
+    }
     0
 }
 

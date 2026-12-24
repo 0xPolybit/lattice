@@ -359,6 +359,10 @@ class ChangeTests(unittest.TestCase):
         self.assertEqual(changes[0]["category"], "breaking")
         self.assertEqual(changes[0]["location"], "Customer.email")
 
+    def test_find_leads_from_a_synonym_to_the_term(self):
+        found = lattice.Project.open(SHOP).find("client", limit=1)
+        self.assertEqual([(term["kind"], term["name"]) for term in found], [("class", "Customer")])
+
     def test_query_records_filters_follows_and_keeps_decimal_digits(self):
         schema = """name: records
 version: 0.1.0

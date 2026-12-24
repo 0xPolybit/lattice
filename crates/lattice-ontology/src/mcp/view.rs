@@ -46,6 +46,10 @@ impl ProjectView {
         encode(&SchemaListing { classes, enums })
     }
 
+    pub(crate) fn find_terms(&self, text: &str) -> Result<String, String> {
+        encode(&open()?.find(text, 10).map_err(|error| error.to_string())?)
+    }
+
     pub(crate) fn show_schema(&self, class: Option<&str>) -> Result<String, String> {
         let project = open()?;
         let text = match class {

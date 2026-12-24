@@ -8,6 +8,10 @@
 - Filters can go through relations, as in `--where 'customer.name~Ada'`.
 - Saved answers compare numbers by value, so `20` matches `20.00`.
 
+### Finding terms
+
+- `lattice find client` finds `Customer` through its synonyms, and looks at names, allowed values, and descriptions. Assistants get the same search as `find_terms`, and the libraries as `find`.
+
 ### Drafting
 
 - `lattice draft` compares the values of your tables to find relations that column names do not show, and to question the ones that do not fit.
