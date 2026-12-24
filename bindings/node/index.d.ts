@@ -39,7 +39,7 @@ export declare class Project {
   /** The canonical layout that `lattice fmt` writes. The design is not changed. */
   canonicalText(): string
   /**
-   * The design in one format: `owl`, `shacl`, `jsonschema`, `python`, `typescript`, `markdown`, or `linkml`. The text is what
+   * The design in one format: `owl`, `shacl`, `jsonschema`, `python`, `typescript`, `markdown`, `linkml`, or `ossie`. The text is what
    * `lattice export` writes.
    */
   export(format: string): string

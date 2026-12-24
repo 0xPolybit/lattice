@@ -198,7 +198,7 @@ impl Tool {
                 "properties": {
                     "format": {
                         "type": "string",
-                        "enum": ["owl", "shacl", "jsonschema", "python", "typescript", "markdown", "linkml"]
+                        "enum": ["owl", "shacl", "jsonschema", "python", "typescript", "markdown", "linkml", "ossie"]
                     }
                 },
                 "required": ["format"],
@@ -415,6 +415,8 @@ enum ExportFormatArg {
     Markdown,
     #[serde(rename = "linkml")]
     LinkML,
+    #[serde(rename = "ossie")]
+    Ossie,
 }
 
 impl ExportFormatArg {
@@ -427,6 +429,7 @@ impl ExportFormatArg {
             ExportFormatArg::TypeScript => crate::export::Format::TypeScript,
             ExportFormatArg::Markdown => crate::export::Format::Markdown,
             ExportFormatArg::LinkML => crate::export::Format::LinkML,
+            ExportFormatArg::Ossie => crate::export::Format::Ossie,
         }
     }
 }

@@ -363,7 +363,7 @@ fn command() -> Command {
                         .value_name("FORMAT")
                         .required(true)
                         .value_parser(clap::builder::PossibleValuesParser::new(Format::ALL.map(Format::name)))
-                        .help("The format: owl, shacl, jsonschema, python, typescript, markdown, or linkml"),
+                        .help("The format: owl, shacl, jsonschema, python, typescript, markdown, linkml, or ossie"),
                 ),
         )
         .subcommand(records::relation_command(

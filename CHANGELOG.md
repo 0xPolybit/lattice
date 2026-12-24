@@ -10,6 +10,10 @@
 
 - Name the `owner` of a class, metric, or enum. `lattice mark-reviewed` records who agreed with a definition, and `lattice check` warns when it changes afterwards. See [owners and reviews](docs/schema.md#owners-and-reviews).
 
+### Export
+
+- `lattice export ossie` writes an [Apache Ossie](https://ossie.apache.org/) semantic model, which moves your classes, links, and metrics into tools such as NVIDIA Auto-Ontology. See [Apache Ossie](docs/export.md#apache-ossie).
+
 ### Queries
 
 - `lattice query` works out totals with `--total` (`count`, `sum`, `average`, `min`, `max`) and `--group-by`. Saved questions, `query_records` for assistants, and the Python and Node libraries take the same totals.

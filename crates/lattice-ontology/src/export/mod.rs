@@ -7,6 +7,7 @@
 pub mod jsonschema;
 pub mod linkml;
 pub mod markdown;
+pub mod ossie;
 pub mod owl;
 pub mod python;
 pub mod shacl;
@@ -26,11 +27,12 @@ pub enum Format {
     TypeScript,
     Markdown,
     LinkML,
+    Ossie,
 }
 
 impl Format {
     /// Every format, in the order docs/cli.md lists them.
-    pub const ALL: [Format; 7] = [
+    pub const ALL: [Format; 8] = [
         Format::Owl,
         Format::Shacl,
         Format::JsonSchema,
@@ -38,6 +40,7 @@ impl Format {
         Format::TypeScript,
         Format::Markdown,
         Format::LinkML,
+        Format::Ossie,
     ];
 
     /// The name used on the command line.
@@ -50,6 +53,7 @@ impl Format {
             Format::TypeScript => "typescript",
             Format::Markdown => "markdown",
             Format::LinkML => "linkml",
+            Format::Ossie => "ossie",
         }
     }
 
@@ -63,6 +67,7 @@ impl Format {
             Format::TypeScript => "TypeScript",
             Format::Markdown => "Markdown",
             Format::LinkML => "LinkML",
+            Format::Ossie => "Apache Ossie",
         }
     }
 
@@ -91,6 +96,7 @@ pub fn export(schema: &Schema, format: Format) -> Result<String, ExportError> {
         Format::TypeScript => typescript::write,
         Format::Markdown => markdown::write,
         Format::LinkML => linkml::write,
+        Format::Ossie => ossie::write,
     };
     let problems = problems(schema, format);
     if problems.is_empty() {
@@ -120,6 +126,9 @@ pub fn problems(schema: &Schema, format: Format) -> Vec<Diagnostic> {
     }
     if format == Format::TypeScript {
         typescript_name_problems(schema, &mut found);
+    }
+    if format == Format::Ossie {
+        ossie::name_problems(schema, &mut found);
     }
     found
 }

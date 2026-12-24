@@ -10,7 +10,7 @@ project.is_valid()                               # True when the design has no e
 project.classes()                                # ["Customer", "Product", "Order"]
 project.class_info("Order")                      # the class, with the members it inherits
 project.query_records("Order", filters=["status=pending"], follow=["customer"])
-print(project.export("owl"))                     # owl, shacl, jsonschema, python, typescript, markdown, linkml
+print(project.export("owl"))                     # owl, shacl, jsonschema, python, typescript, markdown, linkml, ossie
 project.add_attribute("Order", "total:decimal:required", write=True)  # changes ontology.yaml
 ```
 

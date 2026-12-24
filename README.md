@@ -32,7 +32,7 @@ In v0.3.0, you can edit records and their definitions from the browser, then rev
 - **Work with your AI assistant.** Chat with Claude Code, Codex, Antigravity, or OpenCode in that page, or connect any assistant with `lattice mcp`. It reads the schema, queries records, and suggests changes; only you can apply them. In [our test](scripts/ANSWERS.md) on a shop with 5,000 orders, a small model got 36 of 36 answers right with Lattice and 33 of 36 from plain tables, for about an eighth of the cost.
 - **Work with records** using append-only JSONL files, CSV and JSON import (`import --all` repeats a saved list of imports), queries, `show-record` to see one record and what links to it, historical views, and deletion tools. Optional SQLite acceleration is available through a Cargo feature.
 - **Reuse and share** definitions through locked local paths, Git revisions, and installed Python or npm packages.
-- **Export** to OWL/Turtle, SHACL, JSON Schema, LinkML, Python dataclasses, TypeScript interfaces, and Markdown.
+- **Export** to OWL/Turtle, SHACL, JSON Schema, LinkML, Apache Ossie, Python dataclasses, TypeScript interfaces, and Markdown.
 
 The core is written in Rust and provides a command-line interface and Rust, Python, and Node APIs.
 
