@@ -10,3 +10,5 @@ examples/*/.lattice/
 # Locally installed agent skills
 /.agents/skills/
 /.claude/skills/
+# Compiled Python files
+__pycache__/
