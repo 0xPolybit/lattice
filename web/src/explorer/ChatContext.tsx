@@ -3,7 +3,7 @@ import type { Api, Design, Project, RecordRow } from "./api";
 
 export type Reference =
   | { kind: "class" | "enum"; name: string }
-  | { kind: "attribute" | "relation"; class: string; name: string }
+  | { kind: "attribute" | "relation" | "metric"; class: string; name: string }
   | { kind: "enum_value"; name: string; value: string }
   | { kind: "document"; id: string; source: string }
   | { kind: "question"; number: number; text: string }
@@ -17,7 +17,8 @@ export function referenceLabel(reference: Reference): string {
     case "document": return reference.source;
     case "question": return `Question ${reference.number} · ${reference.text}`;
     case "attribute":
-    case "relation": return `${reference.class}.${reference.name}`;
+    case "relation":
+    case "metric": return `${reference.class}.${reference.name}`;
     case "enum_value": return `${reference.name}.${reference.value}`;
     default: return reference.name;
   }
@@ -44,7 +45,7 @@ export function ContextPicker({ api, initialQuery, add, close }: {
   const [documents, setDocuments] = useState<{ id: string; source: string }[]>([]);
   const [records, setRecords] = useState<RecordRow[]>([]);
   const [error, setError] = useState("");
-  const [prefix, search] = /^(class|attribute|relation|enum|record|question|document):\s*(.*)$/i.exec(query.trim())?.slice(1) ??
+  const [prefix, search] = /^(class|attribute|relation|metric|enum|record|question|document):\s*(.*)$/i.exec(query.trim())?.slice(1) ??
     ["", query.trim()];
   const filter = prefix.toLowerCase();
   const term = search.toLowerCase();
@@ -92,6 +93,7 @@ export function ContextPicker({ api, initialQuery, add, close }: {
       { kind: "class", name: item.name },
       ...item.attributes.map(({ name }): Reference => ({ kind: "attribute", class: item.name, name })),
       ...item.relations.map(({ name }): Reference => ({ kind: "relation", class: item.name, name })),
+      ...item.metrics.map(({ name }): Reference => ({ kind: "metric", class: item.name, name })),
     ]),
     ...(project?.enums ?? []).flatMap((item): Reference[] => [
       { kind: "enum", name: item.name },
@@ -115,7 +117,7 @@ export function ContextPicker({ api, initialQuery, add, close }: {
     else groups.set(item.kind, [item]);
   }
   const labels: Record<Reference["kind"], string> = {
-    class: "Classes", attribute: "Attributes", relation: "Relations", enum: "Enums",
+    class: "Classes", attribute: "Attributes", relation: "Relations", metric: "Metrics", enum: "Enums",
     enum_value: "Enum values", document: "Ingested documents", question: "Questions", record: "Records", link: "Links",
   };
   return (

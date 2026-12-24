@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+### Metrics
+
+- Give a total one agreed definition with `metrics` on a class, such as `revenue`: a total, the records that count, a description, and synonyms. Use the name in `lattice query --total`, saved questions, `query_records` for assistants, the libraries, and the Explorer. `lattice diff` reports a changed definition as breaking. See [metrics](docs/schema.md#metrics).
+
+### Owners and reviews
+
+- Name the `owner` of a class, metric, or enum. `lattice mark-reviewed` records who agreed with a definition, and `lattice check` warns when it changes afterwards. See [owners and reviews](docs/schema.md#owners-and-reviews).
+
+### Export
+
+- `lattice export ossie` writes an [Apache Ossie](https://ossie.apache.org/) semantic model, which moves your classes, links, and metrics into tools such as NVIDIA Auto-Ontology. See [Apache Ossie](docs/export.md#apache-ossie).
+
+### Coding agents
+
+- Two skills teach agents such as Claude Code and Codex to use Lattice: `lattice-query` answers questions, and `lattice-ontology` changes the ontology. See [teach a coding agent](docs/mcp.md#teach-a-coding-agent).
+
 ### Queries
 
 - `lattice query` works out totals with `--total` (`count`, `sum`, `average`, `min`, `max`) and `--group-by`. Saved questions, `query_records` for assistants, and the Python and Node libraries take the same totals.

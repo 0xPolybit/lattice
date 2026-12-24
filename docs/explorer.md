@@ -34,10 +34,12 @@ Press the refresh icon beside the project name after changing files. The graph s
 
 | Where | What you can do |
 |---|---|
-| Ontology | Add, edit, rename, and remove classes, attributes, relations, and enums |
+| Ontology | Add, edit, rename, and remove classes, attributes, relations, metrics, and enums |
 | Settings → Project | Edit project details, imports, and mappings |
 | Explorer | Create, edit, and delete records; add and remove links |
 | Questions | Add, edit, and remove questions, or take the current answer as the expected one |
+
+To record that you agree with a class, metric, or enum, choose **Mark as reviewed** in its **⋯** menu. The page then says when it [changed after that](schema.md#owners-and-reviews).
 
 On the Ontology page, the **+** beside a heading adds an item, and the **⋯** menu of an item holds rename, remove, and similar actions.
 

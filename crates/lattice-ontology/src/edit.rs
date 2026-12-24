@@ -85,7 +85,7 @@ pub fn apply(text: &str, edit: &Edit) -> Result<String, EditError> {
             if entries.len() == 1 && entries[0].key == path[path.len() - 1] {
                 let section = matches!(
                     parent[parent.len() - 1].as_str(),
-                    "attributes" | "relations" | "enums" | "imports"
+                    "attributes" | "relations" | "metrics" | "enums" | "imports"
                 );
                 let has_siblings = matches!(
                     find(&tree, &parent[..parent.len() - 1]).map(|node| &node.value),

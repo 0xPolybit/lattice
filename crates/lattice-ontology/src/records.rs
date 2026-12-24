@@ -28,8 +28,9 @@ pub(crate) use index::RecordIndex;
 pub(crate) use members::ClassMembers;
 pub use members::Members;
 pub(crate) use query::{
-    query_record, query_records, query_records_from_snapshot, query_records_read_only,
-    query_records_with_accelerator, query_records_with_cached_snapshot, Accelerator,
+    parse_filter, query_record, query_records, query_records_from_snapshot,
+    query_records_read_only, query_records_with_accelerator, query_records_with_cached_snapshot,
+    Accelerator, Operator,
 };
 pub use query::{FollowedRecord, QueryOptions, QueryRecord};
 pub(crate) use questions::{
@@ -40,7 +41,7 @@ pub use questions::{QuestionReport, QuestionResult};
 pub(crate) use store::{
     append_event, forget_record, load_snapshot, project_lock, ImportWriter, StoreError,
 };
-pub(crate) use totals::{query_totals, query_totals_from_snapshot};
+pub(crate) use totals::{check_filter, check_total, query_totals, query_totals_from_snapshot};
 pub use totals::{TotalsOptions, TotalsRow};
 pub(crate) use validation::{class_is_or_subclass, parse_attributes_json, validate_event};
 pub(crate) use validation::{resolve_target, TargetResolution};

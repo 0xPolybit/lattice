@@ -465,7 +465,8 @@ fn tools_list_is_the_exact_allowlist() {
             "python",
             "typescript",
             "markdown",
-            "linkml"
+            "linkml",
+            "ossie"
         ])
     );
     let query = &tools[4]["inputSchema"];
@@ -490,6 +491,7 @@ fn every_tool_runs_without_changing_the_project_snapshot() {
         "typescript",
         "markdown",
         "linkml",
+        "ossie",
     ];
     let mut expected_exports = BTreeMap::new();
     for format in formats {
@@ -608,7 +610,7 @@ fn every_tool_runs_without_changing_the_project_snapshot() {
         assert_eq!(&text, expected_exports.get(format).unwrap());
     }
 
-    let (is_error, text) = tool_text(&responses[13]);
+    let (is_error, text) = tool_text(&responses[6 + formats.len()]);
     assert!(!is_error, "{text}");
     let proposals: Value = serde_json::from_str(&text).unwrap();
     assert_eq!(proposals["provider"], "heuristic");
@@ -642,10 +644,9 @@ fn every_tool_runs_without_changing_the_project_snapshot() {
         }
     }
 
-    for response in &responses[14..21] {
+    for response in &responses[7 + formats.len()..] {
         assert_eq!(response["error"]["code"], -32602, "{response}");
     }
-    assert_eq!(responses[21]["error"]["code"], -32602);
 
     assert_unchanged_read_only(scratch.path(), &before);
 }

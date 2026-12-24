@@ -946,6 +946,7 @@ fn member_exists(schema: &Schema, class: &str, name: &str) -> bool {
         .is_some_and(|class| {
             class.attributes.iter().any(|item| item.name.value == name)
                 || class.relations.iter().any(|item| item.name.value == name)
+                || class.metrics.iter().any(|item| item.name.value == name)
         })
 }
 

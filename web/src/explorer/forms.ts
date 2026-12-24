@@ -17,6 +17,7 @@ const select = (name: string, label: string, options: string[], required = false
   required,
 });
 
+const OWNER = text("owner", "Owner", { hint: "The person or team that answers for this definition." });
 const TERM = [text("iri", "IRI"), text("deprecated", "Deprecated", { hint: "Why, and what to use instead." })];
 
 function classFields(project: Project, self?: string): Field[] {
@@ -26,6 +27,7 @@ function classFields(project: Project, self?: string): Field[] {
     check("abstract", "Abstract: has no records of its own"),
     list("synonyms", "Also called"),
     list("examples", "Examples"),
+    OWNER,
     ...TERM,
   ];
 }
@@ -57,6 +59,15 @@ function relationFields(project: Project): Field[] {
     ...TERM,
   ];
 }
+
+const METRIC: Field[] = [
+  text("total", "Total", { required: true, hint: "count, or one such as sum:items.price." }),
+  { name: "where", label: "Where", kind: "list", hint: "Only these records count. One filter per line, such as status=paid." },
+  long("description", "Description"),
+  list("synonyms", "Also called"),
+  OWNER,
+  text("deprecated", "Deprecated", { hint: "Why, and what to use instead." }),
+];
 
 /** Only the fields that changed are written, so the rest of the entry stays as it is. */
 function editEntry(title: string, path: string[], fields: Field[], initial: Entry): Spec {
@@ -94,6 +105,14 @@ export const rename = (title: string, path: string[]): Spec => ({
   changes: ({ to }, changed) => (to && changed.length ? [{ op: "rename", path, to: String(to) }] : []),
 });
 
+/** The digest is of the definition on screen, so one that changed since then does not count as reviewed. */
+export const markReviewed = (name: string, path: string[], digest: string): Spec => ({
+  title: `Mark ${name} as reviewed`,
+  fields: [text("by", "Reviewed by", { required: true, hint: "Lattice warns when the definition changes after this." })],
+  changes: ({ by }) =>
+    by ? [{ op: "set", path: [...path, "reviewed"], value: { by, date: new Date().toISOString().slice(0, 10), digest } }] : [],
+});
+
 const entry = (value: unknown): Entry => (value !== null && typeof value === "object" ? (value as Entry) : {});
 
 export const newClass = (project: Project) =>
@@ -124,12 +143,24 @@ export const editRelation = (project: Project, design: Design, owner: string, na
     entry(design.ontology.classes?.[owner]?.relations?.[name]),
   );
 
+export const newMetric = (owner: ClassInfo) =>
+  addEntry(`New metric of ${owner.name}`, ["classes", owner.name, "metrics"], METRIC, owner.metrics);
+
+export const editMetric = (design: Design, owner: string, name: string) =>
+  editEntry(
+    `Edit ${owner}.${name}`,
+    ["classes", owner, "metrics", name],
+    METRIC,
+    entry(design.ontology.classes?.[owner]?.metrics?.[name]),
+  );
+
 const enumFields = (values: unknown): Field[] => [
   // Values that carry an IRI or a note are written as mappings, which a list of words would lose.
   Array.isArray(values) && values.some((value) => typeof value === "object")
     ? { name: "values", label: "Values", kind: "json" }
     : list("values", "Values"),
   long("description", "Description"),
+  OWNER,
   ...TERM,
 ];
 
@@ -290,7 +321,7 @@ export function questionForm(project: Project, number?: number, current?: unknow
         name: "totals",
         label: "Totals",
         kind: "list",
-        hint: "To ask for amounts instead of records: count, or one such as sum:items.price per line.",
+        hint: "To ask for amounts instead of records: count, a metric, or one such as sum:items.price per line.",
       },
       { name: "group_by", label: "Totals for each", kind: "list", hint: "Such as status or placed_at:month." },
       {

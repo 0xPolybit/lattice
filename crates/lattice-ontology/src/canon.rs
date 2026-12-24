@@ -12,7 +12,9 @@ use std::sync::OnceLock;
 use regex::Regex;
 
 use crate::report::{load_bytes, load_text, parse_text, Report};
-use crate::schema::{Attribute, Class, Number, Relation, Schema, Spanned, Text};
+use crate::schema::{
+    Attribute, Class, Enum, Metric, Number, Relation, Reviewed, Schema, Spanned, Text,
+};
 use crate::yaml;
 
 /// The widest line that a list is written on, in flow style.
@@ -157,20 +159,7 @@ pub fn canonical_text(schema: &Schema) -> String {
             if index > 0 {
                 lines.push(String::new());
             }
-            lines.push(format!("  {}:", text_value(&enum_def.name.value)));
-            enum_values_lines(enum_def, &mut lines);
-            if let Some(description) = &enum_def.description {
-                lines.push(format!(
-                    "    description: {}",
-                    text_value(&description.value)
-                ));
-            }
-            term_metadata_lines(
-                4,
-                enum_def.iri.as_ref(),
-                enum_def.deprecated.as_ref(),
-                &mut lines,
-            );
+            enum_lines(enum_def, &mut lines);
         }
     }
     if !schema.classes.is_empty() {
@@ -194,6 +183,93 @@ fn section_break(lines: &mut Vec<String>) {
     }
 }
 
+/// What a definition says, in a few characters that change when it does. Its owner and its last review
+/// are left out, and a class leaves out its metrics, which are reviewed one by one.
+pub fn class_digest(class: &Class) -> String {
+    let mut lines = Vec::new();
+    let said = Class {
+        metrics: Vec::new(),
+        owner: None,
+        reviewed: None,
+        ..class.clone()
+    };
+    class_lines(&said, &mut lines);
+    digest(&lines)
+}
+
+/// The same for an enum.
+pub fn enum_digest(enum_def: &Enum) -> String {
+    let mut lines = Vec::new();
+    let said = Enum {
+        owner: None,
+        reviewed: None,
+        ..enum_def.clone()
+    };
+    enum_lines(&said, &mut lines);
+    digest(&lines)
+}
+
+/// The same for a metric.
+pub fn metric_digest(metric: &Metric) -> String {
+    let mut lines = Vec::new();
+    let said = Metric {
+        owner: None,
+        reviewed: None,
+        ..metric.clone()
+    };
+    metric_lines(&said, &mut lines);
+    digest(&lines)
+}
+
+fn digest(lines: &[String]) -> String {
+    blake3::hash(lines.join("\n").as_bytes()).to_hex()[..12].to_string()
+}
+
+fn enum_lines(enum_def: &Enum, lines: &mut Vec<String>) {
+    lines.push(format!("  {}:", text_value(&enum_def.name.value)));
+    enum_values_lines(enum_def, lines);
+    if let Some(description) = &enum_def.description {
+        lines.push(format!(
+            "    description: {}",
+            text_value(&description.value)
+        ));
+    }
+    term_metadata_lines(
+        4,
+        enum_def.iri.as_ref(),
+        enum_def.deprecated.as_ref(),
+        lines,
+    );
+    review_lines(
+        4,
+        enum_def.owner.as_ref(),
+        enum_def.reviewed.as_ref(),
+        lines,
+    );
+}
+
+fn review_lines(
+    indent: usize,
+    owner: Option<&Text>,
+    reviewed: Option<&Reviewed>,
+    lines: &mut Vec<String>,
+) {
+    let pad = " ".repeat(indent);
+    if let Some(owner) = owner {
+        lines.push(format!("{pad}owner: {}", text_value(&owner.value)));
+    }
+    if let Some(review) = reviewed {
+        lines.push(format!("{pad}reviewed:"));
+        for (key, value) in [
+            ("by", &review.by),
+            ("date", &review.date),
+            ("digest", &review.digest),
+        ] {
+            lines.push(format!("{pad}  {key}: {}", text_value(&value.value)));
+        }
+    }
+}
+
 fn class_lines(class: &Class, lines: &mut Vec<String>) {
     let empty = class.description.is_none()
         && class.synonyms.is_empty()
@@ -203,7 +279,10 @@ fn class_lines(class: &Class, lines: &mut Vec<String>) {
         && class.iri.is_none()
         && class.deprecated.is_none()
         && class.attributes.is_empty()
-        && class.relations.is_empty();
+        && class.relations.is_empty()
+        && class.metrics.is_empty()
+        && class.owner.is_none()
+        && class.reviewed.is_none();
     if empty {
         // Written as an empty mapping. A bare `Name:` is read as null by other YAML readers.
         lines.push(format!("  {}: {{}}", text_value(&class.name.value)));
@@ -219,6 +298,7 @@ fn class_lines(class: &Class, lines: &mut Vec<String>) {
     list_line(4, "synonyms", &class.synonyms, lines);
     list_line(4, "examples", &class.examples, lines);
     term_metadata_lines(4, class.iri.as_ref(), class.deprecated.as_ref(), lines);
+    review_lines(4, class.owner.as_ref(), class.reviewed.as_ref(), lines);
     if let Some(parent) = &class.is_a {
         lines.push(format!("    is_a: {}", text_value(&parent.value)));
     }
@@ -233,6 +313,12 @@ fn class_lines(class: &Class, lines: &mut Vec<String>) {
         lines.push("    relations:".to_string());
         for relation in &class.relations {
             relation_lines(relation, lines);
+        }
+    }
+    if !class.metrics.is_empty() {
+        lines.push("    metrics:".to_string());
+        for metric in &class.metrics {
+            metric_lines(metric, lines);
         }
     }
 }
@@ -297,7 +383,24 @@ fn relation_lines(relation: &Relation, lines: &mut Vec<String>) {
     );
 }
 
-fn enum_values_lines(enum_def: &crate::schema::Enum, lines: &mut Vec<String>) {
+fn metric_lines(metric: &Metric, lines: &mut Vec<String>) {
+    lines.push(format!("      {}:", text_value(&metric.name.value)));
+    if let Some(total) = &metric.total {
+        lines.push(format!("        total: {}", text_value(&total.value)));
+    }
+    list_line(8, "where", &metric.filters, lines);
+    if let Some(description) = &metric.description {
+        lines.push(format!(
+            "        description: {}",
+            text_value(&description.value)
+        ));
+    }
+    list_line(8, "synonyms", &metric.synonyms, lines);
+    term_metadata_lines(8, None, metric.deprecated.as_ref(), lines);
+    review_lines(8, metric.owner.as_ref(), metric.reviewed.as_ref(), lines);
+}
+
+fn enum_values_lines(enum_def: &Enum, lines: &mut Vec<String>) {
     if enum_def
         .values
         .iter()
@@ -464,6 +567,7 @@ pub fn fingerprint(schema: &Schema) -> String {
                 .collect::<Vec<_>>(),
             text_of(&enum_def.description),
         ));
+        push_review(&mut out, &enum_def.owner, &enum_def.reviewed);
     }
     for class in &schema.classes {
         out.push_str(&format!(
@@ -477,6 +581,7 @@ pub fn fingerprint(schema: &Schema) -> String {
             text_of(&class.is_a),
             flag_of(class.is_abstract.as_ref()),
         ));
+        push_review(&mut out, &class.owner, &class.reviewed);
         for attribute in &class.attributes {
             out.push_str(&format!(
                 "attribute {:?} of {:?} iri {:?} deprecated {:?} type {:?} required {:?} unique {:?} many {:?} \
@@ -514,8 +619,31 @@ pub fn fingerprint(schema: &Schema) -> String {
                 text_of(&relation.description),
             ));
         }
+        for metric in &class.metrics {
+            out.push_str(&format!(
+                "metric {:?} of {:?} deprecated {:?} total {:?} where {:?} description {:?} synonyms {:?}\n",
+                metric.name.value,
+                class.name.value,
+                text_of(&metric.deprecated),
+                text_of(&metric.total),
+                texts_of(&metric.filters),
+                text_of(&metric.description),
+                texts_of(&metric.synonyms),
+            ));
+            push_review(&mut out, &metric.owner, &metric.reviewed);
+        }
     }
     out
+}
+
+/// Writes nothing for a term with neither, which keeps older fingerprints as they were.
+fn push_review(out: &mut String, owner: &Option<Text>, reviewed: &Option<Reviewed>) {
+    if owner.is_some() || reviewed.is_some() {
+        let review = reviewed
+            .as_ref()
+            .map(|r| (&r.by.value, &r.date.value, &r.digest.value));
+        out.push_str(&format!("owner {:?} reviewed {review:?}\n", text_of(owner)));
+    }
 }
 
 fn text_of(text: &Option<Text>) -> Option<&str> {

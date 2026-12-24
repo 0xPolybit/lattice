@@ -8,6 +8,7 @@ Lattice lets users define ontologies in YAML, validate and query local records, 
 - `bindings/python/` and `bindings/node/` are separate binding workspaces with their own lockfiles and tests. Changes to shared APIs or dependencies may affect both.
 - `examples/shop/`, `examples/clinic/`, and `examples/package-share/` contain worked projects and fixtures.
 - `plugins/local-wiki/` is a separate reference source plugin. `web/` is the landing site, not the core application.
+- `skills/` holds the guides that teach users' coding agents to run `lattice`. A test runs every command in them on the shop.
 - `docs/` is user documentation only: how to use Lattice, with examples. The website renders it, and `docs/README.md` is its index and sidebar. Do not add plans, research, or development notes there. Start with `docs/schema.md`, `docs/records.md`, and `docs/cli.md`. Earlier plans and decision records (the `ADR-NNN` references in code) are in Git history: `git show f2f1ba5:docs/14-decisions.md`.
 
 ## Product boundaries

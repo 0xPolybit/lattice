@@ -1,4 +1,4 @@
-//! Finds the classes, attributes, relations, and allowed values that a few words are about, so a
+//! Finds the classes, attributes, relations, metrics, and allowed values that a few words are about, so a
 //! person or an assistant can go from "client" to `Customer` without reading the whole design.
 //!
 //! It compares words with names, synonyms, allowed values, examples, and descriptions. It knows
@@ -10,7 +10,7 @@ use std::fmt;
 use serde::Serialize;
 
 use crate::names::{closest, to_snake_case};
-use crate::query::{class, enums};
+use crate::query::{class, enums, Review};
 use crate::schema::Schema;
 
 const NAME: usize = 12;
@@ -27,11 +27,11 @@ const STOP_WORDS: [&str; 24] = [
 /// Something the ontology defines, and what it says about it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct FoundTerm {
-    /// `class`, `attribute`, `relation`, or `enum`.
+    /// `class`, `attribute`, `relation`, `metric`, or `enum`.
     pub kind: &'static str,
     /// Such as `Order`, or `Order.status`.
     pub name: String,
-    /// The type of an attribute, or the target of a relation.
+    /// The type of an attribute, the target of a relation, or what a metric works out.
     #[serde(rename = "type", skip_serializing_if = "Option::is_none")]
     pub ty: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -43,6 +43,11 @@ pub struct FoundTerm {
     pub values: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub deprecated: Option<String>,
+    /// The person or team that answers for a class, metric, or enum.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub owned_by: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub review: Option<Review>,
 }
 
 impl fmt::Display for FoundTerm {
@@ -64,6 +69,9 @@ impl fmt::Display for FoundTerm {
         }
         if let Some(note) = &self.deprecated {
             write!(f, " [deprecated: {note}]")?;
+        }
+        if let Some(review) = self.review.as_ref().filter(|review| !review.current) {
+            write!(f, " [{review}]")?;
         }
         Ok(())
     }
@@ -185,6 +193,8 @@ fn terms(schema: &Schema) -> Vec<FoundTerm> {
             synonyms: info.synonyms,
             values: Vec::new(),
             deprecated: info.deprecated,
+            owned_by: info.owned_by,
+            review: info.review,
         });
         for attribute in info.attributes.into_iter().filter(|a| a.owner == info.name) {
             let values = enums.iter().find(|item| item.name == attribute.ty);
@@ -196,6 +206,8 @@ fn terms(schema: &Schema) -> Vec<FoundTerm> {
                 description: attribute.description,
                 synonyms: attribute.synonyms,
                 deprecated: attribute.deprecated,
+                owned_by: None,
+                review: None,
             });
         }
         for relation in info.relations.into_iter().filter(|r| r.owner == info.name) {
@@ -208,6 +220,21 @@ fn terms(schema: &Schema) -> Vec<FoundTerm> {
                 synonyms: relation.inverse.into_iter().collect(),
                 values: Vec::new(),
                 deprecated: relation.deprecated,
+                owned_by: None,
+                review: None,
+            });
+        }
+        for metric in info.metrics.into_iter().filter(|m| m.owner == info.name) {
+            terms.push(FoundTerm {
+                kind: "metric",
+                name: format!("{}.{}", info.name, metric.name),
+                ty: Some(metric.definition()),
+                description: metric.description,
+                synonyms: metric.synonyms,
+                values: Vec::new(),
+                deprecated: metric.deprecated,
+                owned_by: metric.owned_by,
+                review: metric.review,
             });
         }
     }
@@ -219,6 +246,8 @@ fn terms(schema: &Schema) -> Vec<FoundTerm> {
         synonyms: Vec::new(),
         values: item.values,
         deprecated: item.deprecated,
+        owned_by: item.owned_by,
+        review: item.review,
     }));
     terms
 }

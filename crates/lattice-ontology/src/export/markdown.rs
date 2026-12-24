@@ -8,7 +8,8 @@
 //! text can be a Markdown document.
 
 use super::{flag, ABSTRACT_NOTE};
-use crate::schema::{Attribute, Class, Enum, Import, Relation, Schema, Text};
+use crate::query::{class_review, enum_review, metric_info, Review};
+use crate::schema::{Attribute, Class, Enum, Import, Metric, Relation, Schema, Text};
 
 /// Writes the design as a Markdown document, with a trailing line break.
 pub fn write(schema: &Schema) -> String {
@@ -95,6 +96,11 @@ fn enum_section(enum_def: &Enum) -> String {
         enum_def.iri.as_ref(),
         enum_def.deprecated.as_ref(),
     );
+    let owner = enum_def.owner.as_ref().map(|owner| owner.value.as_str());
+    let review = review_sentences(owner, enum_review(enum_def));
+    if !review.is_empty() {
+        section.push_str(&format!("{}\n\n", review.join(" ")));
+    }
     let values: Vec<String> = enum_def
         .values
         .iter()
@@ -139,6 +145,8 @@ fn class_section(class: &Class) -> String {
     if !class.examples.is_empty() {
         bullets.push(format!("Examples: {}.", texts(&class.examples)));
     }
+    let owner = class.owner.as_ref().map(|owner| owner.value.as_str());
+    bullets.extend(review_sentences(owner, class_review(class)));
     for bullet in &bullets {
         section.push_str(&format!("- {bullet}\n"));
     }
@@ -151,7 +159,56 @@ fn class_section(class: &Class) -> String {
     if !class.relations.is_empty() {
         section.push_str(&relation_table(&class.relations));
     }
+    if !class.metrics.is_empty() {
+        section.push_str(&metric_table(&class.metrics));
+    }
     section
+}
+
+fn review_sentences(owner: Option<&str>, review: Option<Review>) -> Vec<String> {
+    let owner = owner.map(|owner| format!("Owner: {}.", escape(owner)));
+    let review = review.map(|review| {
+        let state = if review.current {
+            "Reviewed"
+        } else {
+            "Changed since the review"
+        };
+        format!(
+            "{state} by {} on {}.",
+            escape(&review.by),
+            escape(&review.date)
+        )
+    });
+    owner.into_iter().chain(review).collect()
+}
+
+fn metric_table(metrics: &[Metric]) -> String {
+    let mut table = String::from("| Metric | Total | Description |\n|---|---|---|\n");
+    for metric in metrics {
+        let info = metric_info(metric, "");
+        let mut notes: Vec<String> = Vec::new();
+        if let Some(description) = &metric.description {
+            notes.push(escape(&description.value));
+        }
+        if !metric.synonyms.is_empty() {
+            notes.push(format!("Also called {}.", texts(&metric.synonyms)));
+        }
+        if let Some(note) = &metric.deprecated {
+            notes.push(format!("Deprecated: {}", escape(&note.value)));
+        }
+        notes.extend(review_sentences(
+            info.owned_by.as_deref(),
+            info.review.clone(),
+        ));
+        table.push_str(&format!(
+            "| {} | {} | {} |\n",
+            table_code(&metric.name.value),
+            table_code(&info.definition()),
+            notes.join(" "),
+        ));
+    }
+    table.push('\n');
+    table
 }
 
 fn attribute_table(attributes: &[Attribute]) -> String {

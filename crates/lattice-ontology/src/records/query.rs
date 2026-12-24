@@ -74,7 +74,7 @@ pub struct FollowedRecord {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Operator {
+pub(crate) enum Operator {
     Equal,
     Contains,
     Greater,
@@ -84,10 +84,10 @@ enum Operator {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-struct Filter {
-    field: String,
-    value: String,
-    operator: Operator,
+pub(crate) struct Filter {
+    pub(crate) field: String,
+    pub(crate) value: String,
+    pub(crate) operator: Operator,
 }
 
 pub(super) struct PreparedQuery {
@@ -275,7 +275,7 @@ pub(super) fn unknown_class(error: ShowError) -> RecordError {
     RecordError::at(0, format!("{error}{help}"))
 }
 
-fn did_you_mean<'a>(name: &str, known: impl Iterator<Item = &'a str>) -> String {
+pub(super) fn did_you_mean<'a>(name: &str, known: impl Iterator<Item = &'a str>) -> String {
     crate::names::closest(name, known)
         .map_or_else(String::new, |close| format!("; did you mean '{close}'?"))
 }
@@ -889,7 +889,7 @@ fn indexed_record(
     Ok(record)
 }
 
-fn parse_filter(text: &str) -> Result<Filter, RecordError> {
+pub(crate) fn parse_filter(text: &str) -> Result<Filter, RecordError> {
     let operators = [
         (">=", Operator::GreaterEqual),
         ("<=", Operator::LessEqual),

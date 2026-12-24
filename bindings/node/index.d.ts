@@ -39,7 +39,7 @@ export declare class Project {
   /** The canonical layout that `lattice fmt` writes. The design is not changed. */
   canonicalText(): string
   /**
-   * The design in one format: `owl`, `shacl`, `jsonschema`, `python`, `typescript`, `markdown`, or `linkml`. The text is what
+   * The design in one format: `owl`, `shacl`, `jsonschema`, `python`, `typescript`, `markdown`, `linkml`, or `ossie`. The text is what
    * `lattice export` writes.
    */
   export(format: string): string
@@ -114,6 +114,10 @@ export interface ClassInfo {
   examples: Array<string>
   attributes: Array<AttributeInfo>
   relations: Array<RelationInfo>
+  metrics: Array<MetricInfo>
+  /** The person or team that answers for it. */
+  ownedBy: string | null
+  review: Review | null
 }
 
 /** How many findings a design has of each severity. */
@@ -154,6 +158,9 @@ export interface EnumInfo {
   description: string | null
   values: Array<string>
   valueDetails: Array<EnumValueInfo>
+  /** The person or team that answers for it. */
+  ownedBy: string | null
+  review: Review | null
 }
 
 export interface EnumValueInfo {
@@ -176,15 +183,34 @@ export interface FollowedQueryResult {
 
 /** Something the ontology defines, such as the attribute `Order.status`. */
 export interface FoundTerm {
-  /** `class`, `attribute`, `relation`, or `enum`. */
+  /** `class`, `attribute`, `relation`, `metric`, or `enum`. */
   kind: string
   name: string
-  /** The type of an attribute, or the target of a relation. */
+  /** The type of an attribute, the target of a relation, or what a metric works out. */
   type?: string
   description?: string
   synonyms: Array<string>
   values: Array<string>
   deprecated?: string
+  /** The person or team that answers for it. */
+  ownedBy?: string
+  review?: Review
+}
+
+/** A named total, such as `revenue`. `owner` is the class that declares it. */
+export interface MetricInfo {
+  name: string
+  deprecated: string | null
+  owner: string
+  /** `count`, or a total such as `sum:items.price`. */
+  total: string
+  /** The records that count, as query filters. */
+  filters: Array<string>
+  description: string | null
+  synonyms: Array<string>
+  /** The person or team that answers for it. */
+  ownedBy: string | null
+  review: Review | null
 }
 
 /** The outcome of every competency question. `passed` is true only when all of them pass. */
@@ -234,6 +260,13 @@ export interface RelationInfo {
   many: boolean
   inverse: string | null
   description: string | null
+}
+
+/** Who last agreed with a definition. `current` is false when it changed after that. */
+export interface Review {
+  by: string
+  date: string
+  current: boolean
 }
 
 /**

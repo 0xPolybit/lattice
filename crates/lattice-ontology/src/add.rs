@@ -452,6 +452,9 @@ fn expected_design(
                     is_abstract: None,
                     attributes: Vec::new(),
                     relations: Vec::new(),
+                    metrics: Vec::new(),
+                    owner: None,
+                    reviewed: None,
                 },
             );
         }
@@ -540,7 +543,8 @@ fn check_member_name(class: &Class, name: &str, kind: &'static str) -> Result<()
         });
     }
     let taken = class.attributes.iter().any(|a| a.name.value == name)
-        || class.relations.iter().any(|r| r.name.value == name);
+        || class.relations.iter().any(|r| r.name.value == name)
+        || class.metrics.iter().any(|m| m.name.value == name);
     if taken {
         return Err(AddError::Duplicate {
             class: class.name.value.clone(),

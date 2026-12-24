@@ -61,8 +61,10 @@ classes:
 | `abstract` | `true` for a base class that has no records of its own |
 | `attributes` | Values such as text, numbers, and dates |
 | `relations` | Links to other classes |
+| `metrics` | [Totals with a name](#metrics), such as revenue |
 | `iri` | A permanent identifier that survives renaming |
 | `deprecated` | A note saying what to use instead |
+| `owner`, `reviewed` | [Who answers for it, and who last agreed with it](#owners-and-reviews) |
 
 ## Attributes
 
@@ -105,6 +107,36 @@ customer: {to: Customer, required: true}
 | yes | no | zero or more |
 | yes | yes | one or more |
 
+## Metrics
+
+A metric gives one agreed definition to a number people keep asking for. Without it, one report may count cancelled orders as revenue and another may not.
+
+```yaml
+classes:
+  Order:
+    # attributes and relations as above
+    metrics:
+      revenue:
+        total: sum:items.price
+        where: [status=shipped]
+        description: What shipped orders are worth.
+        synonyms: [turnover]
+```
+
+Use its name wherever a total goes: [`lattice query`](query.md#totals), [saved questions](testing.md), the [libraries](libraries.md), and your [assistant](mcp.md).
+
+```sh
+lattice query Order --total revenue --group-by placed_at:month
+```
+
+| Key | Meaning |
+|---|---|
+| `total` | Required: `count`, or `sum`, `average`, `min`, or `max` of a field, as in [queries](query.md#totals) |
+| `where` | Only the records that match all of these [filters](query.md#filters) count |
+| `description`, `synonyms`, `deprecated`, `owner`, `reviewed` | As for classes |
+
+`lattice check` refuses a metric that cannot be worked out, such as one that adds up text. A metric uses one total and cannot refer to another metric, so it cannot express a ratio or `quantity × price`; store the line's amount instead.
+
 ## Enums
 
 ```yaml
@@ -115,6 +147,34 @@ enums:
 ```
 
 To give a value an identifier or a deprecation note, write it as `- name: low` with `iri` or `deprecated` under it.
+
+## Owners and reviews
+
+Classes, metrics, and enums can say who answers for them, and when a person last agreed with them:
+
+```yaml
+Order:
+  description: A purchase made by one customer.
+  owner: sales
+```
+
+After reading a definition, mark it:
+
+```sh
+lattice mark-reviewed Order Order.revenue OrderStatus --by "Ada"
+```
+
+This writes `reviewed` under each one, with your name, the date, and a short code for what the definition says. When someone changes the definition later, `lattice check` warns:
+
+```text
+warning[LAT-W004]: 'Order.revenue' has changed since Ada reviewed it on 2026-12-24
+```
+
+Read the change and run `mark-reviewed` again. `lattice show`, `lattice find`, the [Explorer](explorer.md), and assistants show the same.
+
+- Any change counts, including to a description or a name. Comments, layout, and the owner do not.
+- A class covers its own attributes and relations. Its metrics, its parent, and the enums it uses are reviewed separately.
+- `reviewed` is a note between people who share the file, not a signature: anyone who can edit the file can write it. To see who really changed a line, use Git.
 
 ## Inheritance
 
@@ -130,12 +190,12 @@ classes:
       tax_id: {type: string, unique: true}
 ```
 
-`Company` has `name` and `tax_id`. A child that declares a member with the same name replaces the inherited one.
+`Company` has `name` and `tax_id`. A child that declares a member with the same name replaces the inherited one. Metrics are inherited too.
 
 ## Names
 
 - Classes and enums: `CamelCase`
-- Attributes, relations, and enum values: `snake_case`
+- Attributes, relations, metrics, and enum values: `snake_case`
 - `id`, `op`, `at`, `source`, and `class` cannot name attributes or relations
 
 ## Find a term
@@ -192,6 +252,8 @@ Errors fail the check. Warnings and hints do not. `lattice fmt` rewrites the fil
 | LAT-E018, E019 | Invalid `name` or `version`, or a reserved name |
 | LAT-E020 | An export format cannot express the design |
 | LAT-E021, E022 | An invalid IRI or deprecation note, or a bad mapping |
+| LAT-E023 | A metric that cannot be worked out, or has a name queries already use |
 | LAT-W001, W002 | Naming convention, or a class with no description |
 | LAT-W003 | `unit` on a non-number |
+| LAT-W004 | A definition changed after its [review](#owners-and-reviews) |
 | LAT-H001 | A class or enum nothing uses |

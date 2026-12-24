@@ -32,9 +32,13 @@
           ],
           "count": 2,
           "description": "A person or company that buys from the shop.",
+          "digest": "81a9b208329e",
+          "metrics": [],
           "name": "Customer",
+          "owner": null,
           "parent": null,
           "relations": [],
+          "review": null,
           "synonyms": [
             "client",
             "buyer"
@@ -70,9 +74,13 @@
           ],
           "count": 3,
           "description": "Something the shop sells.",
+          "digest": "10a5a43d4d9f",
+          "metrics": [],
           "name": "Product",
+          "owner": null,
           "parent": null,
           "relations": [],
+          "review": null,
           "synonyms": []
         },
         {
@@ -105,7 +113,10 @@
           ],
           "count": 2,
           "description": "A purchase made by one customer.",
+          "digest": "6d423d6dd54d",
+          "metrics": [],
           "name": "Order",
+          "owner": null,
           "parent": null,
           "relations": [
             {
@@ -123,6 +134,7 @@
               "target": "Product"
             }
           ],
+          "review": null,
           "synonyms": []
         }
       ],
@@ -130,7 +142,10 @@
       "enums": [
         {
           "description": null,
+          "digest": "533cbfbfdfba",
           "name": "OrderStatus",
+          "owner": null,
+          "review": null,
           "values": [
             "pending",
             "paid",
@@ -694,9 +709,13 @@
           ],
           "count": 2,
           "description": "A person or company that buys from the shop.",
+          "digest": "81a9b208329e",
+          "metrics": [],
           "name": "Customer",
+          "owner": null,
           "parent": null,
           "relations": [],
+          "review": null,
           "synonyms": [
             "client",
             "buyer"
@@ -732,9 +751,13 @@
           ],
           "count": 3,
           "description": "Something the shop sells.",
+          "digest": "10a5a43d4d9f",
+          "metrics": [],
           "name": "Product",
+          "owner": null,
           "parent": null,
           "relations": [],
+          "review": null,
           "synonyms": []
         },
         {
@@ -767,7 +790,10 @@
           ],
           "count": 2,
           "description": "A purchase made by one customer.",
+          "digest": "6d423d6dd54d",
+          "metrics": [],
           "name": "Order",
+          "owner": null,
           "parent": null,
           "relations": [
             {
@@ -785,6 +811,7 @@
               "target": "Product"
             }
           ],
+          "review": null,
           "synonyms": []
         }
       ],
@@ -792,7 +819,10 @@
       "enums": [
         {
           "description": null,
+          "digest": "533cbfbfdfba",
           "name": "OrderStatus",
+          "owner": null,
+          "review": null,
           "values": [
             "pending",
             "paid",

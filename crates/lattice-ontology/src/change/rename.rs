@@ -1,4 +1,4 @@
-//! Renaming a class, attribute, relation, enum, or enum value, together with everything that uses
+//! Renaming a class, attribute, relation, metric, enum, or enum value, together with everything that uses
 //! the old name: the design, `mappings.yaml`, the record logs, the questions, and `imports.json`.
 
 use std::collections::BTreeMap;
@@ -27,6 +27,7 @@ enum Term<'a> {
     Class(&'a str),
     Attribute(&'a str, &'a str),
     Relation(&'a str, &'a str),
+    Metric(&'a str, &'a str),
     Enum(&'a str),
     EnumValue(&'a str, &'a str),
 }
@@ -37,9 +38,14 @@ fn term(path: &[String]) -> Result<Term<'_>, ChangeError> {
         ["classes", class] => Term::Class(class),
         ["classes", class, "attributes", name] => Term::Attribute(class, name),
         ["classes", class, "relations", name] => Term::Relation(class, name),
+        ["classes", class, "metrics", name] => Term::Metric(class, name),
         ["enums", name] => Term::Enum(name),
         ["enums", name, "values", value] => Term::EnumValue(name, value),
-        _ => return fail("only a class, attribute, relation, enum, or enum value can be renamed"),
+        _ => {
+            return fail(
+                "only a class, attribute, relation, metric, enum, or enum value can be renamed",
+            )
+        }
     })
 }
 
@@ -50,6 +56,7 @@ fn class<'a>(schema: &'a Schema, name: &str) -> Option<&'a Class> {
 fn has_member(class: &Class, name: &str) -> bool {
     class.attributes.iter().any(|a| a.name.value == name)
         || class.relations.iter().any(|r| r.name.value == name)
+        || class.metrics.iter().any(|m| m.name.value == name)
 }
 
 /// The attribute or relation target of `name` on a class, its own or inherited.
@@ -80,7 +87,9 @@ impl Rename<'_> {
     /// a subclass, or, in a question, an ancestor that has no member of that name itself.
     fn concerns(&self, name: &str) -> bool {
         match self.term {
-            Term::Attribute(owner, member) | Term::Relation(owner, member) => {
+            Term::Attribute(owner, member)
+            | Term::Relation(owner, member)
+            | Term::Metric(owner, member) => {
                 class_is_or_subclass(self.old, name, owner)
                     || (class_is_or_subclass(self.old, owner, name)
                         && class(self.old, name).is_some_and(|c| !has_member(c, member)))
@@ -140,12 +149,38 @@ impl Rename<'_> {
         }
     }
 
-    /// `sum:items.price`, or `count`.
+    /// `sum:items.price`, `count`, or the name of a metric.
     fn total(&self, owner: &str, total: &str) -> String {
         match total.split_once(':') {
             Some((function, path)) => format!("{function}:{}", self.path(owner, path)),
-            None => total.to_string(),
+            None => match self.term {
+                Term::Metric(_, old) if total == old && self.concerns(owner) => self.to,
+                _ => total,
+            }
+            .to_string(),
         }
+    }
+
+    /// `status=pending`, or `customer.name~Ada`.
+    fn filter(&self, owner: &str, filter: &str) -> String {
+        let Some(at) = filter.find(['=', '~', '>', '<']) else {
+            return filter.to_string();
+        };
+        let path = filter[..at].trim();
+        let (end, field) = self.end_of(owner, path);
+        let operator = if filter[at..].starts_with(">=") || filter[at..].starts_with("<=") {
+            2
+        } else {
+            1
+        };
+        let (symbol, value) = filter[at..].split_at(operator);
+        let mut value = Value::from(value.trim());
+        self.value(&end, field, &mut value);
+        format!(
+            "{}{symbol}{}",
+            self.path(owner, path),
+            value.as_str().unwrap_or_default()
+        )
     }
 
     /// `customer.name`, or `placed_at:month`.
@@ -288,24 +323,7 @@ impl Rename<'_> {
         let owner = question.query.class.clone();
         self.class_name(&mut question.query.class);
         for filter in &mut question.query.filters {
-            let Some(at) = filter.find(['=', '~', '>', '<']) else {
-                continue;
-            };
-            let path = filter[..at].trim().to_string();
-            let (end, field) = self.end_of(&owner, &path);
-            let operator = if filter[at..].starts_with(">=") || filter[at..].starts_with("<=") {
-                2
-            } else {
-                1
-            };
-            let (symbol, value) = filter[at..].split_at(operator);
-            let mut value = Value::from(value.trim());
-            self.value(&end, field, &mut value);
-            *filter = format!(
-                "{}{symbol}{}",
-                self.path(&owner, &path),
-                value.as_str().unwrap_or_default()
-            );
+            *filter = self.filter(&owner, filter);
         }
         for relation in &mut question.query.follow {
             *relation = self.relation(&owner, relation).to_string();
@@ -353,6 +371,34 @@ impl Rename<'_> {
     /// The parts of the design that refer to the old name, then the name itself.
     fn design(&self, path: &[String], ontology: &str) -> Result<String, ChangeError> {
         let mut edits = Vec::new();
+        for class in &self.old.classes {
+            let owner = class.name.value.as_str();
+            for metric in &class.metrics {
+                let mut reword = |parts: &[&str], old: &str, new: String| {
+                    if new != old {
+                        let at = ["classes", owner, "metrics", &metric.name.value];
+                        edits.push(Edit::Set {
+                            path: at
+                                .iter()
+                                .chain(parts)
+                                .map(|part| part.to_string())
+                                .collect(),
+                            value: Value::from(new),
+                        });
+                    }
+                };
+                if let Some(total) = metric.total.as_ref().map(|text| text.value.trim()) {
+                    reword(&["total"], total, self.total(owner, total));
+                }
+                for (index, filter) in metric.filters.iter().enumerate() {
+                    let new = self.filter(owner, &filter.value);
+                    // The same filter with other spaces is left as it was written.
+                    if new.replace(' ', "") != filter.value.replace(' ', "") {
+                        reword(&["where", &index.to_string()], &filter.value, new);
+                    }
+                }
+            }
+        }
         let mut set = |parts: &[&str]| {
             edits.push(Edit::Set {
                 path: parts.iter().map(|part| part.to_string()).collect(),
@@ -452,6 +498,7 @@ impl Rename<'_> {
             Term::EnumValue(enum_name, value) => {
                 (end == format!("{enum_name}.{value}")).then(|| format!("{enum_name}.{to}"))
             }
+            Term::Metric(..) => None,
         }
     }
 
@@ -473,7 +520,10 @@ impl Rename<'_> {
 
     /// A member may not be renamed onto a name its class family has, nor when it is redeclared.
     fn check_member(&self) -> Result<(), ChangeError> {
-        let (Term::Attribute(owner, member) | Term::Relation(owner, member)) = self.term else {
+        let (Term::Attribute(owner, member)
+        | Term::Relation(owner, member)
+        | Term::Metric(owner, member)) = self.term
+        else {
             return Ok(());
         };
         for other in &self.old.classes {
@@ -542,13 +592,15 @@ pub(super) fn plan(
     };
     let allowed = match rename.term {
         Term::Class(_) | Term::Enum(_) => is_camel_case(to),
-        Term::Attribute(..) | Term::Relation(..) => is_snake_case(to) && !is_reserved(to),
+        Term::Attribute(..) | Term::Relation(..) | Term::Metric(..) => {
+            is_snake_case(to) && !is_reserved(to)
+        }
         Term::EnumValue(..) => !to.trim().is_empty(),
     };
     if !allowed {
         return fail(format!(
             "'{to}' cannot be used: classes and enums are CamelCase, such as CustomerOrder, and \
-             attributes and relations are lowercase, such as placed_at"
+             attributes, relations, and metrics are lowercase, such as placed_at"
         ));
     }
     rename.check_member()?;

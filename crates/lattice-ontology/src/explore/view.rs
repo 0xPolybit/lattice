@@ -8,6 +8,7 @@ use std::time::SystemTime;
 
 use serde_json::{json, Value};
 
+use crate::canon;
 use crate::project::Project;
 use crate::query::{self, ClassInfo};
 use crate::records::{
@@ -168,6 +169,8 @@ impl View {
                     .and_then(|class| find_named(&class["attributes"], name)),
                 Reference::Relation { class, name } => find_named(&summary["classes"], class)
                     .and_then(|class| find_named(&class["relations"], name)),
+                Reference::Metric { class, name } => find_named(&summary["classes"], class)
+                    .and_then(|class| find_named(&class["metrics"], name)),
                 Reference::EnumValue { name, value } => find_named(&summary["enums"], name)
                     .filter(|item| item["values"].as_array().is_some_and(|values| values.iter().any(|item| item == value)))
                     .map(|_| json!({"enum": name, "value": value})),
@@ -347,8 +350,16 @@ fn matches(record: &Record, needle: &str) -> bool {
         })
 }
 
-fn class_json(info: ClassInfo, count: usize) -> Value {
+fn class_json(schema: &Schema, info: ClassInfo, count: usize) -> Value {
+    let find = |name: &str| schema.classes.iter().find(|class| class.name.value == name);
+    let metric_digest = |owner: &str, name: &str| {
+        let metric = find(owner)?.metrics.iter().find(|m| m.name.value == name)?;
+        Some(canon::metric_digest(metric))
+    };
     json!({
+        "owner": info.owned_by,
+        "review": info.review,
+        "digest": find(&info.name).map(canon::class_digest),
         "name": info.name,
         "description": info.description,
         "parent": info.parent,
@@ -372,6 +383,15 @@ fn class_json(info: ClassInfo, count: usize) -> Value {
             "target": item.target,
             "required": item.required,
             "many": item.many,
+            "description": item.description,
+        })).collect::<Vec<_>>(),
+        "metrics": info.metrics.iter().map(|item| json!({
+            "name": item.name,
+            "definition": item.definition(),
+            "owner": item.owned_by,
+            "review": item.review,
+            "digest": metric_digest(&item.owner, &item.name),
+            "synonyms": item.synonyms,
             "description": item.description,
         })).collect::<Vec<_>>(),
     })
@@ -480,7 +500,7 @@ impl Loaded {
                             .records
                             .get(name)
                             .map_or(0, |state| state.live_records().count());
-                        Some(class_json(query::class(schema, name).ok()?, count))
+                        Some(class_json(schema, query::class(schema, name).ok()?, count))
                     })
                     .collect()
             })
@@ -489,8 +509,16 @@ impl Loaded {
             .map(|schema| {
                 query::enums(schema)
                     .into_iter()
-                    .map(|item| {
-                        json!({ "name": item.name, "description": item.description, "values": item.values })
+                    .zip(&schema.enums)
+                    .map(|(item, written)| {
+                        json!({
+                            "name": item.name,
+                            "description": item.description,
+                            "values": item.values,
+                            "owner": item.owned_by,
+                            "review": item.review,
+                            "digest": canon::enum_digest(written),
+                        })
                     })
                     .collect()
             })

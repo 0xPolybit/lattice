@@ -552,6 +552,10 @@ pub(super) enum Reference {
         class: String,
         name: String,
     },
+    Metric {
+        class: String,
+        name: String,
+    },
     EnumValue {
         name: String,
         value: String,

@@ -29,7 +29,22 @@ export type Relation = {
   description: string | null;
 };
 
-export type ClassInfo = {
+/** `digest` stands for what a definition says now, and `review` is the last time a person agreed with it. */
+export type Reviewable = {
+  owner: string | null;
+  review: { by: string; date: string; current: boolean } | null;
+  digest: string;
+};
+
+/** A total with a name. `definition` is what it works out, such as `sum:items.price where status=paid`. */
+export type Metric = Reviewable & {
+  name: string;
+  definition: string;
+  synonyms: string[];
+  description: string | null;
+};
+
+export type ClassInfo = Reviewable & {
   name: string;
   description: string | null;
   parent: string | null;
@@ -38,6 +53,7 @@ export type ClassInfo = {
   count: number;
   attributes: Attribute[];
   relations: Relation[];
+  metrics: Metric[];
 };
 
 export type Project = {
@@ -45,7 +61,7 @@ export type Project = {
   errors: boolean;
   record_error: string | null;
   classes: ClassInfo[];
-  enums: { name: string; description: string | null; values: string[] }[];
+  enums: (Reviewable & { name: string; description: string | null; values: string[] })[];
   relations: Record<string, number>;
   records: number;
   links: number;
@@ -55,7 +71,7 @@ export type Project = {
 
 export type Entry = Record<string, unknown>;
 
-type Members = Entry & { attributes?: Entry; relations?: Entry };
+type Members = Entry & { attributes?: Entry; relations?: Entry; metrics?: Entry };
 
 /** What the files say, without imported classes. */
 export type Design = {

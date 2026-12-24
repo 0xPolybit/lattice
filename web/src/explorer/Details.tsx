@@ -1,7 +1,7 @@
 import { SelectForChat } from "./SelectionChat";
 import type { Reference } from "./ChatContext";
 import { useState } from "react";
-import type { Api, ClassInfo, Design, Detail, Link, Node, Project } from "./api";
+import type { Api, ClassInfo, Design, Detail, Link, Node, Project, Reviewable } from "./api";
 import { Raw, useEdit } from "./Edit";
 import Icon from "./icons";
 import Menu from "./Menu";
@@ -207,7 +207,20 @@ export function RecordDetails({
   );
 }
 
-function MemberActions({ edit, path }: { edit: () => void; path: string[] }) {
+/** Who answers for a definition, and whether it still says what a person agreed with. */
+export function ReviewNote({ owner, review }: Pick<Reviewable, "owner" | "review">) {
+  return (
+    <>
+      {owner ? <p className="muted">Owner: {owner}</p> : null}
+      {review?.current ? <p className="muted">Reviewed by {review.by} on {review.date}</p> : null}
+      {review && !review.current ? (
+        <p className="review-old"><Icon name="warning-circle" size={14} /> Changed since {review.by} reviewed it on {review.date}</p>
+      ) : null}
+    </>
+  );
+}
+
+function MemberActions({ edit, path, digest }: { edit: () => void; path: string[]; digest?: string }) {
   const open = useEdit()!;
   const name = path[path.length - 1];
   return (
@@ -218,6 +231,11 @@ function MemberActions({ edit, path }: { edit: () => void; path: string[] }) {
       <button aria-label={`Rename ${name}`} onClick={() => open(forms.rename(`Rename ${name}`, path))} type="button">
         Rename
       </button>
+      {digest ? (
+        <button aria-label={`Mark ${name} as reviewed`} onClick={() => open(forms.markReviewed(name, path, digest))} type="button">
+          Mark as reviewed
+        </button>
+      ) : null}
       <button aria-label={`Remove ${name}`} className="danger" onClick={() => open(forms.remove(`Remove ${name}`, path))} type="button">
         Remove
       </button>
@@ -251,6 +269,7 @@ export function ClassDetails({
         <h2>{info.name}</h2>
         {info.description ? <p>{info.description}</p> : null}
         {info.synonyms.length ? <p className="muted">Also called {info.synonyms.join(", ")}</p> : null}
+        <ReviewNote {...info} />
         <div className="actions">
           <SelectForChat ask reference={{ kind: "class", name: info.name }} />
           {edit && design && own ? (
@@ -260,6 +279,7 @@ export function ClassDetails({
               </button>
               <Menu label="More actions">
                 <button onClick={() => edit(forms.rename(`Rename ${info.name}`, at))} type="button">Rename</button>
+                <button onClick={() => edit(forms.markReviewed(info.name, at, info.digest))} type="button">Mark as reviewed</button>
                 <button className="danger" onClick={() => edit(forms.remove(`Remove ${info.name}`, at))} type="button">Remove</button>
               </Menu>
             </>
@@ -345,6 +365,42 @@ export function ClassDetails({
           ))}
         </dl>
       </section>
+      {info.metrics.length || (edit && own) ? (
+        <section>
+          <h3>
+            Metrics
+            {edit && own ? (
+              <button aria-label="Add metric" className="icon-button" onClick={() => edit(forms.newMetric(info))} title="Add metric" type="button">
+                <Icon name="plus" />
+              </button>
+            ) : null}
+          </h3>
+          {info.metrics.length ? null : <p className="muted">None</p>}
+          <dl className="members">
+            {info.metrics.map((item) => (
+              <div key={item.name}>
+                <dt>
+                  <SelectForChat reference={{ kind: "metric", class: info.name, name: item.name }} />
+                  {item.name}
+                  {edit && design && own?.metrics?.[item.name] !== undefined ? (
+                    <MemberActions
+                      edit={() => edit(forms.editMetric(design, info.name, item.name))}
+                      digest={item.digest}
+                      path={[...at, "metrics", item.name]}
+                    />
+                  ) : null}
+                </dt>
+                <dd>
+                  {item.description ? <p>{item.description}</p> : null}
+                  {item.synonyms.length ? <p>Also called {item.synonyms.join(", ")}</p> : null}
+                  <p><code>{item.definition}</code></p>
+                  <ReviewNote {...item} />
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      ) : null}
     </>
   );
 }

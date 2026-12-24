@@ -1,0 +1,98 @@
+# Lattice does not know where your data is. Change each source to the table or view that holds it.
+version: 0.3.0.dev0
+name: shop
+description: A small online shop.
+datasets:
+  - name: Customer
+    source: shop.public.Customer
+    primary_key: [id]
+    unique_keys:
+      - [email]
+    description: A person or company that buys from the shop.
+    ai_context:
+      synonyms: [client, buyer]
+    fields:
+      - name: id
+        expression:
+          sql: id
+        datatype: String
+      - name: name
+        expression:
+          sql: name
+        datatype: String
+      - name: email
+        expression:
+          sql: email
+        datatype: String
+  - name: Product
+    source: shop.public.Product
+    primary_key: [id]
+    unique_keys:
+      - [sku]
+    description: Something the shop sells.
+    fields:
+      - name: id
+        expression:
+          sql: id
+        datatype: String
+      - name: sku
+        expression:
+          sql: sku
+        datatype: String
+      - name: price
+        expression:
+          sql: price
+        datatype: Decimal
+        ai_context:
+          instructions: In EUR.
+  - name: Orders
+    source: "shop.public.\"Order\""
+    primary_key: [id]
+    description: A purchase made by one customer.
+    fields:
+      - name: id
+        expression:
+          sql: id
+        datatype: String
+      - name: placed_at
+        expression:
+          sql: placed_at
+        datatype: DateTimeTz
+      - name: status
+        expression:
+          sql: status
+        datatype: String
+        ai_context:
+          instructions: "One of: pending, paid, shipped, cancelled."
+      - name: customer
+        expression:
+          sql: customer
+        datatype: String
+  - name: Order_items
+    source: shop.public.Order_items
+    primary_key: [from_id, to_id]
+    fields:
+      - name: from_id
+        expression:
+          sql: from_id
+        datatype: String
+      - name: to_id
+        expression:
+          sql: to_id
+        datatype: String
+relationships:
+  - name: Order_customer
+    from: Orders
+    to: Customer
+    from_columns: [customer]
+    to_columns: [id]
+  - name: Order_items_from
+    from: Order_items
+    to: Orders
+    from_columns: [from_id]
+    to_columns: [id]
+  - name: Order_items_to
+    from: Order_items
+    to: Product
+    from_columns: [to_id]
+    to_columns: [id]

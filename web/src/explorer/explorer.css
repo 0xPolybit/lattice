@@ -611,6 +611,10 @@
   margin: 0;
 }
 
+.lx .enum-details > p {
+  margin: 6px 10px 0 30px;
+}
+
 .lx .enum-details .actions {
   margin: 6px 0 8px 30px;
 }
@@ -905,6 +909,17 @@
 
 .lx .members dd {
   color: var(--muted-foreground);
+}
+
+.lx .review-old {
+  display: flex;
+  gap: 6px;
+  color: var(--foreground);
+}
+
+.lx .review-old svg {
+  flex: none;
+  margin-top: 3px;
 }
 
 .lx .link-group h4 {

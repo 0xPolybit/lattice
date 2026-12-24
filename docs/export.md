@@ -16,6 +16,7 @@ lattice export typescript > models.ts
 | `owl` | OWL in Turtle | Ontology tools such as Protégé |
 | `shacl` | SHACL shapes in Turtle | Validating RDF graphs |
 | `linkml` | LinkML YAML | LinkML tools |
+| `ossie` | [Apache Ossie](#apache-ossie) YAML | Analytics and AI tools that query a database |
 
 For example, the shop's `Order` in TypeScript:
 
@@ -35,7 +36,7 @@ Exports describe the definitions, not the records. Imported definitions are incl
 
 ## What a format cannot say
 
-No export keeps every rule. `lattice check-data` remains the complete check.
+No export keeps every rule. `lattice check-data` remains the complete check. Owners and reviews appear only in the `markdown` export, and [metrics](schema.md#metrics) only there and in `ossie`.
 
 | Format | Not expressed |
 |---|---|
@@ -44,12 +45,36 @@ No export keeps every rule. `lattice check-data` remains the complete check.
 | OWL | `required`, `pattern`, `min`, `max`, `unit`, `inverse`, `examples`; `unique` is only a comment |
 | SHACL | `unique`, `unit`, `inverse`, `synonyms`, `examples` |
 | LinkML | `unique`, `unit`, `inverse`, `synonyms`, `examples` |
+| Apache Ossie | `required`, `pattern`, `min`, `max`, `is_a`, `iri`, `examples`, and some [metrics](#apache-ossie) |
 
 When a format would give a rule a different meaning, Lattice refuses with `LAT-E020` and writes nothing:
 
 - OWL and SHACL need a `namespace` ending in `#` or `/`, such as `https://example.org/shop#`, and plain names.
 - JSON Schema and SHACL refuse regular-expression features that they read differently, such as `\d`, `\b`, or `.` in JSON Schema. Write an explicit class like `[0-9]` instead.
 - Python and TypeScript refuse names that are reserved words in that language.
+- Apache Ossie refuses names that differ only in case, and two metrics with one name.
+
+## Apache Ossie
+
+[Apache Ossie](https://ossie.apache.org/) is a shared format for describing database tables and the numbers worked out from them. Tools such as NVIDIA Auto-Ontology, Snowflake, and dbt have converters for it.
+
+```sh
+lattice export ossie > shop.ossie.yaml
+```
+
+Lattice does not know where your data is, so each `source` is a placeholder such as `shop.public.Customer`. Change it to the table or view that holds those records, and change a field's `sql` where the column has another name.
+
+| In Lattice | In Ossie |
+|---|---|
+| Class | A dataset with an `id`, its attributes, and the ones it inherits. Its table should also hold the records of its subclasses. |
+| Relation to one record | A column that holds the other record's `id` |
+| Relation to many | A dataset of links, such as `Order_items`, with `from_id` and `to_id`. A `many` relation whose `inverse` is a relation to one needs none. |
+| Metric | SQL, such as `COUNT(Orders.id) FILTER (WHERE Orders.status = 'shipped')` |
+
+- `Order` is a word of SQL, so its dataset is `Orders`. A field such as `group` becomes `group_`. The `source` and `sql` keep your name.
+- A metric is left out, with a comment at the end of the file, when SQL would give another number. That is one that goes through a relation, such as `sum:items.price`: SQL adds a product's price once, and Lattice once for each order. Filters on a `many` attribute or a date-time, and `<` or `>` on text, are left out too.
+- When no record matches, a sum is empty in SQL and `0` in Lattice.
+- The file follows Ossie 0.3.0, which is still a draft and may change.
 
 ## OWL reasoners
 

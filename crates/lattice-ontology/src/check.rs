@@ -11,6 +11,8 @@ use crate::names::{
     closest, is_camel_case, is_package_name, is_reserved, is_snake_case, to_camel_case,
     to_snake_case,
 };
+use crate::query::{class_review, enum_review, metric_review, Review};
+use crate::records::{check_filter, check_total};
 use crate::schema::{Attribute, Class, Enum, Import, Relation, Schema, Text};
 
 /// The built-in attribute types. Any other type must be the name of an enum.
@@ -63,12 +65,29 @@ fn check_with_import_context(
     let index = Index::new(schema);
     for enum_def in schema.enums.iter().take(authored_enums) {
         check_enum(enum_def, diags);
+        check_review(&enum_def.name, "", enum_review(enum_def), diags);
     }
     for class in schema.classes.iter().take(authored_classes) {
         check_class(class, &index, diags);
+        check_review(&class.name, "", class_review(class), diags);
+        for metric in &class.metrics {
+            check_review(
+                &metric.name,
+                &class.name.value,
+                metric_review(metric),
+                diags,
+            );
+        }
     }
     check_inheritance(schema, &index, diags);
-    if !diags.iter().any(|d| d.severity() == Severity::Error) {
+    let clean = |diags: &[Diagnostic]| !diags.iter().any(|d| d.severity() == Severity::Error);
+    // A metric is read like a query, which needs a design with no errors.
+    if clean(diags) {
+        for class in schema.classes.iter().take(authored_classes) {
+            check_metrics(class, schema, diags);
+        }
+    }
+    if clean(diags) {
         check_unused(schema, authored_classes, authored_enums, diags);
     }
 }
@@ -436,13 +455,36 @@ fn check_class(class: &Class, index: &Index<'_>, diags: &mut Vec<Diagnostic>) {
     for relation in &class.relations {
         check_relation(relation, class, index, diags);
     }
-    // Attributes and relations share one list of names within a class.
+    for metric in &class.metrics {
+        let name = &metric.name;
+        check_term_metadata(name, &None, &metric.deprecated, diags);
+        if name.value == "count" || name.value.contains(':') {
+            diags.push(
+                Diagnostic::new(
+                    "LAT-E023",
+                    name.pos,
+                    name.len,
+                    format!("a metric cannot be named '{}'", name.value),
+                )
+                .with_help("queries already read that as a total; use a name such as revenue"),
+            );
+        } else if !is_snake_case(&name.value) {
+            diags.push(name_warning(
+                name,
+                "metric name",
+                "snake_case",
+                to_snake_case(&name.value),
+            ));
+        }
+    }
+    // Attributes, relations, and metrics share one list of names within a class.
     let mut seen: HashSet<&str> = HashSet::new();
     let names = class
         .attributes
         .iter()
         .map(|a| &a.name)
-        .chain(class.relations.iter().map(|r| &r.name));
+        .chain(class.relations.iter().map(|r| &r.name))
+        .chain(class.metrics.iter().map(|m| &m.name));
     for n in names {
         if !seen.insert(n.value.as_str()) {
             diags.push(
@@ -452,8 +494,58 @@ fn check_class(class: &Class, index: &Index<'_>, diags: &mut Vec<Diagnostic>) {
                     n.len,
                     format!("'{}' is used twice in class '{}'", n.value, name.value),
                 )
-                .with_help("rename one of them; attributes and relations share one list of names"),
+                .with_help("rename one of them; attributes, relations, and metrics share one list of names"),
             );
+        }
+    }
+}
+
+fn check_review(name: &Text, owner: &str, review: Option<Review>, diags: &mut Vec<Diagnostic>) {
+    let Some(review) = review.filter(|review| !review.current) else {
+        return;
+    };
+    let term = if owner.is_empty() {
+        name.value.clone()
+    } else {
+        format!("{owner}.{}", name.value)
+    };
+    diags.push(
+        Diagnostic::new(
+            "LAT-W004",
+            name.pos,
+            name.len,
+            format!("'{term}' has {review}"),
+        )
+        .with_help(format!(
+            "read the definition again, then run: lattice mark-reviewed {term} --by \"your name\""
+        )),
+    );
+}
+
+/// A metric's total and filters must be ones that a query of the class accepts.
+fn check_metrics(class: &Class, schema: &Schema, diags: &mut Vec<Diagnostic>) {
+    for metric in &class.metrics {
+        let owner = class.name.value.as_str();
+        let total = metric
+            .total
+            .iter()
+            .map(|text| (text, check_total(schema, owner, &text.value)));
+        let filters = metric
+            .filters
+            .iter()
+            .map(|text| (text, check_filter(schema, owner, &text.value)));
+        for (text, result) in total.chain(filters) {
+            if let Err(error) = result {
+                diags.push(
+                    Diagnostic::new(
+                        "LAT-E023",
+                        text.pos,
+                        text.len,
+                        format!("metric '{}' cannot be worked out: {error}", metric.name.value),
+                    )
+                    .with_help("write 'total' and 'where' as `lattice query` takes them, such as total: sum:price and where: [status=paid]"),
+                );
+            }
         }
     }
 }

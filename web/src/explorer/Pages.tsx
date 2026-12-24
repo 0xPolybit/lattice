@@ -1,7 +1,7 @@
 import { SelectForChat, useSelection } from "./SelectionChat";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { keyOf, type Api, type Checks, type Design, type Duplicates, type Params, type Edge, type Key, type Node, type Project, type Questions } from "./api";
-import { ClassDetails, Failure, show } from "./Details";
+import { ClassDetails, Failure, ReviewNote, show } from "./Details";
 import { useEdit } from "./Edit";
 import * as forms from "./forms";
 import Graph from "./Graph";
@@ -104,6 +104,7 @@ export function OntologyPage({
               <ul>{item.values.map((value) => <li key={value}>
                 <SelectForChat reference={{ kind: "enum_value", name: item.name, value }} /> {value}
               </li>)}</ul>
+              <ReviewNote {...item} />
               {selection?.enabled ? null : <div className="actions">
                 <SelectForChat ask reference={{ kind: "enum", name: item.name }} />
                 {edit && design?.ontology.enums?.[item.name] ? <Menu label={`Actions for ${item.name}`}>
@@ -115,6 +116,9 @@ export function OntologyPage({
                   </button>
                   <button onClick={() => edit(forms.renameValue(item.name, item.values))} type="button">
                     Rename a value
+                  </button>
+                  <button onClick={() => edit(forms.markReviewed(item.name, ["enums", item.name], item.digest))} type="button">
+                    Mark as reviewed
                   </button>
                   <button className="danger" onClick={() => edit(forms.remove(`Remove ${item.name}`, ["enums", item.name]))} type="button">
                     Remove

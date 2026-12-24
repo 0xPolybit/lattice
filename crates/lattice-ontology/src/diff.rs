@@ -8,7 +8,10 @@
 
 use std::cmp::Ordering;
 
-use crate::schema::{Attribute, Class, Mapping, Number, Relation, Schema, Spanned, Text};
+use crate::query::metric_info;
+use crate::schema::{
+    Attribute, Class, Mapping, Metric, Number, Relation, Reviewed, Schema, Spanned, Text,
+};
 
 /// How a change affects the people and programs that use the design.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -288,6 +291,12 @@ fn enum_changes(old: &Schema, new: &Schema, out: &mut Vec<Change>) {
                     before.description.as_ref(),
                     after.description.as_ref(),
                 );
+                cosmetic_review(
+                    out,
+                    location,
+                    (&before.owner, &before.reviewed),
+                    (&after.owner, &after.reviewed),
+                );
             }
         }
     }
@@ -390,6 +399,12 @@ fn class_pair(
     );
     cosmetic_list(out, location, "synonyms", &old.synonyms, &new.synonyms);
     cosmetic_list(out, location, "examples", &old.examples, &new.examples);
+    cosmetic_review(
+        out,
+        location,
+        (&old.owner, &old.reviewed),
+        (&new.owner, &new.reviewed),
+    );
 
     for after in &new.attributes {
         let member = format!("{}.{}", location, after.name.value);
@@ -439,6 +454,62 @@ fn class_pair(
             push(out, Category::Breaking, &member, "relation removed");
         }
     }
+    for after in &new.metrics {
+        let member = format!("{}.{}", location, after.name.value);
+        match old
+            .metrics
+            .iter()
+            .find(|m| m.name.value == after.name.value)
+        {
+            None => push(out, Category::Additive, &member, "metric added"),
+            Some(before) => metric_pair(before, after, &member, out),
+        }
+    }
+    for before in &old.metrics {
+        if !new
+            .metrics
+            .iter()
+            .any(|m| m.name.value == before.name.value)
+        {
+            let member = format!("{}.{}", location, before.name.value);
+            push(out, Category::Breaking, &member, "metric removed");
+        }
+    }
+}
+
+/// A metric that works out something else gives everyone who uses it another number.
+fn metric_pair(old: &Metric, new: &Metric, member: &str, out: &mut Vec<Change>) {
+    let before = metric_info(old, "").definition();
+    let after = metric_info(new, "").definition();
+    if before != after {
+        push(
+            out,
+            Category::Breaking,
+            member,
+            format!("changed from {before} to {after}"),
+        );
+    }
+    cosmetic_text(
+        out,
+        member,
+        "deprecation note",
+        old.deprecated.as_ref(),
+        new.deprecated.as_ref(),
+    );
+    cosmetic_text(
+        out,
+        member,
+        "description",
+        old.description.as_ref(),
+        new.description.as_ref(),
+    );
+    cosmetic_list(out, member, "synonyms", &old.synonyms, &new.synonyms);
+    cosmetic_review(
+        out,
+        member,
+        (&old.owner, &old.reviewed),
+        (&new.owner, &new.reviewed),
+    );
 }
 
 fn attribute_pair(
@@ -969,6 +1040,19 @@ fn unit_change(out: &mut Vec<Change>, member: &str, old: Option<&Text>, new: Opt
             format!("unit added: {after}"),
         ),
         _ => {}
+    }
+}
+
+type Review<'a> = (&'a Option<Text>, &'a Option<Reviewed>);
+
+fn cosmetic_review(out: &mut Vec<Change>, location: &str, old: Review<'_>, new: Review<'_>) {
+    cosmetic_text(out, location, "owner", old.0.as_ref(), new.0.as_ref());
+    let said = |review: Review<'_>| {
+        let review = review.1.as_ref()?;
+        Some([&review.by, &review.date, &review.digest].map(|text| text.value.clone()))
+    };
+    if said(old) != said(new) {
+        push(out, Category::Cosmetic, location, "review changed");
     }
 }
 

@@ -96,7 +96,7 @@ Node libraries are not implemented yet.
 ## Export formats
 
 `lattice export FORMAT` writes to standard output. The available formats are
-`jsonschema`, `owl`, `shacl`, `python`, `typescript`, `markdown`, and `linkml`. Some
+`jsonschema`, `owl`, `shacl`, `python`, `typescript`, `markdown`, `linkml`, and `ossie`. Some
 formats cannot express every Lattice rule; those exports explain what they
 cannot represent and refuse to produce incomplete output.
 
