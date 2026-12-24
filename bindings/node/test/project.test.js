@@ -395,6 +395,8 @@ classes:
       },
     ],
     metrics: [],
+    ownedBy: null,
+    review: null,
   });
   assert.deepStrictEqual(design.enums(), [
     {
@@ -404,6 +406,8 @@ classes:
         { name: 'red', iri: null, deprecated: null },
         { name: 'green_blue', iri: null, deprecated: null },
       ],
+      ownedBy: null,
+      review: null,
     },
   ]);
 });
@@ -533,11 +537,13 @@ test('a metric is listed with its class and used as a total', () => {
     fs.writeFileSync(path.join(dir, 'ontology.yaml'), [
       'name: shop', 'version: 0.1.0', 'classes:', '  Order:', '    description: A purchase.',
       '    attributes:', '      amount: {type: decimal}', '      paid: {type: boolean}',
-      '    metrics:', '      revenue: {total: sum:amount, where: [paid=true]}', '',
+      '    metrics:', '      revenue: {total: sum:amount, where: [paid=true], owner: sales, reviewed: {by: Ada, date: 2026-12-24, digest: old}}', '',
     ].join('\n'));
     const project = Project.open(dir);
     const [metric] = project.classInfo('Order').metrics;
     assert.deepEqual([metric.name, metric.total, metric.filters], ['revenue', 'sum:amount', ['paid=true']]);
+    assert.equal(metric.ownedBy, 'sales');
+    assert.deepEqual({ ...metric.review }, { by: 'Ada', date: '2026-12-24', current: false });
     assert.deepEqual(project.queryTotals('Order', { totals: ['revenue'] }), [{ group: {}, totals: { revenue: 0 } }]);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });

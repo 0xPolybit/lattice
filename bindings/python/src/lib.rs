@@ -15,7 +15,9 @@ use pyo3::types::{PyDict, PyList, PyModule};
 use lattice_ontology::add::{AddError, AttributeSpec, Change, RelationSpec};
 use lattice_ontology::diagnostic::Diagnostic;
 use lattice_ontology::export::Format;
-use lattice_ontology::query::{AttributeInfo, ClassInfo, EnumInfo, MetricInfo, RelationInfo};
+use lattice_ontology::query::{
+    AttributeInfo, ClassInfo, EnumInfo, MetricInfo, RelationInfo, Review,
+};
 use lattice_ontology::records::{QueryOptions, TotalsOptions};
 use lattice_ontology::schema::Number;
 use lattice_ontology::{OpenError, Project, ProjectError, Severity};
@@ -456,6 +458,7 @@ fn enum_dict<'py>(py: Python<'py>, info: &EnumInfo) -> PyResult<Bound<'py, PyDic
         value_details.append(item)?;
     }
     dict.set_item("value_details", value_details)?;
+    set_review(&dict, &info.owned_by, &info.review)?;
     Ok(dict)
 }
 
@@ -484,6 +487,7 @@ fn class_dict<'py>(py: Python<'py>, info: &ClassInfo) -> PyResult<Bound<'py, PyD
         metrics.append(metric_dict(py, metric)?)?;
     }
     dict.set_item("metrics", metrics)?;
+    set_review(&dict, &info.owned_by, &info.review)?;
     Ok(dict)
 }
 
@@ -507,6 +511,26 @@ fn attribute_dict<'py>(py: Python<'py>, info: &AttributeInfo) -> PyResult<Bound<
     Ok(dict)
 }
 
+/// Who answers for a definition, and its last review as `by`, `date`, and `current`.
+fn set_review(
+    dict: &Bound<'_, PyDict>,
+    owned_by: &Option<String>,
+    review: &Option<Review>,
+) -> PyResult<()> {
+    let review = review
+        .as_ref()
+        .map(|review| {
+            let item = PyDict::new(dict.py());
+            item.set_item("by", &review.by)?;
+            item.set_item("date", &review.date)?;
+            item.set_item("current", review.current)?;
+            Ok::<_, PyErr>(item)
+        })
+        .transpose()?;
+    dict.set_item("owned_by", owned_by)?;
+    dict.set_item("review", review)
+}
+
 fn metric_dict<'py>(py: Python<'py>, info: &MetricInfo) -> PyResult<Bound<'py, PyDict>> {
     let dict = PyDict::new(py);
     dict.set_item("name", &info.name)?;
@@ -514,6 +538,7 @@ fn metric_dict<'py>(py: Python<'py>, info: &MetricInfo) -> PyResult<Bound<'py, P
     dict.set_item("owner", &info.owner)?;
     dict.set_item("total", &info.total)?;
     dict.set_item("filters", &info.filters)?;
+    set_review(&dict, &info.owned_by, &info.review)?;
     dict.set_item("description", &info.description)?;
     dict.set_item("synonyms", &info.synonyms)?;
     Ok(dict)

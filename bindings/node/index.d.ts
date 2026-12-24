@@ -115,6 +115,9 @@ export interface ClassInfo {
   attributes: Array<AttributeInfo>
   relations: Array<RelationInfo>
   metrics: Array<MetricInfo>
+  /** The person or team that answers for it. */
+  ownedBy: string | null
+  review: Review | null
 }
 
 /** How many findings a design has of each severity. */
@@ -155,6 +158,9 @@ export interface EnumInfo {
   description: string | null
   values: Array<string>
   valueDetails: Array<EnumValueInfo>
+  /** The person or team that answers for it. */
+  ownedBy: string | null
+  review: Review | null
 }
 
 export interface EnumValueInfo {
@@ -186,6 +192,9 @@ export interface FoundTerm {
   synonyms: Array<string>
   values: Array<string>
   deprecated?: string
+  /** The person or team that answers for it. */
+  ownedBy?: string
+  review?: Review
 }
 
 /** A named total, such as `revenue`. `owner` is the class that declares it. */
@@ -199,6 +208,9 @@ export interface MetricInfo {
   filters: Array<string>
   description: string | null
   synonyms: Array<string>
+  /** The person or team that answers for it. */
+  ownedBy: string | null
+  review: Review | null
 }
 
 /** The outcome of every competency question. `passed` is true only when all of them pass. */
@@ -248,6 +260,13 @@ export interface RelationInfo {
   many: boolean
   inverse: string | null
   description: string | null
+}
+
+/** Who last agreed with a definition. `current` is false when it changed after that. */
+export interface Review {
+  by: string
+  date: string
+  current: boolean
 }
 
 /**

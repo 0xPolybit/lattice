@@ -16,7 +16,7 @@ use lattice_ontology::diagnostic::Diagnostic as CoreDiagnostic;
 use lattice_ontology::export::Format;
 use lattice_ontology::query::{
     AttributeInfo as CoreAttribute, ClassInfo as CoreClass, EnumInfo as CoreEnum,
-    MetricInfo as CoreMetric, RelationInfo as CoreRelation,
+    MetricInfo as CoreMetric, RelationInfo as CoreRelation, Review as CoreReview,
 };
 use lattice_ontology::records::{
     FollowedRecord as CoreFollowedRecord, QueryOptions as CoreQueryOptions,
@@ -57,6 +57,9 @@ pub struct EnumInfo {
     pub description: Option<String>,
     pub values: Vec<String>,
     pub value_details: Vec<EnumValueInfo>,
+    /// The person or team that answers for it.
+    pub owned_by: Option<String>,
+    pub review: Option<Review>,
 }
 
 #[napi(object, use_nullable = true)]
@@ -102,6 +105,14 @@ pub struct RelationInfo {
     pub description: Option<String>,
 }
 
+/// Who last agreed with a definition. `current` is false when it changed after that.
+#[napi(object)]
+pub struct Review {
+    pub by: String,
+    pub date: String,
+    pub current: bool,
+}
+
 /// A named total, such as `revenue`. `owner` is the class that declares it.
 #[napi(object, use_nullable = true)]
 pub struct MetricInfo {
@@ -114,6 +125,9 @@ pub struct MetricInfo {
     pub filters: Vec<String>,
     pub description: Option<String>,
     pub synonyms: Vec<String>,
+    /// The person or team that answers for it.
+    pub owned_by: Option<String>,
+    pub review: Option<Review>,
 }
 
 /// A class, with its own members and the members that it inherits.
@@ -131,6 +145,9 @@ pub struct ClassInfo {
     pub attributes: Vec<AttributeInfo>,
     pub relations: Vec<RelationInfo>,
     pub metrics: Vec<MetricInfo>,
+    /// The person or team that answers for it.
+    pub owned_by: Option<String>,
+    pub review: Option<Review>,
 }
 
 /// One difference between two designs.
@@ -161,6 +178,9 @@ pub struct FoundTerm {
     pub synonyms: Vec<String>,
     pub values: Vec<String>,
     pub deprecated: Option<String>,
+    /// The person or team that answers for it.
+    pub owned_by: Option<String>,
+    pub review: Option<Review>,
 }
 
 /// Filters and relation targets to include in a record query.
@@ -365,6 +385,8 @@ impl Project {
                 synonyms: term.synonyms,
                 values: term.values,
                 deprecated: term.deprecated,
+                owned_by: term.owned_by,
+                review: term.review.map(review_js),
             })
             .collect())
     }
@@ -627,6 +649,8 @@ fn enum_js(info: CoreEnum) -> EnumInfo {
                 deprecated: value.deprecated,
             })
             .collect(),
+        owned_by: info.owned_by,
+        review: info.review.map(review_js),
     }
 }
 
@@ -659,6 +683,16 @@ fn metric_js(info: CoreMetric) -> MetricInfo {
         filters: info.filters,
         description: info.description,
         synonyms: info.synonyms,
+        owned_by: info.owned_by,
+        review: info.review.map(review_js),
+    }
+}
+
+fn review_js(review: CoreReview) -> Review {
+    Review {
+        by: review.by,
+        date: review.date,
+        current: review.current,
     }
 }
 
@@ -720,6 +754,8 @@ fn class_js(info: CoreClass) -> ClassInfo {
         attributes: info.attributes.into_iter().map(attribute_js).collect(),
         relations: info.relations.into_iter().map(relation_js).collect(),
         metrics: info.metrics.into_iter().map(metric_js).collect(),
+        owned_by: info.owned_by,
+        review: info.review.map(review_js),
     }
 }
 

@@ -289,6 +289,8 @@ class QueryTests(unittest.TestCase):
                     "iri": None,
                     "deprecated": None,
                     "description": None,
+                    "owned_by": None,
+                    "review": None,
                     "values": ["pending", "paid", "shipped", "cancelled"],
                     "value_details": [
                         {"name": name, "iri": None, "deprecated": None}
@@ -375,7 +377,7 @@ classes:
     relations:
       owns: {to: Asset, many: true}
     metrics:
-      ada_owns: {total: sum:owns.amount, where: [name~Ada]}
+      ada_owns: {total: sum:owns.amount, where: [name~Ada], owner: sales, reviewed: {by: Ada, date: 2026-12-24, digest: old}}
   Customer:
     is_a: Party
     description: A buyer.
@@ -411,6 +413,8 @@ classes:
             self.assertEqual(
                 (metric["name"], metric["owner"], metric["filters"]), ("ada_owns", "Party", ["name~Ada"])
             )
+            self.assertEqual(metric["owned_by"], "sales")
+            self.assertEqual(metric["review"], {"by": "Ada", "date": "2026-12-24", "current": False})
             totals = lattice.Project.open(path).query_totals(
                 "Party", totals=["sum:owns.amount", "ada_owns"], group_by=["name"]
             )
