@@ -2,6 +2,9 @@ import type { ReactNode } from "react";
 import lightMark from "../../assets/brand/lattice-mark-light.svg";
 import latticeMark from "../../assets/brand/lattice-mark.svg";
 import { base, docHref, github } from "./docs";
+import pages from "./pages.json";
+
+const nav = [...pages.map(({ slug, nav }) => ({ name: nav, href: `${base}${slug}/` })), { name: "Docs", href: docHref("README") }];
 
 function Mark({ size }: { size: number }) {
   return (
@@ -13,7 +16,6 @@ function Mark({ size }: { size: number }) {
 }
 
 export function SiteHeader({ onHome = false, children }: { onHome?: boolean; children?: ReactNode }) {
-  const section = (id: string) => (onHome ? `#${id}` : `${base}#${id}`);
   return (
     <header className="site-header">
       <a className="skip-link" href="#top">
@@ -24,10 +26,11 @@ export function SiteHeader({ onHome = false, children }: { onHome?: boolean; chi
         <span>Lattice</span>
       </a>
       <nav aria-label="Main navigation" className="main-nav">
-        <a href={section("demo")}>Demo</a>
-        <a href={section("workflow")}>How it works</a>
-        <a href={section("performance")}>Benchmarks</a>
-        <a href={docHref("README")}>Docs</a>
+        {nav.map(({ name, href }) => (
+          <a aria-current={`${window.location.pathname}/`.startsWith(href) ? "page" : undefined} href={href} key={name}>
+            {name}
+          </a>
+        ))}
       </nav>
       <div className="header-end">
         {children}

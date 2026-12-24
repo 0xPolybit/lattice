@@ -47,6 +47,11 @@
 - It reads the schema of a database from a `.sql` file, such as the output of `pg_dump --schema-only`, with its types, foreign keys, required and unique columns, allowed values, and comments. See [databases](docs/sources.md#databases).
 - With a model, it proposes descriptions and synonyms copied from your documents. Table rows are no longer sent to the model.
 
+### Website
+
+- Two new pages: [AI assistants](https://0xpolybit.github.io/lattice/assistants/), with a measured comparison and set-up steps, and [Examples](https://0xpolybit.github.io/lattice/examples/), with four projects to copy. The navigation shows them and the docs.
+- The home page has a background: the grid of the Lattice mark behind the first and last sections, which lights up near the pointer, streaks that run between random points of it, and a grey band behind the explorer section.
+
 ## v0.3.0
 
 ### Explorer and chat

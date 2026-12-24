@@ -14,7 +14,6 @@ if (!existsSync(index)) {
 // GitHub Pages serves static files. Give every docs route its own index.html, holding that page's
 // title, description, and text, so that it can be read without running the script. 404.html covers
 // unknown paths.
-const docsDist = join(dist, "docs");
 const docsSource = resolve(webRoot, "..", "docs");
 const home = readFileSync(index, "utf8");
 // An unknown address is not a copy of the home page.
@@ -38,6 +37,36 @@ function route(target) {
   return `${github}/blob/main/${posix.normalize(`docs/${path}`)}${anchor}`;
 }
 
+/** Writes the home page's HTML again as another page, with its own head and body. */
+function writePage(path, title, description, body) {
+  let page = template
+    .replace(/<title>[^<]*<\/title>/, () => `<title>${escape(title)} – Lattice</title>`)
+    .replace('<div id="root"></div>', () => body);
+  const url = `${site}${path}`;
+  page = page
+    .replace(/(<link rel="canonical" href=")[^"]*/, (_match, start) => start + url)
+    .replace(/(<meta property="og:url" content=")[^"]*/, (_match, start) => start + url)
+    .replace(/(<meta property="og:title" content=")[^"]*/, (_match, start) => `${start}${escape(title)} – Lattice`);
+  if (description) {
+    page = page
+      .replace(/(<meta\s+name="description"\s+content=")[^"]*"/, (_match, start) => `${start}${escape(description)}"`)
+      .replace(/(<meta property="og:description" content=")[^"]*/, (_match, start) => start + escape(description));
+  }
+  mkdirSync(join(dist, path), { recursive: true });
+  writeFileSync(join(dist, path, "index.html"), page);
+}
+
+const pages = JSON.parse(readFileSync(join(webRoot, "src", "pages.json"), "utf8"));
+for (const { slug, nav, heading, description } of pages) {
+  writePage(
+    `${slug}/`,
+    nav,
+    description,
+    `<div id="root"></div>
+    <noscript><main class="docs-prerender"><h1>${escape(heading)}</h1><p>${escape(description)}</p><p><a href="${base}docs/">Docs</a></p></main></noscript>`,
+  );
+}
+
 let routes = 0;
 for (const file of readdirSync(docsSource)) {
   if (!file.endsWith(".md")) continue;
@@ -55,23 +84,12 @@ for (const file of readdirSync(docsSource)) {
   const html = marked
     .parse(markdown)
     .replace(/\bhref="([^"]*)"/g, (_match, target) => `href="${escape(route(target.replace(/&amp;/g, "&")))}"`);
-  let page = template
-    .replace(/<title>[^<]*<\/title>/, () => `<title>${escape(title)} – Lattice</title>`)
-    .replace('<div id="root"></div>', () => `<div id="root"><main class="docs-prerender">${html}</main></div>`);
-  if (description) {
-    page = page.replace(/(<meta\s+name="description"\s+content=")[^"]*"/, (_match, start) => `${start}${escape(description)}"`);
-  }
-  const url = `${site}docs/${slug === "README" ? "" : `${slug}/`}`;
-  page = page
-    .replace(/(<link rel="canonical" href=")[^"]*/, (_match, start) => start + url)
-    .replace(/(<meta property="og:url" content=")[^"]*/, (_match, start) => start + url)
-    .replace(/(<meta property="og:title" content=")[^"]*/, (_match, start) => `${start}${escape(title)} – Lattice`);
-  if (description) {
-    page = page.replace(/(<meta property="og:description" content=")[^"]*/, (_match, start) => start + escape(description));
-  }
-  const folder = slug === "README" ? docsDist : join(docsDist, slug);
-  mkdirSync(folder, { recursive: true });
-  writeFileSync(join(folder, "index.html"), page);
+  writePage(
+    slug === "README" ? "docs/" : `docs/${slug}/`,
+    title,
+    description,
+    `<div id="root"><main class="docs-prerender">${html}</main></div>`,
+  );
   routes += 1;
 }
-console.log(`Wrote static docs routes (${routes} pages plus 404 fallback).`);
+console.log(`Wrote static docs routes (${routes} pages, ${pages.length} other pages, and the 404 fallback).`);

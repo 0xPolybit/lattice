@@ -11,7 +11,7 @@ Run:
     npm ci
     npm run dev
 
-Create a production build with `npm run build` and preview it with `npm run preview`. The landing page is at `/` and the documentation starts at `/docs/`. During development and preview, the SPA handles `/docs/<guide>/` routes directly. The production build's `scripts/postbuild.mjs` copies `index.html` into each static docs route and writes `404.html` so GitHub Pages can serve direct links without a router.
+Create a production build with `npm run build` and preview it with `npm run preview`. The landing page is at `/`, the documentation starts at `/docs/`, and `src/pages.json` lists the other pages, `/assistants/` and `/examples/`, with the text the build puts in their HTML. During development and preview, the SPA handles `/docs/<guide>/` routes directly. The production build's `scripts/postbuild.mjs` copies `index.html` into each static docs route and writes `404.html` so GitHub Pages can serve direct links without a router.
 
 ## Documentation
 

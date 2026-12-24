@@ -47,9 +47,10 @@ Sentence case everywhere. No small label above a heading, and no monospace text 
 ## Shape and space
 
 - Radius: buttons, search, and navigation items 9–10px; code blocks and panels 14px; dialogs and drawings 18px. A panel inside another has the outer radius less the gap, as in the demo's frame.
-- Separate with space first, then a grey fill, then a 1px line. Buttons and panels have no border. Shadows only on things that float: dialogs, drawers, toasts. No gradients.
+- Separate with space first, then a grey fill, then a 1px line. Buttons and panels have no border. Shadows only on things that float: dialogs, drawers, toasts. No colour gradients; a pattern may fade out at its edge.
 - Spacing in steps of 4px. Home sections have 64px above and below, 44px on narrow screens.
 - The header, the content, and the footer share one width: `--page`, 1200px on the home page and 1320px in the docs.
+- The background of the home, AI assistants, and Examples pages is the brand mark's grid, `.lattice` in `index.css`: faint 60px cells behind the first and the last section, lined up with the content's edges, with orange near the pointer and in one streak at a time, which runs between two random points of the first section every few seconds. Full-width `--panel` bands separate sections, with code and drawings on `--background` inside them. Drawings lie on the dots of the explorer's graph. Everything else, and the docs, stay plain.
 - Motion shows a change or explains something. See below. Respect `prefers-reduced-motion`.
 
 ## Motion and touch
@@ -57,7 +58,7 @@ Sentence case everywhere. No small label above a heading, and no monospace text 
 The values are `--motion-out`, `--motion-fast` (150ms), and `--motion-medium` (200ms) in `tokens.css`. Nothing in the interface takes longer than 300ms; the home page's drawings and bars may.
 
 - A button, or a link styled as one, scales to 0.97 while pressed. Full-width rows do not.
-- On the home page, what is inside `data-play` moves once, when it is scrolled to: command output arrives line by line, the drawings act out what they show and play again on hover, and each benchmark bar takes the time it measured. Text outside code never waits for a scroll, and nothing loops.
+- On the home page, what is inside `data-play` moves once, when it is scrolled to: command output arrives line by line, the drawings act out what they show and play again on hover, and each benchmark bar takes the time it measured. Text outside code never waits for a scroll, and nothing loops except the background's streak.
 - No motion for what the keyboard drives or is used all day: docs search, the graph layout, table rows, page changes.
 - Hover styles go inside `@media (hover: hover) and (pointer: fine)`, so they do not stick after a tap.
 - On touch screens every control takes a tap over at least 44px. The website adds an invisible area around the control; the explorer makes its controls taller. Fields use 16px text.
