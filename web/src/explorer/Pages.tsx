@@ -31,14 +31,17 @@ export function OntologyPage({
   project,
   design,
   colorOf,
+  start,
 }: {
+  /** A class that another page asked to open. */
+  start: string;
   project: Project;
   design: Design | null;
   colorOf: (name: string) => string;
 }) {
   const edit = useEdit();
   const selection = useSelection();
-  const [name, setName] = useState(project.classes[0]?.name ?? "");
+  const [name, setName] = useState(start);
   const { nodes, edges } = useMemo(() => {
     const nodes: Node[] = project.classes.map((item) => ({ class: item.name, id: item.name, label: item.name }));
     const position = new Map(project.classes.map((item, index) => [item.name, index]));

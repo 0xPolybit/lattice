@@ -1306,6 +1306,19 @@
   line-height: 1.8;
 }
 
+.lx .chat-activity .chat-records {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
+  padding: 0;
+}
+
+/* An answer can hold many links, so they keep the colour of the text. */
+.lx .chat-column button.text-button {
+  color: var(--foreground);
+  text-decoration-color: var(--muted-foreground);
+}
+
 .lx .chat-reply > * + * {
   margin-top: 10px;
 }

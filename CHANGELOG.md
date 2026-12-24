@@ -12,6 +12,10 @@
 
 - `lattice find client` finds `Customer` through its synonyms, and looks at names, allowed values, and descriptions. Assistants get the same search as `find_terms`, and the libraries as `find`.
 
+### Chat
+
+- Above an answer in the Explorer, see the searches, filters, and records it rests on. Class, field, and record names link to the project.
+
 ### Drafting
 
 - `lattice draft` compares the values of your tables to find relations that column names do not show, and to question the ones that do not fit.

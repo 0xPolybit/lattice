@@ -101,7 +101,15 @@ export type Chat = {
   branch?: number;
   branches?: number;
   running: boolean;
-  entries: { kind: "you" | "text" | "tool" | "error"; text: string }[];
+  entries: ChatEntry[];
+};
+
+export type ChatEntry = {
+  kind: "you" | "text" | "tool" | "error";
+  text: string;
+  /** What a tool was asked, and the first records it answered with. */
+  input?: Record<string, unknown>;
+  records?: Key[];
 };
 
 export type Editor = {
