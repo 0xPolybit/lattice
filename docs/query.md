@@ -49,6 +49,7 @@ lattice query Order --total sum:items.price --group-by placed_at:month
 | `count` | The number of records |
 | `sum:price`, `average:price` | For numbers. An average is rounded to 6 decimal places. |
 | `min:price`, `max:price` | For numbers and dates |
+| `revenue` | A [metric](schema.md#metrics) that your ontology defines, with its own filters |
 
 `--group-by` gives one line for each value, and counts when you name no total:
 

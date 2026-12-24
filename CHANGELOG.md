@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Metrics
+
+- Give a total one agreed definition with `metrics` on a class, such as `revenue`: a total, the records that count, a description, and synonyms. Use the name in `lattice query --total`, saved questions, `query_records` for assistants, the libraries, and the Explorer. `lattice diff` reports a changed definition as breaking. See [metrics](docs/schema.md#metrics).
+
 ### Queries
 
 - `lattice query` works out totals with `--total` (`count`, `sum`, `average`, `min`, `max`) and `--group-by`. Saved questions, `query_records` for assistants, and the Python and Node libraries take the same totals.

@@ -37,6 +37,8 @@ A question can also ask for an amount, with `totals` and `group_by` as in [`latt
 }
 ```
 
+To test an agreed definition, name a [metric](schema.md#metrics): `"totals": ["revenue"]`.
+
 Each row holds `totals`, and `group` when you use `group_by`: `{"group": {"status": "shipped"}, "totals": {"count": 1}}`.
 
 ## How answers are compared

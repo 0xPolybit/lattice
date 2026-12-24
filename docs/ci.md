@@ -40,12 +40,13 @@ If the ontology has [imports](sharing.md), the old copy cannot resolve them from
 
 | Change | Class |
 |---|---|
-| Add a class, or an optional attribute or relation | additive |
+| Add a class, an optional attribute or relation, or a metric | additive |
 | Change a description, synonym, or example | cosmetic |
 | Remove or rename anything | breaking |
 | Add a required attribute or relation, or make one required | breaking |
 | Change a type, tighten a limit or pattern, or change a relation's target | breaking |
 | Change a relation from many to one | breaking |
+| Change what a metric works out | breaking |
 
 For shared ontologies, a breaking change needs a new major version, an additive one a minor version, and a cosmetic one a patch version.
 

@@ -61,6 +61,7 @@ classes:
 | `abstract` | `true` for a base class that has no records of its own |
 | `attributes` | Values such as text, numbers, and dates |
 | `relations` | Links to other classes |
+| `metrics` | [Totals with a name](#metrics), such as revenue |
 | `iri` | A permanent identifier that survives renaming |
 | `deprecated` | A note saying what to use instead |
 
@@ -105,6 +106,36 @@ customer: {to: Customer, required: true}
 | yes | no | zero or more |
 | yes | yes | one or more |
 
+## Metrics
+
+A metric gives one agreed definition to a number people keep asking for. Without it, one report may count cancelled orders as revenue and another may not.
+
+```yaml
+classes:
+  Order:
+    # attributes and relations as above
+    metrics:
+      revenue:
+        total: sum:items.price
+        where: [status=shipped]
+        description: What shipped orders are worth.
+        synonyms: [turnover]
+```
+
+Use its name wherever a total goes: [`lattice query`](query.md#totals), [saved questions](testing.md), the [libraries](libraries.md), and your [assistant](mcp.md).
+
+```sh
+lattice query Order --total revenue --group-by placed_at:month
+```
+
+| Key | Meaning |
+|---|---|
+| `total` | Required: `count`, or `sum`, `average`, `min`, or `max` of a field, as in [queries](query.md#totals) |
+| `where` | Only the records that match all of these [filters](query.md#filters) count |
+| `description`, `synonyms`, `deprecated` | As for classes |
+
+`lattice check` refuses a metric that cannot be worked out, such as one that adds up text. A metric uses one total and cannot refer to another metric, so it cannot express a ratio or `quantity × price`; store the line's amount instead.
+
 ## Enums
 
 ```yaml
@@ -130,12 +161,12 @@ classes:
       tax_id: {type: string, unique: true}
 ```
 
-`Company` has `name` and `tax_id`. A child that declares a member with the same name replaces the inherited one.
+`Company` has `name` and `tax_id`. A child that declares a member with the same name replaces the inherited one. Metrics are inherited too.
 
 ## Names
 
 - Classes and enums: `CamelCase`
-- Attributes, relations, and enum values: `snake_case`
+- Attributes, relations, metrics, and enum values: `snake_case`
 - `id`, `op`, `at`, `source`, and `class` cannot name attributes or relations
 
 ## Find a term
@@ -192,6 +223,7 @@ Errors fail the check. Warnings and hints do not. `lattice fmt` rewrites the fil
 | LAT-E018, E019 | Invalid `name` or `version`, or a reserved name |
 | LAT-E020 | An export format cannot express the design |
 | LAT-E021, E022 | An invalid IRI or deprecation note, or a bad mapping |
+| LAT-E023 | A metric that cannot be worked out, or has a name queries already use |
 | LAT-W001, W002 | Naming convention, or a class with no description |
 | LAT-W003 | `unit` on a non-number |
 | LAT-H001 | A class or enum nothing uses |

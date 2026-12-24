@@ -46,7 +46,7 @@ To chat in the browser without any setup, see [the explorer](explorer.md#chat-wi
 | Tool | Arguments | Returns |
 |---|---|---|
 | `list_schema` | none | Class and enum names |
-| `find_terms` | `text` | The classes, attributes, relations, and enums [those words are about](schema.md#find-a-term) |
+| `find_terms` | `text` | The classes, attributes, relations, metrics, and enums [those words are about](schema.md#find-a-term) |
 | `show_schema` | `class` (optional) | The design, or one class |
 | `check_schema` | none | Whether the ontology is valid, with findings |
 | `query_records` | `class`, `filters`, `follow`, `totals`, `group_by`, `as_of` | Records or [totals](query.md#totals), as `lattice query --format json` |
