@@ -611,7 +611,7 @@ fn every_tool_runs_without_changing_the_project_snapshot() {
     assert!(!is_error, "{text}");
     let proposals: Value = serde_json::from_str(&text).unwrap();
     assert_eq!(proposals["provider"], "heuristic");
-    assert_eq!(proposals["prompt_version"], "heuristic-v1");
+    assert_eq!(proposals["prompt_version"], "heuristic-v2");
     assert_eq!(proposals["documents"], 2);
     assert_eq!(proposals["min_support"], 1);
     assert_eq!(proposals["counts"]["classes"], 2);
@@ -963,7 +963,7 @@ fn heuristic_proposals_match_cli_grounding_and_write_nothing() {
     assert!(!is_error, "{text}");
     let result: Value = serde_json::from_str(&text).unwrap();
     assert_eq!(result["provider"], "heuristic");
-    assert_eq!(result["prompt_version"], "heuristic-v1");
+    assert_eq!(result["prompt_version"], "heuristic-v2");
     assert_eq!(result["documents"], 2);
     assert_eq!(result["min_support"], 1);
     assert_eq!(result["ontology_yaml"], json!(cli_ontology));

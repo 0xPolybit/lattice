@@ -45,6 +45,8 @@ class Book — supported by 2 document(s)
 Choose [a]ccept, [r]eject, or [q]uit:
 ```
 
+Cards for allowed values, descriptions, and synonyms come last, for the classes and attributes you accepted. Rejecting a list of values keeps the attribute as plain text.
+
 `a` accepts, `r` rejects and remembers it, `q` stops. At the end Lattice shows every change and asks before writing. Accepted additions never replace your project's name, version, or namespace.
 
 ## What is in `draft/`
@@ -65,7 +67,9 @@ Choose [a]ccept, [r]eject, or [q]uit:
 
 - Capitalised phrases become class candidates.
 - Phrases such as "has" or "contains" suggest attributes.
-- Each CSV, JSON, or JSON Lines table becomes a class: `orders.csv` gives `Order`, its columns become typed attributes, and a `customer_id` column becomes a relation when there is a `customers` table.
+- Each CSV, JSON, or JSON Lines table becomes a class: `orders.csv` gives `Order`, and its columns become typed attributes.
+- A column becomes a relation when it is named `customer_id` and there is a `customers` table, or when all its values are ids of another table. For example, `placed_by` holding `cust-001` and `cust-002` links to `Customer`. Lattice compares the values either way, and asks when only some of them match.
+- A text column that repeats a few values, such as `paid`, `pending`, and `shipped`, gets a list of allowed values. It needs at least 10 filled cells, no more than 12 different values, and lowercase values with no spaces. Check that the list is complete before you accept it: your sample may not hold every value.
 
 It does not recognise synonyms. Expect to reject some proposals.
 
@@ -78,6 +82,8 @@ lattice draft --provider ollama --model llama3.1
 # Any OpenAI-compatible service
 LATTICE_API_KEY=... lattice draft --provider openai-compatible --model <model> --base-url <url>
 ```
+
+A model reads your prose. Tables are still read by the rules above, so their rows are never sent. A model can also propose a description or a synonym, but only by copying it from your documents.
 
 A remote endpoint receives your text, so Lattice lists the files and asks for consent **every time**. In scripts, pass `--consent-hosted`. The key is read from `LATTICE_API_KEY` and is never written to a file.
 

@@ -14,7 +14,22 @@ pub(super) fn ontology_text(candidates: &[Candidate], provider: crate::model::Pr
             "Model-assisted proposals from ingested documents."
         }
     };
-    let mut text = format!("name: draft\nversion: 0.1.0\ndescription: {description}\nclasses:\n");
+    let mut text = format!("name: draft\nversion: 0.1.0\ndescription: {description}\n");
+    let allowed: Vec<&Candidate> = candidates
+        .iter()
+        .filter(|candidate| candidate.kind == "values")
+        .collect();
+    if !allowed.is_empty() {
+        text.push_str("enums:\n");
+        for candidate in &allowed {
+            text.push_str(&format!(
+                "  {}: {{values: {}}}\n",
+                enum_name(candidate),
+                serde_json::json!(candidate.values)
+            ));
+        }
+    }
+    text.push_str("classes:\n");
     for class in classes {
         let support = candidates
             .iter()
@@ -35,18 +50,33 @@ pub(super) fn ontology_text(candidates: &[Candidate], provider: crate::model::Pr
                 candidate.kind == "relation" && candidate.class.as_deref() == Some(class)
             })
             .collect();
+        let about = details(candidates, None, class);
+        for detail in &about {
+            text.push_str(&format!("    {detail}\n"));
+        }
         if attributes.is_empty() && relations.is_empty() {
+            if !about.is_empty() {
+                continue;
+            }
             text.push_str("    {}\n");
             continue;
         }
         if !attributes.is_empty() {
             text.push_str("    attributes:\n");
             for attribute in attributes {
+                let ty = allowed
+                    .iter()
+                    .find(|item| item.class == attribute.class && item.name == attribute.name)
+                    .map(|item| enum_name(item))
+                    .or_else(|| attribute.ty.clone())
+                    .unwrap_or_else(|| "string".to_string());
+                let mut fields = vec![format!("type: {ty}")];
+                fields.extend(details(candidates, Some(class), &attribute.name));
                 text.push_str(&format!(
-                    "      # Supported by {} document(s); see evidence.jsonl.\n      {}: {{type: {}}}\n",
+                    "      # Supported by {} document(s); see evidence.jsonl.\n      {}: {{{}}}\n",
                     attribute.documents.len(),
                     attribute.name,
-                    attribute.ty.as_deref().unwrap_or("string")
+                    fields.join(", ")
                 ));
             }
         }
@@ -63,6 +93,36 @@ pub(super) fn ontology_text(candidates: &[Candidate], provider: crate::model::Pr
         }
     }
     text
+}
+
+/// `status` on `Order` gets the enum `OrderStatus`.
+pub(super) fn enum_name(candidate: &Candidate) -> String {
+    format!(
+        "{}{}",
+        candidate.class.as_deref().unwrap_or_default(),
+        crate::names::to_camel_case(&candidate.name)
+    )
+}
+
+/// The description and synonyms of a class, or of an attribute of `class`, as YAML fields. JSON
+/// strings and lists are valid YAML, so any text is quoted safely.
+fn details(candidates: &[Candidate], class: Option<&str>, name: &str) -> Vec<String> {
+    let found = |kind: &str| -> Vec<&str> {
+        candidates
+            .iter()
+            .filter(|item| item.kind == kind && item.class.as_deref() == class && item.name == name)
+            .flat_map(|item| item.values.iter().map(String::as_str))
+            .collect()
+    };
+    let mut fields = Vec::new();
+    if let Some(description) = found("description").first() {
+        fields.push(format!("description: {}", serde_json::json!(description)));
+    }
+    let synonyms = found("synonym");
+    if !synonyms.is_empty() {
+        fields.push(format!("synonyms: {}", serde_json::json!(synonyms)));
+    }
+    fields
 }
 
 pub(super) fn check_output(path: &Path) -> Result<(), DraftError> {

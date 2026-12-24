@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Drafting
+
+- `lattice draft` compares the values of your tables to find relations that column names do not show, and to question the ones that do not fit.
+- It proposes a list of allowed values for text columns that repeat a few of them.
+- With a model, it proposes descriptions and synonyms copied from your documents. Table rows are no longer sent to the model.
+
 ## v0.3.0
 
 ### Explorer and chat
