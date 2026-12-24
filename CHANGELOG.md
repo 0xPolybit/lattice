@@ -14,7 +14,7 @@
 
 ### Install
 
-- Releases from this one on hold the command line for macOS and Linux, on x64 and ARM64, as well as Windows x64. `scripts/install.sh` downloads one, checks its SHA-256, and puts it in `~/.local/bin`. The Linux build needs no particular distribution.
+- Releases from this one on hold the command line for Linux, on x64 and ARM64, as well as Windows x64. `scripts/install.sh` downloads one, checks its SHA-256, and puts it in `~/.local/bin`. The Linux build needs no particular distribution.
 
 ### Answers measured
 

@@ -49,19 +49,13 @@ jobs:
           path: target/windows-cli/
           if-no-files-found: error
 
-  unix:
+  linux:
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
       matrix:
         include:
-          - name: macos-x64
-            runner: macos-15-intel
-            target: x86_64-apple-darwin
-          - name: macos-arm64
-            runner: macos-15
-            target: aarch64-apple-darwin
           # musl links everything in, so that one file runs on any distribution.
           - name: linux-x64
             runner: ubuntu-22.04
@@ -72,7 +66,6 @@ jobs:
     env:
       CC_x86_64_unknown_linux_musl: musl-gcc
       CC_aarch64_unknown_linux_musl: musl-gcc
-      MACOSX_DEPLOYMENT_TARGET: '11.0'
     steps:
       - uses: actions/checkout@v4
         with:
@@ -83,8 +76,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           key: ${{ matrix.target }}
-      - if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y musl-tools
+      - run: sudo apt-get update && sudo apt-get install -y musl-tools
       - name: Build and package the CLI
         run: |
           cargo build --locked --release --target ${{ matrix.target }} -p lattice-ontology --bin lattice
@@ -111,7 +103,7 @@ jobs:
 
   draft:
     if: github.ref_type == 'tag'
-    needs: [windows, unix]
+    needs: [windows, linux]
     runs-on: windows-latest
     permissions:
       contents: write
