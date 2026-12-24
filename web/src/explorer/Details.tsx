@@ -345,6 +345,40 @@ export function ClassDetails({
           ))}
         </dl>
       </section>
+      {info.metrics.length || (edit && own) ? (
+        <section>
+          <h3>
+            Metrics
+            {edit && own ? (
+              <button aria-label="Add metric" className="icon-button" onClick={() => edit(forms.newMetric(info))} title="Add metric" type="button">
+                <Icon name="plus" />
+              </button>
+            ) : null}
+          </h3>
+          {info.metrics.length ? null : <p className="muted">None</p>}
+          <dl className="members">
+            {info.metrics.map((item) => (
+              <div key={item.name}>
+                <dt>
+                  <SelectForChat reference={{ kind: "metric", class: info.name, name: item.name }} />
+                  {item.name}
+                  {edit && design && own?.metrics?.[item.name] !== undefined ? (
+                    <MemberActions
+                      edit={() => edit(forms.editMetric(design, info.name, item.name))}
+                      path={[...at, "metrics", item.name]}
+                    />
+                  ) : null}
+                </dt>
+                <dd>
+                  {item.description ? <p>{item.description}</p> : null}
+                  {item.synonyms.length ? <p>Also called {item.synonyms.join(", ")}</p> : null}
+                  <p><code>{item.definition}</code></p>
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      ) : null}
     </>
   );
 }

@@ -58,6 +58,14 @@ function relationFields(project: Project): Field[] {
   ];
 }
 
+const METRIC: Field[] = [
+  text("total", "Total", { required: true, hint: "count, or one such as sum:items.price." }),
+  { name: "where", label: "Where", kind: "list", hint: "Only these records count. One filter per line, such as status=paid." },
+  long("description", "Description"),
+  list("synonyms", "Also called"),
+  text("deprecated", "Deprecated", { hint: "Why, and what to use instead." }),
+];
+
 /** Only the fields that changed are written, so the rest of the entry stays as it is. */
 function editEntry(title: string, path: string[], fields: Field[], initial: Entry): Spec {
   return {
@@ -122,6 +130,17 @@ export const editRelation = (project: Project, design: Design, owner: string, na
     ["classes", owner, "relations", name],
     relationFields(project),
     entry(design.ontology.classes?.[owner]?.relations?.[name]),
+  );
+
+export const newMetric = (owner: ClassInfo) =>
+  addEntry(`New metric of ${owner.name}`, ["classes", owner.name, "metrics"], METRIC, owner.metrics);
+
+export const editMetric = (design: Design, owner: string, name: string) =>
+  editEntry(
+    `Edit ${owner}.${name}`,
+    ["classes", owner, "metrics", name],
+    METRIC,
+    entry(design.ontology.classes?.[owner]?.metrics?.[name]),
   );
 
 const enumFields = (values: unknown): Field[] => [
@@ -290,7 +309,7 @@ export function questionForm(project: Project, number?: number, current?: unknow
         name: "totals",
         label: "Totals",
         kind: "list",
-        hint: "To ask for amounts instead of records: count, or one such as sum:items.price per line.",
+        hint: "To ask for amounts instead of records: count, a metric, or one such as sum:items.price per line.",
       },
       { name: "group_by", label: "Totals for each", kind: "list", hint: "Such as status or placed_at:month." },
       {

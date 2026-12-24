@@ -69,6 +69,6 @@ export function sourceOf(name: string, records: Key[], sources?: Sources): (() =
   const [owner, member, ...rest] = name.split(".");
   const info = sources.classes.find((item) => item.name === owner);
   if (!info || rest.length) return undefined;
-  if (member !== undefined && ![...info.attributes, ...info.relations].some((item) => item.name === member)) return undefined;
+  if (member !== undefined && ![...info.attributes, ...info.relations, ...info.metrics].some((item) => item.name === member)) return undefined;
   return () => sources.openClass(info.name);
 }

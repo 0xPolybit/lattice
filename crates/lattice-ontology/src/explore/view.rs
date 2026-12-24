@@ -168,6 +168,8 @@ impl View {
                     .and_then(|class| find_named(&class["attributes"], name)),
                 Reference::Relation { class, name } => find_named(&summary["classes"], class)
                     .and_then(|class| find_named(&class["relations"], name)),
+                Reference::Metric { class, name } => find_named(&summary["classes"], class)
+                    .and_then(|class| find_named(&class["metrics"], name)),
                 Reference::EnumValue { name, value } => find_named(&summary["enums"], name)
                     .filter(|item| item["values"].as_array().is_some_and(|values| values.iter().any(|item| item == value)))
                     .map(|_| json!({"enum": name, "value": value})),

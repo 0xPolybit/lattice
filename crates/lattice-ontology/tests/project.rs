@@ -221,6 +221,7 @@ fn a_class_lists_its_own_members_and_the_members_it_inherits_under_their_owner()
                 many: true,
                 ..relation("owns", "Party", "Asset")
             }],
+            metrics: Vec::new(),
         }
     );
     assert_eq!(
@@ -242,6 +243,7 @@ fn a_class_lists_its_own_members_and_the_members_it_inherits_under_their_owner()
                 many: true,
                 ..relation("owns", "Party", "Asset")
             }],
+            metrics: Vec::new(),
         }
     );
 }

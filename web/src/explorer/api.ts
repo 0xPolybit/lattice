@@ -29,6 +29,14 @@ export type Relation = {
   description: string | null;
 };
 
+/** A total with a name. `definition` is what it works out, such as `sum:items.price where status=paid`. */
+export type Metric = {
+  name: string;
+  definition: string;
+  synonyms: string[];
+  description: string | null;
+};
+
 export type ClassInfo = {
   name: string;
   description: string | null;
@@ -38,6 +46,7 @@ export type ClassInfo = {
   count: number;
   attributes: Attribute[];
   relations: Relation[];
+  metrics: Metric[];
 };
 
 export type Project = {
@@ -55,7 +64,7 @@ export type Project = {
 
 export type Entry = Record<string, unknown>;
 
-type Members = Entry & { attributes?: Entry; relations?: Entry };
+type Members = Entry & { attributes?: Entry; relations?: Entry; metrics?: Entry };
 
 /** What the files say, without imported classes. */
 export type Design = {
