@@ -16,6 +16,7 @@
 
 - `lattice draft` compares the values of your tables to find relations that column names do not show, and to question the ones that do not fit.
 - It proposes a list of allowed values for text columns that repeat a few of them.
+- It reads the schema of a database from a `.sql` file, such as the output of `pg_dump --schema-only`, with its types, foreign keys, required and unique columns, allowed values, and comments. See [databases](docs/sources.md#databases).
 - With a model, it proposes descriptions and synonyms copied from your documents. Table rows are no longer sent to the model.
 
 ## v0.3.0

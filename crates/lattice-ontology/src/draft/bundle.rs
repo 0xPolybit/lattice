@@ -71,6 +71,8 @@ pub(super) fn ontology_text(candidates: &[Candidate], provider: crate::model::Pr
                     .or_else(|| attribute.ty.clone())
                     .unwrap_or_else(|| "string".to_string());
                 let mut fields = vec![format!("type: {ty}")];
+                fields.extend(attribute.required.then(|| "required: true".to_string()));
+                fields.extend(attribute.unique.then(|| "unique: true".to_string()));
                 fields.extend(details(candidates, Some(class), &attribute.name));
                 text.push_str(&format!(
                     "      # Supported by {} document(s); see evidence.jsonl.\n      {}: {{{}}}\n",
@@ -84,10 +86,11 @@ pub(super) fn ontology_text(candidates: &[Candidate], provider: crate::model::Pr
             text.push_str("    relations:\n");
             for relation in relations {
                 text.push_str(&format!(
-                    "      # Supported by {} document(s); see evidence.jsonl.\n      {}: {{to: {}}}\n",
+                    "      # Supported by {} document(s); see evidence.jsonl.\n      {}: {{to: {}{}}}\n",
                     relation.documents.len(),
                     relation.name,
-                    relation.target.as_deref().unwrap_or_default()
+                    relation.target.as_deref().unwrap_or_default(),
+                    if relation.required { ", required: true" } else { "" }
                 ));
             }
         }

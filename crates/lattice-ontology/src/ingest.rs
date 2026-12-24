@@ -10,7 +10,7 @@ use std::process::Command;
 
 use serde::Serialize;
 
-const DOCUMENT_EXTENSIONS: [&str; 5] = ["md", "txt", "csv", "json", "jsonl"];
+const DOCUMENT_EXTENSIONS: [&str; 6] = ["md", "txt", "csv", "json", "jsonl", "sql"];
 const PDF_EXTENSIONS: [&str; 1] = ["pdf"];
 /// Local transcripts, converted to one line per turn. Git revisions do not read them.
 const TRANSCRIPT_EXTENSIONS: [&str; 1] = ["vtt"];

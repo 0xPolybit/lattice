@@ -131,6 +131,49 @@ fn table_cells_are_not_read_as_prose_classes() {
     assert!(!ontology.contains("Refunds"), "{ontology}");
 }
 
+#[test]
+fn a_database_schema_is_drafted_from_what_it_declares() {
+    let scratch = Scratch::new();
+    std::fs::write(
+        scratch.path().join("shop.sql"),
+        "CREATE TABLE customers (id INTEGER PRIMARY KEY, name TEXT NOT NULL);\n\
+         CREATE TABLE orders (\n  id INTEGER PRIMARY KEY,\n  \
+         buyer INTEGER NOT NULL REFERENCES customers(id),\n  \
+         status TEXT CHECK (status IN ('pending', 'paid'))\n);\n\
+         INSERT INTO customers VALUES (1, 'Maria Garcia has a Refund');\n",
+    )
+    .unwrap();
+
+    let (code, _, stderr) = run(scratch.path(), &["ingest", "shop.sql"]);
+    assert_eq!(code, 0, "{stderr}");
+    let (code, stdout, stderr) = run(scratch.path(), &["draft"]);
+    assert_eq!(code, 0, "{stdout}{stderr}");
+
+    let ontology = std::fs::read_to_string(scratch.path().join("draft/ontology.yaml")).unwrap();
+    assert!(
+        ontology.contains("buyer: {to: Customer, required: true}"),
+        "{ontology}"
+    );
+    assert!(
+        ontology.contains("status: {type: OrderStatus}"),
+        "{ontology}"
+    );
+    assert!(
+        ontology.contains(r#"OrderStatus: {values: ["pending","paid"]}"#),
+        "{ontology}"
+    );
+    assert!(
+        ontology.contains("name: {type: string, required: true}"),
+        "{ontology}"
+    );
+    assert!(!ontology.contains("Refund"), "{ontology}");
+    let evidence = std::fs::read_to_string(scratch.path().join("draft/evidence.jsonl")).unwrap();
+    assert!(
+        evidence.contains(r#""line":4,"quote":"buyer INTEGER NOT NULL REFERENCES customers(id)""#),
+        "{evidence}"
+    );
+}
+
 fn run_with_input(dir: &Path, args: &[&str], input: &str) -> (i32, String, String) {
     let mut child = Command::new(env!("CARGO_BIN_EXE_lattice"))
         .args(args)

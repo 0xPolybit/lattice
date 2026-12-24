@@ -363,7 +363,7 @@ fn review_rejects_draft_metadata_it_cannot_apply() {
     let (code, stdout, stderr) = run_with_input(&project, &["review", "--accept-all"], "y\n");
     assert_eq!(code, 2, "{stdout}{stderr}");
     assert!(
-        stderr.contains("unsupported 'description' metadata"),
+        stderr.contains("draft description of Customer") && stderr.contains("no verified evidence"),
         "{stderr}"
     );
     assert!(!stdout.contains("Apply these changes?"), "{stdout}");

@@ -8,6 +8,7 @@ use std::path::Path;
 
 use regex::Regex;
 
+use super::sql::{collect_sql_candidates, is_sql};
 use super::{add_evidence, detail_id, line_at, Candidate, Document};
 use crate::names;
 
@@ -31,9 +32,9 @@ struct Table {
     keys: BTreeSet<String>,
 }
 
-/// Whether the document is a table, so the text passes should not read its cells as prose.
+/// Whether the document is a table or a database schema, so nothing should read it as prose.
 pub(super) fn is_table(document: &Document) -> bool {
-    read_table(document).is_some()
+    is_sql(document) || read_table(document).is_some()
 }
 
 pub(super) fn collect_table_candidates(
@@ -105,6 +106,7 @@ pub(super) fn collect_table_candidates(
         }
     }
     collect_allowed_values(&tables, candidates);
+    collect_sql_candidates(documents, candidates);
 }
 
 /// The class a column refers to, and what to ask when that is not certain.
@@ -258,7 +260,7 @@ fn find_cell(document: &Document, column: &Column, value: &str) -> Option<(usize
     Some((found.start(), found.as_str().to_string()))
 }
 
-fn table_candidate(mut candidate: Candidate, question: Option<String>) -> Candidate {
+pub(super) fn table_candidate(mut candidate: Candidate, question: Option<String>) -> Candidate {
     candidate.structural = true;
     candidate.question = question;
     candidate
@@ -296,7 +298,7 @@ fn read_table(document: &Document) -> Option<Table> {
 }
 
 /// `orders` becomes `Order`, and `customer_orders` becomes `CustomerOrder`.
-fn class_for_stem(stem: &str) -> Option<String> {
+pub(super) fn class_for_stem(stem: &str) -> Option<String> {
     let singular = match stem.strip_suffix("ies") {
         Some(base) => format!("{base}y"),
         None if stem.ends_with('s') && !stem.ends_with("ss") => stem[..stem.len() - 1].to_string(),

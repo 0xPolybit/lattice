@@ -9,6 +9,7 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 
+mod sql;
 mod tables;
 
 mod bundle;
@@ -71,6 +72,10 @@ struct Proposal {
     ty: Option<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     values: Vec<String>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    required: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    unique: bool,
     support: usize,
 }
 
@@ -124,6 +129,9 @@ struct Candidate {
     ty: Option<String>,
     /// What a detail says: the allowed values, the description, or the synonym.
     values: Vec<String>,
+    /// Set only when a database schema declares it.
+    required: bool,
+    unique: bool,
     type_conflict: bool,
     /// Set for table structure, whose one document is enough support.
     structural: bool,
@@ -199,6 +207,8 @@ impl Candidate {
             target: target.map(str::to_string),
             ty: ty.map(str::to_string),
             values: Vec::new(),
+            required: false,
+            unique: false,
             type_conflict: false,
             structural: false,
             question: None,
@@ -934,7 +944,10 @@ fn add_evidence(
         existing.structural == candidate.structural
             && existing.ty.as_deref() != candidate.ty.as_deref()
     });
+    let (required, unique) = (candidate.required, candidate.unique);
     let candidate = candidates.entry(id.clone()).or_insert(candidate);
+    candidate.required |= required;
+    candidate.unique |= unique;
     candidate.type_conflict |= conflicting_type;
     candidate.documents.insert(document.id.clone());
     let evidence_key = (document.id.clone(), line, quote.to_string());
@@ -980,6 +993,8 @@ fn proposal(candidate: &Candidate) -> Proposal {
         target: candidate.target.clone(),
         ty: candidate.ty.clone(),
         values: candidate.values.clone(),
+        required: candidate.required,
+        unique: candidate.unique,
         support: candidate.documents.len(),
     }
 }

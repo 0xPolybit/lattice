@@ -6,13 +6,45 @@
 
 | Source | Command |
 |---|---|
-| A file or folder (Markdown, text, CSV, JSON, JSON Lines, WebVTT) | `lattice ingest ./folder` |
+| A file or folder (Markdown, text, CSV, JSON, JSON Lines, SQL, WebVTT) | `lattice ingest ./folder` |
 | ChatGPT data export | `lattice ingest export.zip --as chatgpt` |
 | Slack export | `lattice ingest slack-export.zip --as slack` |
 | A Git commit | `lattice ingest ./repo --git --rev HEAD` |
 | PDF text (needs `pdftotext` from Poppler) | `lattice ingest ./papers --as pdf` |
 
 Folders are read recursively. Scanned PDFs without text are not read, and Parquet is not supported. If nothing can be read, the previous ingest file is kept.
+
+## Databases
+
+Lattice does not connect to a database. Save its schema to a `.sql` file with the tool you already use, and ingest that:
+
+| Database | Save the schema |
+|---|---|
+| PostgreSQL | `pg_dump --schema-only shop > shop.sql` |
+| MySQL, MariaDB | `mysqldump --no-data shop > shop.sql` |
+| SQLite | `sqlite3 shop.db .schema > shop.sql` |
+| SQL Server | In Management Studio: Tasks → Generate Scripts |
+
+```sh
+lattice ingest shop.sql
+lattice draft
+lattice review draft/
+```
+
+A schema says more than a table of values does, so Lattice reads what it declares instead of guessing:
+
+| In the schema | In the draft |
+|---|---|
+| `CREATE TABLE orders` | The class `Order` |
+| `total numeric(10,2)` | The attribute `total`, a `decimal` |
+| `customer_id int REFERENCES customers (id)` | The relation `customer`, to `Customer` |
+| `CHECK (status IN ('pending', 'paid'))`, or an `ENUM` type | A list of allowed values |
+| `NOT NULL` and `UNIQUE` | `required` and `unique` |
+| `COMMENT` on a table or column | A description |
+
+The primary key becomes the record's own id. A key of several columns stays as plain attributes. Defaults and views are not carried over, and an array column is drafted as a single text value: add `many` yourself after the review.
+
+You do not need the rows to draft. A dump that holds them works too, but its text is then copied into `.lattice/ingest/`. To bring rows in as records, export each table as CSV and [import it](import.md).
 
 ## Plugins
 
