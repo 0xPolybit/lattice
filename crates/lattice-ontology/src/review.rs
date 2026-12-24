@@ -8,6 +8,8 @@ use std::path::Path;
 use serde::Deserialize;
 
 use crate::add::{self, AttributeSpec, Change, RelationSpec};
+use crate::draft::{detail_id, synonym_id};
+use crate::edit::Edit;
 use crate::schema::Schema;
 
 const EVIDENCE_PREVIEW_COUNT: usize = 3;
@@ -47,6 +49,22 @@ struct Proposal {
     support: usize,
     evidence: Vec<Evidence>,
     change: Change,
+}
+
+/// More about a class or attribute of the draft, offered once that was accepted.
+struct Detail {
+    id: String,
+    class: String,
+    attribute: Option<String>,
+    kind: DetailKind,
+    evidence: Vec<Evidence>,
+}
+
+enum DetailKind {
+    /// The only values the attribute may hold, and the name of the enum that lists them.
+    Values(String, Vec<String>),
+    Description(String),
+    Synonym(String),
 }
 
 /// Reviews a draft, checks each selected quote against its ingested source, and applies accepted
@@ -131,6 +149,14 @@ where
     let mut proposals = make_proposals(&draft_schema, &evidence);
     // The proposals that support the most records come first.
     proposals.sort_by_key(|proposal| std::cmp::Reverse(proposal.support));
+    let details = make_details(&draft_schema, &evidence);
+    if let Some(detail) = details.iter().find(|detail| detail.evidence.is_empty()) {
+        return Err(ReviewError(format!(
+            "draft {} has no verified evidence in '{}'",
+            detail.title(),
+            evidence_path.display()
+        )));
+    }
     let questions = load_questions(&draft_dir.join("questions.jsonl"))?;
     if let Some(proposal) = proposals
         .iter()
@@ -153,7 +179,8 @@ where
         .map(|class| class.name.value.clone())
         .collect();
     let mut available_classes = existing_classes.clone();
-    let mut accepted = Vec::new();
+    let mut accepted: Vec<String> = Vec::new();
+    let mut accepted_ids = BTreeSet::new();
     let original_text = ontology.text;
     let mut updated = original_text.clone();
     let mut quit = false;
@@ -186,9 +213,10 @@ where
                 updated = add::add_to_text_at(&ontology_path, &updated, &proposal.change)
                     .map_err(|error| ReviewError(format!("cannot apply {description}: {error}")))?;
                 available_classes.insert(class.clone());
-                accepted.push(proposal.change.clone());
+                accepted_ids.insert(proposal_id(&proposal.change));
+                accepted.push(description);
             }
-            Choice::Reject => remember_rejection(project_dir, &proposal.change)?,
+            Choice::Reject => remember_rejection(project_dir, &proposal_id(&proposal.change))?,
             Choice::Quit => {
                 quit = true;
                 break;
@@ -255,9 +283,39 @@ where
                         .map_err(|error| {
                             ReviewError(format!("cannot apply {description}: {error}"))
                         })?;
-                    accepted.push(proposal.change.clone());
+                    accepted_ids.insert(proposal_id(&proposal.change));
+                    accepted.push(description);
                 }
-                Choice::Reject => remember_rejection(project_dir, &proposal.change)?,
+                Choice::Reject => remember_rejection(project_dir, &proposal_id(&proposal.change))?,
+                Choice::Quit => {
+                    quit = true;
+                    break;
+                }
+            }
+        }
+    }
+
+    if !quit {
+        // Only what was just accepted: a member that was there before keeps its own wording.
+        for detail in details
+            .iter()
+            .filter(|detail| accepted_ids.contains(&detail.parent_id()))
+        {
+            let title = detail.title();
+            let next = match detail.apply(&ontology_path, &updated) {
+                Ok(next) => next,
+                Err(reason) => {
+                    say(&format!("Skipping {title}: {reason}.\n"));
+                    continue;
+                }
+            };
+            show_card(&title, &detail.evidence, None, &mut say);
+            match ask(accept_all, input, &mut say)? {
+                Choice::Accept => {
+                    updated = next;
+                    accepted.push(title);
+                }
+                Choice::Reject => remember_rejection(project_dir, &detail.id)?,
                 Choice::Quit => break,
             }
         }
@@ -274,7 +332,7 @@ where
         ontology_path.display()
     ));
     for change in &accepted {
-        say(&format!("  {}\n", change_description(change)));
+        say(&format!("  {change}\n"));
     }
     say("Apply these changes? [y/N]: ");
     if !confirm(input)? {
@@ -332,7 +390,24 @@ where
     R: BufRead,
     F: FnMut(&str),
 {
-    show_proposal(proposal, question, say);
+    show_card(
+        &format!(
+            "{} — supported by {} document(s)",
+            change_description(&proposal.change),
+            proposal.support
+        ),
+        &proposal.evidence,
+        question,
+        say,
+    );
+    ask(accept_all, input, say)
+}
+
+fn ask<R, F>(accept_all: bool, input: &mut R, say: &mut F) -> Result<Choice, ReviewError>
+where
+    R: BufRead,
+    F: FnMut(&str),
+{
     if accept_all {
         return Ok(Choice::Accept);
     }
@@ -351,28 +426,24 @@ where
     }
 }
 
-fn show_proposal<F>(proposal: &Proposal, question: Option<&str>, say: &mut F)
+fn show_card<F>(title: &str, evidence: &[Evidence], question: Option<&str>, say: &mut F)
 where
     F: FnMut(&str),
 {
-    say(&format!(
-        "\n{} — supported by {} document(s)\n",
-        change_description(&proposal.change),
-        proposal.support
-    ));
+    say(&format!("\n{title}\n"));
     if let Some(question) = question {
         say(&format!("Question: {question} Recommended: accept.\n"));
     }
-    for evidence in proposal.evidence.iter().take(EVIDENCE_PREVIEW_COUNT) {
+    for item in evidence.iter().take(EVIDENCE_PREVIEW_COUNT) {
         say(&format!(
             "  {}:{}  \"{}\"\n",
-            evidence.source, evidence.line, evidence.quote
+            item.source, item.line, item.quote
         ));
     }
-    if proposal.evidence.len() > EVIDENCE_PREVIEW_COUNT {
+    if evidence.len() > EVIDENCE_PREVIEW_COUNT {
         say(&format!(
             "  … and {} more evidence quote(s)\n",
-            proposal.evidence.len() - EVIDENCE_PREVIEW_COUNT
+            evidence.len() - EVIDENCE_PREVIEW_COUNT
         ));
     }
 }
@@ -397,7 +468,7 @@ pub(crate) fn proposal_id(change: &Change) -> String {
 }
 
 /// Records a rejection so a later draft of this project leaves the proposal out.
-fn remember_rejection(project_dir: &Path, change: &Change) -> Result<(), ReviewError> {
+fn remember_rejection(project_dir: &Path, proposal_id: &str) -> Result<(), ReviewError> {
     let path = project_dir.join(crate::draft::REVIEW_REJECTIONS);
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent).map_err(io_review_error)?;
@@ -407,12 +478,7 @@ fn remember_rejection(project_dir: &Path, change: &Change) -> Result<(), ReviewE
         .append(true)
         .open(&path)
         .map_err(io_review_error)?;
-    writeln!(
-        file,
-        "{}",
-        serde_json::json!({"proposal_id": proposal_id(change)})
-    )
-    .map_err(io_review_error)
+    writeln!(file, "{}", serde_json::json!({"proposal_id": proposal_id})).map_err(io_review_error)
 }
 
 #[derive(Deserialize)]
@@ -471,26 +537,24 @@ fn check_reviewable_schema(schema: &Schema) -> Result<(), ReviewError> {
             import.name.value
         )));
     }
-    if let Some(enum_def) = schema.enums.first() {
-        return Err(ReviewError(format!(
-            "draft enum '{}' cannot be applied by `lattice review` yet",
-            enum_def.name.value
-        )));
+    for enum_def in &schema.enums {
+        let name = &enum_def.name.value;
+        let used = schema
+            .classes
+            .iter()
+            .flat_map(|class| &class.attributes)
+            .any(|attribute| attribute.ty.as_ref().is_some_and(|ty| ty.value == *name));
+        if !used {
+            return Err(ReviewError(format!(
+                "draft enum '{name}' is not the type of any draft attribute, so `lattice review` cannot apply it"
+            )));
+        }
+        if enum_def.description.is_some() {
+            return Err(unsupported_field(&format!("enum '{name}'"), "description"));
+        }
     }
     for class in &schema.classes {
         let class_name = &class.name.value;
-        if class.description.is_some() {
-            return Err(unsupported_field(
-                &format!("class '{class_name}'"),
-                "description",
-            ));
-        }
-        if !class.synonyms.is_empty() {
-            return Err(unsupported_field(
-                &format!("class '{class_name}'"),
-                "synonyms",
-            ));
-        }
         if !class.examples.is_empty() {
             return Err(unsupported_field(
                 &format!("class '{class_name}'"),
@@ -519,12 +583,6 @@ fn check_reviewable_schema(schema: &Schema) -> Result<(), ReviewError> {
             }
             if attribute.unit.is_some() {
                 return Err(unsupported_field(&member, "unit"));
-            }
-            if attribute.description.is_some() {
-                return Err(unsupported_field(&member, "description"));
-            }
-            if !attribute.synonyms.is_empty() {
-                return Err(unsupported_field(&member, "synonyms"));
             }
             if !attribute.examples.is_empty() {
                 return Err(unsupported_field(&member, "examples"));
@@ -670,7 +728,10 @@ fn make_proposals(
             let ty = attribute
                 .ty
                 .as_ref()
-                .map_or_else(|| "string".to_string(), |ty| ty.value.clone());
+                .map(|ty| ty.value.clone())
+                // The list of allowed values is a card of its own, after this one.
+                .filter(|ty| !schema.enums.iter().any(|item| item.name.value == *ty))
+                .unwrap_or_else(|| "string".to_string());
             proposals.push(make_proposal(
                 &id,
                 Change::Attribute {
@@ -709,6 +770,154 @@ fn make_proposals(
         }
     }
     proposals
+}
+
+fn make_details(
+    schema: &Schema,
+    evidence_by_proposal: &BTreeMap<String, Vec<Evidence>>,
+) -> Vec<Detail> {
+    let mut details = Vec::new();
+    let mut add = |class: &str, attribute: Option<&str>, id: String, kind: DetailKind| {
+        details.push(Detail {
+            evidence: evidence_by_proposal.get(&id).cloned().unwrap_or_default(),
+            id,
+            class: class.to_string(),
+            attribute: attribute.map(str::to_string),
+            kind,
+        });
+    };
+    for class in &schema.classes {
+        let name = class.name.value.as_str();
+        let members = class.attributes.iter().map(|attribute| {
+            (
+                Some(attribute.name.value.as_str()),
+                &attribute.description,
+                &attribute.synonyms,
+            )
+        });
+        for (attribute, description, synonyms) in
+            std::iter::once((None, &class.description, &class.synonyms)).chain(members)
+        {
+            if let Some(text) = description {
+                add(
+                    name,
+                    attribute,
+                    detail_id("description", name, attribute),
+                    DetailKind::Description(text.value.clone()),
+                );
+            }
+            for synonym in synonyms {
+                add(
+                    name,
+                    attribute,
+                    synonym_id(name, attribute, &synonym.value),
+                    DetailKind::Synonym(synonym.value.clone()),
+                );
+            }
+        }
+        for attribute in &class.attributes {
+            let allowed = attribute
+                .ty
+                .as_ref()
+                .and_then(|ty| schema.enums.iter().find(|item| item.name.value == ty.value));
+            if let Some(allowed) = allowed {
+                let attribute = attribute.name.value.as_str();
+                add(
+                    name,
+                    Some(attribute),
+                    detail_id("values", name, Some(attribute)),
+                    DetailKind::Values(
+                        allowed.name.value.clone(),
+                        allowed
+                            .values
+                            .iter()
+                            .map(|value| value.name.value.clone())
+                            .collect(),
+                    ),
+                );
+            }
+        }
+    }
+    details
+}
+
+impl Detail {
+    fn parent_id(&self) -> String {
+        match &self.attribute {
+            Some(attribute) => format!("attribute:{}:{attribute}", self.class),
+            None => format!("class:{}", self.class),
+        }
+    }
+
+    fn title(&self) -> String {
+        let of = match &self.attribute {
+            Some(attribute) => format!("{}.{attribute}", self.class),
+            None => self.class.clone(),
+        };
+        match &self.kind {
+            DetailKind::Values(_, values) => {
+                format!("allowed values of {of}: only {}", values.join(", "))
+            }
+            DetailKind::Description(text) => format!("description of {of}: \"{text}\""),
+            DetailKind::Synonym(text) => format!("synonym of {of}: \"{text}\""),
+        }
+    }
+
+    /// The ontology text with this detail added, or why it cannot be.
+    fn apply(&self, ontology_path: &Path, text: &str) -> Result<String, String> {
+        let mut path = vec!["classes".to_string(), self.class.clone()];
+        if let Some(attribute) = &self.attribute {
+            path.extend(["attributes".to_string(), attribute.clone()]);
+        }
+        let set = |text: &str, path: Vec<String>, value: serde_json::Value| {
+            crate::edit::apply(text, &Edit::Set { path, value }).map_err(|error| error.to_string())
+        };
+        let schema = crate::report::load_file_bytes(ontology_path, text.as_bytes())
+            .schema
+            .ok_or("the ontology cannot be read")?;
+        let edited = match &self.kind {
+            DetailKind::Values(name, values) => {
+                let taken = schema.enums.iter().any(|item| item.name.value == *name)
+                    || schema.classes.iter().any(|item| item.name.value == *name);
+                if taken {
+                    return Err(format!("the name {name} is already taken"));
+                }
+                let list = vec!["enums".to_string(), name.clone(), "values".to_string()];
+                let text = set(text, list, serde_json::json!(values))?;
+                path.push("type".to_string());
+                set(&text, path, serde_json::json!(name))?
+            }
+            DetailKind::Description(description) => {
+                path.push("description".to_string());
+                set(text, path, serde_json::json!(description))?
+            }
+            DetailKind::Synonym(synonym) => {
+                let class = schema
+                    .classes
+                    .iter()
+                    .find(|item| item.name.value == self.class)
+                    .ok_or("its class is missing")?;
+                let current = match &self.attribute {
+                    None => &class.synonyms,
+                    Some(name) => class
+                        .attributes
+                        .iter()
+                        .find(|item| item.name.value == *name)
+                        .map(|item| &item.synonyms)
+                        .ok_or("its attribute is missing")?,
+                };
+                let mut all: Vec<&str> = current.iter().map(|item| item.value.as_str()).collect();
+                all.push(synonym);
+                path.push("synonyms".to_string());
+                set(text, path, serde_json::json!(all))?
+            }
+        };
+        let checked = crate::report::load_file_bytes(ontology_path, edited.as_bytes());
+        if checked.report.has_errors() {
+            return Err("the ontology would no longer pass `lattice check`".to_string());
+        }
+        Ok(edited)
+    }
 }
 
 fn make_proposal(

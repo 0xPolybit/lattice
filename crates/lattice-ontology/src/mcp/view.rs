@@ -8,7 +8,7 @@ use serde::Serialize;
 
 use crate::export::Format;
 use crate::project::{Project, ProjectError};
-use crate::records::{run_suite, QueryOptions, QUESTION_FILE};
+use crate::records::{run_suite, QueryOptions, TotalsOptions, QUESTION_FILE};
 use crate::report::{render, summary};
 use crate::Severity;
 
@@ -44,6 +44,10 @@ impl ProjectView {
             .map(|item| item.name)
             .collect();
         encode(&SchemaListing { classes, enums })
+    }
+
+    pub(crate) fn find_terms(&self, text: &str) -> Result<String, String> {
+        encode(&open()?.find(text, 10).map_err(|error| error.to_string())?)
     }
 
     pub(crate) fn show_schema(&self, class: Option<&str>) -> Result<String, String> {
@@ -97,6 +101,36 @@ impl ProjectView {
         )
         .map_err(|error| error.to_string())?;
         encode(&records)
+    }
+
+    pub(crate) fn query_totals(
+        &self,
+        class: &str,
+        filters: &[String],
+        follow: &[String],
+        as_of: Option<&str>,
+        totals: Vec<String>,
+        group_by: Vec<String>,
+    ) -> Result<String, String> {
+        let project = open()?;
+        let Some(schema) = project.schema() else {
+            return Err(ProjectError::Invalid(project.report().clone()).to_string());
+        };
+        let options = QueryOptions {
+            filters: filters.to_vec(),
+            follow: follow.to_vec(),
+            as_of: as_of.map(str::to_string),
+        };
+        let rows = crate::records::query_totals(
+            Path::new(PROJECT_DIR),
+            schema,
+            class,
+            &options,
+            &TotalsOptions { totals, group_by },
+            crate::records::load_project_records,
+        )
+        .map_err(|error| error.to_string())?;
+        encode(&rows)
     }
 
     pub(crate) fn find_duplicates(&self, class: &str, by: &[String]) -> Result<String, String> {

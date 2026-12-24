@@ -19,6 +19,7 @@ pub mod edit;
 mod explore;
 pub mod export;
 pub mod files;
+pub mod find;
 mod ingest;
 pub mod init;
 pub mod mcp;

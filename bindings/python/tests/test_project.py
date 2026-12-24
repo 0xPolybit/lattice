@@ -359,6 +359,10 @@ class ChangeTests(unittest.TestCase):
         self.assertEqual(changes[0]["category"], "breaking")
         self.assertEqual(changes[0]["location"], "Customer.email")
 
+    def test_find_leads_from_a_synonym_to_the_term(self):
+        found = lattice.Project.open(SHOP).find("client", limit=1)
+        self.assertEqual([(term["kind"], term["name"]) for term in found], [("class", "Customer")])
+
     def test_query_records_filters_follows_and_keeps_decimal_digits(self):
         schema = """name: records
 version: 0.1.0
@@ -400,6 +404,18 @@ classes:
             self.assertEqual(
                 result[0]["followed"]["owns"][0]["attrs"]["amount"],
                 Decimal("0.10000000000000000002"),
+            )
+            totals = lattice.Project.open(path).query_totals(
+                "Party", totals=["sum:owns.amount"], group_by=["name"]
+            )
+            self.assertEqual(
+                totals,
+                [
+                    {
+                        "group": {"name": "Ada Lovelace"},
+                        "totals": {"sum:owns.amount": Decimal("0.10000000000000000002")},
+                    }
+                ],
             )
 
     def test_query_records_requires_a_project_directory(self):

@@ -46,9 +46,10 @@ To chat in the browser without any setup, see [the explorer](explorer.md#chat-wi
 | Tool | Arguments | Returns |
 |---|---|---|
 | `list_schema` | none | Class and enum names |
+| `find_terms` | `text` | The classes, attributes, relations, and enums [those words are about](schema.md#find-a-term) |
 | `show_schema` | `class` (optional) | The design, or one class |
 | `check_schema` | none | Whether the ontology is valid, with findings |
-| `query_records` | `class`, `filters`, `follow`, `as_of` | Records, as `lattice query --format json` |
+| `query_records` | `class`, `filters`, `follow`, `totals`, `group_by`, `as_of` | Records or [totals](query.md#totals), as `lattice query --format json` |
 | `find_duplicates` | `class`, `by` (optional) | [Probable duplicates](records.md#duplicates), to merge with `propose_changes` |
 | `export_schema` | `format` | Any [export](export.md) |
 | `draft_proposals` | `min_support` (optional) | Offline [draft](drafting.md) proposals from ingested documents |
@@ -63,6 +64,10 @@ For example, the arguments of a `query_records` call:
 ```
 
 With the server connected, ask things like "Which orders are waiting for payment, and who placed them?"
+
+## Measure the difference
+
+A script in the repository asks a model your questions twice, once with plain tables and once with Lattice, and compares the right answers, tokens, time, and cost. [Results for a generated shop, and how to run it on your project](https://github.com/0xPolybit/lattice/blob/main/scripts/ANSWERS.md).
 
 ## Suggested changes
 

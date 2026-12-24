@@ -1,5 +1,36 @@
 # Changelog
 
+## Unreleased
+
+### Queries
+
+- `lattice query` works out totals with `--total` (`count`, `sum`, `average`, `min`, `max`) and `--group-by`. Saved questions, `query_records` for assistants, and the Python and Node libraries take the same totals.
+- Filters can go through relations, as in `--where 'customer.name~Ada'`, and can use the record's `id`.
+- Saved answers compare numbers by value, so `20` matches `20.00`.
+
+### Finding terms
+
+- `lattice find client` finds `Customer` through its synonyms, and looks at names, allowed values, and descriptions. Assistants get the same search as `find_terms`, and the libraries as `find`.
+
+### Install
+
+- Releases from this one on hold the command line for Linux, on x64 and ARM64, as well as Windows x64. `scripts/install.sh` downloads one, checks its SHA-256, and puts it in `~/.local/bin`. The Linux build needs no particular distribution.
+
+### Answers measured
+
+- `scripts/measure_answers.py` compares a model's answers with and without Lattice, on a generated shop or on your own project and questions. See [the results](scripts/ANSWERS.md).
+
+### Chat
+
+- Above an answer in the Explorer, see the searches, filters, and records it rests on. Class, field, and record names link to the project.
+
+### Drafting
+
+- `lattice draft` compares the values of your tables to find relations that column names do not show, and to question the ones that do not fit.
+- It proposes a list of allowed values for text columns that repeat a few of them.
+- It reads the schema of a database from a `.sql` file, such as the output of `pg_dump --schema-only`, with its types, foreign keys, required and unique columns, allowed values, and comments. See [databases](docs/sources.md#databases).
+- With a model, it proposes descriptions and synonyms copied from your documents. Table rows are no longer sent to the model.
+
 ## v0.3.0
 
 ### Explorer and chat

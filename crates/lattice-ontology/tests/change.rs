@@ -218,6 +218,19 @@ fn a_rename_reaches_the_design_the_records_and_the_questions() {
         r#"{"imports":[{"file":"o.csv","as":"Order","id_column":"id","map":{"state":"status","buyer":"customer"}}]}"#,
     )
     .unwrap();
+    let mut suite: Value = serde_json::from_str(&shop.read("competency-questions.json")).unwrap();
+    suite["questions"].as_array_mut().unwrap().push(json!({
+        "question": "What are pending orders worth, by customer?",
+        "query": {
+            "class": "Order", "where": ["customer.name~Ada"],
+            "totals": ["sum:items.price"], "group_by": ["customer.name", "status", "placed_at:year"]
+        },
+        "expected": [{
+            "group": {"status": "pending", "placed_at:year": "2026"},
+            "totals": {"sum:items.price": 28.45}
+        }]
+    }));
+    std::fs::write(shop.0.join("competency-questions.json"), suite.to_string()).unwrap();
     for (path, to) in [
         (&["classes", "Order"][..], "Purchase"),
         (&["classes", "Customer"], "Client"),
@@ -250,7 +263,16 @@ fn a_rename_reaches_the_design_the_records_and_the_questions() {
         "{log}"
     );
     let questions = shop.read("competency-questions.json");
-    for part in ["state=waiting", "cost>10", "\"buyer\"", "\"Purchase\""] {
+    for part in [
+        "state=waiting",
+        "cost>10",
+        "\"buyer\"",
+        "\"Purchase\"",
+        "\"buyer.name~Ada\"",
+        "\"buyer.name\"",
+        "\"sum:items.cost\": 28.45",
+        "\"state\": \"waiting\"",
+    ] {
         assert!(questions.contains(part), "{part:?} is not in\n{questions}");
     }
     let imports = shop.read("imports.json");

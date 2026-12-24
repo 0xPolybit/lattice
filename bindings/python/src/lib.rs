@@ -16,7 +16,7 @@ use lattice_ontology::add::{AddError, AttributeSpec, Change, RelationSpec};
 use lattice_ontology::diagnostic::Diagnostic;
 use lattice_ontology::export::Format;
 use lattice_ontology::query::{AttributeInfo, ClassInfo, EnumInfo, RelationInfo};
-use lattice_ontology::records::QueryOptions;
+use lattice_ontology::records::{QueryOptions, TotalsOptions};
 use lattice_ontology::schema::Number;
 use lattice_ontology::{OpenError, Project, ProjectError, Severity};
 
@@ -167,6 +167,19 @@ impl PyProject {
         class_dict(py, &info)
     }
 
+    /// The terms that a few words are about, best match first, as dictionaries with `kind` and `name`, and
+    /// `type`, `description`, `synonyms`, `values`, and `deprecated` where the design has them.
+    #[pyo3(signature = (text, *, limit=10))]
+    fn find<'py>(&self, py: Python<'py>, text: &str, limit: usize) -> PyResult<Bound<'py, PyAny>> {
+        let found = self
+            .inner
+            .find(text, limit)
+            .map_err(|error| project_error(py, error))?;
+        let json = serde_json::to_string(&found)
+            .map_err(|error| PyValueError::new_err(format!("cannot encode terms: {error}")))?;
+        json_to_python(py, json)
+    }
+
     /// Query records in the project. Filters use `field=value`, `field~text`, or comparisons such as `age>=18`.
     /// The result is a list of dictionaries; JSON decimal values become `decimal.Decimal` to retain their digits.
     #[pyo3(signature = (class_name, *, filters=None, follow=None, as_of=None))]
@@ -190,6 +203,37 @@ impl PyProject {
         let json = serde_json::to_string(&records).map_err(|error| {
             PyValueError::new_err(format!("cannot encode query results: {error}"))
         })?;
+        json_to_python(py, json)
+    }
+
+    /// Work out totals over the records a query matches. `totals` holds `count`, or `sum:`, `average:`, `min:`, or
+    /// `max:` with an attribute, such as `sum:items.price`; `group_by` holds attributes such as `status`.
+    /// Returns a list of dictionaries with `group` and `totals`; amounts are `decimal.Decimal`.
+    #[pyo3(signature = (class_name, *, totals=None, group_by=None, filters=None, as_of=None))]
+    fn query_totals<'py>(
+        &self,
+        py: Python<'py>,
+        class_name: &str,
+        totals: Option<Vec<String>>,
+        group_by: Option<Vec<String>>,
+        filters: Option<Vec<String>>,
+        as_of: Option<String>,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        let options = QueryOptions {
+            filters: filters.unwrap_or_default(),
+            follow: Vec::new(),
+            as_of,
+        };
+        let wanted = TotalsOptions {
+            totals: totals.unwrap_or_default(),
+            group_by: group_by.unwrap_or_default(),
+        };
+        let rows = self
+            .inner
+            .query_totals(class_name, &options, &wanted)
+            .map_err(|error| project_error(py, error))?;
+        let json = serde_json::to_string(&rows)
+            .map_err(|error| PyValueError::new_err(format!("cannot encode totals: {error}")))?;
         json_to_python(py, json)
     }
 

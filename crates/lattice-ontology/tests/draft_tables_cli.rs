@@ -131,6 +131,49 @@ fn table_cells_are_not_read_as_prose_classes() {
     assert!(!ontology.contains("Refunds"), "{ontology}");
 }
 
+#[test]
+fn a_database_schema_is_drafted_from_what_it_declares() {
+    let scratch = Scratch::new();
+    std::fs::write(
+        scratch.path().join("shop.sql"),
+        "CREATE TABLE customers (id INTEGER PRIMARY KEY, name TEXT NOT NULL);\n\
+         CREATE TABLE orders (\n  id INTEGER PRIMARY KEY,\n  \
+         buyer INTEGER NOT NULL REFERENCES customers(id),\n  \
+         status TEXT CHECK (status IN ('pending', 'paid'))\n);\n\
+         INSERT INTO customers VALUES (1, 'Maria Garcia has a Refund');\n",
+    )
+    .unwrap();
+
+    let (code, _, stderr) = run(scratch.path(), &["ingest", "shop.sql"]);
+    assert_eq!(code, 0, "{stderr}");
+    let (code, stdout, stderr) = run(scratch.path(), &["draft"]);
+    assert_eq!(code, 0, "{stdout}{stderr}");
+
+    let ontology = std::fs::read_to_string(scratch.path().join("draft/ontology.yaml")).unwrap();
+    assert!(
+        ontology.contains("buyer: {to: Customer, required: true}"),
+        "{ontology}"
+    );
+    assert!(
+        ontology.contains("status: {type: OrderStatus}"),
+        "{ontology}"
+    );
+    assert!(
+        ontology.contains(r#"OrderStatus: {values: ["pending","paid"]}"#),
+        "{ontology}"
+    );
+    assert!(
+        ontology.contains("name: {type: string, required: true}"),
+        "{ontology}"
+    );
+    assert!(!ontology.contains("Refund"), "{ontology}");
+    let evidence = std::fs::read_to_string(scratch.path().join("draft/evidence.jsonl")).unwrap();
+    assert!(
+        evidence.contains(r#""line":4,"quote":"buyer INTEGER NOT NULL REFERENCES customers(id)""#),
+        "{evidence}"
+    );
+}
+
 fn run_with_input(dir: &Path, args: &[&str], input: &str) -> (i32, String, String) {
     let mut child = Command::new(env!("CARGO_BIN_EXE_lattice"))
         .args(args)
@@ -244,4 +287,116 @@ fn json_lines_become_a_class_like_a_json_array() {
     assert!(ontology.contains("channel: {type: string}"), "{ontology}");
     assert!(ontology.contains("seats: {type: integer}"), "{ontology}");
     assert!(!ontology.contains("      id:"), "{ontology}");
+}
+
+fn project_with(scratch: &Scratch, files: &[(&str, String)]) -> PathBuf {
+    let (code, stdout, stderr) = run(scratch.path(), &["init", "shop", "--template", "blank"]);
+    assert_eq!(code, 0, "{stdout}{stderr}");
+    let project = scratch.path().join("shop");
+    let inbox = project.join("inbox");
+    std::fs::create_dir_all(&inbox).unwrap();
+    for (name, text) in files {
+        std::fs::write(inbox.join(name), text).unwrap();
+    }
+    let (code, _, stderr) = run(&project, &["ingest", "inbox"]);
+    assert_eq!(code, 0, "{stderr}");
+    let (code, stdout, stderr) = run(&project, &["draft"]);
+    assert_eq!(code, 0, "{stdout}{stderr}");
+    project
+}
+
+#[test]
+fn values_decide_which_columns_are_references() {
+    let scratch = Scratch::new();
+    let project = project_with(
+        &scratch,
+        &[
+            (
+                "customers.csv",
+                "id,name\nc1,Ada\nc2,Grace\nc3,Linus\n".into(),
+            ),
+            (
+                "staff.csv",
+                "staff_id,manager\ns1,s2\ns2,s3\ns3,s2\n".into(),
+            ),
+            (
+                "orders.csv",
+                // `placed_by` holds customer ids under another name, `customer_id` holds one that
+                // is unknown, and `staff_id` holds none that are known.
+                "id,placed_by,customer_id,staff_id,quantity\n\
+                 1,c1,c1,x1,1\n2,c2,c9,x2,2\n3,c1,c2,x3,1\n"
+                    .into(),
+            ),
+        ],
+    );
+    let draft = std::fs::read_to_string(project.join("draft/ontology.yaml")).unwrap();
+    assert!(draft.contains("placed_by: {to: Customer}"), "{draft}");
+    assert!(draft.contains("customer: {to: Customer}"), "{draft}");
+    assert!(draft.contains("manager: {to: Staff}"), "{draft}");
+    assert!(draft.contains("staff_id: {type: string}"), "{draft}");
+    // 1 and 2 are also order ids, but whole numbers alone are not a reference.
+    assert!(draft.contains("quantity: {type: integer}"), "{draft}");
+
+    let questions = std::fs::read_to_string(project.join("draft/questions.jsonl")).unwrap();
+    assert!(
+        questions.contains("Is placed_by on Order a reference to Customer? All 2 of its different values are Customer ids."),
+        "{questions}"
+    );
+    assert!(
+        questions.contains("Only 2 of its 3 different values are Customer ids."),
+        "{questions}"
+    );
+}
+
+fn orders_with_status() -> String {
+    let mut text = "id,status,city\n".to_string();
+    for number in 0..12 {
+        let status = ["paid", "pending", "shipped"][number % 3];
+        text.push_str(&format!("o{number},{status},City {number}\n"));
+    }
+    text
+}
+
+#[test]
+fn a_few_repeated_values_become_an_enum_after_review() {
+    let scratch = Scratch::new();
+    let project = project_with(&scratch, &[("orders.csv", orders_with_status())]);
+    let draft = std::fs::read_to_string(project.join("draft/ontology.yaml")).unwrap();
+    assert!(
+        draft.contains(r#"OrderStatus: {values: ["paid","pending","shipped"]}"#),
+        "{draft}"
+    );
+    assert!(draft.contains("status: {type: OrderStatus}"), "{draft}");
+    assert!(draft.contains("city: {type: string}"), "{draft}");
+
+    let (code, stdout, stderr) =
+        run_with_input(&project, &["review", "draft/", "--accept-all"], "y\n");
+    assert_eq!(code, 0, "{stdout}{stderr}");
+    assert!(
+        stdout.contains("allowed values of Order.status: only paid, pending, shipped"),
+        "{stdout}"
+    );
+    assert!(stdout.contains(r#"orders.csv:2  "paid""#), "{stdout}");
+    let ontology = std::fs::read_to_string(project.join("ontology.yaml")).unwrap();
+    assert!(ontology.contains("type: OrderStatus"), "{ontology}");
+    let (code, stdout, stderr) = run(&project, &["check"]);
+    assert_eq!(code, 0, "{stdout}{stderr}");
+}
+
+#[test]
+fn a_rejected_value_list_leaves_text_and_is_remembered() {
+    let scratch = Scratch::new();
+    let project = project_with(&scratch, &[("orders.csv", orders_with_status())]);
+    // Accept the class and both attributes, then reject the list.
+    let (code, stdout, stderr) = run_with_input(&project, &["review", "draft/"], "a\na\na\nr\ny\n");
+    assert_eq!(code, 0, "{stdout}{stderr}");
+    let ontology = std::fs::read_to_string(project.join("ontology.yaml")).unwrap();
+    assert!(ontology.contains("status"), "{ontology}");
+    assert!(!ontology.contains("OrderStatus"), "{ontology}");
+
+    std::fs::remove_dir_all(project.join("draft")).unwrap();
+    let (code, stdout, stderr) = run(&project, &["draft"]);
+    assert_eq!(code, 0, "{stdout}{stderr}");
+    let draft = std::fs::read_to_string(project.join("draft/ontology.yaml")).unwrap();
+    assert!(!draft.contains("OrderStatus"), "{draft}");
 }

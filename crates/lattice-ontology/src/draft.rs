@@ -9,6 +9,7 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 
+mod sql;
 mod tables;
 
 mod bundle;
@@ -27,8 +28,8 @@ const STOP_WORDS: &[&str] = &[
     "those", "then", "we", "when", "where", "what", "which", "who", "whom", "whose", "with", "why",
     "you", "your", "yours",
 ];
-const MODEL_PROMPT_VERSION: &str = "extract-v2";
-const HEURISTIC_PROMPT_VERSION: &str = "heuristic-v1";
+const MODEL_PROMPT_VERSION: &str = "extract-v3";
+const HEURISTIC_PROMPT_VERSION: &str = "heuristic-v2";
 const MODEL_CHUNK_BYTES: usize = 4_800;
 
 pub(crate) struct DraftOptions {
@@ -69,6 +70,12 @@ struct Proposal {
     target: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     ty: Option<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    values: Vec<String>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    required: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    unique: bool,
     support: usize,
 }
 
@@ -120,6 +127,11 @@ struct Candidate {
     class: Option<String>,
     target: Option<String>,
     ty: Option<String>,
+    /// What a detail says: the allowed values, the description, or the synonym.
+    values: Vec<String>,
+    /// Set only when a database schema declares it.
+    required: bool,
+    unique: bool,
     type_conflict: bool,
     /// Set for table structure, whose one document is enough support.
     structural: bool,
@@ -149,6 +161,10 @@ struct ModelResponse {
 struct ModelClass {
     name: String,
     quote: String,
+    #[serde(default)]
+    description: Option<String>,
+    #[serde(default)]
+    synonyms: Vec<String>,
 }
 
 #[derive(Deserialize)]
@@ -159,6 +175,10 @@ struct ModelAttribute {
     #[serde(rename = "type")]
     ty: String,
     quote: String,
+    #[serde(default)]
+    description: Option<String>,
+    #[serde(default)]
+    synonyms: Vec<String>,
 }
 
 #[derive(Deserialize)]
@@ -186,6 +206,9 @@ impl Candidate {
             class: class.map(str::to_string),
             target: target.map(str::to_string),
             ty: ty.map(str::to_string),
+            values: Vec::new(),
+            required: false,
+            unique: false,
             type_conflict: false,
             structural: false,
             question: None,
@@ -194,6 +217,32 @@ impl Candidate {
             evidence_keys: HashSet::new(),
         }
     }
+
+    /// A detail says more about a class or attribute, and means nothing without it.
+    fn is_detail(&self) -> bool {
+        matches!(self.kind.as_str(), "values" | "description" | "synonym")
+    }
+
+    /// The proposal a detail belongs to.
+    fn parent_id(&self) -> String {
+        match &self.class {
+            Some(class) => format!("attribute:{class}:{}", self.name),
+            None => format!("class:{}", self.name),
+        }
+    }
+}
+
+/// The id of a detail of a class, or of one of its attributes.
+pub(crate) fn detail_id(kind: &str, class: &str, attribute: Option<&str>) -> String {
+    match attribute {
+        Some(attribute) => format!("{kind}:{class}.{attribute}"),
+        None => format!("{kind}:{class}"),
+    }
+}
+
+/// The id of one synonym, which is a proposal of its own.
+pub(crate) fn synonym_id(class: &str, attribute: Option<&str>, synonym: &str) -> String {
+    format!("{}={synonym}", detail_id("synonym", class, attribute))
 }
 
 #[derive(Debug)]
@@ -348,6 +397,10 @@ fn evaluate_candidates(
     let mut accepted_proposals = Vec::new();
     let mut rejected = std::mem::take(&mut remembered_rejections);
     let mut questions = Vec::new();
+    // Details come last, when it is known whether what they describe was accepted.
+    candidates.sort_by_key(Candidate::is_detail);
+    let mut accepted_ids = BTreeSet::new();
+    let mut type_names = accepted_classes.clone();
     for candidate in candidates {
         let grounded = grounded_by_id.remove(&candidate.id).unwrap_or_default();
         let reason = rejection_reason(
@@ -356,7 +409,15 @@ fn evaluate_candidates(
             threshold,
             &accepted_classes,
             &conflicting_members,
-        );
+        )
+        .or_else(|| {
+            (candidate.is_detail() && !accepted_ids.contains(&candidate.parent_id()))
+                .then(|| "what it describes was not proposed".to_string())
+        })
+        .or_else(|| {
+            (candidate.kind == "values" && !type_names.insert(enum_name(&candidate)))
+                .then(|| format!("the name {} is already taken", enum_name(&candidate)))
+        });
         let proposal = proposal(&candidate);
         if let Some(reason) = reason {
             rejected.push(Rejected {
@@ -375,6 +436,7 @@ fn evaluate_candidates(
                     .to_string(),
                 );
             }
+            accepted_ids.insert(candidate.id.clone());
             accepted_proposals.push(AcceptedProposal {
                 proposal,
                 evidence: grounded,
@@ -491,6 +553,8 @@ where
         if client.is_hosted() {
             request_hosted_consent(&documents, client, options.consent_hosted, input, &mut say)?;
         }
+        // Rules read a table better than a model does, and its rows stay on this machine.
+        tables::collect_table_candidates(&documents, &mut candidates);
         collect_model_candidates(
             project_dir,
             &documents,
@@ -602,7 +666,7 @@ fn rejection_reason(
         ));
     }
     match candidate.kind.as_str() {
-        "class" => None,
+        "class" | "values" | "description" | "synonym" => None,
         "attribute" => {
             let key = (
                 candidate.class.clone().unwrap_or_default(),
@@ -875,10 +939,15 @@ fn add_evidence(
     line: usize,
 ) {
     let id = candidate.id.clone();
-    let conflicting_type = candidates
-        .get(&id)
-        .is_some_and(|existing| existing.ty.as_deref() != candidate.ty.as_deref());
+    let conflicting_type = candidates.get(&id).is_some_and(|existing| {
+        // A table's own values decide its types, whatever the prose suggests.
+        existing.structural == candidate.structural
+            && existing.ty.as_deref() != candidate.ty.as_deref()
+    });
+    let (required, unique) = (candidate.required, candidate.unique);
     let candidate = candidates.entry(id.clone()).or_insert(candidate);
+    candidate.required |= required;
+    candidate.unique |= unique;
     candidate.type_conflict |= conflicting_type;
     candidate.documents.insert(document.id.clone());
     let evidence_key = (document.id.clone(), line, quote.to_string());
@@ -923,6 +992,9 @@ fn proposal(candidate: &Candidate) -> Proposal {
         class: candidate.class.clone(),
         target: candidate.target.clone(),
         ty: candidate.ty.clone(),
+        values: candidate.values.clone(),
+        required: candidate.required,
+        unique: candidate.unique,
         support: candidate.documents.len(),
     }
 }

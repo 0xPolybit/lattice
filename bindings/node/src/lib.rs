@@ -2,8 +2,8 @@
 //! converts what it returns to a JavaScript value. It adds no rules of its own, so a call gives what the `lattice`
 //! command gives. A refusal is an error with a `code`, and the findings behind it are in a `diagnostics` array.
 
-use std::ffi::OsString;
 use std::collections::HashMap;
+use std::ffi::OsString;
 use std::io::{self, Write};
 use std::path::PathBuf;
 
@@ -20,7 +20,7 @@ use lattice_ontology::query::{
 };
 use lattice_ontology::records::{
     FollowedRecord as CoreFollowedRecord, QueryOptions as CoreQueryOptions,
-    QueryRecord as CoreQueryRecord,
+    QueryRecord as CoreQueryRecord, TotalsOptions as CoreTotalsOptions,
 };
 use lattice_ontology::{OpenError, Project as CoreProject, ProjectError, Severity};
 
@@ -133,6 +133,21 @@ pub struct WriteOptions {
     pub write: Option<bool>,
 }
 
+/// Something the ontology defines, such as the attribute `Order.status`.
+#[napi(object)]
+pub struct FoundTerm {
+    /// `class`, `attribute`, `relation`, or `enum`.
+    pub kind: String,
+    pub name: String,
+    /// The type of an attribute, or the target of a relation.
+    #[napi(js_name = "type")]
+    pub ty: Option<String>,
+    pub description: Option<String>,
+    pub synonyms: Vec<String>,
+    pub values: Vec<String>,
+    pub deprecated: Option<String>,
+}
+
 /// Filters and relation targets to include in a record query.
 #[napi(object)]
 pub struct RecordQueryOptions {
@@ -140,6 +155,23 @@ pub struct RecordQueryOptions {
     pub follow: Option<Vec<String>>,
     /// Inclusive RFC 3339 event-time cutoff.
     pub as_of: Option<String>,
+}
+
+/// What to work out about the records a query matches, such as `totals: ['sum:items.price']`.
+#[napi(object)]
+pub struct TotalsQueryOptions {
+    pub totals: Option<Vec<String>>,
+    pub group_by: Option<Vec<String>>,
+    pub filters: Option<Vec<String>>,
+    /// Inclusive RFC 3339 event-time cutoff.
+    pub as_of: Option<String>,
+}
+
+/// The totals of one group, keyed by the text that asked for them.
+#[napi(object)]
+pub struct TotalsResult {
+    pub group: HashMap<String, serde_json::Value>,
+    pub totals: HashMap<String, serde_json::Value>,
 }
 
 /// A record returned by a query. Attribute values keep their JSON types.
@@ -301,6 +333,27 @@ impl Project {
         Ok(class_js(info))
     }
 
+    /// The terms that a few words are about, best match first. The limit is 10 when none is given.
+    #[napi]
+    pub fn find(&self, env: Env, text: String, limit: Option<u32>) -> Result<Vec<FoundTerm>> {
+        let found = self
+            .inner
+            .find(&text, limit.unwrap_or(10) as usize)
+            .map_err(|error| project_error(&env, error))?;
+        Ok(found
+            .into_iter()
+            .map(|term| FoundTerm {
+                kind: term.kind.to_string(),
+                name: term.name,
+                ty: term.ty,
+                description: term.description,
+                synonyms: term.synonyms,
+                values: term.values,
+                deprecated: term.deprecated,
+            })
+            .collect())
+    }
+
     /// Query records stored beside this project's schema.
     #[napi]
     pub fn query_records(
@@ -324,6 +377,42 @@ impl Project {
             .query_records(&class_name, &core_options)
             .map_err(|error| project_error(&env, error))?;
         Ok(records.into_iter().map(query_record_js).collect())
+    }
+
+    /// Work out totals, such as a count or a sum, over the records a query matches.
+    #[napi]
+    pub fn query_totals(
+        &self,
+        env: Env,
+        class_name: String,
+        options: Option<TotalsQueryOptions>,
+    ) -> Result<Vec<TotalsResult>> {
+        let options = options.unwrap_or(TotalsQueryOptions {
+            totals: None,
+            group_by: None,
+            filters: None,
+            as_of: None,
+        });
+        let query = CoreQueryOptions {
+            filters: options.filters.unwrap_or_default(),
+            follow: Vec::new(),
+            as_of: options.as_of,
+        };
+        let wanted = CoreTotalsOptions {
+            totals: options.totals.unwrap_or_default(),
+            group_by: options.group_by.unwrap_or_default(),
+        };
+        let rows = self
+            .inner
+            .query_totals(&class_name, &query, &wanted)
+            .map_err(|error| project_error(&env, error))?;
+        Ok(rows
+            .into_iter()
+            .map(|row| TotalsResult {
+                group: row.group.into_iter().collect(),
+                totals: row.totals.into_iter().collect(),
+            })
+            .collect())
     }
 
     /// Runs the competency questions in `competency-questions.json` beside the design, as `lattice test` does.
@@ -573,12 +662,7 @@ fn query_record_js(record: CoreQueryRecord) -> RecordQueryResult {
         followed: record
             .followed
             .into_iter()
-            .map(|(name, records)| {
-                (
-                    name,
-                    records.into_iter().map(followed_record_js).collect(),
-                )
-            })
+            .map(|(name, records)| (name, records.into_iter().map(followed_record_js).collect()))
             .collect(),
     }
 }

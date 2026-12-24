@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 use std::fs::File;
 use std::io::BufReader;
 use std::str::FromStr;
+use std::sync::LazyLock;
 
 use serde::Serialize;
 use serde_json::{Number as JsonNumber, Value};
@@ -14,6 +15,7 @@ use time::OffsetDateTime;
 
 #[cfg(feature = "sqlite")]
 use super::sqlite_index::SqliteIndex;
+use super::totals::attribute_values;
 use super::validation::Operand;
 use super::{load_snapshot, parse_timestamp, Record, RecordError, RecordIndex, Replay};
 use crate::query::{self, AttributeInfo};
@@ -34,7 +36,8 @@ pub(crate) enum Accelerator {
 /// Query controls shared by Rust, Python, Node, and the command line.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct QueryOptions {
-    /// Filters written as `attribute=value`, `attribute~text`, or `age>=18`.
+    /// Filters written as `attribute=value`, `attribute~text`, or `age>=18`. A path such as
+    /// `customer.name=Ada` reads linked records.
     pub filters: Vec<String>,
     /// Relation names whose targets should be included one level deep.
     pub follow: Vec<String>,
@@ -87,11 +90,181 @@ struct Filter {
     operator: Operator,
 }
 
-struct PreparedQuery {
-    candidate_classes: Vec<(String, crate::query::ClassInfo)>,
+pub(super) struct PreparedQuery {
+    pub(super) candidate_classes: Vec<(String, crate::query::ClassInfo)>,
     filters: Vec<Filter>,
+    /// Filters on linked records, such as `customer.name=Ada`, with how to get there.
+    path_filters: Vec<(Filter, Reach)>,
     follow: Vec<String>,
-    as_of: Option<OffsetDateTime>,
+    pub(super) as_of: Option<OffsetDateTime>,
+}
+
+/// The id of a record, which a query can use like an attribute. No attribute can have this name.
+static ID: LazyLock<AttributeInfo> = LazyLock::new(|| AttributeInfo {
+    name: "id".to_string(),
+    iri: None,
+    deprecated: None,
+    owner: String::new(),
+    ty: "string".to_string(),
+    required: true,
+    unique: true,
+    many: false,
+    pattern: None,
+    min: None,
+    max: None,
+    unit: None,
+    description: None,
+    synonyms: Vec::new(),
+    examples: Vec::new(),
+});
+
+fn attribute_named<'a>(attributes: &'a [AttributeInfo], name: &str) -> Option<&'a AttributeInfo> {
+    if name == ID.name {
+        return Some(&ID);
+    }
+    attributes.iter().find(|item| item.name == name)
+}
+
+/// An attribute, reached from a record through zero or more relations, such as `customer.name`.
+pub(super) struct Reach {
+    /// For each relation on the way: its name, and its target for each class that has it.
+    steps: Vec<(String, BTreeMap<String, String>)>,
+    /// The attribute, for each class that can be at the end of the way.
+    ends: BTreeMap<String, AttributeInfo>,
+    /// Whether one record can reach several values.
+    pub(super) many: bool,
+}
+
+impl Reach {
+    pub(super) fn new(
+        schema: &Schema,
+        class_name: &str,
+        start: &[(String, crate::query::ClassInfo)],
+        path: &str,
+    ) -> Result<Self, RecordError> {
+        let mut classes: Vec<(String, crate::query::ClassInfo)> = start.to_vec();
+        let mut at = class_name.to_string();
+        let mut many = false;
+        let mut steps = Vec::new();
+        let parts: Vec<&str> = path.trim().split('.').collect();
+        let (attribute, relations) = parts.split_last().expect("split gives one part at least");
+        for name in relations {
+            let found: Vec<_> = classes
+                .iter()
+                .filter_map(|(class, info)| {
+                    let relation = info.relations.iter().find(|item| item.name == *name)?;
+                    Some((class.clone(), relation))
+                })
+                .collect();
+            if found.is_empty() {
+                let known = classes.iter().flat_map(|(_, info)| &info.relations);
+                return Err(RecordError::at(
+                    0,
+                    format!(
+                        "unknown relation '{name}' on class '{at}'{}",
+                        did_you_mean(name, known.map(|item| item.name.as_str()))
+                    ),
+                ));
+            }
+            many |= found.iter().any(|(_, relation)| relation.many);
+            let targets: BTreeMap<String, String> = found
+                .into_iter()
+                .map(|(class, relation)| (class, relation.target.clone()))
+                .collect();
+            at = targets.values().next().cloned().unwrap_or_default();
+            classes = schema
+                .classes
+                .iter()
+                .map(|class| class.name.value.as_str())
+                .filter(|class| {
+                    targets
+                        .values()
+                        .any(|target| is_same_or_subclass(schema, class, target))
+                })
+                .map(|class| {
+                    query::class(schema, class)
+                        .map(|info| (class.to_string(), info))
+                        .map_err(unknown_class)
+                })
+                .collect::<Result<_, _>>()?;
+            steps.push((name.to_string(), targets));
+        }
+        let ends: BTreeMap<String, AttributeInfo> = classes
+            .iter()
+            .filter_map(|(class, info)| {
+                let found = attribute_named(&info.attributes, attribute)?;
+                Some((class.clone(), found.clone()))
+            })
+            .collect();
+        if ends.is_empty() {
+            let relation = classes
+                .iter()
+                .any(|(_, info)| info.relations.iter().any(|item| item.name == *attribute));
+            let known = classes.iter().flat_map(|(_, info)| &info.attributes);
+            let help = if relation {
+                format!(
+                    "; it is a relation, so name an attribute of its records, such as {path}.name"
+                )
+            } else {
+                did_you_mean(attribute, known.map(|item| item.name.as_str()))
+            };
+            return Err(RecordError::at(
+                0,
+                format!("unknown attribute '{attribute}' on class '{at}'{help}"),
+            ));
+        }
+        many |= ends.values().any(|attribute| attribute.many);
+        Ok(Self { steps, ends, many })
+    }
+
+    pub(super) fn types(&self) -> impl Iterator<Item = &str> {
+        self.ends.values().map(|attribute| attribute.ty.as_str())
+    }
+
+    pub(super) fn ty(&self) -> &str {
+        self.types().next().unwrap_or_default()
+    }
+
+    /// The records at the end of the way. One that is reached twice is listed twice.
+    fn records<'a>(
+        &self,
+        snapshot: &'a BTreeMap<String, Replay>,
+        schema: &Schema,
+        record: &'a Record,
+    ) -> Vec<&'a Record> {
+        let mut reached = vec![record];
+        for (relation, targets) in &self.steps {
+            reached = reached
+                .into_iter()
+                .filter_map(|record| {
+                    Some((targets.get(&record.class)?, record.relations.get(relation)?))
+                })
+                .flat_map(|(target, ids)| {
+                    ids.iter()
+                        .flat_map(move |id| matching_targets(snapshot, schema, target, id))
+                })
+                .collect();
+        }
+        reached
+    }
+
+    /// The values at the end of the way, each with its type.
+    pub(super) fn values<'a>(
+        &'a self,
+        snapshot: &'a BTreeMap<String, Replay>,
+        schema: &Schema,
+        record: &'a Record,
+    ) -> Vec<(Cow<'a, Value>, &'a str)> {
+        self.records(snapshot, schema, record)
+            .into_iter()
+            .filter_map(|record| Some((record, self.ends.get(&record.class)?)))
+            .flat_map(|(record, attribute)| {
+                attribute_values(record, attribute)
+                    .into_iter()
+                    .map(|value| (value, attribute.ty.as_str()))
+            })
+            .collect()
+    }
 }
 
 /// A class lookup that failed, with its hint.
@@ -107,7 +280,7 @@ fn did_you_mean<'a>(name: &str, known: impl Iterator<Item = &'a str>) -> String 
         .map_or_else(String::new, |close| format!("; did you mean '{close}'?"))
 }
 
-fn prepare_query(
+pub(super) fn prepare_query(
     schema: &Schema,
     class_name: &str,
     options: &QueryOptions,
@@ -128,27 +301,11 @@ fn prepare_query(
         .iter()
         .map(|filter| parse_filter(filter))
         .collect::<Result<Vec<_>, _>>()?;
-    for filter in &filters {
-        let matching_attributes = candidate_classes
-            .iter()
-            .flat_map(|(_, info)| &info.attributes)
-            .filter(|attribute| attribute.name == filter.field)
-            .collect::<Vec<_>>();
-        if matching_attributes.is_empty() {
-            let known = candidate_classes
-                .iter()
-                .flat_map(|(_, info)| &info.attributes)
-                .map(|attribute| attribute.name.as_str());
-            return Err(RecordError::at(
-                0,
-                format!(
-                    "unknown attribute '{}' on class '{class_name}'{}",
-                    filter.field,
-                    did_you_mean(&filter.field, known)
-                ),
-            ));
-        }
-        if !matching_attributes.iter().any(|attribute| {
+    let mut path_filters = Vec::new();
+    let mut own_filters = Vec::new();
+    for filter in filters {
+        let reach = Reach::new(schema, class_name, &candidate_classes, &filter.field)?;
+        if !reach.ends.values().any(|attribute| {
             valid_operator(attribute, filter.operator)
                 && parse_filter_value(schema, attribute, &filter.value).is_ok()
         }) {
@@ -159,6 +316,11 @@ fn prepare_query(
                     filter.field
                 ),
             ));
+        }
+        if reach.steps.is_empty() {
+            own_filters.push(filter);
+        } else {
+            path_filters.push((filter, reach));
         }
     }
     for relation in &options.follow {
@@ -196,33 +358,66 @@ fn prepare_query(
         .transpose()?;
     Ok(PreparedQuery {
         candidate_classes,
-        filters,
+        filters: own_filters,
+        path_filters,
         follow: options.follow.clone(),
         as_of,
     })
 }
 
-fn query_from_snapshot(
-    snapshot: &BTreeMap<String, Replay>,
+/// The live records a query selects, with their class, by class and then id.
+pub(super) fn matching_records<'a>(
+    snapshot: &'a BTreeMap<String, Replay>,
     schema: &Schema,
-    candidate_classes: &[(String, crate::query::ClassInfo)],
-    filters: &[Filter],
-    follow_relations: &[String],
-) -> Vec<QueryRecord> {
-    let mut results = Vec::new();
-    for (candidate_class, class_info) in candidate_classes {
+    prepared: &'a PreparedQuery,
+) -> Vec<(&'a crate::query::ClassInfo, &'a Record)> {
+    // Each path filter, read for every class it can end at.
+    let path_filters: Vec<(&Reach, BTreeMap<&str, ClassFilter<'_>>)> = prepared
+        .path_filters
+        .iter()
+        .map(|(filter, reach)| {
+            let ends = reach.ends.iter().filter_map(|(class, attribute)| {
+                class_filter(filter, attribute, schema).map(|filter| (class.as_str(), filter))
+            });
+            (reach, ends.collect())
+        })
+        .collect();
+    let mut found = Vec::new();
+    for (candidate_class, class_info) in &prepared.candidate_classes {
         let Some(state) = snapshot.get(candidate_class) else {
             continue;
         };
-        let Some(filters) = class_filters(filters, &class_info.attributes, schema) else {
+        let Some(filters) = class_filters(&prepared.filters, &class_info.attributes, schema) else {
             continue;
         };
-        for record in state.live_records() {
-            if !filters.iter().all(|filter| filter.matches(record)) {
-                continue;
-            }
+        found.extend(
+            state
+                .live_records()
+                .filter(|record| filters.iter().all(|filter| filter.matches(record)))
+                .filter(|record| {
+                    path_filters.iter().all(|(reach, ends)| {
+                        reach
+                            .records(snapshot, schema, record)
+                            .iter()
+                            .any(|end| ends.get(end.class.as_str()).is_some_and(|f| f.matches(end)))
+                    })
+                })
+                .map(|record| (class_info, record)),
+        );
+    }
+    found
+}
+
+fn query_from_snapshot(
+    snapshot: &BTreeMap<String, Replay>,
+    schema: &Schema,
+    prepared: &PreparedQuery,
+) -> Vec<QueryRecord> {
+    matching_records(snapshot, schema, prepared)
+        .into_iter()
+        .map(|(class_info, record)| {
             let mut followed = BTreeMap::new();
-            for relation_name in follow_relations {
+            for relation_name in &prepared.follow {
                 let relation = class_info
                     .relations
                     .iter()
@@ -241,10 +436,9 @@ fn query_from_snapshot(
                     .collect();
                 followed.insert(relation_name.clone(), targets);
             }
-            results.push(query_record(record, followed));
-        }
-    }
-    results
+            query_record(record, followed)
+        })
+        .collect()
 }
 
 /// Run a deterministic query against one consistent project snapshot.
@@ -274,7 +468,7 @@ fn query_with_index(
         .filters
         .iter()
         .any(|filter| filter.operator == Operator::Equal);
-    if prepared.as_of.is_some() || !has_equality {
+    if prepared.as_of.is_some() || !has_equality || !prepared.path_filters.is_empty() {
         return Ok(None);
     }
     #[cfg(feature = "sqlite")]
@@ -358,13 +552,7 @@ pub(crate) fn query_records_with_cached_snapshot(
         *snapshot = Some(load_snapshot(project_dir, schema, prepared.as_of)?);
     }
     let loaded = snapshot.as_ref().expect("snapshot was loaded");
-    Ok(query_from_snapshot(
-        loaded,
-        schema,
-        &prepared.candidate_classes,
-        &prepared.filters,
-        &prepared.follow,
-    ))
+    Ok(query_from_snapshot(loaded, schema, &prepared))
 }
 
 fn query_snapshot(
@@ -373,13 +561,7 @@ fn query_snapshot(
     prepared: &PreparedQuery,
 ) -> Result<Vec<QueryRecord>, RecordError> {
     let snapshot = load_snapshot(project_dir, schema, prepared.as_of)?;
-    Ok(query_from_snapshot(
-        &snapshot,
-        schema,
-        &prepared.candidate_classes,
-        &prepared.filters,
-        &prepared.follow,
-    ))
+    Ok(query_from_snapshot(&snapshot, schema, prepared))
 }
 
 /// Run a query against a snapshot the caller already loaded.
@@ -390,13 +572,7 @@ pub(crate) fn query_records_from_snapshot(
     options: &QueryOptions,
 ) -> Result<Vec<QueryRecord>, RecordError> {
     let prepared = prepare_query(schema, class_name, options)?;
-    Ok(query_from_snapshot(
-        snapshot,
-        schema,
-        &prepared.candidate_classes,
-        &prepared.filters,
-        &prepared.follow,
-    ))
+    Ok(query_from_snapshot(snapshot, schema, &prepared))
 }
 
 /// Run the same query against the JSONL logs without taking the project lock or reading or writing
@@ -409,13 +585,7 @@ pub(crate) fn query_records_read_only(
 ) -> Result<Vec<QueryRecord>, RecordError> {
     let prepared = prepare_query(schema, class_name, options)?;
     let snapshot = super::load_project_records(project_dir, schema, prepared.as_of)?;
-    Ok(query_from_snapshot(
-        &snapshot,
-        schema,
-        &prepared.candidate_classes,
-        &prepared.filters,
-        &prepared.follow,
-    ))
+    Ok(query_from_snapshot(&snapshot, schema, &prepared))
 }
 
 pub(super) trait QueryLookup {
@@ -574,6 +744,12 @@ fn indexed_candidates(
         let mut candidates = Vec::new();
         let mut complete = true;
         for (class, info) in candidate_classes {
+            if filter.field == ID.name {
+                if let Some(class) = index.class_index(class) {
+                    candidates.extend(index.find_record(class, &filter.value)?);
+                }
+                continue;
+            }
             let Some(attribute) = info
                 .attributes
                 .iter()
@@ -763,23 +939,33 @@ fn class_filters<'a>(
     filters
         .iter()
         .map(|filter| {
-            let attribute = attributes.iter().find(|item| item.name == filter.field)?;
-            let expected = parse_filter_value(schema, attribute, &filter.value).ok()?;
-            Some(ClassFilter {
-                attribute,
-                operator: filter.operator,
-                expected: Operand::new(Cow::Owned(expected), &attribute.ty),
-            })
+            let attribute = attribute_named(attributes, &filter.field)?;
+            class_filter(filter, attribute, schema)
         })
         .collect()
 }
 
+fn class_filter<'a>(
+    filter: &Filter,
+    attribute: &'a AttributeInfo,
+    schema: &Schema,
+) -> Option<ClassFilter<'a>> {
+    let expected = parse_filter_value(schema, attribute, &filter.value).ok()?;
+    Some(ClassFilter {
+        attribute,
+        operator: filter.operator,
+        expected: Operand::new(Cow::Owned(expected), &attribute.ty),
+    })
+}
+
 impl ClassFilter<'_> {
     fn matches(&self, record: &Record) -> bool {
-        let Some(value) = record.attrs.get(&self.attribute.name) else {
+        let id = (self.attribute.name == ID.name).then(|| Value::from(record.id.as_str()));
+        let Some(value) = id.as_ref().or(record.attrs.get(&self.attribute.name)) else {
             return false;
         };
-        values(value, self.attribute.many).any(|value| {
+        let mut found = values(value, self.attribute.many);
+        found.any(|value| {
             if self.operator == Operator::Contains {
                 return value
                     .as_str()
@@ -813,7 +999,7 @@ fn valid_operator(attribute: &AttributeInfo, operator: Operator) -> bool {
     }
 }
 
-fn values(value: &Value, many: bool) -> Box<dyn Iterator<Item = &Value> + '_> {
+pub(super) fn values(value: &Value, many: bool) -> Box<dyn Iterator<Item = &Value> + '_> {
     match (many, value.as_array()) {
         (true, Some(values)) => Box::new(values.iter()),
         (true, None) => Box::new(std::iter::once(value)),

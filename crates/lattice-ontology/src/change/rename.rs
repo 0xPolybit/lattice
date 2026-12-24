@@ -112,6 +112,50 @@ impl Rename<'_> {
         }
     }
 
+    /// The class and attribute at the end of a path such as `customer.name`.
+    fn end_of<'b>(&self, owner: &str, path: &'b str) -> (String, &'b str) {
+        let mut owner = owner.to_string();
+        let mut rest = path;
+        while let Some((relation, next)) = rest.split_once('.') {
+            owner = member_type(self.old, &owner, relation)
+                .1
+                .unwrap_or_default();
+            rest = next;
+        }
+        (owner, rest)
+    }
+
+    /// The new wording of a path such as `customer.name`.
+    fn path(&self, owner: &str, path: &str) -> String {
+        match path.split_once('.') {
+            None => self.attribute(owner, path).to_string(),
+            Some((relation, rest)) => {
+                let target = member_type(self.old, owner, relation).1.unwrap_or_default();
+                format!(
+                    "{}.{}",
+                    self.relation(owner, relation),
+                    self.path(&target, rest)
+                )
+            }
+        }
+    }
+
+    /// `sum:items.price`, or `count`.
+    fn total(&self, owner: &str, total: &str) -> String {
+        match total.split_once(':') {
+            Some((function, path)) => format!("{function}:{}", self.path(owner, path)),
+            None => total.to_string(),
+        }
+    }
+
+    /// `customer.name`, or `placed_at:month`.
+    fn group(&self, owner: &str, group: &str) -> String {
+        match group.split_once(':') {
+            Some((path, part)) => format!("{}:{part}", self.path(owner, path)),
+            None => self.path(owner, group),
+        }
+    }
+
     /// Renames an enum value held by the attribute `name` of `owner`, alone or in a list.
     fn value(&self, owner: &str, name: &str, value: &mut Value) {
         let Term::EnumValue(enum_name, old) = self.term else {
@@ -212,6 +256,19 @@ impl Rename<'_> {
         if let Some(Value::Object(attrs)) = fields.get_mut("attrs") {
             self.attributes(&owner, attrs)?;
         }
+        if let Some(Value::Object(group)) = fields.get_mut("group") {
+            for (name, mut value) in std::mem::take(group) {
+                let path = name.split(':').next().unwrap_or_default();
+                let (end, attribute) = self.end_of(&owner, path);
+                self.value(&end, attribute, &mut value);
+                group.insert(self.group(&owner, &name), value);
+            }
+        }
+        if let Some(Value::Object(totals)) = fields.get_mut("totals") {
+            for (name, value) in std::mem::take(totals) {
+                totals.insert(self.total(&owner, &name), value);
+            }
+        }
         if let Some(Value::Object(followed)) = fields.get_mut("followed") {
             for (relation, mut rows) in std::mem::take(followed) {
                 if let (Some(target), Value::Array(rows)) =
@@ -234,7 +291,8 @@ impl Rename<'_> {
             let Some(at) = filter.find(['=', '~', '>', '<']) else {
                 continue;
             };
-            let field = filter[..at].trim().to_string();
+            let path = filter[..at].trim().to_string();
+            let (end, field) = self.end_of(&owner, &path);
             let operator = if filter[at..].starts_with(">=") || filter[at..].starts_with("<=") {
                 2
             } else {
@@ -242,15 +300,21 @@ impl Rename<'_> {
             };
             let (symbol, value) = filter[at..].split_at(operator);
             let mut value = Value::from(value.trim());
-            self.value(&owner, &field, &mut value);
+            self.value(&end, field, &mut value);
             *filter = format!(
                 "{}{symbol}{}",
-                self.attribute(&owner, &field),
+                self.path(&owner, &path),
                 value.as_str().unwrap_or_default()
             );
         }
         for relation in &mut question.query.follow {
             *relation = self.relation(&owner, relation).to_string();
+        }
+        for total in &mut question.query.totals {
+            *total = self.total(&owner, total);
+        }
+        for group in &mut question.query.group_by {
+            *group = self.group(&owner, group);
         }
         for row in &mut question.expected {
             self.row(&owner, row)?;

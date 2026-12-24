@@ -6,7 +6,8 @@ import Icon, { type IconName } from "./icons";
 import mark from "../../../assets/brand/lattice-mark.svg";
 import lightMark from "../../../assets/brand/lattice-mark-light.svg";
 import ChatReply from "./ChatReply";
-import type { Agent, Api, Chat, Editor } from "./api";
+import ChatTrace, { sourceOf, type Sources } from "./ChatTrace";
+import type { Agent, Api, Chat, ChatEntry, Editor } from "./api";
 
 function Brand() {
   return <picture><source media="(prefers-color-scheme: dark)" srcSet={lightMark} /><img alt="" src={mark} width="24" height="24" /></picture>;
@@ -39,7 +40,7 @@ const STARTERS: Record<"project" | "selection", [IconName, string][]> = {
 
 export type ChatDefaults = { agent: string; model: string; effort: string };
 
-export default function ChatPage({ api, editor, active, session, scope = [], initial, prompt = "", onClose, onSettings, onRunning, enabled, onProviders }: {
+export default function ChatPage({ api, editor, active, session, scope = [], initial, prompt = "", onClose, onSettings, onRunning, enabled, onProviders, sources }: {
   api: Api;
   editor: Editor;
   active: boolean;
@@ -52,6 +53,8 @@ export default function ChatPage({ api, editor, active, session, scope = [], ini
   onRunning?: (running: boolean) => void;
   enabled: string[];
   onProviders?: () => void;
+  /** Without it, names in an answer are not links, as in the popup over another page. */
+  sources?: Sources;
 }) {
   const [agents, setAgents] = useState<Agent[] | null>(null);
   const [choice, setChoice] = useState(initial?.agent ?? "");
@@ -241,13 +244,14 @@ export default function ChatPage({ api, editor, active, session, scope = [], ini
       </div>
     );
   }
-  const activity = chat.entries.reduce<{ start: number; text: string[]; kind: Chat["entries"][number]["kind"] }[]>((groups, entry, index) => {
+  const activity = chat.entries.reduce<{ start: number; items: ChatEntry[]; kind: ChatEntry["kind"] }[]>((groups, entry, index) => {
     const last = groups.at(-1);
-    if (entry.kind === "tool" && last?.kind === "tool") last.text.push(entry.text);
-    else groups.push({ start: index, text: [entry.text], kind: entry.kind });
+    if (entry.kind === "tool" && last?.kind === "tool") last.items.push(entry);
+    else groups.push({ start: index, items: [entry], kind: entry.kind });
     return groups;
   }, []);
   const name = agents.find((item) => item.id === chat.agent)?.name ?? agent.name;
+  const read = chat.entries.flatMap((entry) => entry.records ?? []);
 
   return (
     <div className={chat.entries.length ? "chat" : "chat fresh"}>
@@ -282,20 +286,17 @@ export default function ChatPage({ api, editor, active, session, scope = [], ini
         </div>}
         {activity.map((entry) =>
           entry.kind === "tool" ? (
-            <details className="chat-activity" key={entry.start}>
-              <summary><Icon name="caret-right" size={12} />{entry.text.length === 1 ? "Used 1 tool" : `Used ${entry.text.length} tools`}</summary>
-              <ul>{entry.text.map((tool, index) => <li key={index}>{tool.replaceAll("_", " ")}</li>)}</ul>
-            </details>
+            <ChatTrace calls={entry.items} key={entry.start} sources={sources} />
           ) : (
             <div className={`message ${entry.kind}`} key={`${chat.conversation}-${entry.start}`}>
               {entry.kind !== "you" && <p className={entry.kind === "text" ? "sr-only" : "who"}>{entry.kind === "text" ? name : "Problem"}</p>}
-              {entry.kind === "text" ? <ChatReply text={entry.text[0]} busy={sending || chat.running}
+              {entry.kind === "text" ? <ChatReply text={entry.items[0].text} find={(text) => sourceOf(text, read, sources)} busy={sending || chat.running}
                 fork={() => { follow.current = true; act("fork", entry.start).then(() => input.current?.focus()).catch(() => {}); }}
-                followUp={() => { setMessage((draft) => draft || "Explain that with an example from this project."); input.current?.focus(); }} /> : <p>{entry.text[0]}</p>}
+                followUp={() => { setMessage((draft) => draft || "Explain that with an example from this project."); input.current?.focus(); }} /> : <p>{entry.items[0].text}</p>}
             </div>
           ),
         )}
-        {chat.running ? <Working tool={activity.at(-1)?.kind === "tool" ? activity.at(-1)?.text.at(-1) : undefined} /> : null}
+        {chat.running ? <Working tool={activity.at(-1)?.kind === "tool" ? activity.at(-1)?.items.at(-1)?.text : undefined} /> : null}
         </div>
       </div>
       <form className="chat-form chat-column" onSubmit={send}>

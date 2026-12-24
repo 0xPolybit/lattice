@@ -51,6 +51,7 @@ export default function App({
   const [project, setProject] = useState<Project | null>(null);
   const [version, setVersion] = useState(0);
   const [target, setTarget] = useState<Key | null>(null);
+  const [definition, setDefinition] = useState("");
   const [error, setError] = useState("");
   const [design, setDesign] = useState<Design | null>(null);
   const editable = editor !== undefined && project?.editable === true;
@@ -140,11 +141,12 @@ export default function App({
               {page === "Explorer" ? <Status api={api} go={setPage} version={version} /> : null}</> : null}
             defaults={chatDefaults} enabledProviders={preferences.enabled} applied={retry} version={version}>
           {editable ? <ChatPage api={api} editor={editor} active={page === "Chat"} initial={preferences.chat} enabled={preferences.enabled}
+            sources={{ classes: project.classes, openRecord: open, openClass: (name) => { setDefinition(name); setPage("Ontology"); } }}
             onProviders={() => { setShowProviders(true); setPage("Settings"); }} onSettings={setChatDefaults} /> : null}
           {page === "Explorer" ? (
             <Explorer api={api} colorOf={colorOf} project={project} retry={retry} target={target} version={version} />
           ) : page === "Ontology" ? (
-            <OntologyPage colorOf={colorOf} design={design} project={project} />
+            <OntologyPage colorOf={colorOf} design={design} project={project} start={definition} />
           ) : page === "Questions" ? (
             <QuestionsPage api={api} design={design} open={open} project={project} retry={retry} version={version} />
           ) : page === "Settings" ? (

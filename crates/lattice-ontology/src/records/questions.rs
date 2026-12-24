@@ -8,10 +8,11 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::{
-    load_project_records, query_records_from_snapshot, query_records_with_cached_snapshot,
-    Accelerator, QueryOptions, QueryRecord, RecordError, Replay,
+    load_project_records, load_snapshot, query_records_from_snapshot,
+    query_records_with_cached_snapshot, query_totals_from_snapshot, Accelerator, QueryOptions,
+    RecordError, Replay, TotalsOptions,
 };
-use crate::schema::Schema;
+use crate::schema::{parse_number, Schema};
 
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -35,6 +36,28 @@ pub(crate) struct QuestionQuery {
     pub(crate) filters: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) follow: Vec<String>,
+    /// With `totals` or `group_by`, the answer is totals and not a list of records.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) totals: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) group_by: Vec<String>,
+}
+
+impl QuestionQuery {
+    fn options(&self) -> QueryOptions {
+        QueryOptions {
+            filters: self.filters.clone(),
+            follow: self.follow.clone(),
+            as_of: None,
+        }
+    }
+
+    fn wanted_totals(&self) -> Option<TotalsOptions> {
+        (!self.totals.is_empty() || !self.group_by.is_empty()).then(|| TotalsOptions {
+            totals: self.totals.clone(),
+            group_by: self.group_by.clone(),
+        })
+    }
 }
 
 pub(crate) const QUESTION_FILE: &str = "competency-questions.json";
@@ -116,13 +139,14 @@ pub(crate) fn run_question_in_snapshot(
     number: usize,
     item: Question,
 ) -> Result<QuestionResult, RecordError> {
-    let options = QueryOptions {
-        filters: item.query.filters.clone(),
-        follow: item.query.follow.clone(),
-        as_of: None,
-    };
+    let options = item.query.options();
+    if let Some(wanted) = item.query.wanted_totals() {
+        let class = &item.query.class;
+        let rows = query_totals_from_snapshot(snapshot, schema, class, &options, &wanted)?;
+        return Ok(question_outcome(number, item, &rows));
+    }
     let rows = query_records_from_snapshot(snapshot, schema, &item.query.class, &options)?;
-    Ok(question_outcome(number, item, rows))
+    Ok(question_outcome(number, item, &rows))
 }
 
 /// Runs one question with `accelerator`, reusing `snapshot` across calls when the index cannot
@@ -135,11 +159,14 @@ pub(crate) fn run_question(
     accelerator: Accelerator,
     snapshot: &mut Option<BTreeMap<String, Replay>>,
 ) -> Result<QuestionResult, RecordError> {
-    let options = QueryOptions {
-        filters: item.query.filters.clone(),
-        follow: item.query.follow.clone(),
-        as_of: None,
-    };
+    if item.query.wanted_totals().is_some() {
+        if snapshot.is_none() {
+            *snapshot = Some(load_snapshot(project_dir, schema, None)?);
+        }
+        let loaded = snapshot.as_ref().expect("snapshot was loaded");
+        return run_question_in_snapshot(schema, loaded, number, item);
+    }
+    let options = item.query.options();
     let rows = query_records_with_cached_snapshot(
         project_dir,
         schema,
@@ -148,11 +175,11 @@ pub(crate) fn run_question(
         accelerator,
         snapshot,
     )?;
-    Ok(question_outcome(number, item, rows))
+    Ok(question_outcome(number, item, &rows))
 }
 
-fn question_outcome(number: usize, item: Question, rows: Vec<QueryRecord>) -> QuestionResult {
-    let actual = serde_json::to_value(rows).expect("query records serialize");
+fn question_outcome<T: Serialize>(number: usize, item: Question, rows: &[T]) -> QuestionResult {
+    let actual = serde_json::to_value(rows).expect("query results serialize");
     let expected = Value::Array(item.expected);
     QuestionResult {
         number,
@@ -176,6 +203,14 @@ fn question_matches(actual: &Value, expected: &Value) -> bool {
                     .iter()
                     .zip(expected)
                     .all(|(a, e)| question_matches(a, e))
+        }
+        // 20 and 20.00 are the same amount.
+        (Value::Number(actual), Value::Number(expected)) => {
+            actual == expected
+                || parse_number(&actual.to_string())
+                    .ok()
+                    .zip(parse_number(&expected.to_string()).ok())
+                    .is_some_and(|(actual, expected)| actual.compare(&expected).is_eq())
         }
         _ => actual == expected,
     }

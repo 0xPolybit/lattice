@@ -11,7 +11,7 @@ use super::{read_design, Console};
 use crate::change::{self, Change};
 use crate::records::{
     run_question, Accelerator, QueryOptions, QuestionSuite, RecordErrorKind, RecordEvent,
-    RecordOperation, StoreError,
+    RecordOperation, StoreError, TotalsOptions,
 };
 
 pub(super) fn record_command() -> Command {
@@ -140,7 +140,7 @@ pub(super) fn import_command() -> Command {
 
 pub(super) fn query_command() -> Command {
     let command = Command::new("query")
-        .about("Find records by their attributes and follow relations")
+        .about("Find records by their attributes, follow relations, and work out totals")
         .arg(
             Arg::new("class")
                 .value_name("CLASS")
@@ -153,7 +153,7 @@ pub(super) fn query_command() -> Command {
                 .long("where")
                 .value_name("FILTER")
                 .action(ArgAction::Append)
-                .help("Filter with FIELD=VALUE, FIELD~TEXT, or FIELD>=VALUE; may be repeated"),
+                .help("Filter with FIELD=VALUE, FIELD~TEXT, or FIELD>=VALUE; may be repeated. FIELD can be id, and can go through relations, as in customer.name"),
         )
         .arg(
             Arg::new("follow")
@@ -161,6 +161,22 @@ pub(super) fn query_command() -> Command {
                 .value_name("RELATION")
                 .action(ArgAction::Append)
                 .help("Include one level of related records; may be repeated"),
+        )
+        .arg(
+            Arg::new("total")
+                .long("total")
+                .value_name("TOTAL")
+                .action(ArgAction::Append)
+                .conflicts_with("follow")
+                .help("Show a total instead of records: count, sum:FIELD, average:FIELD, min:FIELD, or max:FIELD; may be repeated"),
+        )
+        .arg(
+            Arg::new("group-by")
+                .long("group-by")
+                .value_name("FIELD")
+                .action(ArgAction::Append)
+                .conflicts_with("follow")
+                .help("Show totals for each value of FIELD, such as status or placed_at:month; may be repeated"),
         )
         .arg(
             Arg::new("as-of")
@@ -587,6 +603,18 @@ pub(super) fn query_from_args(args: &ArgMatches, console: &mut Console<'_>) -> u
             Accelerator::EqualityIndex
         }
     };
+    let list = |name: &str| -> Vec<String> {
+        args.get_many::<String>(name)
+            .map(|values| values.cloned().collect())
+            .unwrap_or_default()
+    };
+    let wanted = TotalsOptions {
+        totals: list("total"),
+        group_by: list("group-by"),
+    };
+    if wanted != TotalsOptions::default() {
+        return totals_from_args(args, &schema, &class, &options, &wanted, console);
+    }
     let records = match crate::records::query_records_with_accelerator(
         Path::new("."),
         &schema,
@@ -604,11 +632,84 @@ pub(super) fn query_from_args(args: &ArgMatches, console: &mut Console<'_>) -> u
         }
     };
     let format = string_arg(args, "format");
-    let rendered = match format.as_str() {
-        "json" => serde_json::to_string_pretty(&records).map_err(|error| error.to_string()),
-        "csv" => render_records_csv(&records),
-        _ => render_records_table(&records),
+    say_rendered(
+        match format.as_str() {
+            "json" => serde_json::to_string_pretty(&records).map_err(|error| error.to_string()),
+            "csv" => render_records_csv(&records),
+            _ => render_records_table(&records),
+        },
+        console,
+    )
+}
+
+fn totals_from_args(
+    args: &ArgMatches,
+    schema: &crate::schema::Schema,
+    class: &str,
+    options: &QueryOptions,
+    wanted: &TotalsOptions,
+    console: &mut Console<'_>,
+) -> u8 {
+    let load = crate::records::load_snapshot;
+    let rows =
+        match crate::records::query_totals(Path::new("."), schema, class, options, wanted, load) {
+            Ok(rows) => rows,
+            Err(error) => {
+                console.warn_line(format!("lattice: {error}"));
+                return match error.kind {
+                    RecordErrorKind::Invalid => 1,
+                    RecordErrorKind::Io => 2,
+                };
+            }
+        };
+    let rendered = match string_arg(args, "format").as_str() {
+        "json" => serde_json::to_string_pretty(&rows).map_err(|error| error.to_string()),
+        "csv" => render_totals(&rows, wanted, b','),
+        _ => render_totals(&rows, wanted, b'\t'),
     };
+    say_rendered(rendered, console)
+}
+
+/// One line per group: its values, then its totals, in the order they were asked for.
+fn render_totals(
+    rows: &[crate::records::TotalsRow],
+    wanted: &TotalsOptions,
+    delimiter: u8,
+) -> Result<String, String> {
+    let count = ["count".to_string()];
+    let totals = if wanted.totals.is_empty() {
+        &count[..]
+    } else {
+        &wanted.totals
+    };
+    let cell = |value: Option<&serde_json::Value>| match value {
+        None | Some(serde_json::Value::Null) => String::new(),
+        Some(serde_json::Value::String(text)) => text.clone(),
+        Some(value) => value.to_string(),
+    };
+    let mut writer = csv::WriterBuilder::new()
+        .delimiter(delimiter)
+        .from_writer(Vec::new());
+    writer
+        .write_record(wanted.group_by.iter().chain(totals))
+        .map_err(|error| error.to_string())?;
+    for row in rows {
+        let group = wanted
+            .group_by
+            .iter()
+            .map(|name| cell(row.group.get(name.trim())));
+        let totals = totals.iter().map(|name| cell(row.totals.get(name.trim())));
+        writer
+            .write_record(group.chain(totals))
+            .map_err(|error| error.to_string())?;
+    }
+    let bytes = writer
+        .into_inner()
+        .map_err(|error| error.into_error().to_string())?;
+    String::from_utf8(bytes).map_err(|error| error.to_string())
+}
+
+fn say_rendered(rendered: Result<String, String>, console: &mut Console<'_>) -> u8 {
     match rendered {
         Ok(text) => {
             console.say(&text);

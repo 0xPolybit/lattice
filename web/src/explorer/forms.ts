@@ -287,6 +287,13 @@ export function questionForm(project: Project, number?: number, current?: unknow
       { name: "where", label: "Where", kind: "list", hint: "One filter per line, such as status=pending." },
       list("follow", "Follow these relations"),
       {
+        name: "totals",
+        label: "Totals",
+        kind: "list",
+        hint: "To ask for amounts instead of records: count, or one such as sum:items.price per line.",
+      },
+      { name: "group_by", label: "Totals for each", kind: "list", hint: "Such as status or placed_at:month." },
+      {
         name: "expected",
         label: "Expected rows",
         kind: "json",
@@ -298,12 +305,20 @@ export function questionForm(project: Project, number?: number, current?: unknow
       class: query.class,
       where: query.where,
       follow: query.follow,
+      totals: query.totals,
+      group_by: query.group_by,
       expected: question.expected ?? [],
     },
     changes: (after, changed) => {
       if (number && !changed.length) return [];
       if (!after.question || !after.class) throw new Error("A question and a class are needed.");
-      const asked = { class: after.class, where: after.where, follow: after.follow };
+      const asked = {
+        class: after.class,
+        where: after.where,
+        follow: after.follow,
+        totals: after.totals,
+        group_by: after.group_by,
+      };
       return [
         {
           op: "set_question",

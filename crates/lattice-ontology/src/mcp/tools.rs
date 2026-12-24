@@ -18,6 +18,7 @@ pub(crate) enum ToolAccess {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Tool {
     ListSchema,
+    FindTerms,
     ShowSchema,
     CheckSchema,
     QueryRecords,
@@ -30,8 +31,9 @@ pub(crate) enum Tool {
 }
 
 impl Tool {
-    pub(crate) const ALL: [Tool; 10] = [
+    pub(crate) const ALL: [Tool; 11] = [
         Tool::ListSchema,
+        Tool::FindTerms,
         Tool::ShowSchema,
         Tool::CheckSchema,
         Tool::QueryRecords,
@@ -46,6 +48,7 @@ impl Tool {
     fn name(self) -> &'static str {
         match self {
             Tool::ListSchema => "list_schema",
+            Tool::FindTerms => "find_terms",
             Tool::ShowSchema => "show_schema",
             Tool::CheckSchema => "check_schema",
             Tool::QueryRecords => "query_records",
@@ -62,6 +65,9 @@ impl Tool {
         match self {
             Tool::ListSchema => {
                 "List the classes and enums in ontology.yaml in project order. Read-only; changes nothing."
+            }
+            Tool::FindTerms => {
+                "Find the classes, attributes, relations, and enums that some words are about, best match first. Start here to turn a question into the project's own terms. It compares words with names, synonyms, allowed values, and descriptions, so try another word when nothing fits. If no term fits, say that the project does not define it. Read-only; changes nothing."
             }
             Tool::ShowSchema => "Show the whole design or one class as plain text.",
             Tool::CheckSchema => {
@@ -115,6 +121,17 @@ impl Tool {
                 "required": ["summary", "changes"],
                 "additionalProperties": false
             }),
+            Tool::FindTerms => json!({
+                "type": "object",
+                "properties": {
+                    "text": {
+                        "type": "string",
+                        "description": "A few words, such as client or order status"
+                    }
+                },
+                "required": ["text"],
+                "additionalProperties": false
+            }),
             Tool::ShowSchema => json!({
                 "type": "object",
                 "properties": {
@@ -135,12 +152,22 @@ impl Tool {
                     "filters": {
                         "type": "array",
                         "items": {"type": "string"},
-                        "description": "Filters as FIELD=VALUE, FIELD~TEXT, or FIELD>=VALUE"
+                        "description": "Filters as FIELD=VALUE, FIELD~TEXT, or FIELD>=VALUE. FIELD is an attribute or id, and may go through relations, such as customer.name or customer.id"
                     },
                     "follow": {
                         "type": "array",
                         "items": {"type": "string"},
                         "description": "Relation names whose targets to include one level deep"
+                    },
+                    "totals": {
+                        "type": "array",
+                        "items": {"type": "string"},
+                        "description": "Return totals instead of records: count, sum:FIELD, average:FIELD, min:FIELD, or max:FIELD, such as sum:items.price. Prefer this to adding up records yourself"
+                    },
+                    "group_by": {
+                        "type": "array",
+                        "items": {"type": "string"},
+                        "description": "Totals for each value of these fields, such as status, customer.name, or placed_at:month"
                     },
                     "as_of": {
                         "type": "string",
@@ -195,6 +222,7 @@ impl Tool {
     fn access(self) -> ToolAccess {
         match self {
             Tool::ListSchema
+            | Tool::FindTerms
             | Tool::ShowSchema
             | Tool::CheckSchema
             | Tool::QueryRecords
@@ -213,6 +241,11 @@ impl Tool {
                 let _: EmptyArgs = parse_arguments(self, arguments)?;
                 view.list_schema().map_err(ToolCallError::Execution)
             }
+            Tool::FindTerms => {
+                let args: FindTermsArgs = parse_arguments(self, arguments)?;
+                view.find_terms(&args.text)
+                    .map_err(ToolCallError::Execution)
+            }
             Tool::ShowSchema => {
                 let args: ShowSchemaArgs = parse_arguments(self, arguments)?;
                 view.show_schema(args.class.as_deref())
@@ -224,6 +257,18 @@ impl Tool {
             }
             Tool::QueryRecords => {
                 let args: QueryRecordsArgs = parse_arguments(self, arguments)?;
+                if !args.totals.is_empty() || !args.group_by.is_empty() {
+                    return view
+                        .query_totals(
+                            &args.class,
+                            &args.filters,
+                            &args.follow,
+                            args.as_of.as_deref(),
+                            args.totals,
+                            args.group_by,
+                        )
+                        .map_err(ToolCallError::Execution);
+                }
                 view.query_records(
                     &args.class,
                     &args.filters,
@@ -313,6 +358,12 @@ struct EmptyArgs {}
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct FindTermsArgs {
+    text: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct ShowSchemaArgs {
     #[serde(default)]
     class: Option<String>,
@@ -326,6 +377,10 @@ struct QueryRecordsArgs {
     filters: Vec<String>,
     #[serde(default)]
     follow: Vec<String>,
+    #[serde(default)]
+    totals: Vec<String>,
+    #[serde(default)]
+    group_by: Vec<String>,
     #[serde(default)]
     as_of: Option<String>,
 }
@@ -398,7 +453,7 @@ const CHANGE_FORMS: &str = r#"Each item is one of:
 {"op":"delete_record","class":"Order","id":"o-9"};
 {"op":"merge","class":"Customer","keep":"c-1","other":"c-7"} moves the values and links of "other" to "keep", whose values win, then deletes "other";
 {"op":"link","class":"Order","id":"o-9","relation":"customer","to":"c-1"} and "unlink";
-{"op":"set_question","question":{"question":"Which orders are paid?","query":{"class":"Order","where":["status=paid"]},"expected":[]}} adds a question, or replaces one with "number";
+{"op":"set_question","question":{"question":"Which orders are paid?","query":{"class":"Order","where":["status=paid"]},"expected":[]}} adds a question, or replaces one with "number"; its query also takes "follow", "totals", and "group_by" as query_records does;
 {"op":"remove_question","number":2}."#;
 
 #[cfg(test)]

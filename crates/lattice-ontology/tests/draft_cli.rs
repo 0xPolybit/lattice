@@ -690,3 +690,80 @@ fn default_support_threshold_keeps_rejected_candidates_when_no_class_passes() {
     assert_eq!(code, 0, "{stdout}{stderr}");
     assert!(draft.join("ontology.yaml").is_file());
 }
+
+#[test]
+fn a_model_may_quote_descriptions_and_synonyms_but_not_make_them_up() {
+    let scratch = Scratch::new();
+    let (code, _, stderr) = run(scratch.path(), &["init", "library", "--template", "blank"]);
+    assert_eq!(code, 0, "{stderr}");
+    let project = scratch.path().join("library");
+    let source = project.join("inbox");
+    std::fs::create_dir_all(&source).unwrap();
+    std::fs::write(
+        source.join("policy.md"),
+        "A Member is a person who borrows books.\nA Member, also called a patron, has an email.\n",
+    )
+    .unwrap();
+    // The rows of a table are read by rules, so they are never sent to the model.
+    std::fs::write(source.join("books.csv"), "id,title\nb1,Emma\n").unwrap();
+    let (code, _, stderr) = run(&project, &["ingest", "inbox"]);
+    assert_eq!(code, 0, "{stderr}");
+
+    let content = serde_json::json!({
+        "classes": [{
+            "name": "Member",
+            "quote": "A Member is a person who borrows books.",
+            "description": "A Member is a person who borrows books.",
+            "synonyms": ["patron", "subscriber"]
+        }],
+        "attributes": [{
+            "class": "Member", "name": "email", "type": "string",
+            "quote": "has an email", "description": "Where to send reminders."
+        }],
+        "relations": []
+    })
+    .to_string();
+    let response = serde_json::json!({"choices": [{"message": {"content": content}}]}).to_string();
+    let (endpoint, server) = serve_requests(1, response);
+    let (code, stdout, stderr) = run(
+        &project,
+        &[
+            "draft",
+            "--provider",
+            "openai-compatible",
+            "--base-url",
+            &endpoint,
+            "--model",
+            "m",
+        ],
+    );
+    assert_eq!(code, 0, "{stdout}{stderr}");
+    assert!(!server.join().unwrap()[0].contains("Emma"));
+
+    let draft = std::fs::read_to_string(project.join("draft/ontology.yaml")).unwrap();
+    assert!(
+        draft.contains(r#"description: "A Member is a person who borrows books.""#),
+        "{draft}"
+    );
+    assert!(draft.contains(r#"synonyms: ["patron"]"#), "{draft}");
+    assert!(draft.contains("  Book:"), "{draft}");
+    assert!(!draft.contains("reminders"), "{draft}");
+    let rejected = std::fs::read_to_string(project.join("draft/rejected.jsonl")).unwrap();
+    assert!(rejected.contains("subscriber") && rejected.contains("reminders"));
+
+    let mut child = Command::new(env!("CARGO_BIN_EXE_lattice"))
+        .args(["review", "draft/", "--accept-all"])
+        .current_dir(&project)
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::null())
+        .spawn()
+        .unwrap();
+    child.stdin.take().unwrap().write_all(b"y\n").unwrap();
+    assert!(child.wait().unwrap().success());
+    let ontology = std::fs::read_to_string(project.join("ontology.yaml")).unwrap();
+    assert!(
+        ontology.contains("A Member is a person who borrows books."),
+        "{ontology}"
+    );
+    assert!(ontology.contains("patron"), "{ontology}");
+}

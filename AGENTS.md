@@ -15,7 +15,7 @@ Lattice lets users define ontologies in YAML, validate and query local records, 
 - JSONL files are authoritative for records. The optional `sqlite` feature provides a derived cache; preserve data integrity and existing record semantics when changing storage.
 - `sparql` is an optional local, read-only schema query feature. MCP tools change no project file; `propose_changes` only saves a suggestion that a person applies in `lattice explore`. Agents never apply changes. `lattice explore` listens on this machine only, and its chat needs consent per run. Plugins run as explicitly selected, unsandboxed processes, and hosted model calls require per-run consent. Consult the relevant guides before changing these boundaries.
 - CLI, Rust APIs, and language bindings should agree on shared behavior. Keep authored schema files distinct from resolved imports, and preserve compatibility and documented export limitations when touching imports or exporters.
-- The Windows x64 CLI is released on GitHub (v0.3.0); registry packages are not published. Do not assume a planned integration or external service is available. See `docs/install.md`.
+- The Windows x64 CLI is released on GitHub (v0.3.0). `cli-release.yml` also builds Linux from the next tag on; add it to `docs/install.md`, `README.md`, and the home page once that release is out. Registry packages are not published. Do not assume a planned integration or external service is available. See `docs/install.md`.
 - Ask the owner before publishing to PyPI, npm, or crates.io, changing the licence, adding a dependency that is not permissively licensed (`deny.toml`), turning hosted models on by default, or changing what Lattice deliberately does not do.
 
 ## Verification

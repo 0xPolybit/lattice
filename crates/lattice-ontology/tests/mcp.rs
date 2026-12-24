@@ -342,7 +342,7 @@ fn protocol_handshake_lists_tools_and_reports_standard_errors() {
     assert_eq!(initialized["serverInfo"]["name"], "lattice");
     assert_eq!(responses[1]["result"], json!({}));
     let tools = responses[2]["result"]["tools"].as_array().unwrap();
-    assert_eq!(tools.len(), 10);
+    assert_eq!(tools.len(), 11);
     for tool in tools {
         assert!(tool["name"].is_string());
         assert!(tool["description"]
@@ -435,6 +435,7 @@ fn tools_list_is_the_exact_allowlist() {
         names,
         [
             "list_schema",
+            "find_terms",
             "show_schema",
             "check_schema",
             "query_records",
@@ -454,7 +455,7 @@ fn tools_list_is_the_exact_allowlist() {
         assert_eq!(schema["additionalProperties"], false, "{tool}");
         assert!(schema["properties"].is_object(), "{tool}");
     }
-    let export = &tools[5]["inputSchema"];
+    let export = &tools[6]["inputSchema"];
     assert_eq!(
         export["properties"]["format"]["enum"],
         json!([
@@ -467,9 +468,9 @@ fn tools_list_is_the_exact_allowlist() {
             "linkml"
         ])
     );
-    let query = &tools[3]["inputSchema"];
+    let query = &tools[4]["inputSchema"];
     assert_eq!(query["required"], json!(["class"]));
-    let draft = &tools[6]["inputSchema"];
+    let draft = &tools[7]["inputSchema"];
     assert_eq!(draft["properties"]["min_support"]["minimum"], 1);
 }
 
@@ -611,7 +612,7 @@ fn every_tool_runs_without_changing_the_project_snapshot() {
     assert!(!is_error, "{text}");
     let proposals: Value = serde_json::from_str(&text).unwrap();
     assert_eq!(proposals["provider"], "heuristic");
-    assert_eq!(proposals["prompt_version"], "heuristic-v1");
+    assert_eq!(proposals["prompt_version"], "heuristic-v2");
     assert_eq!(proposals["documents"], 2);
     assert_eq!(proposals["min_support"], 1);
     assert_eq!(proposals["counts"]["classes"], 2);
@@ -708,7 +709,7 @@ fn mcp_sources_cannot_reach_write_model_review_or_lock_apis() {
         );
     }
     assert!(tools.contains("enum Tool"));
-    assert!(tools.contains("const ALL: [Tool; 10]"));
+    assert!(tools.contains("const ALL: [Tool; 11]"));
     assert!(tools.contains("ToolAccess::ReadOnly"));
 
     let forbidden_in_boundary = [
@@ -963,7 +964,7 @@ fn heuristic_proposals_match_cli_grounding_and_write_nothing() {
     assert!(!is_error, "{text}");
     let result: Value = serde_json::from_str(&text).unwrap();
     assert_eq!(result["provider"], "heuristic");
-    assert_eq!(result["prompt_version"], "heuristic-v1");
+    assert_eq!(result["prompt_version"], "heuristic-v2");
     assert_eq!(result["documents"], 2);
     assert_eq!(result["min_support"], 1);
     assert_eq!(result["ontology_yaml"], json!(cli_ontology));
@@ -1437,4 +1438,27 @@ fn read_only_mcp_cannot_save_a_proposal_even_by_direct_call() {
         .as_str()
         .unwrap()
         .contains("suggestions are disabled"));
+}
+
+#[test]
+fn terms_are_found_by_word_and_totals_replace_records() {
+    let scratch = Scratch::new("find-and-totals");
+    write_shop_project(scratch.path());
+    let (failed, text) = run_tool(
+        scratch.path(),
+        "find_terms",
+        json!({"text": "order status"}),
+    );
+    assert!(!failed, "{text}");
+    let found: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(found[0]["name"], "Order.status", "{text}");
+
+    let (failed, text) = run_tool(
+        scratch.path(),
+        "query_records",
+        json!({"class": "Order", "totals": ["count"], "group_by": ["status"]}),
+    );
+    assert!(!failed, "{text}");
+    let rows: Value = serde_json::from_str(&text).unwrap();
+    assert!(rows[0]["totals"]["count"].is_number(), "{text}");
 }

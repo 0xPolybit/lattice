@@ -12,9 +12,11 @@ use crate::add::{self, AddError, Change};
 use crate::canon::{self, FormatError};
 use crate::diff;
 use crate::export::{self, ExportError, Format};
+use crate::find::{self, FoundTerm};
 use crate::query::{self, ClassInfo, EnumInfo};
 use crate::records::{
-    run_suite, Accelerator, QueryOptions, QueryRecord, QuestionReport, RecordError, QUESTION_FILE,
+    run_suite, Accelerator, QueryOptions, QueryRecord, QuestionReport, RecordError, TotalsOptions,
+    TotalsRow, QUESTION_FILE,
 };
 use crate::report::{load_file, load_text, summary, Report};
 use crate::schema::Schema;
@@ -171,6 +173,11 @@ impl Project {
         query::class(self.checked()?, name).map_err(ProjectError::Class)
     }
 
+    /// The terms that a few words are about, best match first, as the `find` command lists them.
+    pub fn find(&self, text: &str, limit: usize) -> Result<Vec<FoundTerm>, ProjectError> {
+        Ok(find::find(self.checked()?, text, limit))
+    }
+
     /// Queries records stored beside the schema. A project created with `from_text` has no record directory.
     pub fn query_records(
         &self,
@@ -181,6 +188,21 @@ impl Project {
         let file = self.path.as_ref().ok_or(ProjectError::NoProjectDirectory)?;
         let project_dir = file.parent().unwrap_or_else(|| Path::new("."));
         crate::records::query_records(project_dir, schema, class_name, options)
+            .map_err(ProjectError::Records)
+    }
+
+    /// Works out totals, such as a count or a sum, over the records that a query matches.
+    pub fn query_totals(
+        &self,
+        class_name: &str,
+        options: &QueryOptions,
+        wanted: &TotalsOptions,
+    ) -> Result<Vec<TotalsRow>, ProjectError> {
+        let schema = self.checked()?;
+        let file = self.path.as_ref().ok_or(ProjectError::NoProjectDirectory)?;
+        let project_dir = file.parent().unwrap_or_else(|| Path::new("."));
+        let load = crate::records::load_snapshot;
+        crate::records::query_totals(project_dir, schema, class_name, options, wanted, load)
             .map_err(ProjectError::Records)
     }
 

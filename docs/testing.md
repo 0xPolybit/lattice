@@ -27,10 +27,23 @@ Put `competency-questions.json` in the project folder. This one is for `examples
 
 `query` takes a `class` and optional `where` and `follow` lists, the same as [`lattice query`](query.md).
 
+A question can also ask for an amount, with `totals` and `group_by` as in [`lattice query`](query.md#totals):
+
+```json
+{
+  "question": "What are the shipped orders worth?",
+  "query": {"class": "Order", "where": ["status=shipped"], "totals": ["sum:items.price"]},
+  "expected": [{"totals": {"sum:items.price": 4}}]
+}
+```
+
+Each row holds `totals`, and `group` when you use `group_by`: `{"group": {"status": "shipped"}, "totals": {"count": 1}}`.
+
 ## How answers are compared
 
 - Only the fields you write in `expected` are compared. Leave out timestamps and anything you do not care about.
-- A list must have the same length and order as the result. Results are ordered by class, then id.
+- A list must have the same length and order as the result. Records are ordered by class, then id, and totals by group.
+- Numbers are compared by value, so `20` matches `20.00`.
 - An empty list, `[]`, asserts that nothing matches.
 
 ## Run them

@@ -787,6 +787,7 @@ fn mcp_exposes_only_its_own_tools_and_no_plugin_path() {
         names,
         [
             "list_schema",
+            "find_terms",
             "show_schema",
             "check_schema",
             "query_records",

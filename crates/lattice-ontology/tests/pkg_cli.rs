@@ -929,6 +929,7 @@ fn mcp_keeps_its_tools_and_cannot_change_a_package_project() {
         names,
         [
             "list_schema",
+            "find_terms",
             "show_schema",
             "check_schema",
             "query_records",
