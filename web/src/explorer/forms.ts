@@ -17,6 +17,7 @@ const select = (name: string, label: string, options: string[], required = false
   required,
 });
 
+const OWNER = text("owner", "Owner", { hint: "The person or team that answers for this definition." });
 const TERM = [text("iri", "IRI"), text("deprecated", "Deprecated", { hint: "Why, and what to use instead." })];
 
 function classFields(project: Project, self?: string): Field[] {
@@ -26,6 +27,7 @@ function classFields(project: Project, self?: string): Field[] {
     check("abstract", "Abstract: has no records of its own"),
     list("synonyms", "Also called"),
     list("examples", "Examples"),
+    OWNER,
     ...TERM,
   ];
 }
@@ -63,6 +65,7 @@ const METRIC: Field[] = [
   { name: "where", label: "Where", kind: "list", hint: "Only these records count. One filter per line, such as status=paid." },
   long("description", "Description"),
   list("synonyms", "Also called"),
+  OWNER,
   text("deprecated", "Deprecated", { hint: "Why, and what to use instead." }),
 ];
 
@@ -100,6 +103,14 @@ export const rename = (title: string, path: string[]): Spec => ({
   fields: [text("to", "New name", { required: true, hint: "Every use of the old name changes too." })],
   initial: { to: path[path.length - 1] },
   changes: ({ to }, changed) => (to && changed.length ? [{ op: "rename", path, to: String(to) }] : []),
+});
+
+/** The digest is of the definition on screen, so one that changed since then does not count as reviewed. */
+export const markReviewed = (name: string, path: string[], digest: string): Spec => ({
+  title: `Mark ${name} as reviewed`,
+  fields: [text("by", "Reviewed by", { required: true, hint: "Lattice warns when the definition changes after this." })],
+  changes: ({ by }) =>
+    by ? [{ op: "set", path: [...path, "reviewed"], value: { by, date: new Date().toISOString().slice(0, 10), digest } }] : [],
 });
 
 const entry = (value: unknown): Entry => (value !== null && typeof value === "object" ? (value as Entry) : {});
@@ -149,6 +160,7 @@ const enumFields = (values: unknown): Field[] => [
     ? { name: "values", label: "Values", kind: "json" }
     : list("values", "Values"),
   long("description", "Description"),
+  OWNER,
   ...TERM,
 ];
 
