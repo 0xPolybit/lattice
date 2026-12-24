@@ -219,6 +219,10 @@
   }
 }
 
+.main-nav a[aria-current] {
+  color: var(--foreground);
+}
+
 /* Home page */
 .hero,
 .section {
@@ -324,7 +328,7 @@
 }
 
 /* At the end of the page it rises from the footer. */
-#start {
+.lattice-end {
   --from: 100%;
   --fade: to top;
 }
@@ -517,6 +521,48 @@
   }
 }
 
+/* The links of one class, on the Examples page. */
+.schema {
+  margin-top: 28px;
+  background-color: var(--panel);
+}
+
+.band .schema {
+  background-color: var(--background);
+}
+
+.schema text {
+  fill: var(--foreground);
+  font-size: 13px;
+  font-weight: 600;
+  text-anchor: middle;
+}
+
+.schema .relation {
+  fill: var(--muted-foreground);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+/* A question to an assistant, the call it makes, and its answer. */
+.exchange {
+  display: grid;
+  gap: 20px;
+  max-width: 760px;
+  margin-inline: auto;
+  padding: 28px;
+  border: 1px solid var(--border);
+  border-radius: 22px;
+  background: var(--card);
+}
+
+.exchange .question {
+  justify-self: end;
+  padding: 10px 16px;
+  border-radius: 16px;
+  background: var(--secondary);
+}
+
 .benchmark-table {
   width: 100%;
   border-collapse: collapse;
@@ -643,6 +689,23 @@ details[open] > summary > .icon {
 
 .ui-codec .ui-codec__head {
   padding-inline: 16px 8px;
+}
+
+/* On a grey surface, a panel is white, or black in the dark theme. */
+.band .ui-codec {
+  --ui-codec-bg: var(--background);
+}
+
+.exchange .ui-codec {
+  --ui-codec-bg: light-dark(var(--panel), var(--background));
+}
+
+.band [role="tablist"] {
+  background: light-dark(#e9e9e9, #262626);
+}
+
+.split > .ui-codec {
+  align-self: start;
 }
 
 /* A command needs no header that says it is one. */

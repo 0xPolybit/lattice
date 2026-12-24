@@ -49,6 +49,7 @@
 
 ### Website
 
+- Two new pages: [AI assistants](https://0xpolybit.github.io/lattice/assistants/), with a measured comparison and set-up steps, and [Examples](https://0xpolybit.github.io/lattice/examples/), with four projects to copy. The navigation shows them and the docs.
 - The home page has a background: the grid of the Lattice mark behind the first and last sections, which lights up near the pointer, and a grey band behind the explorer section.
 
 ## v0.3.0

@@ -10,6 +10,7 @@ import { AskArt, GraphArt, ReviewArt } from "./FeatureArt";
 import { LatticeLinks, light } from "./Lattice";
 import Icon from "./explorer/icons";
 import { base, docHref, github } from "./docs";
+import pages from "./pages.json";
 import shopYaml from "../../examples/shop/ontology.yaml?raw";
 
 const version = "v0.3.0";
@@ -33,6 +34,8 @@ export function parseDocSlug(pathname: string): string | null {
 const LiveDemo = lazy(() => import("./LiveDemo"));
 export const loadDocsPage = () => import("./DocsPage");
 const DocsPage = lazy(loadDocsPage);
+const AssistantsPage = lazy(() => import("./AssistantsPage"));
+const ExamplesPage = lazy(() => import("./ExamplesPage"));
 
 const recordBenchmarks = [
   ["Validate 1 million items", "5.753 → 2.056", "1,696.8 → 669.9"],
@@ -242,7 +245,7 @@ function HomePage() {
           </div>
         </section>
 
-        <section aria-labelledby="start-title" className="section split lattice" id="start" onPointerMove={light}>
+        <section aria-labelledby="start-title" className="section split lattice lattice-end" id="start" onPointerMove={light}>
           <div>
             <h2 id="start-title">Install Lattice</h2>
             <p>
@@ -321,6 +324,11 @@ function App() {
   const url = new URL(locationKey, window.location.origin);
   const slug = parseDocSlug(url.pathname);
   const hash = url.hash;
+  const page = pages.find((item) => `${url.pathname}/`.startsWith(`${base}${item.slug}/`));
+
+  useEffect(() => {
+    if (page) document.title = `${page.nav} – Lattice`;
+  }, [page]);
 
   return (
     <>
@@ -329,6 +337,10 @@ function App() {
           <Suspense>
             <DocsPage hash={hash} slug={slug} />
           </Suspense>
+        </LoadBoundary>
+      ) : page ? (
+        <LoadBoundary what="This page">
+          <Suspense>{page.slug === "examples" ? <ExamplesPage /> : <AssistantsPage />}</Suspense>
         </LoadBoundary>
       ) : (
         <HomePage />

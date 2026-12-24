@@ -1,0 +1,14 @@
+[
+  {
+    "slug": "assistants",
+    "nav": "AI assistants",
+    "heading": "Your assistant, on your definitions.",
+    "description": "Connect Claude Code, Codex, or another assistant to a Lattice project. It answers from the meanings your team wrote down, and through Lattice it can only suggest changes."
+  },
+  {
+    "slug": "examples",
+    "nav": "Examples",
+    "heading": "Start from a working example.",
+    "description": "Four small ontologies with fictional records: a shop, a clinic, Schema.org terms, and definitions shared as packages. Open one, change it, and see what breaks."
+  }
+]
