@@ -374,6 +374,8 @@ classes:
       name: {type: string}
     relations:
       owns: {to: Asset, many: true}
+    metrics:
+      ada_owns: {total: sum:owns.amount, where: [name~Ada]}
   Customer:
     is_a: Party
     description: A buyer.
@@ -405,15 +407,22 @@ classes:
                 result[0]["followed"]["owns"][0]["attrs"]["amount"],
                 Decimal("0.10000000000000000002"),
             )
+            metric = lattice.Project.open(path).class_info("Customer")["metrics"][0]
+            self.assertEqual(
+                (metric["name"], metric["owner"], metric["filters"]), ("ada_owns", "Party", ["name~Ada"])
+            )
             totals = lattice.Project.open(path).query_totals(
-                "Party", totals=["sum:owns.amount"], group_by=["name"]
+                "Party", totals=["sum:owns.amount", "ada_owns"], group_by=["name"]
             )
             self.assertEqual(
                 totals,
                 [
                     {
                         "group": {"name": "Ada Lovelace"},
-                        "totals": {"sum:owns.amount": Decimal("0.10000000000000000002")},
+                        "totals": {
+                            "sum:owns.amount": Decimal("0.10000000000000000002"),
+                            "ada_owns": Decimal("0.10000000000000000002"),
+                        },
                     }
                 ],
             )

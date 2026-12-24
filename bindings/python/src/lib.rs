@@ -15,7 +15,7 @@ use pyo3::types::{PyDict, PyList, PyModule};
 use lattice_ontology::add::{AddError, AttributeSpec, Change, RelationSpec};
 use lattice_ontology::diagnostic::Diagnostic;
 use lattice_ontology::export::Format;
-use lattice_ontology::query::{AttributeInfo, ClassInfo, EnumInfo, RelationInfo};
+use lattice_ontology::query::{AttributeInfo, ClassInfo, EnumInfo, MetricInfo, RelationInfo};
 use lattice_ontology::records::{QueryOptions, TotalsOptions};
 use lattice_ontology::schema::Number;
 use lattice_ontology::{OpenError, Project, ProjectError, Severity};
@@ -479,6 +479,11 @@ fn class_dict<'py>(py: Python<'py>, info: &ClassInfo) -> PyResult<Bound<'py, PyD
         relations.append(relation_dict(py, relation)?)?;
     }
     dict.set_item("relations", relations)?;
+    let metrics = PyList::empty(py);
+    for metric in &info.metrics {
+        metrics.append(metric_dict(py, metric)?)?;
+    }
+    dict.set_item("metrics", metrics)?;
     Ok(dict)
 }
 
@@ -499,6 +504,18 @@ fn attribute_dict<'py>(py: Python<'py>, info: &AttributeInfo) -> PyResult<Bound<
     dict.set_item("description", info.description.as_deref())?;
     dict.set_item("synonyms", info.synonyms.clone())?;
     dict.set_item("examples", info.examples.clone())?;
+    Ok(dict)
+}
+
+fn metric_dict<'py>(py: Python<'py>, info: &MetricInfo) -> PyResult<Bound<'py, PyDict>> {
+    let dict = PyDict::new(py);
+    dict.set_item("name", &info.name)?;
+    dict.set_item("deprecated", &info.deprecated)?;
+    dict.set_item("owner", &info.owner)?;
+    dict.set_item("total", &info.total)?;
+    dict.set_item("filters", &info.filters)?;
+    dict.set_item("description", &info.description)?;
+    dict.set_item("synonyms", &info.synonyms)?;
     Ok(dict)
 }
 

@@ -16,7 +16,7 @@ use lattice_ontology::diagnostic::Diagnostic as CoreDiagnostic;
 use lattice_ontology::export::Format;
 use lattice_ontology::query::{
     AttributeInfo as CoreAttribute, ClassInfo as CoreClass, EnumInfo as CoreEnum,
-    RelationInfo as CoreRelation,
+    MetricInfo as CoreMetric, RelationInfo as CoreRelation,
 };
 use lattice_ontology::records::{
     FollowedRecord as CoreFollowedRecord, QueryOptions as CoreQueryOptions,
@@ -102,6 +102,20 @@ pub struct RelationInfo {
     pub description: Option<String>,
 }
 
+/// A named total, such as `revenue`. `owner` is the class that declares it.
+#[napi(object, use_nullable = true)]
+pub struct MetricInfo {
+    pub name: String,
+    pub deprecated: Option<String>,
+    pub owner: String,
+    /// `count`, or a total such as `sum:items.price`.
+    pub total: String,
+    /// The records that count, as query filters.
+    pub filters: Vec<String>,
+    pub description: Option<String>,
+    pub synonyms: Vec<String>,
+}
+
 /// A class, with its own members and the members that it inherits.
 #[napi(object, use_nullable = true)]
 pub struct ClassInfo {
@@ -116,6 +130,7 @@ pub struct ClassInfo {
     pub examples: Vec<String>,
     pub attributes: Vec<AttributeInfo>,
     pub relations: Vec<RelationInfo>,
+    pub metrics: Vec<MetricInfo>,
 }
 
 /// One difference between two designs.
@@ -136,10 +151,10 @@ pub struct WriteOptions {
 /// Something the ontology defines, such as the attribute `Order.status`.
 #[napi(object)]
 pub struct FoundTerm {
-    /// `class`, `attribute`, `relation`, or `enum`.
+    /// `class`, `attribute`, `relation`, `metric`, or `enum`.
     pub kind: String,
     pub name: String,
-    /// The type of an attribute, or the target of a relation.
+    /// The type of an attribute, the target of a relation, or what a metric works out.
     #[napi(js_name = "type")]
     pub ty: Option<String>,
     pub description: Option<String>,
@@ -635,6 +650,18 @@ fn attribute_js(info: CoreAttribute) -> AttributeInfo {
     }
 }
 
+fn metric_js(info: CoreMetric) -> MetricInfo {
+    MetricInfo {
+        name: info.name,
+        deprecated: info.deprecated,
+        owner: info.owner,
+        total: info.total,
+        filters: info.filters,
+        description: info.description,
+        synonyms: info.synonyms,
+    }
+}
+
 fn relation_js(info: CoreRelation) -> RelationInfo {
     RelationInfo {
         name: info.name,
@@ -692,6 +719,7 @@ fn class_js(info: CoreClass) -> ClassInfo {
         examples: info.examples,
         attributes: info.attributes.into_iter().map(attribute_js).collect(),
         relations: info.relations.into_iter().map(relation_js).collect(),
+        metrics: info.metrics.into_iter().map(metric_js).collect(),
     }
 }
 

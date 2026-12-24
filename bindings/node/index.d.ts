@@ -114,6 +114,7 @@ export interface ClassInfo {
   examples: Array<string>
   attributes: Array<AttributeInfo>
   relations: Array<RelationInfo>
+  metrics: Array<MetricInfo>
 }
 
 /** How many findings a design has of each severity. */
@@ -176,15 +177,28 @@ export interface FollowedQueryResult {
 
 /** Something the ontology defines, such as the attribute `Order.status`. */
 export interface FoundTerm {
-  /** `class`, `attribute`, `relation`, or `enum`. */
+  /** `class`, `attribute`, `relation`, `metric`, or `enum`. */
   kind: string
   name: string
-  /** The type of an attribute, or the target of a relation. */
+  /** The type of an attribute, the target of a relation, or what a metric works out. */
   type?: string
   description?: string
   synonyms: Array<string>
   values: Array<string>
   deprecated?: string
+}
+
+/** A named total, such as `revenue`. `owner` is the class that declares it. */
+export interface MetricInfo {
+  name: string
+  deprecated: string | null
+  owner: string
+  /** `count`, or a total such as `sum:items.price`. */
+  total: string
+  /** The records that count, as query filters. */
+  filters: Array<string>
+  description: string | null
+  synonyms: Array<string>
 }
 
 /** The outcome of every competency question. `passed` is true only when all of them pass. */
