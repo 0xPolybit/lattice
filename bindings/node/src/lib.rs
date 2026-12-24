@@ -2,8 +2,8 @@
 //! converts what it returns to a JavaScript value. It adds no rules of its own, so a call gives what the `lattice`
 //! command gives. A refusal is an error with a `code`, and the findings behind it are in a `diagnostics` array.
 
-use std::ffi::OsString;
 use std::collections::HashMap;
+use std::ffi::OsString;
 use std::io::{self, Write};
 use std::path::PathBuf;
 
@@ -20,8 +20,7 @@ use lattice_ontology::query::{
 };
 use lattice_ontology::records::{
     FollowedRecord as CoreFollowedRecord, QueryOptions as CoreQueryOptions,
-    TotalsOptions as CoreTotalsOptions,
-    QueryRecord as CoreQueryRecord,
+    QueryRecord as CoreQueryRecord, TotalsOptions as CoreTotalsOptions,
 };
 use lattice_ontology::{OpenError, Project as CoreProject, ProjectError, Severity};
 
@@ -663,12 +662,7 @@ fn query_record_js(record: CoreQueryRecord) -> RecordQueryResult {
         followed: record
             .followed
             .into_iter()
-            .map(|(name, records)| {
-                (
-                    name,
-                    records.into_iter().map(followed_record_js).collect(),
-                )
-            })
+            .map(|(name, records)| (name, records.into_iter().map(followed_record_js).collect()))
             .collect(),
     }
 }

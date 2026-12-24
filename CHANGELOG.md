@@ -12,6 +12,10 @@
 
 - `lattice find client` finds `Customer` through its synonyms, and looks at names, allowed values, and descriptions. Assistants get the same search as `find_terms`, and the libraries as `find`.
 
+### Install
+
+- Releases from this one on hold the command line for macOS and Linux, on x64 and ARM64, as well as Windows x64. `scripts/install.sh` downloads one, checks its SHA-256, and puts it in `~/.local/bin`. The Linux build needs no particular distribution.
+
 ### Answers measured
 
 - `scripts/measure_answers.py` compares a model's answers with and without Lattice, on a generated shop or on your own project and questions. See [the results](scripts/ANSWERS.md).
