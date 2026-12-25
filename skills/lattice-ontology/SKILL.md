@@ -60,7 +60,7 @@ classes:
 - Use a relation for another record, never an attribute such as `customer_id`. When a link has facts of its own, such as the due date of a loan, make it a class.
 - `is_a: Parent` inherits attributes, relations, and metrics.
 - Every record has an `id` of its own. `id`, `op`, `at`, `source`, and `class` cannot be names.
-- A metric is `count`, or `sum`, `average`, `min`, or `max` of one field, with filters. It cannot be a ratio or a product of two fields.
+- A metric is `count`, or `sum`, `average`, `min`, or `max` of one field, with filters. It can multiply two fields of the same record, as in `sum:quantity * unit_price`, or divide two totals or metrics once, as in `revenue / count`. There is no `+`, `-`, or brackets.
 - Write a description for each class, in the person's own words. Ask when you would have to guess what a term means.
 
 Edit the file by hand, or add to it from the command line:

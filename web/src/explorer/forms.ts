@@ -61,7 +61,7 @@ function relationFields(project: Project): Field[] {
 }
 
 const METRIC: Field[] = [
-  text("total", "Total", { required: true, hint: "count, or one such as sum:items.price." }),
+  text("total", "Total", { required: true, hint: "count, or one such as sum:items.price, sum:quantity * unit_price, or revenue / count." }),
   { name: "where", label: "Where", kind: "list", hint: "Only these records count. One filter per line, such as status=paid." },
   long("description", "Description"),
   list("synonyms", "Also called"),

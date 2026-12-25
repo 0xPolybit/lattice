@@ -162,7 +162,7 @@ impl Tool {
                     "totals": {
                         "type": "array",
                         "items": {"type": "string"},
-                        "description": "Return totals instead of records: count, sum:FIELD, average:FIELD, min:FIELD, or max:FIELD, such as sum:items.price. When the class has a metric for it, such as revenue, give its name instead: that is the agreed definition. Prefer this to adding up records yourself"
+                        "description": "Return totals instead of records: count, sum:FIELD, average:FIELD, min:FIELD, or max:FIELD, such as sum:items.price. sum:quantity * unit_price multiplies two attributes of a record, and revenue / count divides two totals. When the class has a metric for it, such as revenue, give its name instead: that is the agreed definition. Prefer this to adding up records yourself"
                     },
                     "group_by": {
                         "type": "array",
@@ -450,7 +450,7 @@ struct DraftProposalsArgs {
 
 const CHANGE_FORMS: &str = r#"Each item is one of:
 {"op":"set","path":["classes","Order","attributes","total"],"value":{"type":"decimal","required":true}} sets a part of ontology.yaml (add "file":"mappings" for mappings.yaml);
-{"op":"set","path":["classes","Order","metrics","revenue"],"value":{"total":"sum:items.price","where":["status=paid"],"description":"What paid orders are worth."}} defines a metric, a total with a name;
+{"op":"set","path":["classes","Order","metrics","revenue"],"value":{"total":"sum:items.price","where":["status=paid"],"description":"What paid orders are worth."}} defines a metric, a total with a name, which can also be "sum:quantity * unit_price" or "revenue / count";
 {"op":"remove","path":["classes","Order","attributes","total"]};
 {"op":"rename","path":["classes","Customer"],"to":"Buyer"} (also attributes, relations, metrics, enums, and ["enums","OrderStatus","values","paid"]; it must be the only item);
 {"op":"put_record","class":"Order","id":"o-9","attrs":{"status":"paid","note":null}} creates or updates a record, and null clears a value;

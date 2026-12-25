@@ -63,6 +63,15 @@ fn a_metric_becomes_the_sql_that_gives_the_same_number() {
         ("total: count", "COUNT(Orders.id)"),
         ("total: sum:group", "SUM(Orders.group_)"),
         ("total: max:seen", "MAX(Orders.seen)"),
+        ("total: sum:group * group", "SUM(Orders.group_ * Orders.group_)"),
+        (
+            "total: sum:group / count, where: [status=paid]",
+            "SUM(Orders.group_) FILTER (WHERE Orders.status = 'paid') / NULLIF(COUNT(Orders.id) FILTER (WHERE Orders.status = 'paid'), 0)",
+        ),
+        (
+            "total: gifts / count}\n      gifts: {total: count, where: [gift=true]",
+            "COUNT(Orders.id) FILTER (WHERE Orders.gift = TRUE) / NULLIF(COUNT(Orders.id), 0)",
+        ),
         (
             "total: count, where: [status=paid, gift=true]",
             "COUNT(Orders.id) FILTER (WHERE Orders.status = 'paid' AND Orders.gift = TRUE)",
@@ -82,6 +91,10 @@ fn a_metric_becomes_the_sql_that_gives_the_same_number() {
 fn a_metric_that_sql_would_count_differently_is_left_out_and_named() {
     for (metric, definition) in [
         ("total: sum:buyer.credit", "sum:buyer.credit"),
+        (
+            "total: sum:buyer.credit / count",
+            "sum:buyer.credit / count",
+        ),
         (
             "total: count, where: [buyer.credit>5]",
             "count where buyer.credit>5",

@@ -131,11 +131,36 @@ lattice query Order --total revenue --group-by placed_at:month
 
 | Key | Meaning |
 |---|---|
-| `total` | Required: `count`, or `sum`, `average`, `min`, or `max` of a field, as in [queries](query.md#totals) |
+| `total` | Required: any total that [queries](query.md#totals) take, such as `count`, `sum:items.price`, or a [calculation](#calculated-metrics) |
 | `where` | Only the records that match all of these [filters](query.md#filters) count |
 | `description`, `synonyms`, `deprecated`, `owner`, `reviewed` | As for classes |
 
-`lattice check` refuses a metric that cannot be worked out, such as one that adds up text. A metric uses one total and cannot refer to another metric, so it cannot express a ratio or `quantity × price`; store the line's amount instead.
+`lattice check` refuses a metric that cannot be worked out, such as one that adds up text.
+
+### Calculated metrics
+
+A metric can multiply two fields of a record, or divide one total by another:
+
+```yaml
+classes:
+  Order:
+    relations:
+      lines: {to: OrderLine, many: true}
+    metrics:
+      revenue:
+        total: sum:lines.quantity * lines.unit_price
+        description: What customers paid.
+      average_order_value:
+        total: revenue / count
+  OrderLine:
+    attributes:
+      quantity:   {type: integer, required: true}
+      unit_price: {type: decimal, required: true, unit: EUR}   # the price on that day
+```
+
+Each side of a `/` is a total or the name of a metric of the class, which keeps its own `where`. A `where` on the ratio applies to both sides. A ratio cannot use another ratio.
+
+When `revenue` changes, `average_order_value` changes with it, but `lattice diff` and [reviews](#owners-and-reviews) only report `revenue`.
 
 ## Enums
 

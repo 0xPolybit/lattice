@@ -168,7 +168,7 @@ pub(super) fn query_command() -> Command {
                 .value_name("TOTAL")
                 .action(ArgAction::Append)
                 .conflicts_with("follow")
-                .help("Show a total instead of records: count, sum:FIELD, average:FIELD, min:FIELD, max:FIELD, or a metric such as revenue; may be repeated"),
+                .help("Show a total instead of records: count, sum:FIELD, average:FIELD, min:FIELD, max:FIELD, or a metric such as revenue; FIELD * FIELD multiplies, and TOTAL / TOTAL divides; may be repeated"),
         )
         .arg(
             Arg::new("group-by")

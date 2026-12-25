@@ -458,7 +458,7 @@ fn check_class(class: &Class, index: &Index<'_>, diags: &mut Vec<Diagnostic>) {
     for metric in &class.metrics {
         let name = &metric.name;
         check_term_metadata(name, &None, &metric.deprecated, diags);
-        if name.value == "count" || name.value.contains(':') {
+        if name.value == "count" || name.value.contains([':', '/']) {
             diags.push(
                 Diagnostic::new(
                     "LAT-E023",
@@ -543,7 +543,7 @@ fn check_metrics(class: &Class, schema: &Schema, diags: &mut Vec<Diagnostic>) {
                         text.len,
                         format!("metric '{}' cannot be worked out: {error}", metric.name.value),
                     )
-                    .with_help("write 'total' and 'where' as `lattice query` takes them, such as total: sum:price and where: [status=paid]"),
+                    .with_help("write 'total' and 'where' as `lattice query` takes them, such as total: sum:price or total: revenue / count, and where: [status=paid]"),
                 );
             }
         }

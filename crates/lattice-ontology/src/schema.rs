@@ -265,7 +265,7 @@ pub struct Relation {
 pub struct Metric {
     pub name: Text,
     pub deprecated: Option<Text>,
-    /// `count`, or a total such as `sum:items.price`.
+    /// `count`, or a total such as `sum:items.price` or `revenue / count`.
     pub total: Option<Text>,
     /// The records that count, as query filters.
     pub filters: Vec<Text>,

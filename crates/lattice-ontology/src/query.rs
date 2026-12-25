@@ -125,7 +125,7 @@ pub struct MetricInfo {
     pub name: String,
     pub deprecated: Option<String>,
     pub owner: String,
-    /// `count`, or a total such as `sum:items.price`.
+    /// `count`, or a total such as `sum:items.price` or `revenue / count`.
     pub total: String,
     /// The records that count, as query filters.
     pub filters: Vec<String>,

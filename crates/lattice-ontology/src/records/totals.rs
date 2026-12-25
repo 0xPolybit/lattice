@@ -18,18 +18,19 @@ use super::query::{
 };
 use super::validation::Operand;
 use super::{parse_timestamp, QueryOptions, Record, RecordError, Replay};
-use crate::query::MetricInfo;
+use crate::query::{ClassInfo, MetricInfo};
 use crate::schema::{self, Schema};
 
-/// An average that does not come out even is rounded to this many decimal places.
+/// An average or a ratio that does not come out even is rounded to this many decimal places.
 const AVERAGE_PLACES: i64 = 6;
 
 /// What to work out about the records a query matches.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct TotalsOptions {
     /// `count`, or `sum:`, `average:`, `min:`, or `max:` followed by an attribute, such as
-    /// `sum:price`. A path such as `sum:items.price` reads linked records. The name of a metric of
-    /// the class works too. Empty means `count`.
+    /// `sum:price`. A path such as `sum:items.price` reads linked records, and
+    /// `sum:quantity * unit_price` multiplies two attributes. The name of a metric of the class works
+    /// too, and `revenue / count` divides two totals. Empty means `count`.
     pub totals: Vec<String>,
     /// Attributes or paths, such as `status` or `customer.name`. A date can be grouped by `:year`,
     /// `:month`, or `:day`, as in `placed_at:month`.
@@ -55,10 +56,29 @@ enum Function {
 
 struct Measure {
     label: String,
+    top: Side,
+    /// What a ratio divides by.
+    bottom: Option<Side>,
+}
+
+/// One total: all of a measure, or one side of a ratio.
+struct Side {
     /// `None` counts the records.
-    of: Option<(Function, Reach)>,
+    of: Option<(Function, Source)>,
     /// The records that a metric is about, when it is not about all of them.
-    only: Option<PreparedQuery>,
+    only: Vec<PreparedQuery>,
+}
+
+/// The values that a total reads from each record.
+enum Source {
+    Values(Reach),
+    /// Two attributes multiplied. `base` leads to the records that have both, such as the lines of an
+    /// order, and each of those has one value for `left` and one for `right` at most.
+    Product {
+        base: Reach,
+        left: Reach,
+        right: Reach,
+    },
 }
 
 #[derive(Clone, Copy)]
@@ -132,22 +152,10 @@ impl Plan {
         } else {
             &wanted.totals
         };
-        let metrics = crate::query::class(schema, class)
-            .map_err(unknown_class)?
-            .metrics;
+        let scope = Scope::new(schema, class)?;
         let measures = totals
             .iter()
-            .map(|text| {
-                let name = text.trim();
-                match metrics.iter().find(|metric| metric.name == name) {
-                    Some(metric) => metric_measure(schema, class, metric),
-                    None if name == "count" || name.contains(':') => measure(name, reach),
-                    None => Err(invalid(format!(
-                        "unknown total '{name}' on class '{class}'{}; use a metric of the class, count, or sum, average, min, or max with an attribute, such as sum:price",
-                        did_you_mean(name, metrics.iter().map(|metric| metric.name.as_str()))
-                    ))),
-                }
-            })
+            .map(|text| scope.measure(&query.candidate_classes, text.trim()))
             .collect::<Result<Vec<_>, _>>()?;
         let keys = wanted
             .group_by
@@ -158,7 +166,7 @@ impl Plan {
             // A record with three products would be in three groups, and its amount added three times.
             if let Some(measure) = measures
                 .iter()
-                .find(|measure| matches!(&measure.of, Some((Function::Sum | Function::Average, _))))
+                .find(|measure| measure.sides().any(Side::adds_up))
             {
                 return Err(invalid(format!(
                     "'{}' cannot be grouped by '{}': one record can be in several of its groups, so amounts would be counted more than once. Use count, min, or max, or group by something each record has one of",
@@ -210,12 +218,18 @@ impl Plan {
         }
         let mut found: Vec<_> = groups.into_values().collect();
         found.sort_by(|(left, _), (right, _)| self.compare(left, right));
-        let only: Vec<Option<BTreeSet<(&str, &str)>>> = self
+        let only: Vec<Vec<Vec<BTreeSet<_>>>> = self
             .measures
             .iter()
             .map(|measure| {
-                let records = matching_records(snapshot, schema, measure.only.as_ref()?);
-                Some(records.into_iter().map(|(_, record)| key(record)).collect())
+                let sides = measure.sides().map(|side| {
+                    let matching = side.only.iter().map(|only| {
+                        let records = matching_records(snapshot, schema, only);
+                        records.into_iter().map(|(_, record)| key(record)).collect()
+                    });
+                    matching.collect()
+                });
+                sides.collect()
             })
             .collect();
         found
@@ -226,10 +240,16 @@ impl Plan {
                     .iter()
                     .zip(&only)
                     .map(|(measure, only)| {
-                        let mut records = records.clone();
-                        if let Some(only) = only {
-                            records.retain(|record| only.contains(&key(record)));
-                        }
+                        let records: Vec<Vec<&Record>> = only
+                            .iter()
+                            .map(|only| {
+                                let mut records = records.clone();
+                                records.retain(|record| {
+                                    only.iter().all(|only| only.contains(&key(record)))
+                                });
+                                records
+                            })
+                            .collect();
                         measure
                             .total(snapshot, schema, &records)
                             .map(|total| (measure.label.clone(), total))
@@ -313,48 +333,125 @@ impl Part {
 }
 
 impl Measure {
+    fn sides(&self) -> impl Iterator<Item = &Side> {
+        std::iter::once(&self.top).chain(&self.bottom)
+    }
+
+    /// `records` holds the records of each side.
     fn total(
         &self,
         snapshot: &BTreeMap<String, Replay>,
         schema: &Schema,
-        records: &[&Record],
+        records: &[Vec<&Record>],
     ) -> Result<Value, RecordError> {
-        let Some((function, reach)) = &self.of else {
-            return Ok(Value::from(records.len()));
-        };
-        let found = records
-            .iter()
-            .flat_map(|record| reach.values(snapshot, schema, record));
-        if matches!(function, Function::Min | Function::Max) {
-            let operands = found.map(|(value, ty)| Operand::new(value, ty));
-            let best = if *function == Function::Min {
-                operands.min_by(Operand::compare)
-            } else {
-                operands.max_by(Operand::compare)
-            };
-            return Ok(best.map_or(Value::Null, |best| best.value.into_owned()));
+        let too_long = || invalid(format!("'{}' has too many digits", self.label));
+        let mut fractions = Vec::new();
+        for (side, records) in self.sides().zip(records) {
+            let found = side
+                .values(snapshot, schema, records)
+                .ok_or_else(too_long)?;
+            if self.bottom.is_none() && !side.adds_up() && side.of.is_some() {
+                // The smallest or largest value is shown as it was written, and can be a date.
+                return Ok(side.best(found).unwrap_or_default());
+            }
+            fractions.push(side.fraction(found).ok_or_else(too_long)?);
         }
-        let mut count: i128 = 0;
-        let mut sum = Decimal::ZERO;
-        for (value, _) in found {
-            let next = Decimal::read(&value).and_then(|number| sum.plus(number));
-            sum = next.ok_or_else(|| {
-                invalid(format!(
-                    "'{}' has too many digits to add exactly",
-                    self.label
-                ))
-            })?;
-            count += 1;
+        // An average is kept as its sum and count until the end, so a ratio is rounded once.
+        let (mut top, mut by) = fractions[0];
+        if let Some((sum, count)) = fractions.get(1) {
+            top = top.times(*count).ok_or_else(too_long)?;
+            by = by.times(*sum).ok_or_else(too_long)?;
         }
-        let result = match (function, count) {
-            (Function::Average, 0) => return Ok(Value::Null),
-            (Function::Average, _) => sum.divided_by(count),
-            _ => Some(sum),
+        if by.digits == 0 {
+            return Ok(Value::Null);
+        }
+        let result = if by.digits == 1 && by.exponent == 0 {
+            Some(top)
+        } else {
+            top.divided_by(by)
         };
-        result
-            .and_then(Decimal::json)
-            .ok_or_else(|| invalid(format!("'{}' has too many digits", self.label)))
+        result.and_then(Decimal::json).ok_or_else(too_long)
     }
+}
+
+impl Side {
+    fn adds_up(&self) -> bool {
+        matches!(self.of, Some((Function::Sum | Function::Average, _)))
+    }
+
+    /// Every value of the records, or none for a count. `None` when a product has too many digits.
+    fn values<'a>(
+        &'a self,
+        snapshot: &'a BTreeMap<String, Replay>,
+        schema: &Schema,
+        records: &[&'a Record],
+    ) -> Option<Found<'a>> {
+        let Some((_, source)) = &self.of else {
+            return Some(Found::Count(records.len()));
+        };
+        let mut found = Vec::new();
+        for record in records {
+            match source {
+                Source::Values(reach) => found.extend(reach.values(snapshot, schema, record)),
+                Source::Product { base, left, right } => {
+                    for record in base.records(snapshot, schema, record) {
+                        let left = left.values(snapshot, schema, record).pop();
+                        let right = right.values(snapshot, schema, record).pop();
+                        // Like an attribute with no value, a product that lacks a side adds nothing.
+                        if let (Some((left, _)), Some((right, _))) = (left, right) {
+                            let product = Decimal::read(&left)?.times(Decimal::read(&right)?)?;
+                            found.push((Cow::Owned(product.json()?), "decimal"));
+                        }
+                    }
+                }
+            }
+        }
+        Some(Found::Values(found))
+    }
+
+    /// The smallest or largest value.
+    fn best(&self, found: Found) -> Option<Value> {
+        let Found::Values(values) = found else {
+            return None;
+        };
+        let operands = values
+            .into_iter()
+            .map(|(value, ty)| Operand::new(value, ty));
+        let best = if matches!(self.of, Some((Function::Min, _))) {
+            operands.min_by(Operand::compare)
+        } else {
+            operands.max_by(Operand::compare)
+        };
+        best.map(|best| best.value.into_owned())
+    }
+
+    /// The result as a number and what to divide it by, which is zero when there is no result. `None`
+    /// when it has too many digits.
+    fn fraction(&self, found: Found) -> Option<(Decimal, Decimal)> {
+        let one = Decimal::whole(1);
+        let values = match found {
+            Found::Count(count) => return Some((Decimal::whole(count.try_into().ok()?), one)),
+            Found::Values(values) => values,
+        };
+        if !self.adds_up() {
+            return match self.best(Found::Values(values)) {
+                Some(best) => Some((Decimal::read(&best)?, one)),
+                None => Some((Decimal::ZERO, Decimal::ZERO)),
+            };
+        }
+        let count = Decimal::whole(values.len().try_into().ok()?);
+        let sum = values.iter().try_fold(Decimal::ZERO, |sum, (value, _)| {
+            sum.plus(Decimal::read(value)?)
+        })?;
+        let average = matches!(self.of, Some((Function::Average, _)));
+        Some((sum, if average { count } else { one }))
+    }
+}
+
+/// What a side reads from its records.
+enum Found<'a> {
+    Count(usize),
+    Values(Vec<(Cow<'a, Value>, &'a str)>),
 }
 
 /// An exact decimal number: `digits` times ten to the power `exponent`.
@@ -365,10 +462,14 @@ struct Decimal {
 }
 
 impl Decimal {
-    const ZERO: Decimal = Decimal {
-        digits: 0,
-        exponent: 0,
-    };
+    const ZERO: Decimal = Decimal::whole(0);
+
+    const fn whole(digits: i128) -> Self {
+        Decimal {
+            digits,
+            exponent: 0,
+        }
+    }
 
     fn read(value: &Value) -> Option<Self> {
         let number = schema::parse_number(&value.as_number()?.to_string()).ok()?;
@@ -406,13 +507,24 @@ impl Decimal {
         })
     }
 
-    /// Rounded half away from zero to at least `AVERAGE_PLACES` decimal places.
-    fn divided_by(self, count: i128) -> Option<Self> {
-        let exponent = self.exponent.min(-AVERAGE_PLACES);
-        let digits = self.digits_at(exponent)?;
-        let rounded = (digits.checked_abs()?.checked_mul(2)?.checked_add(count)?) / (2 * count);
+    fn times(self, other: Self) -> Option<Self> {
         Some(Decimal {
-            digits: rounded * digits.signum(),
+            digits: self.digits.checked_mul(other.digits)?,
+            exponent: self.exponent.checked_add(other.exponent)?,
+        })
+    }
+
+    /// Rounded half away from zero to at least `AVERAGE_PLACES` decimal places. `other` is not zero.
+    fn divided_by(self, other: Self) -> Option<Self> {
+        let exponent = self
+            .exponent
+            .checked_sub(other.exponent)?
+            .min(-AVERAGE_PLACES);
+        let digits = self.digits_at(exponent.checked_add(other.exponent)?)?;
+        let by = other.digits.checked_abs()?;
+        let rounded = digits.checked_abs()?.checked_mul(2)?.checked_add(by)? / by.checked_mul(2)?;
+        Some(Decimal {
+            digits: rounded * digits.signum() * other.digits.signum(),
             exponent,
         })
     }
@@ -444,10 +556,12 @@ fn key(record: &Record) -> (&str, &str) {
     (&record.class, &record.id)
 }
 
-/// Whether `text` is a total that the records of a class can be asked for.
+/// Whether `text` is a total that a metric of a class can have.
 pub(crate) fn check_total(schema: &Schema, class: &str, text: &str) -> Result<(), RecordError> {
     let start = prepare_query(schema, class, &QueryOptions::default())?.candidate_classes;
-    measure(text, |path| Reach::new(schema, class, &start, path)).map(drop)
+    Scope::new(schema, class)?
+        .sides(&start, text.trim())
+        .map(drop)
 }
 
 /// Whether `text` is a filter that fits the records of a class.
@@ -467,68 +581,205 @@ fn filtered(
     prepare_query(schema, class, &options)
 }
 
-fn metric_measure(
-    schema: &Schema,
-    class: &str,
-    metric: &MetricInfo,
-) -> Result<Measure, RecordError> {
-    let only = filtered(schema, class, &metric.filters)?;
-    let reach = |path: &str| Reach::new(schema, class, &only.candidate_classes, path);
-    let of = measure(&metric.total, reach)?.of;
-    Ok(Measure {
-        label: metric.name.clone(),
-        of,
-        only: (!metric.filters.is_empty()).then_some(only),
-    })
+type Classes = [(String, ClassInfo)];
+
+/// Where the text of a total is read: a class and its metrics.
+struct Scope<'a> {
+    schema: &'a Schema,
+    class: &'a str,
+    metrics: Vec<MetricInfo>,
 }
 
-fn measure(
-    text: &str,
-    reach: impl Fn(&str) -> Result<Reach, RecordError>,
-) -> Result<Measure, RecordError> {
-    let label = text.trim().to_string();
-    if label == "count" {
-        return Ok(Measure {
-            label,
-            of: None,
-            only: None,
-        });
+impl<'a> Scope<'a> {
+    fn new(schema: &'a Schema, class: &'a str) -> Result<Self, RecordError> {
+        let info = crate::query::class(schema, class).map_err(unknown_class)?;
+        Ok(Self {
+            schema,
+            class,
+            metrics: info.metrics,
+        })
     }
-    let parsed = label.split_once(':').and_then(|(name, path)| {
-        let function = match name {
-            "sum" => Function::Sum,
-            "average" => Function::Average,
-            "min" => Function::Min,
-            "max" => Function::Max,
-            _ => return None,
+
+    fn metric(&self, name: &str) -> Option<&MetricInfo> {
+        self.metrics.iter().find(|metric| metric.name == name)
+    }
+
+    /// A metric by its name, or a total such as `sum:price`.
+    fn measure(&self, start: &Classes, text: &str) -> Result<Measure, RecordError> {
+        let (top, bottom) = match self.metric(text) {
+            Some(metric) => {
+                let only = || filtered(self.schema, self.class, &metric.filters);
+                let start = only()?.candidate_classes;
+                let (mut top, mut bottom) = self.sides(&start, metric.total.trim())?;
+                if !metric.filters.is_empty() {
+                    for side in std::iter::once(&mut top).chain(&mut bottom) {
+                        side.only.push(only()?);
+                    }
+                }
+                (top, bottom)
+            }
+            None if text != "count" && !text.contains([':', '/']) => {
+                return Err(self.unknown(text));
+            }
+            None => self.sides(start, text)?,
         };
-        Some((function, path))
-    });
-    let Some((function, path)) = parsed else {
-        return Err(invalid(format!(
-            "unknown total '{label}'; use count, or sum, average, min, or max with an attribute, such as sum:price"
-        )));
-    };
-    let reach = reach(path)?;
-    let numbers = matches!(function, Function::Sum | Function::Average);
-    if !reach.types().all(|ty| {
-        matches!(ty, "integer" | "decimal") || (!numbers && matches!(ty, "date" | "datetime"))
-    }) {
-        return Err(invalid(format!(
-            "'{label}' needs {}, and '{path}' has type '{}'",
-            if numbers {
-                "a number"
-            } else {
-                "a number or a date"
-            },
-            reach.ty()
-        )));
+        Ok(Measure {
+            label: text.to_string(),
+            top,
+            bottom,
+        })
     }
-    Ok(Measure {
-        label,
-        of: Some((function, reach)),
-        only: None,
-    })
+
+    /// One total, or the two of a ratio such as `revenue / count`.
+    fn sides(&self, start: &Classes, text: &str) -> Result<(Side, Option<Side>), RecordError> {
+        let Some((top, bottom)) = text.split_once('/') else {
+            return Ok((self.total(start, text)?, None));
+        };
+        let side = |part: &str| {
+            let part = part.trim();
+            let metric = self.metric(part);
+            if part.contains('/') || metric.is_some_and(|metric| metric.total.contains('/')) {
+                return Err(invalid(format!(
+                    "'{text}' divides more than once; a ratio has two totals, and neither can be a ratio"
+                )));
+            }
+            let side = match metric {
+                Some(_) => self.measure(start, part)?.top,
+                None if part != "count" && !part.contains(':') => return Err(self.unknown(part)),
+                None => self.total(start, part)?,
+            };
+            if let Some((_, Source::Values(reach))) = &side.of {
+                if !reach.types().all(is_number) {
+                    return Err(invalid(format!(
+                        "'{text}' needs two numbers, and '{part}' has type '{}'",
+                        reach.ty()
+                    )));
+                }
+            }
+            Ok(side)
+        };
+        Ok((side(top)?, Some(side(bottom)?)))
+    }
+
+    fn unknown(&self, name: &str) -> RecordError {
+        invalid(format!(
+            "unknown total '{name}' on class '{}'{}; use a metric of the class, count, or sum, average, min, or max with an attribute, such as sum:price",
+            self.class,
+            did_you_mean(name, self.metrics.iter().map(|metric| metric.name.as_str()))
+        ))
+    }
+
+    /// `count`, or a function of an attribute or of two multiplied.
+    fn total(&self, start: &Classes, text: &str) -> Result<Side, RecordError> {
+        let only = Vec::new();
+        if text == "count" {
+            return Ok(Side { of: None, only });
+        }
+        let parsed = text.split_once(':').and_then(|(name, path)| {
+            let function = match name {
+                "sum" => Function::Sum,
+                "average" => Function::Average,
+                "min" => Function::Min,
+                "max" => Function::Max,
+                _ => return None,
+            };
+            Some((function, path.trim()))
+        });
+        let Some((function, path)) = parsed else {
+            return Err(invalid(format!(
+                "unknown total '{text}'; use count, or sum, average, min, or max with an attribute, such as sum:price"
+            )));
+        };
+        let product = path.split_once('*');
+        let numbers = product.is_some() || matches!(function, Function::Sum | Function::Average);
+        let reach = |path: &str| {
+            let reach = Reach::new(self.schema, self.class, start, path)?;
+            if reach
+                .types()
+                .all(|ty| is_number(ty) || (!numbers && matches!(ty, "date" | "datetime")))
+            {
+                return Ok(reach);
+            }
+            Err(invalid(format!(
+                "'{text}' needs {}, and '{path}' has type '{}'",
+                if numbers {
+                    "a number"
+                } else {
+                    "a number or a date"
+                },
+                reach.ty()
+            )))
+        };
+        let source = match product {
+            None => Source::Values(reach(path)?),
+            Some((_, right)) if right.contains('*') => {
+                return Err(invalid(format!(
+                    "'{text}' multiplies more than two attributes"
+                )))
+            }
+            Some((left, right)) => {
+                let (left, right) = (left.trim(), right.trim());
+                // These have the clearest errors, as they start from the class that was asked for.
+                reach(left)?;
+                reach(right)?;
+                self.product(start, text, left, right)?
+            }
+        };
+        Ok(Side {
+            of: Some((function, source)),
+            only,
+        })
+    }
+
+    /// Pairs the values of the records that both paths go through: in `lines.quantity * lines.price`,
+    /// those of each line.
+    fn product(
+        &self,
+        start: &Classes,
+        text: &str,
+        left: &str,
+        right: &str,
+    ) -> Result<Source, RecordError> {
+        let mut base = String::new();
+        let (mut left_rest, mut right_rest) = (left, right);
+        while let (Some((step, next)), Some((other, other_next))) =
+            (left_rest.split_once('.'), right_rest.split_once('.'))
+        {
+            if step != other {
+                break;
+            }
+            base.push_str(step);
+            base.push('.');
+            (left_rest, right_rest) = (next, other_next);
+        }
+        let base = Reach::new(self.schema, self.class, start, &format!("{base}id"))?;
+        let classes = base
+            .classes()
+            .map(|name| {
+                crate::query::class(self.schema, name)
+                    .map(|info| (name.to_string(), info))
+                    .map_err(unknown_class)
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        let from_base = |path: &str, rest: &str| {
+            let reach = Reach::new(self.schema, self.class, &classes, rest)?;
+            if reach.many {
+                return Err(invalid(format!(
+                    "'{text}' multiplies two values of the same record, and one record can have several of '{path}'"
+                )));
+            }
+            Ok(reach)
+        };
+        Ok(Source::Product {
+            left: from_base(left, left_rest)?,
+            right: from_base(right, right_rest)?,
+            base,
+        })
+    }
+}
+
+fn is_number(ty: &str) -> bool {
+    matches!(ty, "integer" | "decimal")
 }
 
 fn group_key(
@@ -598,9 +849,22 @@ mod tests {
             text(number("9007199254740993").plus(number("1"))),
             "9007199254740994"
         );
-        assert_eq!(text(number("10").divided_by(4)), "2.5");
-        assert_eq!(text(number("2").divided_by(3)), "0.666667");
-        assert_eq!(text(number("-2").divided_by(3)), "-0.666667");
+        assert_eq!(text(number("19.95").times(number("-3"))), "-59.85");
+        for (left, right, result) in [
+            ("10", "4", "2.5"),
+            ("2", "3", "0.666667"),
+            ("-2", "3", "-0.666667"),
+            ("2", "-3", "-0.666667"),
+            ("0.5", "1000", "0.0005"),
+            ("1e3", "0.03", "33333.333333"),
+            ("0.0000005", "1", "0.0000005"),
+            ("0", "7", "0"),
+        ] {
+            assert_eq!(text(number(left).divided_by(number(right))), result);
+        }
         assert!(number("1e40").plus(number("1")).is_none());
+        assert!(number("92345678901234567891")
+            .times(number("12345678901234567891"))
+            .is_none());
     }
 }

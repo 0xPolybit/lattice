@@ -5,6 +5,7 @@
 ### Metrics
 
 - Give a total one agreed definition with `metrics` on a class, such as `revenue`: a total, the records that count, a description, and synonyms. Use the name in `lattice query --total`, saved questions, `query_records` for assistants, the libraries, and the Explorer. `lattice diff` reports a changed definition as breaking. See [metrics](docs/schema.md#metrics).
+- A total can multiply two fields of a record, as in `sum:quantity * unit_price`, and divide one total or metric by another, as in `revenue / count`. See [calculated metrics](docs/schema.md#calculated-metrics).
 
 ### Owners and reviews
 

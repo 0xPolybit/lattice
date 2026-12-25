@@ -202,7 +202,7 @@ export interface MetricInfo {
   name: string
   deprecated: string | null
   owner: string
-  /** `count`, or a total such as `sum:items.price`. */
+  /** `count`, or a total such as `sum:items.price` or `revenue / count`. */
   total: string
   /** The records that count, as query filters. */
   filters: Array<string>

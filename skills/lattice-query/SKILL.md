@@ -32,7 +32,7 @@ lattice show-record Customer cust-ada
 
 - Filters are `=`, `~` (contains), `>`, `>=`, `<`, and `<=`. Quote any that has `>`, `<`, or a space. Repeat `--where` to require all of them; there is no "or" and no "not", so ask twice.
 - `--follow` adds the linked records. A path such as `customer.name` or `items.price` reads them.
-- Totals are `count`, `sum`, `average`, `min`, `max`, or the name of a metric.
+- Totals are `count`, `sum`, `average`, `min`, `max`, or the name of a metric. `'sum:quantity * unit_price'` multiplies two fields of the same record, and `'revenue / count'` divides two totals.
 - **If a metric fits the question, use its name**, as in `--total revenue`, and do not write its sum yourself. It is the definition people agreed on.
 - Let Lattice add up. Do not total records yourself or read `data/*.jsonl`: it is a log that also holds old values and deleted records.
 - `--as-of 2026-12-31T00:00:00Z` answers as the records stood then.

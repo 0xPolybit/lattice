@@ -222,7 +222,7 @@ fn a_rename_reaches_the_design_the_records_and_the_questions() {
     std::fs::write(
         shop.0.join("ontology.yaml"),
         design.trim_end().to_string()
-            + "\n    metrics:\n      due: {total: sum:items.price, where: [status=pending, customer.name~Ada]}\n",
+            + "\n    metrics:\n      due: {total: sum:items.price, where: [status=pending, customer.name~Ada]}\n      due_each: {total: due / count}\n      squares: {total: sum:items.price * items.price / sum:items.price}\n",
     )
     .unwrap();
     let mut suite: Value = serde_json::from_str(&shop.read("competency-questions.json")).unwrap();
@@ -266,6 +266,8 @@ fn a_rename_reaches_the_design_the_records_and_the_questions() {
         "buyer: {to: Client, required: true}   # exactly one customer",
         "values: [waiting, paid, shipped, cancelled]",
         "unpaid: {total: \"sum:items.cost\", where: [\"state=waiting\", \"buyer.name~Ada\"]}",
+        "due_each: {total: unpaid / count}",
+        "squares: {total: \"sum:items.cost * items.cost / sum:items.cost\"}",
     ] {
         assert!(design.contains(line), "{line:?} is not in\n{design}");
     }
