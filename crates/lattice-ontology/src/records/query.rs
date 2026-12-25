@@ -225,8 +225,13 @@ impl Reach {
         self.types().next().unwrap_or_default()
     }
 
+    /// The classes that can be at the end of the way.
+    pub(super) fn classes(&self) -> impl Iterator<Item = &str> {
+        self.ends.keys().map(String::as_str)
+    }
+
     /// The records at the end of the way. One that is reached twice is listed twice.
-    fn records<'a>(
+    pub(super) fn records<'a>(
         &self,
         snapshot: &'a BTreeMap<String, Replay>,
         schema: &Schema,

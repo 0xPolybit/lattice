@@ -49,6 +49,8 @@ lattice query Order --total sum:items.price --group-by placed_at:month
 | `count` | The number of records |
 | `sum:price`, `average:price` | For numbers. An average is rounded to 6 decimal places. |
 | `min:price`, `max:price` | For numbers and dates |
+| `sum:quantity * unit_price` | The two multiplied for each record, then added up. Works with `average`, `min`, and `max` too. |
+| `sum:price / count` | One total divided by another, rounded to 6 decimal places. Empty when there is nothing to divide by. |
 | `revenue` | A [metric](schema.md#metrics) that your ontology defines, with its own filters |
 
 `--group-by` gives one line for each value, and counts when you name no total:
@@ -62,6 +64,9 @@ shipped	1
 - Both accept a path such as `customer.name`. Group by `customer.id` when two customers can share a name. Group dates with `:year`, `:month`, or `:day`; date-times are read in UTC.
 - Sums are exact: `0.1` and `0.2` give `0.3`.
 - A value is added once for each record that reaches it, so a product in two orders counts twice in `sum:items.price`.
+- Quote a total that has spaces or `*`, so the shell passes it through: `--total 'sum:quantity * unit_price'`.
+- `*` multiplies values of the same record. When an order has several lines, `sum:lines.quantity * lines.unit_price` takes each line's quantity with that line's price. A line that lacks one of them adds nothing.
+- A total can multiply two fields and divide once. It has no `+`, `-`, or brackets.
 - `sum` and `average` cannot be grouped by something a record can have several of, such as `items.sku`: the same order would be added to several groups.
 - `--follow` lists records, so it does not combine with totals.
 

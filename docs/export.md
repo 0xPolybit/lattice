@@ -73,7 +73,7 @@ Lattice does not know where your data is, so each `source` is a placeholder such
 
 - `Order` is a word of SQL, so its dataset is `Orders`. A field such as `group` becomes `group_`. The `source` and `sql` keep your name.
 - A metric is left out, with a comment at the end of the file, when SQL would give another number. That is one that goes through a relation, such as `sum:items.price`: SQL adds a product's price once, and Lattice once for each order. Filters on a `many` attribute or a date-time, and `<` or `>` on text, are left out too.
-- When no record matches, a sum is empty in SQL and `0` in Lattice.
+- When no record matches, a sum is empty in SQL and `0` in Lattice. Lattice rounds averages and ratios to 6 decimal places, and SQL may not.
 - The file follows Ossie 0.3.0, which is still a draft and may change.
 
 ## OWL reasoners

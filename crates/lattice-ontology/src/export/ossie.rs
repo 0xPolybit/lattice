@@ -224,7 +224,7 @@ pub fn write(schema: &Schema) -> String {
             }
         }
         for metric in &info.metrics {
-            match metric_sql(&info, metric) {
+            match metric_sql(schema, &info, metric) {
                 Some((sql, datatype)) => {
                     metrics.push_str(&format!(
                         "  - name: {}\n    expression:\n      sql: {}\n    datatype: {datatype}\n",
@@ -349,7 +349,32 @@ fn field_type(attribute: &AttributeInfo) -> &'static str {
 
 /// A metric as SQL with the type of its result, or `None` when no SQL that every reader takes gives the
 /// same number. SQL adds up each row of a table once, so a total of linked records is not the same.
-fn metric_sql(info: &ClassInfo, metric: &MetricInfo) -> Option<(String, &'static str)> {
+fn metric_sql(
+    schema: &Schema,
+    info: &ClassInfo,
+    metric: &MetricInfo,
+) -> Option<(String, &'static str)> {
+    let Some((top, bottom)) = metric.total.split_once('/') else {
+        return total_sql(info, &metric.total, &metric.filters);
+    };
+    // The class as it is written has the metrics that it inherits too.
+    let metrics = class(schema, &info.name).ok()?.metrics;
+    let side = |part: &str| {
+        let named = metrics.iter().find(|other| other.name == part.trim());
+        let (total, mut filters) = named.map_or((part, Vec::new()), |other| {
+            (other.total.as_str(), other.filters.clone())
+        });
+        filters.extend(metric.filters.iter().cloned());
+        total_sql(info, total, &filters).map(|(sql, _)| sql)
+    };
+    Some((
+        format!("{} / NULLIF({}, 0)", side(top)?, side(bottom)?),
+        "Decimal",
+    ))
+}
+
+/// One total of the records that match all the filters.
+fn total_sql(info: &ClassInfo, total: &str, filters: &[String]) -> Option<(String, &'static str)> {
     let dataset = dataset_name(&info.name);
     let field = |name: &str| {
         info.attributes
@@ -362,12 +387,24 @@ fn metric_sql(info: &ClassInfo, metric: &MetricInfo) -> Option<(String, &'static
                 )
             })
     };
-    let total = metric.total.trim();
+    let total = total.trim();
     let (mut sql, datatype) = if total == "count" {
         (format!("COUNT({dataset}.id)"), "Integer")
     } else {
-        let (function, name) = total.split_once(':')?;
-        let (column, datatype) = field(name)?;
+        let (function, path) = total.split_once(':')?;
+        let (column, datatype) = match path.split_once('*') {
+            None => field(path.trim())?,
+            Some((left, right)) => {
+                let (left, left_type) = field(left.trim())?;
+                let (right, right_type) = field(right.trim())?;
+                let datatype = if left_type == right_type {
+                    left_type
+                } else {
+                    "Decimal"
+                };
+                (format!("{left} * {right}"), datatype)
+            }
+        };
         match function {
             "average" => (format!("AVG({column})"), "Decimal"),
             _ => (
@@ -376,8 +413,7 @@ fn metric_sql(info: &ClassInfo, metric: &MetricInfo) -> Option<(String, &'static
             ),
         }
     };
-    let conditions = metric
-        .filters
+    let conditions = filters
         .iter()
         .map(|filter| {
             let filter = parse_filter(filter).ok()?;

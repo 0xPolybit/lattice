@@ -306,6 +306,190 @@ fn a_metric_gives_its_own_total_wherever_it_is_named() {
     );
 }
 
+/// The shop where an order has lines, each with a quantity and the price that was paid, and
+/// `ord-100` has 2 at 12.50 and 3 at 1.15, `ord-101` 1 at 4, and a line whose price is not known.
+fn shop_with_lines(metrics: &str) -> Shop {
+    let shop = shop_with_metrics(metrics);
+    let path = shop.0.join("ontology.yaml");
+    let text = std::fs::read_to_string(&path).unwrap().replace(
+        "    metrics:\n",
+        "      lines: {to: OrderLine, many: true}\n    metrics:\n",
+    );
+    std::fs::write(
+        &path,
+        text + "  OrderLine:
+    attributes:
+      quantity: {type: integer, required: true}
+      paid: {type: decimal}
+      day: {type: date}
+      codes: {type: integer, many: true}
+    relations:
+      product: {to: Product}
+",
+    )
+    .unwrap();
+    let line = |id: &str, attrs: &str, product: &str| {
+        format!(
+            r#"{{"op":"put","class":"OrderLine","id":"{id}","attrs":{attrs},"at":"2026-12-02T09:00:00Z"}}
+{{"op":"link","class":"OrderLine","id":"{id}","relation":"product","to":"{product}","at":"2026-12-02T09:00:01Z"}}
+"#
+        )
+    };
+    std::fs::write(
+        shop.0.join("data/order_line.jsonl"),
+        [
+            line("l-1", r#"{"quantity":2,"paid":12.50}"#, "book-001"),
+            line("l-2", r#"{"quantity":3,"paid":1.15}"#, "book-001"),
+            line("l-3", r#"{"quantity":1,"paid":4}"#, "book-001"),
+            line("l-4", r#"{"quantity":9}"#, "book-001"),
+        ]
+        .concat(),
+    )
+    .unwrap();
+    let path = shop.0.join("data/order.jsonl");
+    let mut log = std::fs::read_to_string(&path).unwrap();
+    for (order, line) in [
+        ("ord-100", "l-1"),
+        ("ord-100", "l-2"),
+        ("ord-101", "l-3"),
+        ("ord-101", "l-4"),
+    ] {
+        log.push_str(&format!(
+            r#"{{"op":"link","class":"Order","id":"{order}","relation":"lines","to":"{line}","at":"2026-12-02T09:00:02Z"}}"#
+        ));
+        log.push('\n');
+    }
+    std::fs::write(&path, log).unwrap();
+    let (code, text) = shop.run(&["check-data"]);
+    assert_eq!(code, 0, "{text}");
+    shop
+}
+
+const LINE_REVENUE: &str = "      revenue: {total: sum:lines.quantity * lines.paid}
+      shipped: {total: count, where: [status=shipped]}
+      order_value: {total: revenue / count}
+      shipped_share: {total: shipped / count}
+      shipped_value: {total: revenue / count, where: [status=shipped]}
+";
+
+#[test]
+fn a_total_can_multiply_two_values_of_the_same_record() {
+    let shop = shop_with_lines(LINE_REVENUE);
+    let (code, text) = shop.run(&["check"]);
+    assert_eq!(code, 0, "{text}");
+    // Each quantity goes with the price of its own line, and a line with no price adds nothing.
+    assert_eq!(
+        shop.query(&["--total", "revenue", "--group-by", "status"]),
+        json!([
+            {"group": {"status": "pending"}, "totals": {"revenue": 28.45}},
+            {"group": {"status": "shipped"}, "totals": {"revenue": 4}}
+        ])
+    );
+    let (code, text) = shop.run(&[
+        "query",
+        "OrderLine",
+        "--total",
+        "average:quantity*paid",
+        "--total",
+        "max:quantity * paid",
+        // One side can go on through a relation to one record.
+        "--total",
+        "sum:quantity * product.price",
+        "--where",
+        "quantity<4",
+    ]);
+    let price = shop.run(&[
+        "query",
+        "Product",
+        "--where",
+        "id=book-001",
+        "--total",
+        "sum:price",
+    ]);
+    let price: f64 = price.1.lines().last().unwrap().parse().unwrap();
+    let last: Vec<&str> = text.lines().last().unwrap().split('\t').collect();
+    assert_eq!((code, &last[..2]), (0, &["10.816667", "25"][..]), "{text}");
+    assert!(
+        (last[2].parse::<f64>().unwrap() - 6.0 * price).abs() < 1e-9,
+        "{text}"
+    );
+}
+
+#[test]
+fn a_total_can_divide_two_totals() {
+    let shop = shop_with_lines(LINE_REVENUE);
+    assert_eq!(
+        shop.query(&[
+            "--total",
+            "order_value",
+            "--total",
+            "shipped_share",
+            "--total",
+            "shipped_value",
+            "--total",
+            "sum:lines.quantity * lines.paid / sum:lines.quantity",
+        ]),
+        json!([{"group": {}, "totals": {
+            "order_value": 16.225,
+            "shipped_share": 0.5,
+            "shipped_value": 4,
+            "sum:lines.quantity * lines.paid / sum:lines.quantity": 2.163333
+        }}])
+    );
+    // An average is not rounded before it is used.
+    let (_, text) = shop.run(&["query", "OrderLine", "--total", "sum:paid / average:paid"]);
+    assert_eq!(text.lines().last(), Some("3"));
+    // Nothing to divide by gives no result, not an error.
+    assert_eq!(
+        shop.query(&["--total", "order_value", "--where", "status=cancelled"]),
+        json!([{"group": {}, "totals": {"order_value": null}}])
+    );
+    let query = json!({"class": "Order", "totals": ["order_value"]});
+    assert!(shop.test(query.clone(), json!([{"totals": {"order_value": 16.2250}}])));
+    assert!(!shop.test(query, json!([{"totals": {"order_value": 16}}])));
+}
+
+#[test]
+fn a_calculation_that_would_mislead_or_mean_nothing_is_refused() {
+    let shop = shop_with_lines(LINE_REVENUE);
+    for (class, total, message) in [
+        (
+            "Order",
+            "sum:lines.quantity * items.price",
+            "can have several of 'lines.quantity'",
+        ),
+        (
+            "OrderLine",
+            "sum:quantity * codes",
+            "can have several of 'codes'",
+        ),
+        ("OrderLine", "sum:quantity * day", "'day' has type 'date'"),
+        ("OrderLine", "sum:quantity * payd", "did you mean 'paid'?"),
+        (
+            "OrderLine",
+            "sum:quantity * paid * paid",
+            "more than two attributes",
+        ),
+        ("OrderLine", "min:day / count", "needs two numbers"),
+        ("Order", "order_value / count", "divides more than once"),
+        ("Order", "revenue / count / count", "divides more than once"),
+        ("Order", "revenu / count", "did you mean 'revenue'?"),
+        ("Order", "revenue /", "unknown total ''"),
+    ] {
+        let (code, text) = shop.run(&["query", class, "--total", total]);
+        assert!(code == 1 && text.contains(message), "{total}: {text}");
+    }
+    let (_, text) = shop.run(&[
+        "query",
+        "Order",
+        "--total",
+        "order_value",
+        "--group-by",
+        "items.sku",
+    ]);
+    assert!(text.contains("counted more than once"), "{text}");
+}
+
 #[test]
 fn a_subclass_has_the_metrics_of_its_parent() {
     let shop = shop_with_metrics(&format!(
@@ -336,6 +520,8 @@ fn a_metric_that_cannot_be_worked_out_is_an_error() {
             "unknown total 'a'",
         ),
         ("count: {total: count}", "cannot be named 'count'"),
+        ("a/b: {total: count}", "cannot be named 'a/b'"),
+        ("a: {total: a / count}", "divides more than once"),
         ("status: {total: count}", "used twice in class 'Order'"),
         (
             "revenue: {description: Money.}",

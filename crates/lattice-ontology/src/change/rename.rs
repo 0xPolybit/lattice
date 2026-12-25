@@ -76,6 +76,21 @@ fn member_type(schema: &Schema, owner: &str, name: &str) -> (Option<String>, Opt
     )
 }
 
+/// Rewords the parts of a text between `sign`, and keeps the spaces around them.
+fn each_part(text: &str, sign: char, reword: impl Fn(&str) -> String) -> String {
+    let parts = text.split(sign).map(|part| {
+        let start = part.len() - part.trim_start().len();
+        let end = part.trim_end().len().max(start);
+        format!(
+            "{}{}{}",
+            &part[..start],
+            reword(&part[start..end]),
+            &part[end..]
+        )
+    });
+    parts.collect::<Vec<_>>().join(&sign.to_string())
+}
+
 struct Rename<'a> {
     old: &'a Schema,
     term: Term<'a>,
@@ -149,16 +164,19 @@ impl Rename<'_> {
         }
     }
 
-    /// `sum:items.price`, `count`, or the name of a metric.
+    /// `sum:items.price`, `count`, or the name of a metric, or two of these as in `revenue / count`.
     fn total(&self, owner: &str, total: &str) -> String {
-        match total.split_once(':') {
-            Some((function, path)) => format!("{function}:{}", self.path(owner, path)),
+        each_part(total, '/', |part| match part.split_once(':') {
+            Some((function, path)) => {
+                let path = each_part(path, '*', |path| self.path(owner, path));
+                format!("{function}:{path}")
+            }
             None => match self.term {
-                Term::Metric(_, old) if total == old && self.concerns(owner) => self.to,
-                _ => total,
+                Term::Metric(_, old) if part == old && self.concerns(owner) => self.to,
+                _ => part,
             }
             .to_string(),
-        }
+        })
     }
 
     /// `status=pending`, or `customer.name~Ada`.
