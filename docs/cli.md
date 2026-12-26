@@ -31,7 +31,7 @@ Run commands inside a project folder. `lattice <command> --help` shows every opt
 | `lattice duplicates <CLASS>` | Finds [probable duplicates](records.md#duplicates) (`--by`) |
 | `lattice merge <CLASS> <KEEP_ID> <OTHER_ID>` | [Merges](records.md#duplicates) one record into another (`--yes`) |
 | `lattice show-record <CLASS> <ID>` | Shows one record (`--as-of`, `--format text\|json`) |
-| `lattice import <FILE> --as <CLASS> --id-column <COL>` | [Imports](import.md) CSV or JSON (`--map`, `--on-error`) |
+| `lattice import <FILE> --as <CLASS> --id-column <COL>` | [Imports](import.md) CSV, JSON, or a SQLite `--table` (`--map`, `--on-error`) |
 | `lattice import --all` | Runs `imports.json` |
 | `lattice query <CLASS>` | [Queries](query.md) (`--where`, `--follow`, `--total`, `--group-by`, `--as-of`, `--format`) |
 | `lattice test [FILE]` | Runs [competency questions](testing.md) (`--question-numbers`) |

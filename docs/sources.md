@@ -16,7 +16,7 @@ Folders are read recursively. Scanned PDFs without text are not read, and Parque
 
 ## Databases
 
-Lattice does not connect to a database. Save its schema to a `.sql` file with the tool you already use, and ingest that:
+Drafting does not connect to a database. Save its schema to a `.sql` file with the tool you already use, and ingest that:
 
 | Database | Save the schema |
 |---|---|
@@ -44,7 +44,7 @@ A schema says more than a table of values does, so Lattice reads what it declare
 
 The primary key becomes the record's own id. A key of several columns stays as plain attributes. Defaults and views are not carried over, and an array column is drafted as a single text value: add `many` yourself after the review.
 
-You do not need the rows to draft. A dump that holds them works too, but its text is then copied into `.lattice/ingest/`. To bring rows in as records, export each table as CSV and [import it](import.md).
+You do not need the rows to draft. A dump that holds them works too, but its text is then copied into `.lattice/ingest/`. To bring rows in as records, [import a SQLite database](import.md#sqlite) directly, or export each table of another database as CSV and [import that](import.md).
 
 ## Plugins
 

@@ -1,4 +1,4 @@
-//! CSV and JSON import on the validated record write path.
+//! CSV, JSON, and SQLite import on the validated record write path.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::File;
@@ -62,7 +62,8 @@ struct Members {
 }
 
 struct EventContext<'a> {
-    path: &'a Path,
+    /// Where rows come from, up to the row number: `customers.csv#`.
+    origin: String,
     class_name: &'a str,
     id_column: &'a str,
     mappings: &'a BTreeMap<String, String>,
@@ -93,12 +94,17 @@ enum CsvQuoteIssueKind {
     TextAfterQuote,
 }
 
-/// Import one CSV or JSON array. Valid rows are appended as one batch while holding the same
+/// The extensions of a SQLite database file.
+const SQLITE_EXTENSIONS: [&str; 3] = ["db", "sqlite", "sqlite3"];
+
+/// Import one CSV, JSON array, or `table` of a SQLite database. Valid rows are appended as one batch while holding the same
 /// project lock as ordinary writes. A parse error after valid input preserves its valid prefix.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn import_file(
     project_dir: &Path,
     schema: &Schema,
     file_path: &Path,
+    table: Option<&str>,
     class_name: &str,
     id_column: &str,
     mappings: &BTreeMap<String, String>,
@@ -112,6 +118,15 @@ pub(crate) fn import_file(
         .extension()
         .and_then(|extension| extension.to_str())
         .map(str::to_ascii_lowercase);
+    let is_database = format
+        .as_deref()
+        .is_some_and(|format| SQLITE_EXTENSIONS.contains(&format));
+    if table.is_some() && !is_database {
+        return Err(StoreError::Invalid(RecordError::at(
+            0,
+            "a table can only be chosen in a .db, .sqlite, or .sqlite3 file",
+        )));
+    }
     let mut writer = ImportWriter::new(project_dir, schema, &class, mode);
     let mut add_row = |row| writer.push(row);
     let parsed = match format.as_deref() {
@@ -131,10 +146,25 @@ pub(crate) fn import_file(
             &members,
             &mut add_row,
         )?,
+        #[cfg(feature = "sqlite")]
+        _ if is_database => parse_sqlite(
+            file_path,
+            table,
+            class_name,
+            id_column,
+            mappings,
+            &members,
+            &mut add_row,
+        )?,
+        #[cfg(not(feature = "sqlite"))]
+        _ if is_database => return Err(StoreError::Invalid(RecordError::at(
+            0,
+            "this build of lattice cannot read SQLite databases; build it with --features sqlite",
+        ))),
         _ => {
             return Err(StoreError::Invalid(RecordError::at(
                 0,
-                "import supports .csv and .json files",
+                "import supports .csv, .json, .db, .sqlite, and .sqlite3 files",
             )))
         }
     };
@@ -220,19 +250,21 @@ fn validate_mappings(
         if source.is_empty() || target.is_empty() {
             return Err(RecordError::at(
                 0,
-                "each --map value must have a non-empty COLUMN=ATTRIBUTE pair",
+                "each --map value must have a non-empty COLUMN=NAME pair",
             ));
         }
-        if !members.attributes.contains_key(target) {
+        if !members.attributes.contains_key(target) && !members.relations.contains_key(target) {
             return Err(RecordError::at(
                 0,
-                format!("--map target '{target}' is not an attribute of the imported class"),
+                format!(
+                    "--map target '{target}' is not an attribute or relation of the imported class"
+                ),
             ));
         }
         if !targets.insert(target) {
             return Err(RecordError::at(
                 0,
-                format!("more than one input column maps to attribute '{target}'"),
+                format!("more than one input column maps to '{target}'"),
             ));
         }
     }
@@ -333,30 +365,7 @@ fn parse_csv(
             warnings: BTreeSet::new(),
         });
     }
-    if !seen.contains(id_column) {
-        return Ok(ParsedImport {
-            terminal_error: Some(RecordError::at(
-                0,
-                format!("CSV is missing id column '{id_column}'"),
-            )),
-            warnings: BTreeSet::new(),
-        });
-    }
-    if let Some(source) = mappings.keys().find(|source| !seen.contains(*source)) {
-        return Ok(ParsedImport {
-            terminal_error: Some(RecordError::at(
-                0,
-                format!("CSV is missing mapped input column '{source}'"),
-            )),
-            warnings: BTreeSet::new(),
-        });
-    }
-    if let Err(message) = validate_column_collisions(
-        header_names.iter().map(String::as_str),
-        id_column,
-        mappings,
-        members,
-    ) {
+    if let Err(message) = validate_columns("CSV", &header_names, id_column, mappings, members) {
         return Ok(ParsedImport {
             terminal_error: Some(RecordError::at(0, message)),
             warnings: BTreeSet::new(),
@@ -366,7 +375,7 @@ fn parse_csv(
     let mut terminal_error = None;
     let mut warnings = BTreeSet::new();
     let context = EventContext {
-        path,
+        origin: format!("{}#", path.to_string_lossy()),
         class_name,
         id_column,
         mappings,
@@ -413,6 +422,187 @@ fn parse_csv(
         terminal_error,
         warnings,
     })
+}
+
+/// Checks the columns that every row of a CSV file or a table shares.
+fn validate_columns(
+    input: &str,
+    columns: &[String],
+    id_column: &str,
+    mappings: &BTreeMap<String, String>,
+    members: &Members,
+) -> Result<(), String> {
+    let has = |name: &str| columns.iter().any(|column| column == name);
+    if !has(id_column) {
+        return Err(format!("{input} is missing id column '{id_column}'"));
+    }
+    if let Some(source) = mappings.keys().find(|source| !has(source)) {
+        return Err(format!("{input} is missing mapped input column '{source}'"));
+    }
+    validate_column_collisions(
+        columns.iter().map(String::as_str),
+        id_column,
+        mappings,
+        members,
+    )
+}
+
+/// Reads one table or view of a SQLite database, which is opened read-only.
+#[cfg(feature = "sqlite")]
+fn parse_sqlite(
+    path: &Path,
+    table: Option<&str>,
+    class_name: &str,
+    id_column: &str,
+    mappings: &BTreeMap<String, String>,
+    members: &Members,
+    add_row: &mut dyn FnMut(ImportRow),
+) -> Result<ParsedImport, StoreError> {
+    use rusqlite::{Connection, OpenFlags};
+
+    let cannot_read = |error: rusqlite::Error| {
+        StoreError::Io(RecordError::io(
+            0,
+            format!("cannot read {}: {error}", path.display()),
+        ))
+    };
+    let invalid = |message: String| StoreError::Invalid(RecordError::at(0, message));
+
+    let database = Connection::open_with_flags(
+        path,
+        OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+    )
+    .map_err(cannot_read)?;
+    let tables = database
+        .prepare(
+            "SELECT name FROM sqlite_schema WHERE type IN ('table', 'view') \
+             AND name NOT LIKE 'sqlite!_%' ESCAPE '!' ORDER BY name",
+        )
+        .and_then(|mut names| {
+            names
+                .query_map([], |row| row.get::<_, String>(0))?
+                .collect::<Result<Vec<_>, _>>()
+        })
+        .map_err(cannot_read)?;
+    let choices = if tables.is_empty() {
+        "the database has no tables".to_string()
+    } else {
+        format!("the database has: {}", tables.join(", "))
+    };
+    let Some(table) = table else {
+        return Err(invalid(format!("choose a table with --table; {choices}")));
+    };
+    // SQLite ignores the case of a table name.
+    let Some(table) = tables.iter().find(|name| name.eq_ignore_ascii_case(table)) else {
+        return Err(invalid(format!("no table '{table}'; {choices}")));
+    };
+
+    let mut statement = database
+        .prepare(&format!("SELECT * FROM \"{}\"", table.replace('"', "\"\"")))
+        .map_err(cannot_read)?;
+    let columns: Vec<String> = statement.column_names().map(str::to_string).collect();
+    validate_columns(
+        &format!("table '{table}'"),
+        &columns,
+        id_column,
+        mappings,
+        members,
+    )
+    .map_err(invalid)?;
+
+    let context = EventContext {
+        origin: format!("{}#table={table}&", path.to_string_lossy()),
+        class_name,
+        id_column,
+        mappings,
+        members,
+    };
+    let mut warnings = BTreeSet::new();
+    let mut terminal_error = None;
+    let mut rows = statement.query([]).map_err(cannot_read)?;
+    for number in 1.. {
+        let row = match rows.next() {
+            Ok(Some(row)) => row,
+            Ok(None) => break,
+            Err(error) => {
+                terminal_error = Some(RecordError::io(
+                    number,
+                    format!("cannot read table '{table}': {error}"),
+                ));
+                break;
+            }
+        };
+        let fields = columns
+            .iter()
+            .enumerate()
+            .map(|(index, column)| {
+                let target = mappings.get(column).unwrap_or(column);
+                let attribute = members.attributes.get(target);
+                let is_used = attribute.is_some()
+                    || members.relations.contains_key(target)
+                    || column == id_column;
+                let text = if is_used {
+                    let value = row.get_ref(index).map_err(|error| error.to_string())?;
+                    sqlite_text(value, attribute.map(|attribute| attribute.ty.as_str()))
+                        .map_err(|problem| format!("column '{column}' {problem}"))?
+                } else {
+                    String::new()
+                };
+                Ok((column.clone(), Cell::Csv(text)))
+            })
+            .collect::<Result<Vec<_>, String>>();
+        add_row(ImportRow {
+            number,
+            result: fields
+                .and_then(|fields| make_events(fields, number, &context, &mut warnings, false)),
+        });
+    }
+    Ok(ParsedImport {
+        terminal_error,
+        warnings,
+    })
+}
+
+/// A SQLite value as the text a CSV cell would hold. SQLite has no boolean or datetime type, so
+/// those are read from how they are usually stored.
+#[cfg(feature = "sqlite")]
+fn sqlite_text(value: rusqlite::types::ValueRef<'_>, ty: Option<&str>) -> Result<String, String> {
+    use rusqlite::types::ValueRef;
+
+    match value {
+        ValueRef::Null => Ok(String::new()),
+        ValueRef::Integer(number @ (0 | 1)) if ty == Some("boolean") => {
+            Ok((number == 1).to_string())
+        }
+        ValueRef::Integer(number) => Ok(number.to_string()),
+        ValueRef::Real(number) => Ok(format!("{number:?}")),
+        ValueRef::Text(text) => {
+            let text = std::str::from_utf8(text)
+                .map_err(|_| "holds text that is not UTF-8".to_string())?;
+            Ok(if ty == Some("datetime") {
+                sqlite_datetime(text)
+            } else {
+                text.to_string()
+            })
+        }
+        ValueRef::Blob(_) => Err("holds binary data, which cannot be imported".to_string()),
+    }
+}
+
+/// Writes SQLite's `2026-12-05 09:00:00` as `2026-12-05T09:00:00Z`. SQLite's own date functions
+/// read a time without an offset as UTC. Any other text is left for the record check to judge.
+#[cfg(feature = "sqlite")]
+fn sqlite_datetime(text: &str) -> String {
+    let (Some(date), Some(separator), Some(time)) =
+        (text.get(..10), text.get(10..11), text.get(11..))
+    else {
+        return text.to_string();
+    };
+    if !matches!(separator, " " | "T") {
+        return text.to_string();
+    }
+    let has_offset = time.contains(['Z', 'z', '+', '-']);
+    format!("{date}T{time}{}", if has_offset { "" } else { "Z" })
 }
 
 fn csv_error(row: usize, error: csv::Error) -> RecordError {
@@ -596,7 +786,7 @@ fn parse_json(
     let mut json_columns = BTreeSet::new();
     let mut warnings = BTreeSet::new();
     let context = EventContext {
-        path,
+        origin: format!("{}#", path.to_string_lossy()),
         class_name,
         id_column,
         mappings,
@@ -833,7 +1023,7 @@ fn make_events(
             context.id_column
         ));
     }
-    let source = format!("import:{}#row={row_number}", context.path.to_string_lossy());
+    let source = format!("import:{}row={row_number}", context.origin);
     let at = OffsetDateTime::now_utc();
     let mut events = Vec::with_capacity(1 + links.len());
     events.push(RecordEvent {
@@ -868,17 +1058,17 @@ fn validate_column_collisions<'a>(
     let mut claimed = BTreeMap::<String, String>::new();
     for column in columns {
         if column == id_column && members.attributes.contains_key(column) {
-            claim_attribute(&mut claimed, column, column)?;
+            claim_target(&mut claimed, column, column)?;
         }
         let target = mappings.get(column).map_or(column, String::as_str);
-        if members.attributes.contains_key(target) {
-            claim_attribute(&mut claimed, target, column)?;
+        if members.attributes.contains_key(target) || members.relations.contains_key(target) {
+            claim_target(&mut claimed, target, column)?;
         }
     }
     Ok(())
 }
 
-fn claim_attribute(
+fn claim_target(
     claimed: &mut BTreeMap<String, String>,
     target: &str,
     source: &str,
@@ -886,7 +1076,7 @@ fn claim_attribute(
     if let Some(previous) = claimed.get(target) {
         if previous != source {
             return Err(format!(
-                "input columns '{previous}' and '{source}' both provide attribute '{target}'"
+                "input columns '{previous}' and '{source}' both provide '{target}'"
             ));
         }
     } else {
@@ -1030,6 +1220,7 @@ mod tests {
             &root,
             &schema,
             &rows,
+            None,
             "Person",
             "id",
             &BTreeMap::new(),

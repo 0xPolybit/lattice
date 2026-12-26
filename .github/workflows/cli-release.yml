@@ -25,7 +25,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Build and package the Windows x64 CLI
         run: |
-          cargo build --locked --release --target x86_64-pc-windows-msvc -p lattice-ontology --bin lattice
+          cargo build --locked --release --target x86_64-pc-windows-msvc -p lattice-ontology --features sqlite --bin lattice
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           ./scripts/package-windows-cli.ps1 -Binary target/x86_64-pc-windows-msvc/release/lattice.exe -OutputDirectory target/windows-cli
       - name: Install the archive and verify the shop
@@ -79,7 +79,7 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y musl-tools
       - name: Build and package the CLI
         run: |
-          cargo build --locked --release --target ${{ matrix.target }} -p lattice-ontology --bin lattice
+          cargo build --locked --release --target ${{ matrix.target }} -p lattice-ontology --features sqlite --bin lattice
           mkdir -p target/cli
           archive=lattice-${{ matrix.name }}.tar.gz
           tar -czf "target/cli/$archive" -C target/${{ matrix.target }}/release lattice -C "$PWD" LICENSE CHANGELOG.md

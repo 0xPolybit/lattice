@@ -13,7 +13,8 @@ publish = false
 
 [features]
 default = []
-# ADR-021: optional, off-by-default derived SQLite query accelerator. JSONL stays authoritative.
+# Import from SQLite databases, and a derived query accelerator (ADR-021). Off by default, on in
+# release builds. JSONL stays authoritative.
 sqlite = ["dep:rusqlite"]
 # ADR-023: optional, off-by-default read-only SPARQL query over the OWL export projection.
 sparql = ["dep:oxigraph", "dep:spargebra"]
@@ -48,7 +49,7 @@ serde_json = { version = "1.0.157", features = ["arbitrary_precision", "raw_valu
 time = { version = "0.3", features = ["formatting", "parsing"] }
 # Read compressed export entries without pulling in optional archive codecs.
 zip = { version = "9.9.0", default-features = false, features = ["deflate-flate2-zlib-rs"] }
-# Optional derived query accelerator (ADR-021). Bundled SQLite avoids a system library;
+# Optional database import and derived query accelerator (ADR-021). Bundled SQLite avoids a system library;
 # the feature is off by default and default builds do not compile this dependency.
 rusqlite = { version = "0.41.0", optional = true, features = ["bundled"] }
 # Optional read-only SPARQL query over the OWL export projection (ADR-023).
