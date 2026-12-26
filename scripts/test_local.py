@@ -268,8 +268,13 @@ def ci_core_mode() -> None:
     print("\n== Full Rust and cross-language golden tests ==")
     run(["cargo", "test", "--locked", "-p", "lattice-ontology", "--", "--include-ignored"])
 
+    print("\n== SQLite, which the release builds include ==")
+    run(["cargo", "test", "--locked", "-p", "lattice-ontology", "--features", "sqlite",
+         "--lib", "--test", "import_sqlite", "--test", "sqlite_accelerator"])
+
     print("\n== Clippy ==")
     run(["cargo", "clippy", "--locked", "-p", "lattice-ontology", "--all-targets", "--", "-D", "warnings"])
+    run(["cargo", "clippy", "--locked", "-p", "lattice-ontology", "--features", "sqlite", "--all-targets", "--", "-D", "warnings"])
 
     print("\n== Rust formatting ==")
     run(["cargo", "fmt", "-p", "lattice-ontology", "--", "--check"])

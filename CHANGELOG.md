@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Import
+
+- `lattice import shop.db --table customers` loads records straight from a table or view of a SQLite database, and `imports.json` entries can name a `table`. Release builds include it; add `--features sqlite` when you build from source. See [SQLite](docs/import.md#sqlite).
+- `--map` can point a column at a relation, as in `--map customer_id=customer`.
+
 ### Metrics
 
 - Give a total one agreed definition with `metrics` on a class, such as `revenue`: a total, the records that count, a description, and synonyms. Use the name in `lattice query --total`, saved questions, `query_records` for assistants, the libraries, and the Explorer. `lattice diff` reports a changed definition as breaking. See [metrics](docs/schema.md#metrics).

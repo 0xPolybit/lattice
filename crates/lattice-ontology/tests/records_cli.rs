@@ -872,7 +872,7 @@ fn import_rejects_mapping_collisions_and_requires_json_mapping_sources() {
         ],
     );
     assert_eq!(code, 1, "{err}");
-    assert!(err.contains("both provide attribute 'name'"), "{err}");
+    assert!(err.contains("both provide 'name'"), "{err}");
     assert!(!csv_dir.join("data/customer.jsonl").exists());
     let _ = std::fs::remove_dir_all(&csv_dir);
 
@@ -896,7 +896,7 @@ fn import_rejects_mapping_collisions_and_requires_json_mapping_sources() {
         ],
     );
     assert_eq!(code, 1, "{err}");
-    assert!(err.contains("both provide attribute 'name'"), "{err}");
+    assert!(err.contains("both provide 'name'"), "{err}");
     assert!(!json_collision_dir.join("data/customer.jsonl").exists());
     let _ = std::fs::remove_dir_all(&json_collision_dir);
 

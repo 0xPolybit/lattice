@@ -1,6 +1,6 @@
 # Import data
 
-`lattice import` loads records from a CSV file or a JSON array, and checks every row against your ontology. The examples use the shop from the [quickstart](quickstart.md).
+`lattice import` loads records from a CSV file, a JSON array, or a SQLite database, and checks every row against your ontology. The examples use the shop from the [quickstart](quickstart.md).
 
 ## CSV
 
@@ -35,13 +35,40 @@ lattice import orders.json --as Order --id-column order_no --map placed=placed_a
 
 A field named after a relation (`customer`, `items`) becomes a link.
 
+## SQLite
+
+Name the database and one of its tables. Lattice opens the file read-only and never changes it.
+
+```sh
+lattice import shop.db --table customers --as Customer --id-column id
+lattice import shop.db --table orders --as Order --id-column id --map customer_id=customer
+```
+
+`--map customer_id=customer` turns the foreign key into a link. Leave out `--table` to see the tables the database has.
+
+The file must end in `.db`, `.sqlite`, or `.sqlite3`. SQLite support is an [optional feature](install.md#optional-features) when you build from source, and it is not in the v0.3.0 download.
+
+`--table` also takes a view. Use one to pick rows, change values, or collect links from a joining table:
+
+```sql
+CREATE VIEW orders_with_items AS
+SELECT o.*, (
+  SELECT json_group_array(CAST(product_id AS TEXT))
+  FROM order_items WHERE order_id = o.id
+) AS items
+FROM orders o;
+```
+
+For another database, export each table as CSV.
+
 ## Options
 
 | Option | Meaning |
 |---|---|
+| `--table <TABLE>` | The table or view to read from a SQLite database |
 | `--as <CLASS>` | The class every row becomes |
 | `--id-column <NAME>` | The field used as the record id |
-| `--map <COLUMN>=<ATTRIBUTE>` | Read a differently named field. Repeat it as needed. |
+| `--map <COLUMN>=<NAME>` | Read a differently named field as this attribute or relation. Repeat it as needed. |
 | `--on-error fail` | The default: stop at the first bad row. Rows before it stay imported. |
 | `--on-error skip` | Report bad rows and continue |
 
@@ -64,15 +91,16 @@ Once your files are clean (fix the bad row above), save the list in `imports.jso
 lattice import --all
 ```
 
-Entries run in order, and each may set `on_error`. The list stops at the first entry that rejects a row; entries already imported stay.
+Entries run in order, and each may set `on_error`. An entry for a SQLite database also names its `table`. The list stops at the first entry that rejects a row; entries already imported stay.
 
 ## How values are read
 
 - CSV needs a header row. Cells are converted to the attribute's type. Empty cells are left out.
 - A `many` attribute or relation is a JSON array, written inside the cell for CSV: `"[""book-001"",""book-002""]"`.
 - JSON must be an array of flat objects, and ids must be non-empty strings.
+- SQLite values follow the CSV rules, and `NULL` is left out. For a `boolean`, `0` and `1` are read as false and true. A `datetime` such as `2026-12-05 09:00:00` with no time zone is read as UTC, as SQLite does. Binary columns cannot be imported.
 - Fields that match no attribute or relation are ignored with a warning.
-- Each imported record gets a `source` such as `import:customers.csv#row=1`, so you can trace it back.
+- Each imported record gets a `source` such as `import:customers.csv#row=1` or `import:shop.db#table=customers&row=1`, so you can trace it back.
 
 Importing a row for an existing id updates that record.
 

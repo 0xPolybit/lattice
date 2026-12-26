@@ -90,13 +90,20 @@ pub(super) fn check_data_command() -> Command {
 
 pub(super) fn import_command() -> Command {
     Command::new("import")
-        .about("Import rows from a CSV or JSON array file")
+        .about("Import rows from a CSV file, a JSON array, or a SQLite table")
         .arg(
             Arg::new("file")
                 .value_name("FILE")
                 .value_parser(clap::builder::NonEmptyStringValueParser::new())
                 .required_unless_present("all")
-                .help("A headered .csv file or a JSON array of objects"),
+                .help("A headered .csv file, a JSON array of objects, or a SQLite .db file"),
+        )
+        .arg(
+            Arg::new("table")
+                .long("table")
+                .value_name("TABLE")
+                .value_parser(clap::builder::NonEmptyStringValueParser::new())
+                .help("The table or view to read from a SQLite database"),
         )
         .arg(
             Arg::new("class")
@@ -117,9 +124,9 @@ pub(super) fn import_command() -> Command {
         .arg(
             Arg::new("map")
                 .long("map")
-                .value_name("COLUMN=ATTRIBUTE")
+                .value_name("COLUMN=NAME")
                 .action(ArgAction::Append)
-                .help("Rename an input column to an attribute; may be repeated"),
+                .help("Read a column as another attribute or relation; may be repeated"),
         )
         .arg(
             Arg::new("on-error")
@@ -133,7 +140,7 @@ pub(super) fn import_command() -> Command {
             Arg::new("all")
                 .long("all")
                 .action(ArgAction::SetTrue)
-                .conflicts_with_all(["file", "class", "id-column", "map", "on-error"])
+                .conflicts_with_all(["file", "table", "class", "id-column", "map", "on-error"])
                 .help("Import every entry of imports.json, in order"),
         )
 }
@@ -241,6 +248,8 @@ struct ImportList {
 #[serde(deny_unknown_fields)]
 struct ImportEntry {
     file: String,
+    #[serde(default)]
+    table: Option<String>,
     #[serde(rename = "as")]
     class: String,
     id_column: String,
@@ -259,12 +268,12 @@ pub(super) fn import_from_args(args: &ArgMatches, console: &mut Console<'_>) -> 
         for value in values {
             let Some((source, target)) = value.split_once('=') else {
                 console.warn_line(format!("lattice: invalid --map value '{value}'"));
-                console.warn_line("help: use --map COLUMN=ATTRIBUTE");
+                console.warn_line("help: use --map COLUMN=NAME");
                 return 2;
             };
             if source.is_empty() || target.is_empty() || target.contains('=') {
                 console.warn_line(format!("lattice: invalid --map value '{value}'"));
-                console.warn_line("help: use --map COLUMN=ATTRIBUTE with non-empty names");
+                console.warn_line("help: use --map COLUMN=NAME with non-empty names");
                 return 2;
             }
             if mappings
@@ -285,6 +294,7 @@ pub(super) fn import_from_args(args: &ArgMatches, console: &mut Console<'_>) -> 
     };
     import_one(
         &string_arg(args, "file"),
+        args.get_one::<String>("table").map(String::as_str),
         &string_arg(args, "class"),
         &string_arg(args, "id-column"),
         &mappings,
@@ -332,6 +342,7 @@ fn import_list(console: &mut Console<'_>) -> u8 {
         };
         let code = import_one(
             &entry.file,
+            entry.table.as_deref(),
             &entry.class,
             &entry.id_column,
             &entry.map,
@@ -352,6 +363,7 @@ fn import_list(console: &mut Console<'_>) -> u8 {
 
 fn import_one(
     file: &str,
+    table: Option<&str>,
     class: &str,
     id_column: &str,
     mappings: &BTreeMap<String, String>,
@@ -362,9 +374,14 @@ fn import_one(
         .extension()
         .and_then(|extension| extension.to_str())
         .map(str::to_ascii_lowercase);
-    if !matches!(extension.as_deref(), Some("csv" | "json")) {
-        console.warn_line("lattice: import supports .csv and .json files");
-        console.warn_line("help: choose a file with a .csv or .json extension");
+    if !matches!(
+        extension.as_deref(),
+        Some("csv" | "json" | "db" | "sqlite" | "sqlite3")
+    ) {
+        console.warn_line("lattice: import supports .csv, .json, and SQLite files");
+        console.warn_line(
+            "help: choose a file with a .csv, .json, .db, .sqlite, or .sqlite3 extension",
+        );
         return 2;
     }
 
@@ -376,12 +393,17 @@ fn import_one(
         Path::new("."),
         &schema,
         Path::new(file),
+        table,
         class,
         id_column,
         mappings,
         mode,
     ) {
         Ok(report) => {
+            let file = match table {
+                Some(table) => format!("{file}: {table}"),
+                None => file.to_string(),
+            };
             for warning in &report.warnings {
                 console.warn_line(format!("warning: {file}: {warning}"));
             }

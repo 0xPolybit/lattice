@@ -68,11 +68,11 @@ See [Python, Node, and Rust](libraries.md) for how to use them.
 
 ## Optional features
 
-Two features are off unless you build with them.
+Two features are off when you build from source, unless you ask for them. Releases after v0.3.0 include `sqlite`.
 
 | Feature | What it adds | Build |
 |---|---|---|
-| `sqlite` | A SQLite cache for repeated [queries](query.md) | `cargo install --path crates/lattice-ontology --locked --features sqlite` |
+| `sqlite` | [Importing from a SQLite database](import.md#sqlite), and a SQLite cache for repeated [queries](query.md) | `cargo install --path crates/lattice-ontology --locked --features sqlite` |
 | `sparql` | [SPARQL queries](export.md#sparql) over the ontology | `cargo install --path crates/lattice-ontology --locked --features sparql` |
 
 ## Uninstall

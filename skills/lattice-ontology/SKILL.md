@@ -101,7 +101,8 @@ lattice link Order ord-100 customer cust-001
 lattice check-data
 ```
 
-- Use `--map column=attribute` for a column with another name. A column named after a relation becomes links.
+- Use `--map column=name` for a column with another name. A column named after a relation becomes links, so map `customer_id=customer`.
+- For a SQLite database, give the `.db` file and add `--table customers`. It also takes a view.
 - `--on-error skip` drops bad rows. Report the rows it rejects.
 - Do not edit `data/*.jsonl` by hand: the files are a log, and its order matters.
 
