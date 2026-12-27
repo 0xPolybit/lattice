@@ -86,10 +86,11 @@ pub(super) fn ontology_text(candidates: &[Candidate], provider: crate::model::Pr
             text.push_str("    relations:\n");
             for relation in relations {
                 text.push_str(&format!(
-                    "      # Supported by {} document(s); see evidence.jsonl.\n      {}: {{to: {}{}}}\n",
+                    "      # Supported by {} document(s); see evidence.jsonl.\n      {}: {{to: {}{}{}}}\n",
                     relation.documents.len(),
                     relation.name,
                     relation.target.as_deref().unwrap_or_default(),
+                    if relation.many { ", many: true" } else { "" },
                     if relation.required { ", required: true" } else { "" }
                 ));
             }
@@ -152,6 +153,7 @@ pub(super) fn check_output(path: &Path) -> Result<(), DraftError> {
 pub(super) fn write_bundle(
     output_path: &Path,
     ontology: Option<&str>,
+    tables: Option<&str>,
     evidence: &[String],
     rejected: &[String],
     questions: &[String],
@@ -171,6 +173,9 @@ pub(super) fn write_bundle(
     };
     if let Some(ontology) = ontology {
         write_file(&temp.path.join("ontology.yaml"), ontology.as_bytes())?;
+    }
+    if let Some(tables) = tables {
+        write_file(&temp.path.join("tables.yaml"), tables.as_bytes())?;
     }
     write_jsonl(&temp.path.join("evidence.jsonl"), evidence)?;
     write_jsonl(&temp.path.join("rejected.jsonl"), rejected)?;

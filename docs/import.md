@@ -37,7 +37,7 @@ A field named after a relation (`customer`, `items`) becomes a link.
 
 ## SQLite
 
-To leave the rows where they are, [query the database](tables.md#query-the-database) instead.
+No ontology yet? [Draft one from the database](sources.md#sqlite). To leave the rows where they are, [query the database](tables.md#query-the-database) instead.
 
 Name the database and one of its tables. Lattice opens the file read-only and never changes it.
 

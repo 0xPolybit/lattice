@@ -72,7 +72,7 @@ Two features are off when you build from source, unless you ask for them. Releas
 
 | Feature | What it adds | Build |
 |---|---|---|
-| `sqlite` | [Importing from a SQLite database](import.md#sqlite), [querying one](tables.md#query-the-database), and a SQLite cache for repeated [queries](query.md) | `cargo install --path crates/lattice-ontology --locked --features sqlite` |
+| `sqlite` | [Importing from a SQLite database](import.md#sqlite), [querying one](tables.md#query-the-database), [drafting from one](sources.md#sqlite), and a SQLite cache for repeated [queries](query.md) | `cargo install --path crates/lattice-ontology --locked --features sqlite` |
 | `sparql` | [SPARQL queries](export.md#sparql) over the ontology | `cargo install --path crates/lattice-ontology --locked --features sparql` |
 
 ## Uninstall

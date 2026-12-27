@@ -54,6 +54,7 @@ Cards for allowed values, descriptions, and synonyms come last, for the classes 
 | File | Contents |
 |---|---|
 | `ontology.yaml` | The proposed design |
+| `tables.yaml` | The [table and columns](tables.md) of each class, when you draft from a database |
 | `evidence.jsonl` | Every quote, with file and line |
 | `rejected.jsonl` | Dropped proposals, and why |
 | `report.md` | Counts, provider, model, and time taken |
@@ -68,7 +69,7 @@ Cards for allowed values, descriptions, and synonyms come last, for the classes 
 - Capitalised phrases become class candidates.
 - Phrases such as "has" or "contains" suggest attributes.
 - Each CSV, JSON, or JSON Lines table becomes a class: `orders.csv` gives `Order`, and its columns become typed attributes.
-- A `.sql` file gives a class for each table, with the types, links, and allowed values that the database declares. See [databases](sources.md#databases).
+- A SQLite database or a `.sql` file gives a class for each table, with the types, links, and allowed values that the database declares. See [databases](sources.md#databases).
 - A column of a CSV or JSON table becomes a relation when it is named `customer_id` and there is a `customers` table, or when all its values are ids of another table. For example, `placed_by` holding `cust-001` and `cust-002` links to `Customer`. Lattice compares the values either way, and asks when only some of them match.
 - A text column that repeats a few values, such as `paid`, `pending`, and `shipped`, gets a list of allowed values. It needs at least 10 filled cells, no more than 12 different values, and lowercase values with no spaces. Check that the list is complete before you accept it: your sample may not hold every value.
 

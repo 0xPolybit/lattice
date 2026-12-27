@@ -138,6 +138,11 @@ fn feature_off_build_says_how_to_read_a_database() {
     assert_eq!(code, 1, "{out}{err}");
     assert!(err.contains("build it with --features sqlite"), "{err}");
 
+    std::fs::write(dir.join("shop.db"), "SQLite format 3").unwrap();
+    let (code, out, err) = run_in(&dir, &["ingest", "shop.db"]);
+    assert_ne!(code, 0, "{out}{err}");
+    assert!(err.contains("build it with --features sqlite"), "{err}");
+
     let (code, out, err) = run_in(&dir, &["query", "Item", "--database", "shop.db"]);
     assert_eq!(code, 1, "{out}{err}");
     assert!(err.contains("build it with --features sqlite"), "{err}");

@@ -151,6 +151,9 @@ pub(crate) fn ingest(
         read_git_documents(input, options.revision)?
     } else {
         match options.format {
+            SourceFormat::Documents if metadata.is_file() && crate::records::is_database(input) => {
+                read_database(input)?
+            }
             SourceFormat::Documents => read_local_documents(input)?,
             SourceFormat::Chatgpt => read_export_file(input, &metadata, SourceFormat::Chatgpt)?,
             SourceFormat::Slack => read_export_file(input, &metadata, SourceFormat::Slack)?,
@@ -202,6 +205,20 @@ fn publish_documents(
     Ok(IngestSummary {
         documents: documents.len(),
     })
+}
+
+/// The schema of a SQLite database, as the `.sql` file it could be saved to.
+fn read_database(input: &Path) -> Result<Vec<Document>, IngestError> {
+    #[cfg(feature = "sqlite")]
+    let text = crate::draft::schema_text(input).map_err(|source| source.to_string());
+    #[cfg(not(feature = "sqlite"))]
+    let text = Err::<String, _>(crate::records::NO_SQLITE);
+    let text = text.map_err(|message| invalid_data(input, message))?;
+    if text.is_empty() {
+        return Err(invalid_data(input, "the database has no tables"));
+    }
+    let source = file_name(input);
+    Ok(vec![Document::new(format!("doc:{source}"), source, text)])
 }
 
 fn read_local_documents(input: &Path) -> Result<Vec<Document>, IngestError> {

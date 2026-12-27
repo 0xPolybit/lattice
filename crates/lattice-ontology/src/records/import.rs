@@ -71,7 +71,7 @@ struct EventContext<'a> {
 }
 
 #[cfg(not(feature = "sqlite"))]
-pub(super) const NO_SQLITE: &str =
+pub(crate) const NO_SQLITE: &str =
     "this build of lattice cannot read SQLite databases; build it with --features sqlite";
 
 pub(super) enum Cell {
@@ -101,6 +101,15 @@ enum CsvQuoteIssueKind {
 /// The extensions of a SQLite database file.
 const SQLITE_EXTENSIONS: [&str; 3] = ["db", "sqlite", "sqlite3"];
 
+/// Whether a file name is that of a SQLite database.
+pub(crate) fn is_database(path: &Path) -> bool {
+    path.extension()
+        .and_then(|extension| extension.to_str())
+        .is_some_and(|extension| {
+            SQLITE_EXTENSIONS.contains(&extension.to_ascii_lowercase().as_str())
+        })
+}
+
 /// Import one CSV, JSON array, or `table` of a SQLite database. Valid rows are appended as one batch while holding the same
 /// project lock as ordinary writes. A parse error after valid input preserves its valid prefix.
 #[allow(clippy::too_many_arguments)]
@@ -122,9 +131,7 @@ pub(crate) fn import_file(
         .extension()
         .and_then(|extension| extension.to_str())
         .map(str::to_ascii_lowercase);
-    let is_database = format
-        .as_deref()
-        .is_some_and(|format| SQLITE_EXTENSIONS.contains(&format));
+    let is_database = is_database(file_path);
     if table.is_some() && !is_database {
         return Err(StoreError::Invalid(RecordError::at(
             0,
@@ -450,7 +457,7 @@ fn validate_columns(
 
 /// Opens a SQLite database read-only, with the names of its tables and views.
 #[cfg(feature = "sqlite")]
-pub(super) fn open_sqlite(path: &Path) -> rusqlite::Result<(rusqlite::Connection, Vec<String>)> {
+pub(crate) fn open_sqlite(path: &Path) -> rusqlite::Result<(rusqlite::Connection, Vec<String>)> {
     use rusqlite::{Connection, OpenFlags};
 
     let database = Connection::open_with_flags(

@@ -4,6 +4,8 @@ If your data is already in a database, `tables.yaml` says which table and column
 
 Lattice can then [query a SQLite database](#query-the-database) directly. For any database, the names appear in `lattice show`, for people and assistants who write SQL, and in the [Apache Ossie export](export.md#apache-ossie).
 
+You do not have to write it by hand: [`lattice draft`](sources.md#databases) writes it from a SQLite database or a `.sql` file, and `lattice review` adds the tables of the classes you accept. If your ontology already exists, draft anyway: a class with the same name gets its table.
+
 ## An example
 
 ```yaml

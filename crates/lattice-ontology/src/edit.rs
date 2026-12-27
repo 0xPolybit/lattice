@@ -131,6 +131,19 @@ pub fn apply(text: &str, edit: &Edit) -> Result<String, EditError> {
     }
 }
 
+/// `tables.yaml` with the entries of these classes set.
+pub(crate) fn set_tables(
+    text: &str,
+    entries: impl IntoIterator<Item = (String, serde_json::Value)>,
+) -> Result<String, EditError> {
+    entries
+        .into_iter()
+        .try_fold(text.to_string(), |text, (class, value)| {
+            let path = vec!["tables".to_string(), class];
+            apply(&text, &Edit::Set { path, value })
+        })
+}
+
 /// Whether the value at `path` is a mapping.
 pub(crate) fn find_mapping(tree: &Node, path: &[String]) -> bool {
     matches!(

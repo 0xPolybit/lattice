@@ -321,18 +321,30 @@ where
         }
     }
 
-    if accepted.is_empty() {
+    let tables = accepted_tables(&draft_schema, &existing_schema, &accepted_ids);
+    if accepted.is_empty() && tables.is_empty() {
         say("No proposals were selected. ontology.yaml was left unchanged.\n");
         return Ok(ReviewSummary { applied: 0 });
     }
 
-    say(&format!(
-        "Ready to add {} proposal(s) to {}:\n",
-        accepted.len(),
-        ontology_path.display()
-    ));
-    for change in &accepted {
-        say(&format!("  {change}\n"));
+    if !accepted.is_empty() {
+        say(&format!(
+            "Ready to add {} proposal(s) to {}:\n",
+            accepted.len(),
+            ontology_path.display()
+        ));
+        for change in &accepted {
+            say(&format!("  {change}\n"));
+        }
+    }
+    if !tables.is_empty() {
+        say("Ready to name the database tables in tables.yaml:\n");
+        for (class, table) in &tables {
+            say(&format!(
+                "  {class}: {}\n",
+                table["table"].as_str().unwrap_or_default()
+            ));
+        }
     }
     say("Apply these changes? [y/N]: ");
     if !confirm(input)? {
@@ -361,15 +373,119 @@ where
             ontology_path.display()
         )));
     }
-    crate::files::write_file_atomic(&ontology_path, &updated).map_err(|error| {
-        ReviewError(format!(
-            "cannot write '{}': {error}",
-            ontology_path.display()
-        ))
+    let tables_path = project_dir.join("tables.yaml");
+    let tables_text = if tables.is_empty() {
+        None
+    } else {
+        if let Some(problem) = crate::files::link_problem(&tables_path) {
+            return Err(ReviewError(problem));
+        }
+        let text = match std::fs::read_to_string(&tables_path) {
+            Ok(text) => text,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => "tables: {}\n".to_string(),
+            Err(error) => return Err(io_review_error(error)),
+        };
+        let text = crate::edit::set_tables(&text, tables)
+            .map_err(|error| ReviewError(format!("tables.yaml: {error}")))?;
+        Some(text)
+    };
+    let mut files: Vec<(&Path, &[u8])> = Vec::new();
+    if !accepted.is_empty() {
+        files.push((&ontology_path, updated.as_bytes()));
+    }
+    if let Some(text) = &tables_text {
+        files.push((&tables_path, text.as_bytes()));
+    }
+    crate::files::write_files_atomic(&files).map_err(|error| {
+        let names: Vec<_> = files
+            .iter()
+            .map(|(path, _)| format!("'{}'", path.display()))
+            .collect();
+        ReviewError(format!("cannot write {}: {error}", names.join(" and ")))
     })?;
+    if tables_text.is_some() {
+        say("Named the database tables in tables.yaml.\n");
+    }
     Ok(ReviewSummary {
         applied: accepted.len(),
     })
+}
+
+/// The tables of the draft for classes that have none yet, with the columns and links of the members
+/// that were accepted or were there before.
+fn accepted_tables(
+    draft: &Schema,
+    existing: &Schema,
+    accepted: &BTreeSet<String>,
+) -> BTreeMap<String, serde_json::Value> {
+    let mut tables = BTreeMap::new();
+    for class in &draft.classes {
+        let name = class.name.value.as_str();
+        let known = existing.classes.iter().find(|item| item.name.value == name);
+        let Some(table) = &class.table else {
+            continue;
+        };
+        if known.map_or(!accepted.contains(&format!("class:{name}")), |known| {
+            known.table.is_some()
+        }) {
+            continue;
+        }
+        let was_accepted = |member: &str| {
+            let relation = class
+                .relations
+                .iter()
+                .find(|item| item.name.value == member);
+            let id = match relation.and_then(|relation| relation.to.as_ref()) {
+                Some(target) => format!("relation:{name}:{member}:{}", target.value),
+                None => format!("attribute:{name}:{member}"),
+            };
+            accepted.contains(&id)
+        };
+        let had = |member: &str, many: bool| {
+            let mut relations = known.iter().flat_map(|known| &known.relations);
+            relations.any(|item| {
+                item.name.value == member
+                    && item.many.as_ref().is_some_and(|flag| flag.value) == many
+            })
+        };
+        let had_attribute = |member: &str| {
+            let mut attributes = known.iter().flat_map(|known| &known.attributes);
+            attributes.any(|item| item.name.value == member)
+        };
+        let columns: serde_json::Map<_, _> = table
+            .columns
+            .iter()
+            .filter(|(member, _)| {
+                was_accepted(&member.value)
+                    || had_attribute(&member.value)
+                    || had(&member.value, false)
+            })
+            .map(|(member, column)| (member.value.clone(), column.value.as_str().into()))
+            .collect();
+        let links: serde_json::Map<_, _> = table
+            .links
+            .iter()
+            .filter(|(member, _)| was_accepted(&member.value) || had(&member.value, true))
+            .map(|(member, links)| {
+                let links = serde_json::json!({
+                    "table": links.name.value, "from": links.from.value, "to": links.to.value
+                });
+                (member.value.clone(), links)
+            })
+            .collect();
+        let mut entry = serde_json::json!({"table": table.name.value});
+        if let Some(id) = &table.id {
+            entry["id"] = id.value.as_str().into();
+        }
+        if !columns.is_empty() {
+            entry["columns"] = columns.into();
+        }
+        if !links.is_empty() {
+            entry["links"] = links.into();
+        }
+        tables.insert(name.to_string(), entry);
+    }
+    tables
 }
 
 #[derive(Clone, Copy)]
