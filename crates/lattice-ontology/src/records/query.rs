@@ -55,6 +55,8 @@ pub struct QueryRecord {
     pub source: Option<String>,
     pub valid_from: Option<String>,
     pub valid_to: Option<String>,
+    /// Empty for a row of a database, which does not say when it changed.
+    #[serde(skip_serializing_if = "String::is_empty")]
     pub updated_at: String,
     /// Related records keyed by relation name. Related records are not followed again.
     pub followed: BTreeMap<String, Vec<FollowedRecord>>,
@@ -70,6 +72,8 @@ pub struct FollowedRecord {
     pub source: Option<String>,
     pub valid_from: Option<String>,
     pub valid_to: Option<String>,
+    /// Empty for a row of a database, which does not say when it changed.
+    #[serde(skip_serializing_if = "String::is_empty")]
     pub updated_at: String,
 }
 
@@ -92,10 +96,10 @@ pub(crate) struct Filter {
 
 pub(super) struct PreparedQuery {
     pub(super) candidate_classes: Vec<(String, crate::query::ClassInfo)>,
-    filters: Vec<Filter>,
+    pub(super) filters: Vec<Filter>,
     /// Filters on linked records, such as `customer.name=Ada`, with how to get there.
-    path_filters: Vec<(Filter, Reach)>,
-    follow: Vec<String>,
+    pub(super) path_filters: Vec<(Filter, Reach)>,
+    pub(super) follow: Vec<String>,
     pub(super) as_of: Option<OffsetDateTime>,
 }
 
@@ -118,7 +122,10 @@ static ID: LazyLock<AttributeInfo> = LazyLock::new(|| AttributeInfo {
     examples: Vec::new(),
 });
 
-fn attribute_named<'a>(attributes: &'a [AttributeInfo], name: &str) -> Option<&'a AttributeInfo> {
+pub(super) fn attribute_named<'a>(
+    attributes: &'a [AttributeInfo],
+    name: &str,
+) -> Option<&'a AttributeInfo> {
     if name == ID.name {
         return Some(&ID);
     }
@@ -128,9 +135,9 @@ fn attribute_named<'a>(attributes: &'a [AttributeInfo], name: &str) -> Option<&'
 /// An attribute, reached from a record through zero or more relations, such as `customer.name`.
 pub(super) struct Reach {
     /// For each relation on the way: its name, and its target for each class that has it.
-    steps: Vec<(String, BTreeMap<String, String>)>,
+    pub(super) steps: Vec<(String, BTreeMap<String, String>)>,
     /// The attribute, for each class that can be at the end of the way.
-    ends: BTreeMap<String, AttributeInfo>,
+    pub(super) ends: BTreeMap<String, AttributeInfo>,
     /// Whether one record can reach several values.
     pub(super) many: bool,
 }
@@ -1012,7 +1019,7 @@ pub(super) fn values(value: &Value, many: bool) -> Box<dyn Iterator<Item = &Valu
     }
 }
 
-fn parse_filter_value(
+pub(super) fn parse_filter_value(
     schema: &Schema,
     attribute: &AttributeInfo,
     raw: &str,
@@ -1065,7 +1072,7 @@ fn parse_filter_value(
     }
 }
 
-fn is_same_or_subclass(schema: &Schema, candidate: &str, target: &str) -> bool {
+pub(super) fn is_same_or_subclass(schema: &Schema, candidate: &str, target: &str) -> bool {
     let mut current = Some(candidate);
     while let Some(name) = current {
         if name == target {

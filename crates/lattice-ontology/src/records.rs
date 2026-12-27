@@ -5,6 +5,11 @@
 //! timestamp on each event and compares parsed instants for historical reads.
 
 mod check;
+#[cfg(feature = "sqlite")]
+mod database;
+#[cfg(not(feature = "sqlite"))]
+#[path = "records/no_database.rs"]
+mod database;
 mod duplicates;
 mod import;
 mod index;
@@ -22,6 +27,7 @@ mod view;
 pub(super) const SQLITE_INDEX_FILE: &str = "records-index.sqlite3";
 
 pub(crate) use check::check_data;
+pub(crate) use database::Database;
 pub(crate) use duplicates::find_duplicates;
 pub(crate) use import::{import_file, ImportMode};
 pub(crate) use index::RecordIndex;
@@ -34,8 +40,8 @@ pub(crate) use query::{
 };
 pub use query::{FollowedRecord, QueryOptions, QueryRecord};
 pub(crate) use questions::{
-    read_suite, run_question, run_question_in_snapshot, run_suite, Question, QuestionSuite,
-    QUESTION_FILE,
+    read_suite, run_question, run_question_in_snapshot, run_question_on_database, run_suite,
+    run_suite_on_database, Question, QuestionSuite, QUESTION_FILE,
 };
 pub use questions::{QuestionReport, QuestionResult};
 pub(crate) use store::{

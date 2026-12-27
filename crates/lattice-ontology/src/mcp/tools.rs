@@ -74,7 +74,7 @@ impl Tool {
                 "Check ontology.yaml and return validity, counts, a summary, and rendered findings."
             }
             Tool::QueryRecords => {
-                "Query records from the project data logs as JSON rows. Read-only; changes nothing."
+                "Query the project's records as JSON rows. When the server reads a database, the answer has `rows` and the `sql` that gave them, so show that SQL when a person wants to check the answer, and tell them what `notes` says is left out. Read-only; changes nothing."
             }
             Tool::FindDuplicates => {
                 "Find records of a class that are probably the same thing: their text matches once case, spacing, and punctuation are ignored. A match is only a candidate. To suggest joining two, use a merge change in propose_changes. Read-only; changes nothing."

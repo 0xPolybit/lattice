@@ -2,7 +2,7 @@
 
 If your data is already in a database, `tables.yaml` says which table and columns hold each class. It sits beside `ontology.yaml`, so an ontology that you share stays free of your table names.
 
-> Lattice does not run queries on your database yet. For now the names appear in `lattice show`, for people and assistants who write SQL, and in the [Apache Ossie export](export.md#apache-ossie). To query records with Lattice, [import them](import.md#sqlite).
+Lattice can then [query a SQLite database](#query-the-database) directly. For any database, the names appear in `lattice show`, for people and assistants who write SQL, and in the [Apache Ossie export](export.md#apache-ossie).
 
 ## An example
 
@@ -50,9 +50,53 @@ Order
 - When a relation has an `inverse`, describe its links on one side only. If `Customer.orders` is the inverse of `Order.customer`, the column of `Order.customer` is enough.
 - You can leave out classes that are not in a database.
 
-`lattice check` reports a class, attribute, or relation that is not in your ontology. It does not open the database, so it cannot tell whether a table or column exists.
+`lattice check` reports a class, attribute, or relation that is not in your ontology. It does not open the database, so a table or column that does not exist is reported by the first query that needs it.
 
 Renaming a class or attribute in the [Explorer](explorer.md) updates this file and keeps the same tables and columns. An [assistant](mcp.md#suggested-changes) can suggest changes to it.
+
+## Query the database
+
+Add `--database` to `lattice query`. The filters, relations, totals, groups, and metrics are the [same as for records](query.md), and nothing is imported.
+
+```sh
+lattice query Order --where status=shipped --database shop.db
+lattice query Order --where 'customer.name=Ada' --total count --database shop.db
+```
+
+For a `shop.db` with the tables `customers` and `orders`, the second prints its answer, and before it the SQL that was run:
+
+```text
+SELECT COUNT(*) AS "count"
+FROM "orders" AS t0
+WHERE t0."customer_id" IN (SELECT t1."customer_id" FROM "customers" AS t1 WHERE t1."full_name" = 'Ada');
+
+count
+2
+```
+
+The SQL goes to standard error, so a file or a program that takes the output gets only the answer. You can run the SQL yourself to check it. For an average or a ratio, it gives the parts, and Lattice divides them.
+
+The same option works in two more places:
+
+```sh
+lattice test --database shop.db
+lattice mcp /absolute/path/to/your/project --database shop.db
+```
+
+`test` runs your [saved questions](testing.md) on the database. `mcp` makes an [assistant](mcp.md#read-a-database) query it, and gives it the SQL with each answer.
+
+### What to know
+
+- Only SQLite works for now. It is an [optional feature](install.md#optional-features) when you build from source, and it is not in the v0.3.0 download.
+- The database is opened read-only. Lattice never changes it.
+- A table name in SQLite has no schema: write `orders`, not `sales.orders`.
+- Values are read as [an import](import.md#sqlite) reads them: empty text is no value, `0` and `1` are booleans, and a time with no time zone is in UTC. Times in totals and groups are shown in UTC.
+- A query stops when a column it filters, totals, or groups by holds something that SQL would misread, such as `1,200.00` in a number or `12/05/2026` in a date.
+- SQLite adds whole numbers exactly. It adds decimals as floating point, so Lattice rounds the result to 15 digits.
+- Attributes with `many` values can be listed, but not filtered or totalled.
+- A record in a list has no `source` or `updated_at`, and `--as-of` does not work, because a database does not keep its history. [Import the rows](import.md#sqlite) when you need that.
+- A `note:` says what is missing from an answer, such as an attribute that has no column.
+- Every other command, and the Explorer, still reads the records in `data/`.
 
 ## Next
 

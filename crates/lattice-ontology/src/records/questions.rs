@@ -9,8 +9,8 @@ use serde_json::Value;
 
 use super::{
     load_project_records, load_snapshot, query_records_from_snapshot,
-    query_records_with_cached_snapshot, query_totals_from_snapshot, Accelerator, QueryOptions,
-    RecordError, Replay, TotalsOptions,
+    query_records_with_cached_snapshot, query_totals_from_snapshot, Accelerator, Database,
+    QueryOptions, RecordError, Replay, TotalsOptions,
 };
 use crate::schema::{parse_number, Schema};
 
@@ -146,6 +146,41 @@ pub(crate) fn run_question_in_snapshot(
         return Ok(question_outcome(number, item, &rows));
     }
     let rows = query_records_from_snapshot(snapshot, schema, &item.query.class, &options)?;
+    Ok(question_outcome(number, item, &rows))
+}
+
+/// Runs the suite in `file` on a database instead of the project's records.
+pub(crate) fn run_suite_on_database(
+    schema: &Schema,
+    file: &Path,
+    database: &Database,
+) -> Result<QuestionReport, String> {
+    let questions = (1..)
+        .zip(read_suite(file)?.questions)
+        .map(|(number, item)| {
+            run_question_on_database(schema, database, number, item)
+                .map_err(|error| format!("question {number} could not run: {error}"))
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(QuestionReport {
+        passed: questions.iter().all(|question| question.passed),
+        questions,
+    })
+}
+
+/// Runs one question on a database instead of the project's records.
+pub(crate) fn run_question_on_database(
+    schema: &Schema,
+    database: &Database,
+    number: usize,
+    item: Question,
+) -> Result<QuestionResult, RecordError> {
+    let (class, options) = (&item.query.class, item.query.options());
+    if let Some(wanted) = item.query.wanted_totals() {
+        let rows = database.query_totals(schema, class, &options, &wanted)?;
+        return Ok(question_outcome(number, item, &rows));
+    }
+    let rows = database.query_records(schema, class, &options)?;
     Ok(question_outcome(number, item, &rows))
 }
 

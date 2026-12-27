@@ -78,9 +78,10 @@ Other forms:
 ```sh
 lattice test path/to/questions.json
 lattice test --question-numbers
+lattice test --database shop.db
 ```
 
-`--question-numbers` prints `FAIL question 2` with no question text or record values, which is safer in shared logs.
+`--question-numbers` prints `FAIL question 2` with no question text or record values, which is safer in shared logs. `--database` asks a [SQLite database](tables.md#query-the-database) instead of your records.
 
 ## What makes a good question
 

@@ -2,13 +2,16 @@
 //! process working directory, reads only the logged data it needs, and returns text for the
 //! protocol layer.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 
 use crate::export::Format;
 use crate::project::{Project, ProjectError};
-use crate::records::{run_suite, QueryOptions, TotalsOptions, QUESTION_FILE};
+use crate::records::{
+    run_suite, run_suite_on_database, Database, QueryOptions, RecordError, TotalsOptions,
+    QUESTION_FILE,
+};
 use crate::report::{render, summary};
 use crate::Severity;
 
@@ -31,7 +34,18 @@ struct CheckSchema {
     findings: String,
 }
 
-pub(crate) struct ProjectView;
+pub(crate) struct ProjectView {
+    /// A SQLite database that queries and questions read instead of the records.
+    pub(crate) database: Option<PathBuf>,
+}
+
+/// An answer from a database, with the SQL that gave it.
+#[derive(Serialize)]
+struct DatabaseAnswer<T> {
+    rows: Vec<T>,
+    sql: Vec<String>,
+    notes: Vec<String>,
+}
 
 impl ProjectView {
     pub(crate) fn list_schema(&self) -> Result<String, String> {
@@ -93,6 +107,11 @@ impl ProjectView {
             follow: follow.to_vec(),
             as_of: as_of.map(str::to_string),
         };
+        if let Some(path) = &self.database {
+            return on_database(path, |database| {
+                database.query_records(schema, class, &options)
+            });
+        }
         let records = crate::records::query_records_read_only(
             Path::new(PROJECT_DIR),
             schema,
@@ -121,12 +140,18 @@ impl ProjectView {
             follow: follow.to_vec(),
             as_of: as_of.map(str::to_string),
         };
+        let wanted = TotalsOptions { totals, group_by };
+        if let Some(path) = &self.database {
+            return on_database(path, |database| {
+                database.query_totals(schema, class, &options, &wanted)
+            });
+        }
         let rows = crate::records::query_totals(
             Path::new(PROJECT_DIR),
             schema,
             class,
             &options,
-            &TotalsOptions { totals, group_by },
+            &wanted,
             crate::records::load_project_records,
         )
         .map_err(|error| error.to_string())?;
@@ -160,6 +185,14 @@ impl ProjectView {
         let Some(schema) = project.schema() else {
             return Err(ProjectError::Invalid(project.report().clone()).to_string());
         };
+        if let Some(path) = &self.database {
+            let database = Database::open(path).map_err(|error| error.to_string())?;
+            return encode(&run_suite_on_database(
+                schema,
+                Path::new(QUESTION_FILE),
+                &database,
+            )?);
+        }
         encode(&run_suite(
             Path::new(PROJECT_DIR),
             schema,
@@ -184,6 +217,19 @@ impl ProjectView {
             "preview": preview
         }))
     }
+}
+
+fn on_database<T: Serialize>(
+    path: &Path,
+    answer: impl FnOnce(&Database) -> Result<Vec<T>, RecordError>,
+) -> Result<String, String> {
+    let database = Database::open(path).map_err(|error| error.to_string())?;
+    let rows = answer(&database).map_err(|error| error.to_string())?;
+    encode(&DatabaseAnswer {
+        rows,
+        sql: database.take_sql(),
+        notes: database.take_notes(),
+    })
 }
 
 fn open() -> Result<Project, String> {

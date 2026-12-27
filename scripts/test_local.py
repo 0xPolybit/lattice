@@ -270,7 +270,7 @@ def ci_core_mode() -> None:
 
     print("\n== SQLite, which the release builds include ==")
     run(["cargo", "test", "--locked", "-p", "lattice-ontology", "--features", "sqlite",
-         "--lib", "--test", "import_sqlite", "--test", "sqlite_accelerator"])
+         "--lib", "--test", "import_sqlite", "--test", "query_database", "--test", "sqlite_accelerator"])
 
     print("\n== Clippy ==")
     run(["cargo", "clippy", "--locked", "-p", "lattice-ontology", "--all-targets", "--", "-D", "warnings"])

@@ -388,7 +388,8 @@ fn command() -> Command {
                         .long("question-numbers")
                         .help("Print question numbers and outcomes without result values")
                         .action(ArgAction::SetTrue),
-                ),
+                )
+                .arg(records::database_arg()),
         )
         .subcommand(records::forget_command())
         .subcommand(records::duplicates_command())
@@ -496,6 +497,7 @@ fn command() -> Command {
             Command::new("mcp")
                 .about("Run an MCP server over standard input and output; it changes no project file")
                 .arg(Arg::new("read-only").long("read-only").action(ArgAction::SetTrue).help("Disable saving suggestions"))
+                .arg(records::database_arg())
                 .arg(
                     Arg::new("dir")
                         .value_name("DIR")
@@ -842,8 +844,12 @@ fn mcp_server(args: &ArgMatches, console: &mut Console<'_>) -> u8 {
     }
     let stdin = io::stdin();
     let mut input = stdin.lock();
-    let result =
-        crate::mcp::serve_with_mode(&mut input, &mut *console.stdout, args.get_flag("read-only"));
+    let result = crate::mcp::serve_with_mode(
+        &mut input,
+        &mut *console.stdout,
+        args.get_flag("read-only"),
+        args.get_one::<PathBuf>("database").cloned(),
+    );
     match result {
         Ok(()) => 0,
         Err(error) => {

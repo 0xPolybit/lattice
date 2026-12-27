@@ -1,0 +1,538 @@
+//! `lattice query --database`: the answers from a SQLite database are those of the same rows imported
+//! as records.
+#![cfg(feature = "sqlite")]
+
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+
+use rusqlite::Connection;
+use serde_json::Value;
+
+const SCHEMA: &str = "name: shop
+version: 0.1.0
+enums:
+  Status:
+    values: [paid, open]
+classes:
+  Party:
+    description: Someone the shop deals with.
+    attributes:
+      name: {type: string}
+      active: {type: boolean}
+    relations:
+      orders: {to: Order, many: true, inverse: customer}
+  Person:
+    is_a: Party
+    description: A human party.
+    attributes:
+      born: {type: date}
+  Company:
+    is_a: Party
+    description: A business.
+    attributes:
+      staff: {type: integer}
+  Product:
+    description: Something sold.
+    attributes:
+      label: {type: string}
+      price: {type: decimal}
+    relations:
+      sold_in: {to: Order, many: true, inverse: products}
+  Order:
+    description: A purchase.
+    attributes:
+      placed_at: {type: datetime}
+      status: {type: Status}
+      code: {type: string}
+      total: {type: decimal}
+      fee: {type: decimal}
+    relations:
+      customer: {to: Party}
+      products: {to: Product, many: true}
+      lines: {to: Line, many: true, inverse: order}
+    metrics:
+      revenue:
+        description: What paid orders brought in.
+        total: sum:lines.quantity * lines.price
+        where: [status=paid]
+      average_revenue:
+        description: Revenue for each order.
+        total: revenue / count
+  Line:
+    description: One line of an order.
+    attributes:
+      quantity: {type: integer}
+      price: {type: decimal}
+    relations:
+      order: {to: Order}
+      product: {to: Product}
+";
+
+const TABLES: &str = "tables:
+  Person:
+    table: people
+    id: person_id
+    columns: {name: full_name}
+  Company:
+    table: main.companies
+  Product:
+    table: products
+  Order:
+    table: Order list
+    columns: {customer: customer_id, total: Total}
+    links:
+      products: {table: order_products, from: order_id, to: product_id}
+  Line:
+    table: lines
+    columns: {order: order_id, product: product_id}
+";
+
+const DATABASE: &str = r#"
+CREATE TABLE people (person_id TEXT PRIMARY KEY, full_name TEXT, active INTEGER, born TEXT);
+INSERT INTO people VALUES ('p1', 'Ada O''Hara', 1, '1990-02-03'), ('p2', 'ada', 0, NULL), ('p3', '', NULL, '1985-12-31');
+CREATE TABLE companies (id TEXT, name TEXT, active TEXT, staff);
+INSERT INTO companies VALUES ('c1', 'Acme', 'true', 12), ('c2', 'Bolt', 'false', '7');
+CREATE TABLE products (id INTEGER PRIMARY KEY, label TEXT, price REAL);
+INSERT INTO products VALUES (7, 'Pen', 1.1), (8, 'Ink', 20), (10, 'Pad', NULL);
+CREATE TABLE "Order list" (id INTEGER PRIMARY KEY, customer_id TEXT, placed_at TEXT, status TEXT, code INTEGER, total REAL, fee TEXT);
+INSERT INTO "Order list" VALUES
+  (1, 'p1', '2026-11-30 23:59:59', 'paid', 5, 19.99, '0.1'),
+  (2, 'c1', '2026-12-05T09:00:00.5Z', 'paid', 12, 29.99, '0.2'),
+  (3, 'p1', '2026-12-01T01:00:00+05:30', 'open', NULL, 10.01, ''),
+  (4, 'gone', '2026-12-31 10:00:00', 'paid', 5, 20, '10'),
+  (10, NULL, NULL, '', 120, NULL, NULL),
+  (11, 'c2', '2027-01-01T00:00:00Z', 'open', 7, 0.1, '9');
+CREATE TABLE order_products (order_id INTEGER, product_id INTEGER);
+INSERT INTO order_products VALUES (1, 7), (1, 8), (1, 7), (2, 8), (3, 10), (4, 99);
+CREATE TABLE lines (id INTEGER PRIMARY KEY, order_id INTEGER, product_id INTEGER, quantity INTEGER, price TEXT);
+INSERT INTO lines VALUES (101, 1, 7, 3, '19.99'), (102, 1, 8, 2, '0.1'), (103, 2, 8, 1, '0.2'), (104, 3, 10, 4, NULL), (105, 11, 7, 7, '1.15');
+
+CREATE VIEW import_people AS SELECT p.*, (SELECT json_group_array(CAST(id AS TEXT)) FROM "Order list" WHERE customer_id = person_id) AS orders FROM people p;
+CREATE VIEW import_companies AS SELECT c.*, (SELECT json_group_array(CAST(id AS TEXT)) FROM "Order list" WHERE customer_id = c.id) AS orders FROM companies c;
+CREATE VIEW import_products AS SELECT p.*, (SELECT json_group_array(CAST(order_id AS TEXT)) FROM (SELECT DISTINCT * FROM order_products) WHERE product_id = p.id) AS sold_in FROM products p;
+CREATE VIEW import_orders AS SELECT o.*,
+  (SELECT json_group_array(CAST(product_id AS TEXT)) FROM (SELECT DISTINCT * FROM order_products) WHERE order_id = o.id) AS products,
+  (SELECT json_group_array(CAST(id AS TEXT)) FROM lines WHERE order_id = o.id) AS lines
+  FROM "Order list" o;
+"#;
+
+const IMPORTS: &str = r#"{"imports": [
+  {"file": "shop.db", "table": "import_people", "as": "Person", "id_column": "person_id", "map": {"full_name": "name"}},
+  {"file": "shop.db", "table": "import_companies", "as": "Company", "id_column": "id"},
+  {"file": "shop.db", "table": "import_products", "as": "Product", "id_column": "id"},
+  {"file": "shop.db", "table": "import_orders", "as": "Order", "id_column": "id", "map": {"customer_id": "customer"}},
+  {"file": "shop.db", "table": "lines", "as": "Line", "id_column": "id", "map": {"order_id": "order", "product_id": "product"}}
+]}"#;
+
+struct Project(PathBuf);
+
+impl Project {
+    fn new(label: &str) -> Self {
+        let name = format!("lattice-query-database-{}-{label}", std::process::id());
+        let dir = std::env::temp_dir().join(name);
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("ontology.yaml"), SCHEMA).unwrap();
+        std::fs::write(dir.join("tables.yaml"), TABLES).unwrap();
+        let project = Self(dir);
+        project.sql(DATABASE);
+        project
+    }
+
+    fn sql(&self, sql: &str) {
+        let database = Connection::open(self.0.join("shop.db")).unwrap();
+        database.execute_batch(sql).unwrap();
+    }
+
+    fn run(&self, args: &[&str]) -> (i32, String, String) {
+        run_in(&self.0, args)
+    }
+
+    /// The answer from the database, and the SQL and notes that came with it.
+    fn ask(&self, args: &str) -> (Value, String) {
+        let args = [
+            &words(args)[..],
+            &["--database", "shop.db", "--format", "json"],
+        ]
+        .concat();
+        let (code, out, err) = self.run(&args);
+        assert_eq!(code, 0, "{args:?}: {out}{err}");
+        (serde_json::from_str(&out).unwrap(), err)
+    }
+
+    fn refuse(&self, args: &str) -> String {
+        let args = [&words(args)[..], &["--database", "shop.db"]].concat();
+        let (code, out, err) = self.run(&args);
+        assert_eq!(code, 1, "{args:?}: {out}{err}");
+        assert_eq!(out, "", "{args:?}");
+        err
+    }
+}
+
+impl Drop for Project {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+fn run_in(dir: &Path, args: &[&str]) -> (i32, String, String) {
+    let output = Command::new(env!("CARGO_BIN_EXE_lattice"))
+        .args(args)
+        .current_dir(dir)
+        .output()
+        .expect("the lattice binary runs");
+    (
+        output.status.code().unwrap_or(-1),
+        String::from_utf8_lossy(&output.stdout).into_owned(),
+        String::from_utf8_lossy(&output.stderr).into_owned(),
+    )
+}
+
+/// Arguments split at `|`, as filters and totals have spaces.
+fn words(args: &str) -> Vec<&str> {
+    ["query"].into_iter().chain(args.split('|')).collect()
+}
+
+/// Leaves out where a record came from, which a database row does not have.
+fn plain(mut answer: Value) -> Value {
+    let strip = |record: &mut Value| {
+        for key in ["source", "updated_at", "valid_from", "valid_to"] {
+            record.as_object_mut().unwrap().remove(key);
+        }
+        // An import keeps an empty list of links.
+        if let Some(relations) = record.get_mut("relations").and_then(Value::as_object_mut) {
+            relations.retain(|_, ids| !ids.as_array().unwrap().is_empty());
+        }
+    };
+    for record in answer.as_array_mut().unwrap() {
+        strip(record);
+        if let Some(followed) = record.get_mut("followed").and_then(Value::as_object_mut) {
+            for target in followed
+                .values_mut()
+                .flat_map(|all| all.as_array_mut().unwrap())
+            {
+                strip(target);
+            }
+        }
+    }
+    answer
+}
+
+#[test]
+fn a_database_gives_the_answers_that_its_records_give() {
+    let project = Project::new("same");
+    std::fs::write(project.0.join("imports.json"), IMPORTS).unwrap();
+    let (code, out, err) = project.run(&["import", "--all"]);
+    assert_eq!(code, 0, "{out}{err}");
+
+    let questions = [
+        // Records, in the same order, with what they hold and link to.
+        "Order",
+        "Party",
+        "Product",
+        "Line",
+        "Order|--follow|customer|--follow|products|--follow|lines",
+        "Party|--where|name~d|--follow|orders",
+        "Order|--where|lines.quantity>=3|--follow|products",
+        // Filters on each type.
+        "Party|--where|name=Ada O'Hara",
+        "Party|--where|name~da",
+        "Party|--where|name<B",
+        "Party|--where|active=true",
+        "Party|--where|active=false",
+        "Party|--where|id=c1",
+        "Party|--where|staff>7",
+        "Party|--where|born<1990-01-01",
+        "Order|--where|id=1",
+        "Order|--where|id=01",
+        "Order|--where|id>1",
+        "Order|--where|id~1",
+        "Order|--where|code=5",
+        "Order|--where|code=5.0",
+        "Order|--where|code<2",
+        "Order|--where|total=19.99",
+        "Order|--where|total>1e1",
+        "Order|--where|total<=20",
+        "Order|--where|fee=10",
+        "Order|--where|fee<1",
+        "Order|--where|status=open",
+        "Order|--where|placed_at>=2026-12-01T00:00:00Z",
+        "Order|--where|placed_at<2026-12-01T00:00:00+00:00",
+        "Order|--where|placed_at=2026-12-05T14:30:00.5+05:30",
+        "Order|--where|status=paid|--where|total>19.99",
+        // Filters on linked records.
+        "Order|--where|customer.name=Acme",
+        "Order|--where|customer.active=true",
+        "Order|--where|customer.staff=7",
+        "Order|--where|customer.id=gone",
+        "Order|--where|products.label=Ink",
+        "Order|--where|lines.product.price>2",
+        "Party|--where|orders.products.label=Pen",
+        "Party|--where|orders.status=open|--where|active=false",
+        "Product|--where|sold_in.customer.name~da",
+        // Totals.
+        "Order|--total|count|--total|sum:total|--total|average:total|--total|min:total|--total|max:total",
+        "Order|--total|sum:fee|--total|min:fee|--total|max:placed_at",
+        "Order|--where|status=paid|--where|id=3|--total|count|--total|sum:total|--total|min:total|--total|average:total",
+        "Order|--total|sum:lines.quantity|--total|average:lines.price|--total|min:lines.price|--total|count",
+        "Order|--total|sum:lines.quantity * lines.price|--total|max:lines.quantity * lines.price",
+        "Order|--total|sum:lines.quantity * lines.product.price",
+        "Order|--total|sum:total * fee|--total|average:total * fee",
+        "Order|--total|sum:products.price|--total|average:products.price|--total|sum:total",
+        "Order|--total|revenue|--total|average_revenue|--total|revenue / count|--total|sum:total / max:fee",
+        "Order|--total|average:total / average:lines.quantity|--total|min:total / count",
+        "Party|--total|count|--total|sum:orders.total|--total|average:orders.lines.quantity|--total|sum:staff",
+        "Party|--total|average:staff|--total|min:born",
+        // Groups.
+        "Order|--group-by|status",
+        "Order|--group-by|code|--total|sum:total",
+        "Order|--group-by|total",
+        "Order|--group-by|fee",
+        "Order|--group-by|placed_at:year|--total|count|--total|average:total",
+        "Order|--group-by|placed_at:month|--group-by|status|--total|revenue|--total|count",
+        "Order|--group-by|placed_at:day|--total|sum:total",
+        "Order|--group-by|customer.name|--total|sum:total|--total|sum:lines.quantity",
+        "Order|--group-by|customer.active|--total|average:total",
+        "Order|--group-by|customer.born:year",
+        "Order|--group-by|products.label|--total|count|--total|min:total",
+        "Order|--group-by|products.price|--group-by|status",
+        "Party|--group-by|active|--total|count|--total|sum:orders.total|--total|average:staff",
+        "Party|--group-by|orders.status|--total|count",
+        "Party|--group-by|name|--where|active=true",
+        "Line|--group-by|order.customer.name|--total|sum:quantity * price",
+        "Line|--group-by|product.label|--total|average:quantity * product.price",
+    ];
+    let mut different = Vec::new();
+    for question in questions {
+        let args = [&words(question)[..], &["--format", "json"]].concat();
+        let (code, out, err) = project.run(&args);
+        assert_eq!(code, 0, "{question}: {err}");
+        let expected = plain(serde_json::from_str(&out).unwrap());
+        let (found, sql) = project.ask(question);
+        let found = plain(found);
+        if found != expected {
+            different.push(format!(
+                "{question}\n{sql}\n   found {found}\nexpected {expected}"
+            ));
+        }
+    }
+    assert!(different.is_empty(), "{}", different.join("\n\n"));
+}
+
+#[test]
+fn the_sql_is_shown_and_gives_the_answer_by_itself() {
+    let project = Project::new("sql");
+    let before = std::fs::read(project.0.join("shop.db")).unwrap();
+    let (code, out, err) = project.run(&[
+        "query",
+        "Order",
+        "--where",
+        "status=paid",
+        "--group-by",
+        "customer.name",
+        "--total",
+        "sum:total",
+        "--database",
+        "shop.db",
+    ]);
+    assert_eq!(code, 0, "{err}");
+    assert_eq!(
+        out,
+        "customer.name\tsum:total\n\"\"\t20\nAcme\t29.99\nAda O'Hara\t19.99\n".replace("\"\"", "")
+    );
+    let sql = err.trim_start_matches(|item| item != 'S');
+    let database = Connection::open(project.0.join("shop.db")).unwrap();
+    let mut statement = database.prepare(sql).unwrap();
+    let rows = statement.query_map([], |row| row.get::<_, f64>(1)).unwrap();
+    assert_eq!(
+        rows.map(Result::unwrap).collect::<Vec<_>>(),
+        [20.0, 29.99, 19.99]
+    );
+    assert_eq!(std::fs::read(project.0.join("shop.db")).unwrap(), before);
+    assert!(!project.0.join("data").exists());
+}
+
+#[test]
+fn groups_by_time_are_in_utc() {
+    let project = Project::new("utc");
+    let (rows, _) = project.ask("Order|--where|id=3|--group-by|placed_at|--total|min:placed_at");
+    assert_eq!(rows[0]["group"]["placed_at"], "2026-11-30T19:30:00Z");
+    assert_eq!(rows[0]["totals"]["min:placed_at"], "2026-11-30T19:30:00Z");
+    let (rows, _) = project.ask("Order|--where|id=2|--total|max:placed_at");
+    assert_eq!(rows[0]["totals"]["max:placed_at"], "2026-12-05T09:00:00.5Z");
+}
+
+#[test]
+fn names_that_the_database_does_not_have_are_reported() {
+    let project = Project::new("names");
+    let tables = |text: &str| std::fs::write(project.0.join("tables.yaml"), text).unwrap();
+
+    tables("tables:\n  Product:\n    table: goods\n");
+    let err = project.refuse("Product");
+    assert!(err.contains("has no table 'goods'"), "{err}");
+    assert!(err.contains("order_products"), "{err}");
+
+    tables("tables:\n  Product:\n    table: products\n    columns: {label: title}\n");
+    let err = project.refuse("Product");
+    assert!(
+        err.contains(
+            "table 'products' has no column 'title' for Product.label; it has: id, label, price"
+        ),
+        "{err}"
+    );
+
+    // A column that nobody named is only needed by a query that uses it.
+    project.sql("ALTER TABLE products DROP COLUMN price");
+    tables("tables:\n  Product:\n    table: products\n");
+    let (rows, err) = project.ask("Product|--where|label=Pen");
+    assert_eq!(rows[0]["attrs"], serde_json::json!({"label": "Pen"}));
+    assert!(err.contains("no place for Product.price"), "{err}");
+    let err = project.refuse("Product|--total|sum:price");
+    assert!(err.contains("has no column 'price'"), "{err}");
+
+    let err = project.refuse("Order");
+    assert!(
+        err.contains("'Order' has no table; name it in tables.yaml"),
+        "{err}"
+    );
+    let err = project.refuse("Product|--where|sold_in.code=5");
+    assert!(err.contains("'Order' has no table"), "{err}");
+
+    tables("tables:\n  Product:\n    table: products\n  Order:\n    table: Order list\n    links:\n      products: {table: order_products, from: order_id, to: item}\n");
+    let err = project.refuse("Order");
+    assert!(
+        err.contains("'order_products' has no column 'item'"),
+        "{err}"
+    );
+
+    tables("tables:\n  Product:\n    table: products\n  Order:\n    table: Order list\n");
+    let err = project.refuse("Order|--where|products.label=Pen");
+    assert!(
+        err.contains("does not say where the links of Order.products are"),
+        "{err}"
+    );
+
+    tables("tables:\n  Party:\n    table: people\n    id: person_id\n  Person:\n    table: people\n    id: person_id\n");
+    let err = project.refuse("Party|--total|count");
+    assert!(err.contains("both name the table 'people'"), "{err}");
+}
+
+#[test]
+fn a_value_that_sql_would_misread_is_refused() {
+    let project = Project::new("values");
+    project.sql("UPDATE lines SET price = '1,200.00' WHERE id = 101");
+    let err = project.refuse("Line|--total|sum:price");
+    assert!(
+        err.contains("holds '1,200.00', which cannot be read as the decimal of Line.price"),
+        "{err}"
+    );
+    project.sql("UPDATE \"Order list\" SET placed_at = '12/05/2026' WHERE id = 1");
+    let err = project.refuse("Order|--group-by|placed_at:month");
+    assert!(err.contains("holds '12/05/2026'"), "{err}");
+    project.sql("UPDATE people SET active = 'Y' WHERE person_id = 'p1'");
+    let err = project.refuse("Person|--where|active=true");
+    assert!(err.contains("holds 'Y'"), "{err}");
+}
+
+#[test]
+fn a_filter_value_stays_a_value() {
+    let project = Project::new("quotes");
+    let (rows, _) = project.ask("Party|--where|name=x' OR 1=1 --");
+    assert_eq!(rows, serde_json::json!([]));
+}
+
+#[test]
+fn history_and_missing_files_are_refused() {
+    let project = Project::new("refused");
+    let err = project.refuse("Order|--as-of|2026-12-01T00:00:00Z");
+    assert!(err.contains("a database has no history"), "{err}");
+    let (code, _, err) = project.run(&["query", "Order", "--database", "none.db"]);
+    assert_eq!(code, 2, "{err}");
+    assert!(err.contains("cannot read none.db"), "{err}");
+    assert!(!project.0.join("none.db").exists());
+}
+
+#[test]
+fn saved_questions_run_on_a_database() {
+    let project = Project::new("questions");
+    let ask = |expected: &str| {
+        let suite = format!(
+            r#"{{"questions": [
+              {{"question": "Who is Acme?", "query": {{"class": "Company", "where": ["name=Acme"]}}, "expected": [{{"id": "c1"}}]}},
+              {{"question": "What is revenue?", "query": {{"class": "Order", "totals": ["revenue"]}}, "expected": [{{"totals": {{"revenue": {expected}}}}}]}}
+            ]}}"#
+        );
+        std::fs::write(project.0.join("competency-questions.json"), suite).unwrap();
+        project.run(&["test", "--database", "shop.db"])
+    };
+    let (code, out, err) = ask("60.37");
+    assert_eq!((code, err.as_str()), (0, ""), "{out}");
+    assert_eq!(out, "PASS Who is Acme?\nPASS What is revenue?\n");
+    let (code, out, _) = ask("1");
+    assert_eq!(code, 1);
+    assert!(
+        out.contains("Actual: ") && out.contains("SELECT SUM("),
+        "{out}"
+    );
+    // The SQL holds filter values, so this output leaves it out too.
+    let (code, out, _) = project.run(&["test", "--question-numbers", "--database", "shop.db"]);
+    assert_eq!(
+        (code, out.as_str()),
+        (1, "PASS question 1\nFAIL question 2\n")
+    );
+}
+
+#[test]
+fn assistants_get_the_sql_with_the_answer() {
+    let project = Project::new("mcp");
+    let mut child = Command::new(env!("CARGO_BIN_EXE_lattice"))
+        .args(["mcp", ".", "--database", "shop.db"])
+        .current_dir(&project.0)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    std::fs::write(
+        project.0.join("competency-questions.json"),
+        r#"{"questions": [{"question": "Orders?", "query": {"class": "Order", "totals": ["count"]}, "expected": [{"totals": {"count": 6}}]}]}"#,
+    )
+    .unwrap();
+    let calls = [
+        (
+            "query_records",
+            r#"{"class": "Order", "totals": ["revenue"]}"#,
+        ),
+        (
+            "query_records",
+            r#"{"class": "Order", "filters": ["id=1"]}"#,
+        ),
+        ("run_questions", "{}"),
+    ];
+    let mut input = child.stdin.take().unwrap();
+    for (name, arguments) in calls {
+        writeln!(
+            input,
+            r#"{{"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {{"name": "{name}", "arguments": {arguments}}}}}"#
+        )
+        .unwrap();
+    }
+    drop(input);
+    let output = child.wait_with_output().unwrap();
+    let answers: Vec<Value> = String::from_utf8(output.stdout)
+        .unwrap()
+        .lines()
+        .map(|line| {
+            let line: Value = serde_json::from_str(line).unwrap();
+            serde_json::from_str(line["result"]["content"][0]["text"].as_str().unwrap()).unwrap()
+        })
+        .collect();
+    assert_eq!(answers[0]["rows"][0]["totals"]["revenue"], 60.37);
+    assert!(answers[0]["sql"][0]
+        .as_str()
+        .unwrap()
+        .starts_with("SELECT SUM("));
+    assert_eq!(answers[1]["rows"][0]["id"], "1");
+    assert!(answers[1]["rows"][0].get("updated_at").is_none());
+    assert_eq!(answers[2]["passed"], true);
+}

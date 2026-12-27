@@ -9,7 +9,7 @@ Lattice runs on your machine. It needs no server or account and sends no usage d
 | `draft` with a remote model | Your documents go to that endpoint, only after you consent on that run |
 | `lock` with a Git import | Fetches from the repository you named |
 | `ingest --plugin` | Anywhere the plugin chooses: plugins are not sandboxed |
-| `mcp` | The assistant reads your project and may send what it reads to its model |
+| `mcp` | The assistant reads your project, and the database you name with `--database`, and may send what it reads to its model |
 | `explore` chat | The same, for the agent you choose, after you agree |
 
 Everything else works offline.

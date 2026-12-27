@@ -65,6 +65,16 @@ For example, the arguments of a `query_records` call:
 
 With the server connected, ask things like "Which orders are waiting for payment, and who placed them?"
 
+## Read a database
+
+Add `--database shop.db` to make `query_records` and `run_questions` read a SQLite database instead of the project's records. A path that is not absolute starts from the project folder. [Name the tables](tables.md#query-the-database) first.
+
+```sh
+claude mcp add lattice -- lattice mcp /absolute/path/to/your/project --database shop.db
+```
+
+Each answer then holds `rows`, the `sql` that gave them, and `notes` on anything left out, so you can ask the assistant how it got a number. The database is opened read-only, and the assistant cannot send SQL of its own.
+
 ## Teach a coding agent
 
 Agents that run commands, such as Claude Code and Codex, can use `lattice` without the server. Two short guides, called skills, teach them how:

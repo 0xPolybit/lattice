@@ -47,30 +47,30 @@ pub struct TotalsRow {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Function {
+pub(super) enum Function {
     Sum,
     Average,
     Min,
     Max,
 }
 
-struct Measure {
-    label: String,
+pub(super) struct Measure {
+    pub(super) label: String,
     top: Side,
     /// What a ratio divides by.
-    bottom: Option<Side>,
+    pub(super) bottom: Option<Side>,
 }
 
 /// One total: all of a measure, or one side of a ratio.
-struct Side {
+pub(super) struct Side {
     /// `None` counts the records.
-    of: Option<(Function, Source)>,
+    pub(super) of: Option<(Function, Source)>,
     /// The records that a metric is about, when it is not about all of them.
-    only: Vec<PreparedQuery>,
+    pub(super) only: Vec<PreparedQuery>,
 }
 
 /// The values that a total reads from each record.
-enum Source {
+pub(super) enum Source {
     Values(Reach),
     /// Two attributes multiplied. `base` leads to the records that have both, such as the lines of an
     /// order, and each of those has one value for `left` and one for `right` at most.
@@ -82,16 +82,16 @@ enum Source {
 }
 
 #[derive(Clone, Copy)]
-enum Part {
+pub(super) enum Part {
     Year,
     Month,
     Day,
 }
 
-struct GroupKey {
-    label: String,
-    reach: Reach,
-    part: Option<Part>,
+pub(super) struct GroupKey {
+    pub(super) label: String,
+    pub(super) reach: Reach,
+    pub(super) part: Option<Part>,
 }
 
 /// The comparison key of each value of a group, and `None` where it has no value.
@@ -126,14 +126,14 @@ pub(crate) fn query_totals_from_snapshot(
     Plan::new(schema, class, options, wanted)?.run(snapshot, schema)
 }
 
-struct Plan {
-    query: PreparedQuery,
-    measures: Vec<Measure>,
-    keys: Vec<GroupKey>,
+pub(super) struct Plan {
+    pub(super) query: PreparedQuery,
+    pub(super) measures: Vec<Measure>,
+    pub(super) keys: Vec<GroupKey>,
 }
 
 impl Plan {
-    fn new(
+    pub(super) fn new(
         schema: &Schema,
         class: &str,
         options: &QueryOptions,
@@ -333,7 +333,7 @@ impl Part {
 }
 
 impl Measure {
-    fn sides(&self) -> impl Iterator<Item = &Side> {
+    pub(super) fn sides(&self) -> impl Iterator<Item = &Side> {
         std::iter::once(&self.top).chain(&self.bottom)
     }
 
@@ -356,7 +356,13 @@ impl Measure {
             }
             fractions.push(side.fraction(found).ok_or_else(too_long)?);
         }
-        // An average is kept as its sum and count until the end, so a ratio is rounded once.
+        self.divide(&fractions)
+    }
+
+    /// The result from the number of each side and what to divide it by. An average is kept as its sum
+    /// and count until here, so a ratio is rounded once.
+    pub(super) fn divide(&self, fractions: &[(Decimal, Decimal)]) -> Result<Value, RecordError> {
+        let too_long = || invalid(format!("'{}' has too many digits", self.label));
         let (mut top, mut by) = fractions[0];
         if let Some((sum, count)) = fractions.get(1) {
             top = top.times(*count).ok_or_else(too_long)?;
@@ -456,7 +462,7 @@ enum Found<'a> {
 
 /// An exact decimal number: `digits` times ten to the power `exponent`.
 #[derive(Clone, Copy)]
-struct Decimal {
+pub(super) struct Decimal {
     digits: i128,
     exponent: i64,
 }
@@ -464,14 +470,14 @@ struct Decimal {
 impl Decimal {
     const ZERO: Decimal = Decimal::whole(0);
 
-    const fn whole(digits: i128) -> Self {
+    pub(super) const fn whole(digits: i128) -> Self {
         Decimal {
             digits,
             exponent: 0,
         }
     }
 
-    fn read(value: &Value) -> Option<Self> {
+    pub(super) fn read(value: &Value) -> Option<Self> {
         let number = schema::parse_number(&value.as_number()?.to_string()).ok()?;
         // The key is written as `<digits>e<exponent>`, or `0`.
         let key = number.equality_key();
