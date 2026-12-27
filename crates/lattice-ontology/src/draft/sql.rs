@@ -5,10 +5,12 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
+use std::path::Path;
 
 use super::tables::{class_for_stem, table_candidate};
 use super::{add_evidence, detail_id, line_at, Candidate, Document};
 use crate::names;
+use crate::records::is_database;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Kind {
@@ -39,28 +41,31 @@ impl Token {
 }
 
 #[derive(Default)]
-struct Column {
-    name: String,
+pub(super) struct Column {
+    pub(super) name: String,
     /// The type as declared, in lower case.
-    ty: String,
+    pub(super) ty: String,
     /// The first number in brackets after the type, such as the 1 of `tinyint(1)`.
     size: String,
-    values: Vec<String>,
+    pub(super) values: Vec<String>,
     /// Where the values are declared, when that is not in the column's own definition.
     values_at: Option<Range<usize>>,
     comment: Option<(String, Range<usize>)>,
-    target: Option<String>,
+    pub(super) target: Option<String>,
     required: bool,
     unique: bool,
     at: Range<usize>,
 }
 
 #[derive(Default)]
-struct Table {
-    name: String,
+pub(super) struct Table {
+    pub(super) name: String,
+    /// With its schema, such as `sales.orders`.
+    full_name: String,
     at: Range<usize>,
-    columns: Vec<Column>,
-    primary: Vec<String>,
+    pub(super) columns: Vec<Column>,
+    pub(super) primary: Vec<String>,
+    without_rowid: bool,
     comment: Option<(String, Range<usize>)>,
 }
 
@@ -73,27 +78,21 @@ impl Table {
 }
 
 pub(super) fn is_sql(document: &Document) -> bool {
-    document.source.to_ascii_lowercase().ends_with(".sql")
+    let source = document.source.to_ascii_lowercase();
+    source.ends_with(".sql") || is_database(Path::new(&source))
 }
 
 pub(super) fn collect_sql_candidates(
     documents: &[Document],
     candidates: &mut BTreeMap<String, Candidate>,
 ) {
-    let found: Vec<(&Document, Vec<Table>)> = documents
-        .iter()
-        .filter(|document| is_sql(document))
-        .map(|document| (document, tables(&document.text)))
-        .collect();
-    let classes: BTreeSet<String> = found
-        .iter()
-        .flat_map(|(_, tables)| tables)
-        .filter_map(|table| class_for_stem(&lower(&table.name)))
-        .collect();
+    let found = parsed(documents);
+    let classes = classes(&found);
     for (document, tables) in &found {
         let mut add = |candidate: Candidate, at: &Range<usize>| {
             let line = line_at(&document.line_starts, at.start);
-            let quote = &document.text[at.clone()];
+            // Review looks for a quote on the line it starts on.
+            let quote = document.text[at.clone()].lines().next().unwrap_or_default();
             add_evidence(
                 candidates,
                 table_candidate(candidate, None),
@@ -103,7 +102,20 @@ pub(super) fn collect_sql_candidates(
             );
         };
         for table in tables {
-            let Some(class) = class_for_stem(&lower(&table.name)) else {
+            if let Some(links) = links(table, tables, &classes) {
+                let mut relation = Candidate::new(
+                    &links.id(),
+                    "relation",
+                    &links.name,
+                    Some(&links.class),
+                    Some(&links.target),
+                    None,
+                );
+                relation.many = true;
+                add(relation, &table.at);
+                continue;
+            }
+            let Some(class) = class_of(table) else {
                 continue;
             };
             add(
@@ -120,6 +132,197 @@ pub(super) fn collect_sql_candidates(
     }
 }
 
+pub(super) fn class_of(table: &Table) -> Option<String> {
+    class_for_stem(&lower(&table.name))
+}
+
+fn classes(found: &[(&Document, Vec<Table>)]) -> BTreeSet<String> {
+    let tables = found.iter().flat_map(|(_, tables)| tables);
+    tables.filter_map(class_of).collect()
+}
+
+fn target_class(column: &Column, classes: &BTreeSet<String>) -> Option<String> {
+    let target = class_for_stem(&lower(column.target.as_deref()?))?;
+    classes.contains(&target).then_some(target)
+}
+
+/// The name of a column in the ontology, and the class it leads to when it is a relation.
+fn member(
+    table: &Table,
+    column: &Column,
+    classes: &BTreeSet<String>,
+) -> Option<(String, Option<String>)> {
+    let name = names::to_snake_case(&lower(&column.name));
+    if let Some(target) = target_class(column, classes) {
+        let name = name.strip_suffix("_id").unwrap_or(&name);
+        return names::is_snake_case(name).then(|| (name.to_string(), Some(target)));
+    }
+    // The primary key is the record's own id, so it is not an attribute.
+    let is_key = matches!(&table.primary[..], [key] if key.eq_ignore_ascii_case(&column.name));
+    (!is_key && !names::is_reserved(&name) && names::is_snake_case(&name)).then_some((name, None))
+}
+
+/// A relation to many records, whose links are the rows of a table of two references.
+struct Links {
+    class: String,
+    name: String,
+    target: String,
+    from: String,
+    to: String,
+}
+
+impl Links {
+    fn id(&self) -> String {
+        format!("relation:{}:{}:{}", self.class, self.name, self.target)
+    }
+}
+
+/// Reads `order_products (order_id, product_id)` as the relation `products` of `Order`. A table with
+/// anything more to say is a class.
+fn links(table: &Table, tables: &[Table], classes: &BTreeSet<String>) -> Option<Links> {
+    let [from, to] = &table.columns[..] else {
+        return None;
+    };
+    let class = target_class(from, classes)?;
+    let target = target_class(to, classes)?;
+    let own = class_of(table)?;
+    let is_target = |column: &Column| target_class(column, classes).as_ref() == Some(&own);
+    if tables
+        .iter()
+        .flat_map(|table| &table.columns)
+        .any(is_target)
+    {
+        return None;
+    }
+    let plain = |name: &str| names::to_snake_case(&lower(name));
+    let name = if class == target {
+        member(table, to, classes)?.0
+    } else {
+        plain(to.target.as_deref()?)
+    };
+    let owner = tables
+        .iter()
+        .find(|table| class_of(table).as_ref() == Some(&class))?;
+    let mut members = owner.columns.iter();
+    let is_taken = members
+        .any(|column| member(owner, column, classes).is_some_and(|(taken, _)| taken == name))
+        || tables.iter().any(|other| {
+            // Another table links the same two classes.
+            other.name != table.name
+                && matches!(&other.columns[..], [a, b]
+                if target_class(a, classes).as_ref() == Some(&class)
+                    && target_class(b, classes).as_ref() == Some(&target))
+        });
+    let name = if is_taken { plain(&table.name) } else { name };
+    (names::is_snake_case(&name) && !names::is_reserved(&name)).then(|| Links {
+        class,
+        name,
+        target,
+        from: from.name.clone(),
+        to: to.name.clone(),
+    })
+}
+
+/// The `tables.yaml` of a draft: the table and columns of each accepted proposal. Also names the
+/// tables that are left out because no single column tells their rows apart.
+pub(super) fn tables_text(
+    documents: &[Document],
+    accepted: &BTreeSet<&str>,
+) -> (Option<String>, Vec<String>) {
+    let found = parsed(documents);
+    let classes = classes(&found);
+    let mut entries: BTreeMap<String, serde_json::Value> = BTreeMap::new();
+    let mut without_key = Vec::new();
+    // `tables.yaml` splits a name at its dots.
+    let usable = |parts: &[&str]| {
+        parts
+            .iter()
+            .all(|part| !part.contains(['"', '.']) && !part.contains(char::is_control))
+    };
+    for (document, tables) in &found {
+        for table in tables {
+            let Some(class) = class_of(table) else {
+                continue;
+            };
+            if entries.contains_key(&class)
+                || !accepted.contains(format!("class:{class}").as_str())
+                || !usable(&[&table.name])
+            {
+                continue;
+            }
+            let named_id = table
+                .columns
+                .iter()
+                .find(|c| c.name.eq_ignore_ascii_case("id"));
+            let id = match (&table.primary[..], named_id) {
+                ([key], _) => key.as_str(),
+                // SQLite numbers the rows itself. Reading the database found no better key.
+                _ if is_database(Path::new(&document.source)) && !table.without_rowid => "rowid",
+                (_, Some(column)) => &column.name,
+                _ => {
+                    without_key.push(table.full_name.clone());
+                    continue;
+                }
+            };
+            let mut entry = serde_json::Map::new();
+            entry.insert("table".to_string(), table.full_name.as_str().into());
+            if id != "id" {
+                entry.insert("id".to_string(), id.into());
+            }
+            let mut columns = serde_json::Map::new();
+            for column in &table.columns {
+                let Some((name, target)) = member(table, column, &classes) else {
+                    continue;
+                };
+                let proposal = match target {
+                    Some(target) => format!("relation:{class}:{name}:{target}"),
+                    None => format!("attribute:{class}:{name}"),
+                };
+                if name != column.name
+                    && usable(&[&column.name])
+                    && accepted.contains(proposal.as_str())
+                {
+                    columns.insert(name, column.name.as_str().into());
+                }
+            }
+            if !columns.is_empty() {
+                entry.insert("columns".to_string(), columns.into());
+            }
+            let mut linked = serde_json::Map::new();
+            for other in tables {
+                let Some(links) = links(other, tables, &classes) else {
+                    continue;
+                };
+                if links.class == class
+                    && usable(&[&other.name, &links.from, &links.to])
+                    && accepted.contains(links.id().as_str())
+                {
+                    linked.insert(
+                        links.name,
+                        serde_json::json!({"table": other.full_name, "from": links.from, "to": links.to}),
+                    );
+                }
+            }
+            if !linked.is_empty() {
+                entry.insert("links".to_string(), linked.into());
+            }
+            entries.insert(class, entry.into());
+        }
+    }
+    let text = (!entries.is_empty())
+        .then(|| crate::edit::set_tables("tables: {}\n", entries))
+        .and_then(Result::ok);
+    (text, without_key)
+}
+
+fn parsed(documents: &[Document]) -> Vec<(&Document, Vec<Table>)> {
+    documents
+        .iter()
+        .filter(|document| is_sql(document))
+        .map(|document| (document, tables(&document.text)))
+        .collect()
+}
+
 fn add_column(
     class: &str,
     table: &Table,
@@ -127,31 +330,20 @@ fn add_column(
     classes: &BTreeSet<String>,
     add: &mut dyn FnMut(Candidate, &Range<usize>),
 ) {
-    let name = names::to_snake_case(&lower(&column.name));
-    let target = column
-        .target
-        .as_deref()
-        .and_then(|target| class_for_stem(&lower(target)))
-        .filter(|target| classes.contains(target));
-    if let Some(target) = target {
-        let name = name.strip_suffix("_id").unwrap_or(&name);
-        if names::is_snake_case(name) {
-            let mut relation = Candidate::new(
-                &format!("relation:{class}:{name}:{target}"),
-                "relation",
-                name,
-                Some(class),
-                Some(&target),
-                None,
-            );
-            relation.required = column.required;
-            add(relation, &column.at);
-        }
+    let Some((name, target)) = member(table, column, classes) else {
         return;
-    }
-    // The primary key is the record's own id, so it is not an attribute.
-    let is_key = matches!(&table.primary[..], [key] if key.eq_ignore_ascii_case(&column.name));
-    if is_key || names::is_reserved(&name) || !names::is_snake_case(&name) {
+    };
+    if let Some(target) = target {
+        let mut relation = Candidate::new(
+            &format!("relation:{class}:{name}:{target}"),
+            "relation",
+            &name,
+            Some(class),
+            Some(&target),
+            None,
+        );
+        relation.required = column.required;
+        add(relation, &column.at);
         return;
     }
     let ty = if column.values.is_empty() {
@@ -197,7 +389,7 @@ fn add_column(
 }
 
 /// `CUSTOMER_ID` shouts, so its capitals do not separate words as those of `customerId` do.
-fn lower(name: &str) -> String {
+pub(super) fn lower(name: &str) -> String {
     if name.chars().any(char::is_lowercase) {
         name.to_string()
     } else {
@@ -235,7 +427,7 @@ fn lattice_type(ty: &str, size: &str) -> &'static str {
 }
 
 /// Every table that the text defines, with what later statements add to it.
-fn tables(text: &str) -> Vec<Table> {
+pub(super) fn tables(text: &str) -> Vec<Table> {
     let tokens = tokens(text);
     let mut tables: Vec<Table> = Vec::new();
     let mut types: BTreeMap<String, (Vec<String>, Range<usize>)> = BTreeMap::new();
@@ -264,6 +456,7 @@ fn tables(text: &str) -> Vec<Table> {
             let close = open + body.len() + 1;
             let mut table = Table {
                 name: path.last().cloned().unwrap_or_default(),
+                full_name: path.join("."),
                 at: rest[0].start..rest[open - 1].end,
                 ..Table::default()
             };
@@ -277,6 +470,7 @@ fn tables(text: &str) -> Vec<Table> {
                 .position(|token| token.is(";") || token.is("create"))
                 .unwrap_or(options.len());
             table.comment = comment(&options[..end]);
+            table.without_rowid = options[..end].iter().any(|token| token.is("rowid"));
             tables.push(table);
             at += close;
         } else if starts(rest, &["alter", "table"]) {
@@ -294,6 +488,8 @@ fn tables(text: &str) -> Vec<Table> {
             for item in items(rest.get(next..end).unwrap_or_default()) {
                 if starts(item, &["add"]) {
                     read_constraint(&item[1..], table);
+                } else if starts(item, &["alter", "column"]) {
+                    read_column_type(item, table);
                 }
             }
         } else if starts(rest, &["comment", "on"]) {
@@ -423,6 +619,21 @@ fn read_item(item: &[Token], table: &mut Table) {
     }
     table.columns.push(column);
     read_checks(item, table);
+}
+
+/// `ALTER COLUMN placed_at TYPE timestamp`.
+fn read_column_type(item: &[Token], table: &mut Table) {
+    let Some(name) = item
+        .get(2)
+        .filter(|_| item.get(3).is_some_and(|t| t.is("type")))
+    else {
+        return;
+    };
+    let ty = path(item, 4).and_then(|(path, _)| path.last().cloned());
+    if let Some((column, ty)) = table.column(&name.text).zip(ty) {
+        column.ty = ty.to_lowercase();
+        column.at = item[0].start..item[item.len() - 1].end;
+    }
 }
 
 /// `PRIMARY KEY (id)`, `FOREIGN KEY (customer_id) REFERENCES customers (id)`, or a check.
@@ -691,15 +902,18 @@ fn dollar_quote(rest: &str) -> Option<usize> {
 mod tests {
     use super::*;
 
-    fn draft(sql: &str) -> Vec<String> {
-        let document = Document {
+    fn document(sql: &str) -> Document {
+        Document {
             id: "doc:shop.sql".to_string(),
             source: "shop.sql".to_string(),
             text: sql.to_string(),
             line_starts: super::super::line_starts(sql),
-        };
+        }
+    }
+
+    fn draft(sql: &str) -> Vec<String> {
         let mut candidates = BTreeMap::new();
-        collect_sql_candidates(&[document], &mut candidates);
+        collect_sql_candidates(&[document(sql)], &mut candidates);
         candidates
             .into_values()
             .map(|item| {
@@ -712,6 +926,43 @@ mod tests {
                     .to_string()
             })
             .collect()
+    }
+
+    #[test]
+    fn a_table_of_two_references_is_a_relation_and_the_tables_are_named() {
+        let sql = "CREATE TABLE sales.orders (order_no int PRIMARY KEY, PlacedAt text);
+CREATE TABLE products (id int PRIMARY KEY);
+CREATE TABLE order_products (order_no int REFERENCES sales.orders, product_id int REFERENCES products);
+CREATE TABLE prices (product_id int REFERENCES products, day date, PRIMARY KEY (product_id, day));
+ALTER TABLE sales.orders ALTER COLUMN PlacedAt TYPE timestamp;";
+        let found = draft(sql);
+        assert_eq!(
+            found,
+            [
+                "attribute:Order:placed_at datetime",
+                "attribute:Price:day date required",
+                "class:Order",
+                "class:Price",
+                "class:Product",
+                "relation:Order:products:Product",
+                "relation:Price:product:Product  required",
+            ]
+        );
+        let ids = found.iter().filter_map(|item| item.split(' ').next());
+        let (text, without_key) = tables_text(&[document(sql)], &ids.collect());
+        assert_eq!(without_key, ["prices"]);
+        assert_eq!(
+            text.unwrap(),
+            "tables:
+  Order:
+    columns: {placed_at: PlacedAt}
+    id: order_no
+    links:
+      products: {from: order_no, to: product_id, table: order_products}
+    table: sales.orders
+  Product: {table: products}
+"
+        );
     }
 
     #[test]

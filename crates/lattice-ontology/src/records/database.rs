@@ -236,8 +236,11 @@ impl Database {
             return Ok((source, columns.clone()));
         }
         let sql = format!(
-            "SELECT name, type FROM pragma_table_xinfo({}) WHERE hidden <> 1",
-            text(known)
+            // SQLite numbers the rows of most tables, which is an id for one that has no other.
+            "SELECT name, type FROM pragma_table_xinfo({name}) WHERE hidden <> 1 \
+             UNION ALL SELECT 'rowid', 'INTEGER' FROM pragma_table_list \
+             WHERE schema = 'main' AND name = {name} AND type = 'table' AND wr = 0",
+            name = text(known)
         );
         let columns = self.rows(&sql, |row| {
             let read = |index| {

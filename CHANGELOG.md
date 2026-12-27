@@ -53,6 +53,9 @@
 
 ### Drafting
 
+- `lattice ingest shop.db` reads the schema of a SQLite database, so `lattice draft` proposes its classes. It also proposes the keys, links, dates, and allowed values that the rows show and the schema does not declare. See [databases](docs/sources.md#databases).
+- Drafting from a database or a `.sql` file writes `tables.yaml` too, and `lattice review` adds the tables of the classes you accept.
+- A table of two references and nothing else, such as `order_products`, is drafted as a relation to many records instead of a class.
 - `lattice draft` compares the values of your tables to find relations that column names do not show, and to question the ones that do not fit.
 - It proposes a list of allowed values for text columns that repeat a few of them.
 - It reads the schema of a database from a `.sql` file, such as the output of `pg_dump --schema-only`, with its types, foreign keys, required and unique columns, allowed values, and comments. See [databases](docs/sources.md#databases).

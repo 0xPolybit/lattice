@@ -14,8 +14,8 @@ use crate::names;
 
 /// A list of allowed values is proposed only from this many filled cells, and only when each value
 /// is seen about three times or more, because a short sample says little about what is allowed.
-const ENUM_MIN_CELLS: usize = 10;
-const ENUM_MAX_VALUES: usize = 12;
+pub(super) const ENUM_MIN_CELLS: usize = 10;
+pub(super) const ENUM_MAX_VALUES: usize = 12;
 
 struct Column {
     name: String,

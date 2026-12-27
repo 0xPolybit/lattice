@@ -10,6 +10,8 @@ use regex::Regex;
 use serde::{Deserialize, Serialize};
 
 mod sql;
+#[cfg(feature = "sqlite")]
+mod sqlite;
 mod tables;
 
 mod bundle;
@@ -17,6 +19,8 @@ mod model;
 
 use bundle::*;
 use model::*;
+#[cfg(feature = "sqlite")]
+pub(crate) use sqlite::schema_text;
 
 /// Proposals a person rejected in review. A later draft leaves them out.
 pub(crate) const REVIEW_REJECTIONS: &str = ".lattice/review-rejections.jsonl";
@@ -76,6 +80,8 @@ struct Proposal {
     required: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     unique: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    many: bool,
     support: usize,
 }
 
@@ -132,6 +138,8 @@ struct Candidate {
     /// Set only when a database schema declares it.
     required: bool,
     unique: bool,
+    /// Set for a relation whose links are in a table of their own.
+    many: bool,
     type_conflict: bool,
     /// Set for table structure, whose one document is enough support.
     structural: bool,
@@ -209,6 +217,7 @@ impl Candidate {
             values: Vec::new(),
             required: false,
             unique: false,
+            many: false,
             type_conflict: false,
             structural: false,
             question: None,
@@ -631,9 +640,19 @@ where
             "Review every proposal and its evidence before using the ontology. Proposed types and relationships need human confirmation."
         }
     );
+    let accepted_ids = evaluated.accepted_proposals.iter();
+    let accepted_ids = accepted_ids.map(|item| item.proposal.id.as_str()).collect();
+    let (tables, without_key) = sql::tables_text(&documents, &accepted_ids);
+    if !without_key.is_empty() {
+        say(&format!(
+            "tables.yaml leaves out {}: no single column tells the rows apart.\n",
+            without_key.join(", ")
+        ));
+    }
     write_bundle(
         &output_dir,
         ontology.as_deref(),
+        tables.as_deref(),
         &evidence,
         &rejected,
         &questions,
@@ -995,6 +1014,7 @@ fn proposal(candidate: &Candidate) -> Proposal {
         values: candidate.values.clone(),
         required: candidate.required,
         unique: candidate.unique,
+        many: candidate.many,
         support: candidate.documents.len(),
     }
 }
