@@ -1,33 +1,34 @@
 # Changelog
 
-## Unreleased
+## v0.3.1
+
+### Upgrading
+
+- v0.3.0 reports `metrics` and `owner` in an ontology as unknown keys. Upgrade everyone who shares the project, and its CI, before you use them.
+
+### Install
+
+- Releases from this one on hold the command line for Linux, on x64 and ARM64, as well as Windows x64. `scripts/install.sh` downloads one, checks its SHA-256, and puts it in `~/.local/bin`. The Linux build needs no particular distribution.
 
 ### Database tables
 
-- `lattice query`, `lattice test`, and `lattice mcp` take `--database shop.db` to answer from a SQLite database, opened read-only, without importing it. Filters, relations, totals, and metrics work as they do on records. The SQL comes with each answer, and a table or column that does not exist is reported. See [query the database](docs/tables.md#query-the-database).
-- `tables.yaml` says which database table and columns hold each class. `lattice check` reads it, `lattice show` prints it, renames keep it right, and the Apache Ossie export uses it in place of placeholder names. See [name your database tables](docs/tables.md).
+- `lattice query`, `lattice test`, and `lattice mcp` take `--database shop.db` to answer from a SQLite database, opened read-only, without importing it. Filters, relations, totals, and metrics work as they do on records. The SQL comes with each answer, and a table or column that does not exist is reported. See [query the database](https://github.com/0xPolybit/lattice/blob/v0.3.1/docs/tables.md#query-the-database).
+- `tables.yaml` says which database table and columns hold each class. `lattice check` reads it, `lattice show` prints it, renames keep it right, and the Apache Ossie export uses it in place of placeholder names. See [name your database tables](https://github.com/0xPolybit/lattice/blob/v0.3.1/docs/tables.md).
 
 ### Import
 
-- `lattice import shop.db --table customers` loads records straight from a table or view of a SQLite database, and `imports.json` entries can name a `table`. Release builds include it; add `--features sqlite` when you build from source. See [SQLite](docs/import.md#sqlite).
+- `lattice import shop.db --table customers` loads records straight from a table or view of a SQLite database, and `imports.json` entries can name a `table`. Release builds include it; add `--features sqlite` when you build from source. See [SQLite](https://github.com/0xPolybit/lattice/blob/v0.3.1/docs/import.md#sqlite).
 - `--map` can point a column at a relation, as in `--map customer_id=customer`.
 
-### Metrics
+### Drafting
 
-- Give a total one agreed definition with `metrics` on a class, such as `revenue`: a total, the records that count, a description, and synonyms. Use the name in `lattice query --total`, saved questions, `query_records` for assistants, the libraries, and the Explorer. `lattice diff` reports a changed definition as breaking. See [metrics](docs/schema.md#metrics).
-- A total can multiply two fields of a record, as in `sum:quantity * unit_price`, and divide one total or metric by another, as in `revenue / count`. See [calculated metrics](docs/schema.md#calculated-metrics).
-
-### Owners and reviews
-
-- Name the `owner` of a class, metric, or enum. `lattice mark-reviewed` records who agreed with a definition, and `lattice check` warns when it changes afterwards. See [owners and reviews](docs/schema.md#owners-and-reviews).
-
-### Export
-
-- `lattice export ossie` writes an [Apache Ossie](https://ossie.apache.org/) semantic model, which moves your classes, links, and metrics into tools such as NVIDIA Auto-Ontology. See [Apache Ossie](docs/export.md#apache-ossie).
-
-### Coding agents
-
-- Two skills teach agents such as Claude Code and Codex to use Lattice: `lattice-query` answers questions, and `lattice-ontology` changes the ontology. See [teach a coding agent](docs/mcp.md#teach-a-coding-agent).
+- `lattice ingest shop.db` reads the schema of a SQLite database, so `lattice draft` proposes its classes. It also proposes the keys, links, dates, and allowed values that the rows show and the schema does not declare. See [databases](https://github.com/0xPolybit/lattice/blob/v0.3.1/docs/sources.md#databases).
+- Drafting from a database or a `.sql` file writes `tables.yaml` too, and `lattice review` adds the tables of the classes you accept.
+- A table of two references and nothing else, such as `order_products`, is drafted as a relation to many records instead of a class.
+- `lattice draft` compares the values of your tables to find relations that column names do not show, and to question the ones that do not fit.
+- It proposes a list of allowed values for text columns that repeat a few of them.
+- It reads the schema of a database from a `.sql` file, such as the output of `pg_dump --schema-only`, with its types, foreign keys, required and unique columns, allowed values, and comments. See [databases](https://github.com/0xPolybit/lattice/blob/v0.3.1/docs/sources.md#databases).
+- With a model, it proposes descriptions and synonyms copied from your documents. Table rows are no longer sent to the model.
 
 ### Queries
 
@@ -35,31 +36,38 @@
 - Filters can go through relations, as in `--where 'customer.name~Ada'`, and can use the record's `id`.
 - Saved answers compare numbers by value, so `20` matches `20.00`.
 
+### Metrics
+
+- Give a total one agreed definition with `metrics` on a class, such as `revenue`: a total, the records that count, a description, and synonyms. Use the name in `lattice query --total`, saved questions, `query_records` for assistants, the libraries, and the Explorer. `lattice diff` reports a changed definition as breaking. See [metrics](https://github.com/0xPolybit/lattice/blob/v0.3.1/docs/schema.md#metrics).
+- A total can multiply two fields of a record, as in `sum:quantity * unit_price`, and divide one total or metric by another, as in `revenue / count`. See [calculated metrics](https://github.com/0xPolybit/lattice/blob/v0.3.1/docs/schema.md#calculated-metrics).
+
+### Duplicate records
+
+- `lattice duplicates Customer` lists records that are probably the same, and `lattice merge` keeps one, fills its gaps from the other, and moves every link to it. Importing the same file again keeps the merge. The Explorer lists duplicates under **Checks**, and assistants find them with `find_duplicates`. See [duplicates](https://github.com/0xPolybit/lattice/blob/v0.3.1/docs/records.md#duplicates).
+
 ### Finding terms
 
 - `lattice find client` finds `Customer` through its synonyms, and looks at names, allowed values, and descriptions. Assistants get the same search as `find_terms`, and the libraries as `find`.
 
-### Install
+### Owners and reviews
 
-- Releases from this one on hold the command line for Linux, on x64 and ARM64, as well as Windows x64. `scripts/install.sh` downloads one, checks its SHA-256, and puts it in `~/.local/bin`. The Linux build needs no particular distribution.
+- Name the `owner` of a class, metric, or enum. `lattice mark-reviewed` records who agreed with a definition, and `lattice check` warns when it changes afterwards. See [owners and reviews](https://github.com/0xPolybit/lattice/blob/v0.3.1/docs/schema.md#owners-and-reviews).
 
-### Answers measured
+### Export
 
-- `scripts/measure_answers.py` compares a model's answers with and without Lattice, on a generated shop or on your own project and questions. See [the results](scripts/ANSWERS.md).
+- `lattice export ossie` writes an [Apache Ossie](https://ossie.apache.org/) semantic model, which moves your classes, links, and metrics into tools such as NVIDIA Auto-Ontology. See [Apache Ossie](https://github.com/0xPolybit/lattice/blob/v0.3.1/docs/export.md#apache-ossie).
+
+### Coding agents
+
+- Two skills teach agents such as Claude Code and Codex to use Lattice: `lattice-query` answers questions, and `lattice-ontology` changes the ontology. See [teach a coding agent](https://github.com/0xPolybit/lattice/blob/v0.3.1/docs/mcp.md#teach-a-coding-agent).
 
 ### Chat
 
 - Above an answer in the Explorer, see the searches, filters, and records it rests on. Class, field, and record names link to the project.
 
-### Drafting
+### Answers measured
 
-- `lattice ingest shop.db` reads the schema of a SQLite database, so `lattice draft` proposes its classes. It also proposes the keys, links, dates, and allowed values that the rows show and the schema does not declare. See [databases](docs/sources.md#databases).
-- Drafting from a database or a `.sql` file writes `tables.yaml` too, and `lattice review` adds the tables of the classes you accept.
-- A table of two references and nothing else, such as `order_products`, is drafted as a relation to many records instead of a class.
-- `lattice draft` compares the values of your tables to find relations that column names do not show, and to question the ones that do not fit.
-- It proposes a list of allowed values for text columns that repeat a few of them.
-- It reads the schema of a database from a `.sql` file, such as the output of `pg_dump --schema-only`, with its types, foreign keys, required and unique columns, allowed values, and comments. See [databases](docs/sources.md#databases).
-- With a model, it proposes descriptions and synonyms copied from your documents. Table rows are no longer sent to the model.
+- `scripts/measure_answers.py` compares a model's answers with and without Lattice, on a generated shop or on your own project and questions. See [the results](https://github.com/0xPolybit/lattice/blob/v0.3.1/scripts/ANSWERS.md).
 
 ### Website
 

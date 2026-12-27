@@ -1,7 +1,7 @@
 #!/bin/sh
 # Installs the lattice command on Linux from a GitHub release, after checking its SHA-256.
 #
-#   sh install.sh v0.4.0 [folder]
+#   sh install.sh v0.3.1 [folder]
 #
 # The folder is ~/.local/bin unless you name another. Nothing else is changed. Set
 # LATTICE_ASSETS to a folder with the archive and its checksum to install without a download.
@@ -14,7 +14,7 @@ fail() {
 
 version=${1:-}
 folder=${2:-"$HOME/.local/bin"}
-echo "$version" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$' || fail "name a release, as in: sh install.sh v0.4.0"
+echo "$version" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$' || fail "name a release, as in: sh install.sh v0.3.1"
 
 case "$(uname -s)" in
     Linux) system=linux ;;
