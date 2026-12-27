@@ -1,7 +1,7 @@
 //! The Phase 1 record write and data-check commands.
 
 use std::collections::BTreeMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use clap::{Arg, ArgAction, ArgMatches, Command};
 use serde::Deserialize;
@@ -10,8 +10,8 @@ use time::OffsetDateTime;
 use super::{read_design, Console};
 use crate::change::{self, Change};
 use crate::records::{
-    run_question, Accelerator, QueryOptions, QuestionSuite, RecordErrorKind, RecordEvent,
-    RecordOperation, StoreError, TotalsOptions,
+    run_question, run_question_on_database, Accelerator, Database, QueryOptions, QuestionSuite,
+    RecordError, RecordErrorKind, RecordEvent, RecordOperation, StoreError, TotalsOptions,
 };
 
 pub(super) fn record_command() -> Command {
@@ -145,6 +145,15 @@ pub(super) fn import_command() -> Command {
         )
 }
 
+/// `--database`, for the commands that can read one instead of the project's records.
+pub(super) fn database_arg() -> Arg {
+    Arg::new("database")
+        .long("database")
+        .value_name("FILE")
+        .value_parser(clap::value_parser!(PathBuf))
+        .help("Read a SQLite database instead of records, with the tables named in tables.yaml")
+}
+
 pub(super) fn query_command() -> Command {
     let command = Command::new("query")
         .about("Find records by their attributes, follow relations, and work out totals")
@@ -198,13 +207,15 @@ pub(super) fn query_command() -> Command {
                 .value_parser(["table", "json", "csv"])
                 .default_value("table")
                 .help("Output as a table, JSON, or CSV"),
-        );
+        )
+        .arg(database_arg());
     #[cfg(feature = "sqlite")]
     let command = command.arg(
         Arg::new("accelerator")
             .long("accelerator")
             .value_name("NAME")
             .value_parser(["sqlite"])
+            .conflicts_with("database")
             .help("Use an optional derived record cache (sqlite); JSONL stays authoritative"),
     );
     command
@@ -637,6 +648,13 @@ pub(super) fn query_from_args(args: &ArgMatches, console: &mut Console<'_>) -> u
     if wanted != TotalsOptions::default() {
         return totals_from_args(args, &schema, &class, &options, &wanted, console);
     }
+    let format = string_arg(args, "format");
+    if let Some(path) = args.get_one::<PathBuf>("database") {
+        return on_database(path, console, |database| {
+            let records = database.query_records(&schema, &class, &options)?;
+            Ok(render_records(&records, &format))
+        });
+    }
     let records = match crate::records::query_records_with_accelerator(
         Path::new("."),
         &schema,
@@ -653,15 +671,46 @@ pub(super) fn query_from_args(args: &ArgMatches, console: &mut Console<'_>) -> u
             };
         }
     };
-    let format = string_arg(args, "format");
-    say_rendered(
-        match format.as_str() {
-            "json" => serde_json::to_string_pretty(&records).map_err(|error| error.to_string()),
-            "csv" => render_records_csv(&records),
-            _ => render_records_table(&records),
-        },
-        console,
-    )
+    say_rendered(render_records(&records, &format), console)
+}
+
+fn render_records(records: &[crate::records::QueryRecord], format: &str) -> Result<String, String> {
+    match format {
+        "json" => serde_json::to_string_pretty(records).map_err(|error| error.to_string()),
+        "csv" => render_records_csv(records),
+        _ => render_records_table(records),
+    }
+}
+
+/// Answers a query from a database. The SQL goes to standard error, so the output is the same as
+/// without a database.
+fn on_database(
+    path: &Path,
+    console: &mut Console<'_>,
+    answer: impl FnOnce(&Database) -> Result<Result<String, String>, RecordError>,
+) -> u8 {
+    let answered = Database::open(path).and_then(|database| {
+        let rendered = answer(&database)?;
+        Ok((rendered, database))
+    });
+    match answered {
+        Ok((rendered, database)) => {
+            for note in database.take_notes() {
+                console.warn_line(format!("note: {note}"));
+            }
+            for sql in database.take_sql() {
+                console.warn_line(format!("{sql};\n"));
+            }
+            say_rendered(rendered, console)
+        }
+        Err(error) => {
+            console.warn_line(format!("lattice: {error}"));
+            match error.kind {
+                RecordErrorKind::Invalid => 1,
+                RecordErrorKind::Io => 2,
+            }
+        }
+    }
 }
 
 fn totals_from_args(
@@ -672,6 +721,13 @@ fn totals_from_args(
     wanted: &TotalsOptions,
     console: &mut Console<'_>,
 ) -> u8 {
+    let format = string_arg(args, "format");
+    if let Some(path) = args.get_one::<PathBuf>("database") {
+        return on_database(path, console, |database| {
+            let rows = database.query_totals(schema, class, options, wanted)?;
+            Ok(render_totals_as(&rows, wanted, &format))
+        });
+    }
     let load = crate::records::load_snapshot;
     let rows =
         match crate::records::query_totals(Path::new("."), schema, class, options, wanted, load) {
@@ -684,12 +740,19 @@ fn totals_from_args(
                 };
             }
         };
-    let rendered = match string_arg(args, "format").as_str() {
-        "json" => serde_json::to_string_pretty(&rows).map_err(|error| error.to_string()),
-        "csv" => render_totals(&rows, wanted, b','),
-        _ => render_totals(&rows, wanted, b'\t'),
-    };
-    say_rendered(rendered, console)
+    say_rendered(render_totals_as(&rows, wanted, &format), console)
+}
+
+fn render_totals_as(
+    rows: &[crate::records::TotalsRow],
+    wanted: &TotalsOptions,
+    format: &str,
+) -> Result<String, String> {
+    match format {
+        "json" => serde_json::to_string_pretty(rows).map_err(|error| error.to_string()),
+        "csv" => render_totals(rows, wanted, b','),
+        _ => render_totals(rows, wanted, b'\t'),
+    }
 }
 
 /// One line per group: its values, then its totals, in the order they were asked for.
@@ -1156,19 +1219,37 @@ pub(super) fn test_questions(args: &ArgMatches, console: &mut Console<'_>) -> u8
         Ok(schema) => schema,
         Err(code) => return code,
     };
+    let database = match args
+        .get_one::<PathBuf>("database")
+        .map(|path| Database::open(path))
+    {
+        None => None,
+        Some(Ok(database)) => Some(database),
+        Some(Err(error)) => {
+            console.warn_line(format!("lattice: {error}"));
+            return match error.kind {
+                RecordErrorKind::Invalid => 1,
+                RecordErrorKind::Io => 2,
+            };
+        }
+    };
     let mut failed = false;
     let question_numbers = args.get_flag("question-numbers");
     let mut snapshot = None;
     for (index, item) in suite.questions.into_iter().enumerate() {
         let label = item.question.clone();
-        let result = match run_question(
-            Path::new("."),
-            &schema,
-            index + 1,
-            item,
-            Accelerator::EqualityIndex,
-            &mut snapshot,
-        ) {
+        let result = match &database {
+            Some(database) => run_question_on_database(&schema, database, index + 1, item),
+            None => run_question(
+                Path::new("."),
+                &schema,
+                index + 1,
+                item,
+                Accelerator::EqualityIndex,
+                &mut snapshot,
+            ),
+        };
+        let result = match result {
             Ok(result) => result,
             Err(error) => {
                 if question_numbers {
@@ -1193,6 +1274,12 @@ pub(super) fn test_questions(args: &ArgMatches, console: &mut Console<'_>) -> u8
                 "FAIL {}\nExpected: {}\nActual: {}",
                 result.question, result.expected, result.actual
             ));
+            for sql in database.iter().flat_map(Database::take_sql) {
+                console.say_line(format!("{sql};"));
+            }
+        }
+        if let Some(database) = &database {
+            database.take_sql();
         }
         failed |= !result.passed;
     }

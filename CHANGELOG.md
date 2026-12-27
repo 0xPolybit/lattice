@@ -4,6 +4,7 @@
 
 ### Database tables
 
+- `lattice query`, `lattice test`, and `lattice mcp` take `--database shop.db` to answer from a SQLite database, opened read-only, without importing it. Filters, relations, totals, and metrics work as they do on records. The SQL comes with each answer, and a table or column that does not exist is reported. See [query the database](docs/tables.md#query-the-database).
 - `tables.yaml` says which database table and columns hold each class. `lattice check` reads it, `lattice show` prints it, renames keep it right, and the Apache Ossie export uses it in place of placeholder names. See [name your database tables](docs/tables.md).
 
 ### Import

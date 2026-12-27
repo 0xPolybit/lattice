@@ -6,6 +6,7 @@ mod tools;
 mod view;
 
 use std::io::{self, BufRead, Write};
+use std::path::PathBuf;
 
 use serde_json::{json, Map, Value};
 
@@ -19,15 +20,16 @@ const SERVER_NAME: &str = "lattice";
 /// Serves requests from `reader` and writes newline-delimited JSON-RPC responses to `writer`.
 /// A notification without an `id` produces no response. End of input returns `Ok(())`.
 pub fn serve<R: BufRead, W: Write + ?Sized>(reader: R, writer: &mut W) -> io::Result<()> {
-    serve_with_mode(reader, writer, false)
+    serve_with_mode(reader, writer, false, None)
 }
 
 pub(crate) fn serve_with_mode<R: BufRead, W: Write + ?Sized>(
     mut reader: R,
     writer: &mut W,
     read_only: bool,
+    database: Option<PathBuf>,
 ) -> io::Result<()> {
-    let view = ProjectView;
+    let view = ProjectView { database };
     let mut line = Vec::new();
     loop {
         line.clear();

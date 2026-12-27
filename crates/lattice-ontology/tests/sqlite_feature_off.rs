@@ -120,7 +120,7 @@ fn feature_off_default_query_still_works_without_creating_sqlite_cache() {
 }
 
 #[test]
-fn feature_off_import_says_how_to_read_a_database() {
+fn feature_off_build_says_how_to_read_a_database() {
     let dir = project("import");
     let (code, out, err) = run_in(
         &dir,
@@ -135,6 +135,10 @@ fn feature_off_import_says_how_to_read_a_database() {
             "id",
         ],
     );
+    assert_eq!(code, 1, "{out}{err}");
+    assert!(err.contains("build it with --features sqlite"), "{err}");
+
+    let (code, out, err) = run_in(&dir, &["query", "Item", "--database", "shop.db"]);
     assert_eq!(code, 1, "{out}{err}");
     assert!(err.contains("build it with --features sqlite"), "{err}");
     let _ = std::fs::remove_dir_all(&dir);

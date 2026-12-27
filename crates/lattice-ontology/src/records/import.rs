@@ -70,7 +70,11 @@ struct EventContext<'a> {
     members: &'a Members,
 }
 
-enum Cell {
+#[cfg(not(feature = "sqlite"))]
+pub(super) const NO_SQLITE: &str =
+    "this build of lattice cannot read SQLite databases; build it with --features sqlite";
+
+pub(super) enum Cell {
     Csv(String),
     Json(Value),
 }
@@ -157,10 +161,7 @@ pub(crate) fn import_file(
             &mut add_row,
         )?,
         #[cfg(not(feature = "sqlite"))]
-        _ if is_database => return Err(StoreError::Invalid(RecordError::at(
-            0,
-            "this build of lattice cannot read SQLite databases; build it with --features sqlite",
-        ))),
+        _ if is_database => return Err(StoreError::Invalid(RecordError::at(0, NO_SQLITE))),
         _ => {
             return Err(StoreError::Invalid(RecordError::at(
                 0,
@@ -447,6 +448,25 @@ fn validate_columns(
     )
 }
 
+/// Opens a SQLite database read-only, with the names of its tables and views.
+#[cfg(feature = "sqlite")]
+pub(super) fn open_sqlite(path: &Path) -> rusqlite::Result<(rusqlite::Connection, Vec<String>)> {
+    use rusqlite::{Connection, OpenFlags};
+
+    let database = Connection::open_with_flags(
+        path,
+        OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+    )?;
+    let tables = database
+        .prepare(
+            "SELECT name FROM sqlite_schema WHERE type IN ('table', 'view') \
+             AND name NOT LIKE 'sqlite!_%' ESCAPE '!' ORDER BY name",
+        )?
+        .query_map([], |row| row.get(0))?
+        .collect::<Result<_, _>>()?;
+    Ok((database, tables))
+}
+
 /// Reads one table or view of a SQLite database, which is opened read-only.
 #[cfg(feature = "sqlite")]
 fn parse_sqlite(
@@ -458,8 +478,6 @@ fn parse_sqlite(
     members: &Members,
     add_row: &mut dyn FnMut(ImportRow),
 ) -> Result<ParsedImport, StoreError> {
-    use rusqlite::{Connection, OpenFlags};
-
     let cannot_read = |error: rusqlite::Error| {
         StoreError::Io(RecordError::io(
             0,
@@ -468,22 +486,7 @@ fn parse_sqlite(
     };
     let invalid = |message: String| StoreError::Invalid(RecordError::at(0, message));
 
-    let database = Connection::open_with_flags(
-        path,
-        OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
-    )
-    .map_err(cannot_read)?;
-    let tables = database
-        .prepare(
-            "SELECT name FROM sqlite_schema WHERE type IN ('table', 'view') \
-             AND name NOT LIKE 'sqlite!_%' ESCAPE '!' ORDER BY name",
-        )
-        .and_then(|mut names| {
-            names
-                .query_map([], |row| row.get::<_, String>(0))?
-                .collect::<Result<Vec<_>, _>>()
-        })
-        .map_err(cannot_read)?;
+    let (database, tables) = open_sqlite(path).map_err(cannot_read)?;
     let choices = if tables.is_empty() {
         "the database has no tables".to_string()
     } else {
@@ -566,7 +569,10 @@ fn parse_sqlite(
 /// A SQLite value as the text a CSV cell would hold. SQLite has no boolean or datetime type, so
 /// those are read from how they are usually stored.
 #[cfg(feature = "sqlite")]
-fn sqlite_text(value: rusqlite::types::ValueRef<'_>, ty: Option<&str>) -> Result<String, String> {
+pub(super) fn sqlite_text(
+    value: rusqlite::types::ValueRef<'_>,
+    ty: Option<&str>,
+) -> Result<String, String> {
     use rusqlite::types::ValueRef;
 
     match value {
@@ -592,7 +598,7 @@ fn sqlite_text(value: rusqlite::types::ValueRef<'_>, ty: Option<&str>) -> Result
 /// Writes SQLite's `2026-12-05 09:00:00` as `2026-12-05T09:00:00Z`. SQLite's own date functions
 /// read a time without an offset as UTC. Any other text is left for the record check to judge.
 #[cfg(feature = "sqlite")]
-fn sqlite_datetime(text: &str) -> String {
+pub(super) fn sqlite_datetime(text: &str) -> String {
     let (Some(date), Some(separator), Some(time)) =
         (text.get(..10), text.get(10..11), text.get(11..))
     else {
@@ -1095,7 +1101,10 @@ fn parse_id(cell: &Cell) -> Result<String, String> {
     }
 }
 
-fn parse_attribute_cell(cell: &Cell, attribute: &AttributeInfo) -> Result<Value, String> {
+pub(super) fn parse_attribute_cell(
+    cell: &Cell,
+    attribute: &AttributeInfo,
+) -> Result<Value, String> {
     match cell {
         Cell::Json(value) => Ok(value.clone()),
         Cell::Csv(text) if attribute.many => serde_json::from_str(text).map_err(|error| {

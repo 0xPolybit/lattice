@@ -96,6 +96,10 @@ A JSON result:
 ]
 ```
 
+## Query a database
+
+`--database shop.db` answers from a SQLite database instead of your records, and prints the SQL. First [name its tables](tables.md#query-the-database).
+
 ## Look back in time
 
 ```sh
