@@ -13,13 +13,14 @@ import { base, docHref, github } from "./docs";
 import pages from "./pages.json";
 import shopYaml from "../../examples/shop/ontology.yaml?raw";
 
-const version = "v0.3.0";
+const version = "v0.3.1";
 const releaseUrl = `${github}/releases/tag/${version}`;
 const windowsDownload = `${github}/releases/download/${version}/lattice-windows-x64.zip`;
 const sourceInstall = `git clone ${github}
 cd lattice
 cargo install --path crates/lattice-ontology --locked`;
 const windowsInstall = `& ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/0xPolybit/lattice/${version}/scripts/install-windows.ps1'))) -Version ${version}`;
+const linuxInstall = `curl -fsSL https://raw.githubusercontent.com/0xPolybit/lattice/${version}/scripts/install.sh | sh -s -- ${version}`;
 
 export function parseDocSlug(pathname: string): string | null {
   let path = pathname;
@@ -249,20 +250,24 @@ function HomePage() {
           <div>
             <h2 id="start-title">Install Lattice</h2>
             <p>
-              The {version} command line runs on Windows x64 without a Rust toolchain. On macOS and Linux, build it from
-              source.
+              The {version} command line runs on Windows x64 and on Linux, x64 or ARM64, without a Rust toolchain. On
+              macOS, build it from source.
             </p>
             <div className="actions">
               <a className={buttonVariants()} href={windowsDownload}>Download for Windows</a>
               <a className={buttonVariants({ variant: "secondary" })} href={docHref("install")}>Install guide</a>
             </div>
-            <a className="text-link" href={releaseUrl}>Release notes and checksum</a>
+            <a className="text-link" href={releaseUrl}>Release notes and checksums</a>
           </div>
           <Tabs
             items={[
               {
                 name: "Windows",
                 content: <CodeBlock code={windowsInstall} filename="PowerShell" language="bash" onCopy={copied} wrap />,
+              },
+              {
+                name: "Linux",
+                content: <CodeBlock code={linuxInstall} filename="Terminal" language="bash" onCopy={copied} wrap />,
               },
               {
                 name: "From source",

@@ -48,7 +48,7 @@ lattice import shop.db --table orders --as Order --id-column id --map customer_i
 
 `--map customer_id=customer` turns the foreign key into a link. Leave out `--table` to see the tables the database has.
 
-The file must end in `.db`, `.sqlite`, or `.sqlite3`. SQLite support is an [optional feature](install.md#optional-features) when you build from source, and it is not in the v0.3.0 download.
+The file must end in `.db`, `.sqlite`, or `.sqlite3`. SQLite support is an [optional feature](install.md#optional-features) when you build from source.
 
 `--table` also takes a view. Use one to pick rows, change values, or collect links from a joining table:
 

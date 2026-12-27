@@ -43,7 +43,7 @@ relation Order.customer → Customer (zero or one) — supported by 1 document(s
   shop.db:5  "FOREIGN KEY /* not declared: 2 of its 2 different values are there */ ("customer_id") REFERENCES "customers" ("id")"
 ```
 
-The file must end in `.db`, `.sqlite`, or `.sqlite3`, and you name it yourself: databases inside a folder are skipped. Lattice opens it read-only. It copies the schema and those few repeated values into `.lattice/ingest/`, and no rows. Reading a database is an [optional feature](install.md#optional-features) when you build from source, and it is not in the v0.3.0 download.
+The file must end in `.db`, `.sqlite`, or `.sqlite3`, and you name it yourself: databases inside a folder are skipped. Lattice opens it read-only. It copies the schema and those few repeated values into `.lattice/ingest/`, and no rows. Reading a database is an [optional feature](install.md#optional-features) when you build from source.
 
 ### Other databases
 
