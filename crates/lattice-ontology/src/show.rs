@@ -7,7 +7,7 @@ use std::fmt;
 
 use crate::names::closest;
 use crate::query::{class_review, enum_review, metric_info, review_note};
-use crate::schema::{Attribute, Class, Relation, Schema, Spanned};
+use crate::schema::{Attribute, Class, Relation, Schema, Spanned, Table};
 
 /// Why a class cannot be shown.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -119,8 +119,30 @@ fn class_block(class: &Class) -> String {
     if let Some(note) = review_note(owner, class_review(class).as_ref()) {
         out.push_str(&format!("  {note}\n"));
     }
+    if let Some(table) = &class.table {
+        out.push_str(&format!("  {}\n", stored_in(table)));
+    }
     push_members(&mut out, class, 2);
     out
+}
+
+/// Where the records are, as `stored in crm.customers: id is customer_id, name is full_name`. A column
+/// that has the name of its attribute is not listed.
+fn stored_in(table: &Table) -> String {
+    let id = table.id.iter().map(|id| format!("id is {}", id.value));
+    let columns = table.columns.iter();
+    let columns = columns.map(|(name, column)| format!("{} is {}", name.value, column.value));
+    let links = table.links.iter().map(|(name, links)| {
+        let (table, from, to) = (&links.name.value, &links.from.value, &links.to.value);
+        format!("{} is {table} from {from} to {to}", name.value)
+    });
+    let parts: Vec<_> = id.chain(columns).chain(links).collect();
+    let separator = if parts.is_empty() { "" } else { ": " };
+    format!(
+        "stored in {}{separator}{}",
+        table.name.value,
+        parts.join(", ")
+    )
 }
 
 /// The class's name, with what is worth knowing about it in brackets, such as

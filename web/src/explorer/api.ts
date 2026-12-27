@@ -82,8 +82,8 @@ export type Design = {
 
 /** One change, in the form `lattice` takes it. */
 export type Change =
-  | { op: "set"; file?: "ontology" | "mappings"; path: string[]; value: unknown }
-  | { op: "remove"; file?: "ontology" | "mappings"; path: string[] }
+  | { op: "set"; file?: "ontology" | "mappings" | "tables"; path: string[]; value: unknown }
+  | { op: "remove"; file?: "ontology" | "mappings" | "tables"; path: string[] }
   | { op: "put_record"; class: string; id: string; attrs: Entry }
   | { op: "delete_record"; class: string; id: string }
   | { op: "merge"; class: string; keep: string; other: string }

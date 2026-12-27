@@ -104,6 +104,7 @@ lattice check-data
 - Use `--map column=name` for a column with another name. A column named after a relation becomes links, so map `customer_id=customer`.
 - For a SQLite database, give the `.db` file and add `--table customers`. It also takes a view.
 - `--on-error skip` drops bad rows. Report the rows it rejects.
+- When the data stays in a database, write which table and columns hold each class in `tables.yaml`, beside `ontology.yaml`, and run `lattice check`: `tables: {Order: {table: sales.orders, id: order_id, columns: {customer: customer_id}, links: {items: {table: sales.order_items, from: order_id, to: product_id}}}}`. A column with the same name as its attribute is left out. `lattice show` prints them.
 - Do not edit `data/*.jsonl` by hand: the files are a log, and its order matters.
 
 ## Leave these to the person

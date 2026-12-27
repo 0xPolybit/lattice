@@ -1,5 +1,5 @@
 //! Renaming a class, attribute, relation, metric, enum, or enum value, together with everything that uses
-//! the old name: the design, `mappings.yaml`, the record logs, the questions, and `imports.json`.
+//! the old name: the design, `mappings.yaml`, `tables.yaml`, the record logs, the questions, and `imports.json`.
 
 use std::collections::BTreeMap;
 use std::io::Cursor;
@@ -17,7 +17,7 @@ use crate::records::{
     check_data, class_is_or_subclass, class_log_name, class_log_names, replay, Question,
     QuestionSuite, Replay, QUESTION_FILE,
 };
-use crate::report::load_file_with;
+use crate::report::{load_file_with, Beside};
 use crate::schema::{Class, Schema};
 
 const IMPORT_LIST: &str = "imports.json";
@@ -536,6 +536,55 @@ impl Rename<'_> {
         Ok(out)
     }
 
+    /// `tables.yaml` with the new name, and the same tables and columns as before.
+    fn tables(&self, text: &str) -> Result<String, ChangeError> {
+        let mut edits = Vec::new();
+        for class in &self.old.classes {
+            let name = class.name.value.as_str();
+            let Some(table) = &class.table else {
+                continue;
+            };
+            let path = |parts: &[&str]| {
+                let start = ["tables", name];
+                let parts = start.iter().chain(parts).map(|part| part.to_string());
+                parts.collect::<Vec<_>>()
+            };
+            match self.term {
+                Term::Class(old) if old == name => edits.push(Edit::Rename {
+                    path: path(&[]),
+                    to: self.to.to_string(),
+                }),
+                Term::Attribute(owner, old) | Term::Relation(owner, old)
+                    if class_is_or_subclass(self.old, name, owner) =>
+                {
+                    let key = if table.link_table(old).is_some() {
+                        "links"
+                    } else {
+                        "columns"
+                    };
+                    if key == "links" || table.columns.iter().any(|(item, _)| item.value == old) {
+                        edits.push(Edit::Rename {
+                            path: path(&[key, old]),
+                            to: self.to.to_string(),
+                        });
+                    } else if !crate::query::class(self.old, name)
+                        .is_ok_and(|info| info.relations.iter().any(|r| r.name == old && r.many))
+                    {
+                        // Its column had the old name without saying so.
+                        edits.push(Edit::Set {
+                            path: path(&[key, self.to]),
+                            value: Value::from(old),
+                        });
+                    }
+                }
+                _ => {}
+            }
+        }
+        edits.iter().try_fold(text.to_string(), |text, change| {
+            edit::apply(&text, change).map_err(|error| ChangeError(format!("tables.yaml: {error}")))
+        })
+    }
+
     /// A member may not be renamed onto a name its class family has, nor when it is redeclared.
     fn check_member(&self) -> Result<(), ChangeError> {
         let (Term::Attribute(owner, member)
@@ -592,10 +641,11 @@ pub(super) fn plan(
         return fail("there is no ontology.yaml in this folder");
     };
     let mappings = read_optional(&project_dir.join("mappings.yaml"))?;
+    let tables = read_optional(&project_dir.join("tables.yaml"))?;
     let questions = read_optional(&project_dir.join(QUESTION_FILE))?;
     let imports = read_optional(&project_dir.join(IMPORT_LIST))?;
 
-    let before = load_file_with(&ontology_path, ontology.as_bytes(), None);
+    let before = load_file_with(&ontology_path, ontology.as_bytes(), Beside::default());
     let Some(old) = before
         .schema
         .as_ref()
@@ -628,10 +678,14 @@ pub(super) fn plan(
         .as_deref()
         .map(|t| rename.mappings(t))
         .transpose()?;
+    let new_tables = tables.as_deref().map(|t| rename.tables(t)).transpose()?;
     let after = load_file_with(
         &ontology_path,
         new_ontology.as_bytes(),
-        new_mappings.as_deref(),
+        Beside {
+            mappings: new_mappings.as_deref(),
+            tables: new_tables.as_deref(),
+        },
     );
     check_design(&after, false)?;
     let Some(schema) = after.schema.as_ref() else {
@@ -726,6 +780,14 @@ pub(super) fn plan(
         writes.add(
             project_dir.join("mappings.yaml"),
             "mappings.yaml".to_string(),
+            old,
+            new,
+        );
+    }
+    if let (Some(old), Some(new)) = (tables.as_deref(), new_tables) {
+        writes.add(
+            project_dir.join("tables.yaml"),
+            "tables.yaml".to_string(),
             old,
             new,
         );

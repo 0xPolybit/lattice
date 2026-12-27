@@ -74,7 +74,7 @@ Run commands inside a project folder. `lattice <command> --help` shows every opt
 
 | Path | Commit it? |
 |---|---|
-| `ontology.yaml`, `ontology.lock.json`, `mappings.yaml` | yes |
+| `ontology.yaml`, `ontology.lock.json`, `mappings.yaml`, [`tables.yaml`](tables.md) | yes |
 | `data/*.jsonl` | yes, unless the records are private |
 | `competency-questions.json`, `imports.json` | yes |
 | `.lattice/` (indexes, caches, ingested text) | no; `lattice init` ignores it |

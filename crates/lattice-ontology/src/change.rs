@@ -24,7 +24,7 @@ use crate::records::{
     run_question_in_snapshot, validate_event, ClassMembers, Question, QuestionSuite, RecordEvent,
     RecordOperation, Replay, QUESTION_FILE,
 };
-use crate::report::{load_file_with, Loaded};
+use crate::report::{load_file_with, Beside, Loaded};
 use crate::schema::Schema;
 
 /// The file an edit of the design goes to.
@@ -34,6 +34,7 @@ pub enum DesignFile {
     #[default]
     Ontology,
     Mappings,
+    Tables,
 }
 
 impl DesignFile {
@@ -41,6 +42,7 @@ impl DesignFile {
         match self {
             DesignFile::Ontology => "ontology.yaml",
             DesignFile::Mappings => "mappings.yaml",
+            DesignFile::Tables => "tables.yaml",
         }
     }
 }
@@ -224,11 +226,13 @@ fn plan(project_dir: &Path, changes: &[Change]) -> Result<Plan, ChangeError> {
         return fail("there is no ontology.yaml in this folder");
     };
     let old_mappings = read_optional(&project_dir.join("mappings.yaml"))?;
+    let old_tables = read_optional(&project_dir.join("tables.yaml"))?;
     let old_questions = read_optional(&project_dir.join(QUESTION_FILE))?;
 
     // The design.
     let mut ontology = old_ontology.clone();
     let mut mappings = old_mappings.clone();
+    let mut tables = old_tables.clone();
     let mut imports_changed = false;
     for (number, change) in changes.iter().enumerate() {
         let (file, change) = match change {
@@ -252,15 +256,24 @@ fn plan(project_dir: &Path, changes: &[Change]) -> Result<Plan, ChangeError> {
                 &mut ontology
             }
             DesignFile::Mappings => mappings.get_or_insert_with(|| "mappings: []\n".to_string()),
+            DesignFile::Tables => tables.get_or_insert_with(|| "tables: {}\n".to_string()),
         };
         *target = edit::apply(target, &change).map_err(|error| {
             ChangeError(format!("change {} ({}): {error}", number + 1, file.name()))
         })?;
     }
 
-    let before = load_file_with(&ontology_path, old_ontology.as_bytes(), None);
-    let after = load_file_with(&ontology_path, ontology.as_bytes(), mappings.as_deref());
-    let design_changed = ontology != old_ontology || mappings != old_mappings;
+    let before = load_file_with(&ontology_path, old_ontology.as_bytes(), Beside::default());
+    let after = load_file_with(
+        &ontology_path,
+        ontology.as_bytes(),
+        Beside {
+            mappings: mappings.as_deref(),
+            tables: tables.as_deref(),
+        },
+    );
+    let design_changed =
+        ontology != old_ontology || mappings != old_mappings || tables != old_tables;
     let mut notes = Vec::new();
     if imports_changed {
         notes.push("Imports changed. Run `lattice lock` after applying.".to_string());
@@ -333,13 +346,19 @@ fn plan(project_dir: &Path, changes: &[Change]) -> Result<Plan, ChangeError> {
         &old_ontology,
         ontology,
     );
-    if let Some(mappings) = mappings {
-        writes.add(
-            project_dir.join("mappings.yaml"),
-            "mappings.yaml".to_string(),
-            old_mappings.as_deref().unwrap_or_default(),
-            mappings,
-        );
+    for (file, old, new) in [
+        (DesignFile::Mappings, old_mappings, mappings),
+        (DesignFile::Tables, old_tables, tables),
+    ] {
+        if let Some(new) = new {
+            let old = old.as_deref().unwrap_or_default();
+            writes.add(
+                project_dir.join(file.name()),
+                file.name().to_string(),
+                old,
+                new,
+            );
+        }
     }
     if let Some(questions) = questions {
         writes.add(
@@ -425,6 +444,7 @@ fn version(project_dir: &Path, changes: &[Change]) -> Result<String, ChangeError
     let mut paths: Vec<PathBuf> = [
         "ontology.yaml",
         "mappings.yaml",
+        "tables.yaml",
         QUESTION_FILE,
         "imports.json",
     ]

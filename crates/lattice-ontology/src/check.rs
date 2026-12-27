@@ -793,6 +793,117 @@ fn unknown_type(ty: &Text, attribute: &Text, index: &Index<'_>) -> Diagnostic {
     }
 }
 
+/// Gives each class its table from `tables.yaml`, and reports what does not fit the ontology. Whether the
+/// tables exist is not known here: no database is opened.
+pub fn check_tables(
+    schema: &mut Schema,
+    tables: Vec<(Text, crate::schema::Table)>,
+    diags: &mut Vec<Diagnostic>,
+) {
+    let mut problem = |at: &Text, message: String, help: String| {
+        diags.push(Diagnostic::new("LAT-E024", at.pos, at.len, message).with_help(help));
+    };
+    for (class, table) in tables {
+        let Ok(info) = crate::query::class(schema, &class.value) else {
+            let names = schema.classes.iter().map(|item| item.name.value.as_str());
+            let help = match closest(&class.value, names) {
+                Some(name) => format!("did you mean '{name}'?"),
+                None => "name a class of this ontology".to_string(),
+            };
+            problem(
+                &class,
+                format!("there is no class named '{}' to give a table", class.value),
+                help,
+            );
+            continue;
+        };
+        for name in std::iter::once(&table.name).chain(table.links.iter().map(|(_, l)| &l.name)) {
+            let parts: Vec<_> = name.value.split('.').collect();
+            if parts.len() > 3 || !parts.iter().all(|part| is_sql_text(part)) {
+                problem(
+                    name,
+                    format!("'{}' is not the name of a table", name.value),
+                    "write it without quotes, such as customers, crm.customers, or shop.crm.customers"
+                        .to_string(),
+                );
+            }
+        }
+        let columns = table.id.iter().chain(table.columns.iter().map(|(_, c)| c));
+        for column in columns.chain(table.links.iter().flat_map(|(_, l)| [&l.from, &l.to])) {
+            if !is_sql_text(&column.value) {
+                problem(
+                    column,
+                    format!("'{}' is not the name of a column", column.value),
+                    "write it without quotes, such as full_name".to_string(),
+                );
+            }
+        }
+        let relation = |name: &str| info.relations.iter().find(|item| item.name == name);
+        for (name, _) in &table.columns {
+            let is_attribute = info.attributes.iter().any(|item| item.name == name.value);
+            match relation(&name.value) {
+                Some(relation) if relation.many => problem(
+                    name,
+                    format!(
+                        "the relation '{}' can have many links, so one column cannot hold it",
+                        name.value
+                    ),
+                    "put the table that holds its links under 'links', with 'table', 'from', and 'to'"
+                        .to_string(),
+                ),
+                None if !is_attribute => {
+                    let members = info.attributes.iter().map(|item| item.name.as_str());
+                    let members = members.chain(
+                        info.relations
+                            .iter()
+                            .filter(|item| !item.many)
+                            .map(|item| item.name.as_str()),
+                    );
+                    let help = match closest(&name.value, members) {
+                        Some(name) => format!("did you mean '{name}'?"),
+                        None => "write the name in the ontology first, then the column, as in name: full_name"
+                            .to_string(),
+                    };
+                    problem(
+                        name,
+                        format!(
+                            "'{}' has no attribute or relation named '{}'",
+                            class.value, name.value
+                        ),
+                        help,
+                    );
+                }
+                _ => {}
+            }
+        }
+        for (name, _) in &table.links {
+            match relation(&name.value) {
+                None => problem(
+                    name,
+                    format!("'{}' has no relation named '{}'", class.value, name.value),
+                    "name a relation that can have many links".to_string(),
+                ),
+                Some(relation) if !relation.many => problem(
+                    name,
+                    format!("the relation '{}' has at most one link", name.value),
+                    "put its column under 'columns'".to_string(),
+                ),
+                _ => {}
+            }
+        }
+        for item in &mut schema.classes {
+            if item.name.value == class.value {
+                item.table = Some(table.clone());
+            }
+        }
+    }
+}
+
+/// Whether a part of a table or column name can be put in SQL between quotes.
+fn is_sql_text(name: &str) -> bool {
+    !name.trim().is_empty() && !name.contains(|c: char| c == '"' || c.is_control())
+}
+
 /// Checks the mappings loaded from `mappings.yaml` against the resolved ontology.
 pub fn check_mappings(schema: &Schema, diags: &mut Vec<Diagnostic>) {
     let mut terms = HashSet::new();
