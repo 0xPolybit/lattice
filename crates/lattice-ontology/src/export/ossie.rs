@@ -10,7 +10,7 @@ use crate::canon::text_value;
 use crate::diagnostic::Diagnostic;
 use crate::query::{class, AttributeInfo, ClassInfo, MetricInfo, RelationInfo};
 use crate::records::{parse_filter, Operator};
-use crate::schema::{Schema, Text};
+use crate::schema::{LinkTable, Schema, Table, Text};
 
 const VERSION: &str = "0.3.0.dev0";
 
@@ -47,6 +47,34 @@ fn sql_name(name: &str) -> String {
     } else {
         format!("\"{name}\"")
     }
+}
+
+/// `crm.customers`, with quotes where a part needs them.
+fn source(table: &str) -> String {
+    table.split('.').map(sql_name).collect::<Vec<_>>().join(".")
+}
+
+fn table<'a>(schema: &'a Schema, class: &str) -> Option<&'a Table> {
+    let class = schema.classes.iter().find(|item| item.name.value == class);
+    class?.table.as_ref()
+}
+
+/// The table, from column, and to column of a relation's links, which may be under its inverse.
+fn link_table<'a>(
+    schema: &'a Schema,
+    info: &ClassInfo,
+    relation: &RelationInfo,
+) -> Option<(&'a str, &'a str, &'a str)> {
+    let columns = |links: &'a LinkTable| {
+        let LinkTable { name, from, to } = links;
+        (name.value.as_str(), from.value.as_str(), to.value.as_str())
+    };
+    let own = table(schema, &info.name).and_then(|table| table.link_table(&relation.name));
+    own.map(columns).or_else(|| {
+        let inverse = relation.inverse.as_ref()?;
+        let (name, from, to) = columns(table(schema, &relation.target)?.link_table(inverse)?);
+        Some((name, to, from))
+    })
 }
 
 /// A class with its inherited members, where its own come first and replace those of the same name.
@@ -143,10 +171,8 @@ pub fn write(schema: &Schema) -> String {
         .name
         .as_ref()
         .map_or("ontology", |name| name.value.as_str());
-    let mut out = format!(
-        "# Lattice does not know where your data is. Change each source to the table or view that holds it.\nversion: {VERSION}\nname: {}\n",
-        text_value(name)
-    );
+    let mut out = format!("version: {VERSION}\nname: {}\n", text_value(name));
+    let mut is_placed = true;
     line(
         &mut out,
         0,
@@ -160,7 +186,17 @@ pub fn write(schema: &Schema) -> String {
     for item in &schema.classes {
         let info = resolved(schema, &item.name.value);
         let dataset = dataset_name(&info.name);
-        start_dataset(&mut out, &dataset, name, &info.name, "id");
+        let table = table(schema, &info.name);
+        let column = |name: &str| table.map_or(name.to_string(), |t| t.column(name).to_string());
+        let mut place = |table: Option<&str>, class: &str| {
+            is_placed &= table.is_some();
+            table.map_or_else(
+                || format!("{}.public.{}", sql_name(name), sql_name(class)),
+                source,
+            )
+        };
+        let from = place(table.map(|table| table.name.value.as_str()), &info.name);
+        start_dataset(&mut out, &dataset, &from, "id");
         let unique: Vec<_> = info
             .attributes
             .iter()
@@ -183,9 +219,15 @@ pub fn write(schema: &Schema) -> String {
             deprecated(info.deprecated.as_ref()),
         );
         out.push_str("    fields:\n");
-        start_field(&mut out, "id", "String");
+        let id = table.map_or("id", Table::id_column);
+        start_field(&mut out, "id", id, "String");
         for attribute in &info.attributes {
-            start_field(&mut out, &attribute.name, field_type(attribute));
+            start_field(
+                &mut out,
+                &attribute.name,
+                &column(&attribute.name),
+                field_type(attribute),
+            );
             line(&mut out, 8, "description", attribute.description.as_ref());
             ai_context(
                 &mut out,
@@ -195,7 +237,7 @@ pub fn write(schema: &Schema) -> String {
             );
         }
         for relation in info.relations.iter().filter(|relation| !relation.many) {
-            start_field(&mut out, &relation.name, "String");
+            start_field(&mut out, &relation.name, &column(&relation.name), "String");
             line(&mut out, 8, "description", relation.description.as_ref());
             ai_context(&mut out, 8, &[], deprecated(relation.deprecated.as_ref()));
             relationship(
@@ -208,12 +250,18 @@ pub fn write(schema: &Schema) -> String {
         for relation in &info.relations {
             if has_link_table(schema, &info, relation) {
                 let links = format!("{}_{}", info.name, relation.name);
-                start_dataset(&mut out, &links, name, &links, "from_id, to_id");
+                let placed = link_table(schema, &info, relation);
+                let from = place(placed.map(|(table, _, _)| table), &links);
+                let (_, from_column, to_column) = placed.unwrap_or(("", "from_id", "to_id"));
+                start_dataset(&mut out, &links, &from, "from_id, to_id");
                 line(&mut out, 4, "description", relation.description.as_ref());
                 ai_context(&mut out, 4, &[], deprecated(relation.deprecated.as_ref()));
                 out.push_str("    fields:\n");
-                for (field, target) in [("from_id", &info.name), ("to_id", &relation.target)] {
-                    start_field(&mut out, field, "String");
+                for (field, column, target) in [
+                    ("from_id", from_column, &info.name),
+                    ("to_id", to_column, &relation.target),
+                ] {
+                    start_field(&mut out, field, column, "String");
                     relationship(
                         &mut relationships,
                         &format!("{links}_{}", field.trim_end_matches("_id")),
@@ -253,7 +301,12 @@ pub fn write(schema: &Schema) -> String {
             out.push_str(&format!("{key}:\n{entries}"));
         }
     }
-    out + &left_out
+    let note = if is_placed {
+        ""
+    } else {
+        "# Lattice does not know where all your data is. Name each table in tables.yaml, or change its source here.\n"
+    };
+    format!("{note}{out}{left_out}")
 }
 
 fn line(out: &mut String, indent: usize, key: &str, value: Option<&String>) {
@@ -266,20 +319,19 @@ fn line(out: &mut String, indent: usize, key: &str, value: Option<&String>) {
     }
 }
 
-fn start_dataset(out: &mut String, dataset: &str, design: &str, table: &str, key: &str) {
-    let source = format!("{}.public.{}", sql_name(design), sql_name(table));
+fn start_dataset(out: &mut String, dataset: &str, source: &str, key: &str) {
     out.push_str(&format!(
         "  - name: {}\n    source: {}\n    primary_key: [{key}]\n",
         text_value(dataset),
-        text_value(&source)
+        text_value(source)
     ));
 }
 
-fn start_field(out: &mut String, name: &str, datatype: &str) {
+fn start_field(out: &mut String, name: &str, column: &str, datatype: &str) {
     out.push_str(&format!(
         "      - name: {}\n        expression:\n          sql: {}\n        datatype: {datatype}\n",
         text_value(&field_name(name)),
-        text_value(&sql_name(name))
+        text_value(&sql_name(column))
     ));
 }
 

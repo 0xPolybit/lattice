@@ -455,6 +455,7 @@ fn expected_design(
                     metrics: Vec::new(),
                     owner: None,
                     reviewed: None,
+                    table: None,
                 },
             );
         }

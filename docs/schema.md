@@ -278,6 +278,7 @@ Errors fail the check. Warnings and hints do not. `lattice fmt` rewrites the fil
 | LAT-E020 | An export format cannot express the design |
 | LAT-E021, E022 | An invalid IRI or deprecation note, or a bad mapping |
 | LAT-E023 | A metric that cannot be worked out, or has a name queries already use |
+| LAT-E024 | An entry in [`tables.yaml`](tables.md) that does not fit the ontology |
 | LAT-W001, W002 | Naming convention, or a class with no description |
 | LAT-W003 | `unit` on a non-number |
 | LAT-W004 | A definition changed after its [review](#owners-and-reviews) |

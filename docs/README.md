@@ -19,6 +19,7 @@ Start with the [shop quickstart](quickstart.md) to define a customer and an orde
 4. [Explore and edit in a browser](explorer.md)
 5. [Test saved answers](testing.md)
 6. [Check changes in CI](ci.md)
+7. [Name your database tables](tables.md)
 
 ## Integrations
 

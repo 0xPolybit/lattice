@@ -144,6 +144,45 @@ pub struct Mapping {
     pub evidence: Text,
 }
 
+/// Where the records of a class are in a database, read from `tables.yaml`.
+#[derive(Debug, Clone)]
+pub struct Table {
+    /// The table or view, with its schema and database when needed, such as `crm.customers`.
+    pub name: Text,
+    pub id: Option<Text>,
+    /// The column of an attribute, or of a relation to one record, by its name.
+    pub columns: Vec<(Text, Text)>,
+    /// The table of links of a relation to many records, by its name.
+    pub links: Vec<(Text, LinkTable)>,
+}
+
+/// A table with one row for each link between two records.
+#[derive(Debug, Clone)]
+pub struct LinkTable {
+    pub name: Text,
+    /// The column with the id of the record that has the relation.
+    pub from: Text,
+    /// The column with the id of the record that it links to.
+    pub to: Text,
+}
+
+impl Table {
+    pub fn id_column(&self) -> &str {
+        self.id.as_ref().map_or("id", |id| id.value.as_str())
+    }
+
+    /// The column of an attribute or relation, which has the same name unless the file says otherwise.
+    pub fn column<'a>(&'a self, member: &'a str) -> &'a str {
+        let found = self.columns.iter().find(|(name, _)| name.value == member);
+        found.map_or(member, |(_, column)| column.value.as_str())
+    }
+
+    pub fn link_table(&self, relation: &str) -> Option<&LinkTable> {
+        let found = self.links.iter().find(|(name, _)| name.value == relation);
+        found.map(|(_, table)| table)
+    }
+}
+
 /// Whether an import path has no platform-specific root or drive prefix.
 pub(crate) fn is_relative_import_path(value: &str) -> bool {
     let path = Path::new(value);
@@ -228,6 +267,8 @@ pub struct Class {
     pub metrics: Vec<Metric>,
     pub owner: Option<Text>,
     pub reviewed: Option<Reviewed>,
+    /// Where its records are, from the adjacent `tables.yaml` file.
+    pub table: Option<Table>,
 }
 
 #[derive(Debug, Clone)]
@@ -455,6 +496,86 @@ pub fn build_mappings(root: Option<&Node>, diags: &mut Vec<Diagnostic>) -> Vec<M
             })
         })
         .collect()
+}
+
+/// Reads the table of each class from the adjacent `tables.yaml` file.
+pub fn build_tables(root: Option<&Node>, diags: &mut Vec<Diagnostic>) -> Vec<(Text, Table)> {
+    let entries = root.and_then(|root| mapping(root, "the top level of tables.yaml", diags));
+    let entries = entries.unwrap_or_default();
+    check_keys(entries, &["tables"], "tables.yaml", diags);
+    let Some(entry) = entries.iter().find(|entry| entry.key == "tables") else {
+        return Vec::new();
+    };
+    mapping(&entry.value, "'tables'", diags)
+        .unwrap_or_default()
+        .iter()
+        .filter_map(|entry| Some((key_text(entry), table(entry, diags)?)))
+        .collect()
+}
+
+fn table(entry: &Entry, diags: &mut Vec<Diagnostic>) -> Option<Table> {
+    let context = format!("the table of '{}'", entry.key);
+    let entries = mapping(&entry.value, &context, diags)?;
+    check_keys(
+        entries,
+        &["table", "id", "columns", "links"],
+        &context,
+        diags,
+    );
+    let name = required_text(entry, entries, "table", &context, diags);
+    let find = |key: &str| entries.iter().find(|entry| entry.key == key);
+    let id = find("id").and_then(|entry| text(entry, diags));
+    let columns = find("columns").and_then(|entry| mapping(&entry.value, "'columns'", diags));
+    let columns = columns
+        .unwrap_or_default()
+        .iter()
+        .filter_map(|entry| Some((key_text(entry), text(entry, diags)?)))
+        .collect();
+    let links = find("links").and_then(|entry| mapping(&entry.value, "'links'", diags));
+    let links = links
+        .unwrap_or_default()
+        .iter()
+        .filter_map(|entry| {
+            let context = format!("the links of '{}'", entry.key);
+            let fields = mapping(&entry.value, &context, diags)?;
+            check_keys(fields, &["table", "from", "to"], &context, diags);
+            let mut field = |key: &str| required_text(entry, fields, key, &context, diags);
+            let (name, from, to) = (field("table"), field("from"), field("to"));
+            Some((
+                key_text(entry),
+                LinkTable {
+                    name: name?,
+                    from: from?,
+                    to: to?,
+                },
+            ))
+        })
+        .collect();
+    Some(Table {
+        name: name?,
+        id,
+        columns,
+        links,
+    })
+}
+
+fn required_text(
+    owner: &Entry,
+    fields: &[Entry],
+    key: &str,
+    context: &str,
+    diags: &mut Vec<Diagnostic>,
+) -> Option<Text> {
+    let Some(field) = fields.iter().find(|field| field.key == key) else {
+        diags.push(Diagnostic::new(
+            "LAT-E015",
+            owner.key_pos,
+            owner.key_len,
+            format!("{context} is missing the required key '{key}'"),
+        ));
+        return None;
+    };
+    text(field, diags)
 }
 
 fn imports(entry: &Entry, diags: &mut Vec<Diagnostic>) -> Vec<Import> {
@@ -762,6 +883,7 @@ fn class_def(entry: &Entry, diags: &mut Vec<Diagnostic>) -> Option<Class> {
         metrics: Vec::new(),
         owner: None,
         reviewed: None,
+        table: None,
     };
     for e in entries {
         match e.key.as_str() {

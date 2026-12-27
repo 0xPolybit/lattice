@@ -1,4 +1,4 @@
-# Lattice does not know where your data is. Change each source to the table or view that holds it.
+# Lattice does not know where all your data is. Name each table in tables.yaml, or change its source here.
 version: 0.3.0.dev0
 name: shop
 description: A small online shop.

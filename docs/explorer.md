@@ -48,7 +48,7 @@ Every change opens the same review: the lines that change, records that would ne
 For example, to add a delivery note to orders, open **Ontology**, choose `Order`, press **+** beside **Attributes**, name it `delivery_note`, and review.
 
 - A question file needs at least one question for `lattice test`. Add a replacement before removing the last question.
-- **Rename** updates the ontology, records, questions, mappings, and `imports.json` together. It rewrites the old name in the record history.
+- **Rename** updates the ontology, records, questions, mappings, [`tables.yaml`](tables.md), and `imports.json` together. It rewrites the old name in the record history.
 - Removing something that records or questions use is refused, with where it is used.
 - Comments in your YAML stay. If a change cannot be made without losing one, the page says so and writes nothing.
 - Imported classes are changed in the project they come from. After changing imports, run `lattice lock`.

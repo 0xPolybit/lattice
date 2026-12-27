@@ -3,7 +3,7 @@
 use super::*;
 
 /// Resolves and checks direct local imports for file-based operations.
-pub(super) fn load_project_bytes(path: &Path, bytes: &[u8], mappings: Option<&str>) -> Loaded {
+pub(super) fn load_project_bytes(path: &Path, bytes: &[u8], beside: Beside<'_>) -> Loaded {
     let text = String::from_utf8_lossy(bytes).into_owned();
     let (mut schema, mut report) = parse_bytes(bytes);
     let Some(mut schema) = schema.take() else {
@@ -17,7 +17,7 @@ pub(super) fn load_project_bytes(path: &Path, bytes: &[u8], mappings: Option<&st
     if schema.imports.is_empty() {
         let authored_classes = schema.classes.len();
         check::check(&schema, &mut report.diagnostics);
-        load_mappings(path, &mut schema, &mut report, mappings);
+        load_beside(path, &mut schema, &mut report, beside);
         verify_no_imports_lock(path, &mut report);
         sort_diagnostics(&mut report);
         return Loaded {
@@ -30,7 +30,7 @@ pub(super) fn load_project_bytes(path: &Path, bytes: &[u8], mappings: Option<&st
     let authored_classes = schema.classes.len();
     let authored_enums = schema.enums.len();
     let resolved = resolve_imports(path, &mut schema, &mut report, GitAccess::CacheOnly);
-    load_mappings(path, &mut schema, &mut report, mappings);
+    load_beside(path, &mut schema, &mut report, beside);
     if !resolved.imports.is_empty() || !resolved.packages.is_empty() {
         verify_import_lock(path, &schema.imports, &resolved, &mut report);
     }
@@ -49,94 +49,83 @@ pub(super) fn load_project_bytes(path: &Path, bytes: &[u8], mappings: Option<&st
     }
 }
 
-/// Reads and validates the optional mappings file beside the root ontology. Each finding points into
-/// `mappings.yaml`, not into the ontology file that it was checked against.
-pub(super) fn load_mappings(
+/// Reads and validates the optional `mappings.yaml` and `tables.yaml` beside the root ontology. Each
+/// finding points into its own file, not into the ontology file that it was checked against.
+pub(super) fn load_beside(
     path: &Path,
     schema: &mut schema::Schema,
     report: &mut Report,
-    text: Option<&str>,
+    beside: Beside<'_>,
 ) {
     let folder = path
         .parent()
         .filter(|parent| !parent.as_os_str().is_empty())
         .unwrap_or_else(|| Path::new("."));
-    let mapping_path = folder.join("mappings.yaml");
-    let start = report.diagnostics.len();
-    match text {
-        Some(text) => check_mappings_text(&mapping_path, text, schema, report),
-        None => load_mappings_file(&mapping_path, schema, report),
-    }
-    for diagnostic in &mut report.diagnostics[start..] {
-        diagnostic.file = Some(mapping_path.clone());
+    for (name, text) in [
+        ("mappings.yaml", beside.mappings),
+        ("tables.yaml", beside.tables),
+    ] {
+        let file = folder.join(name);
+        let start = report.diagnostics.len();
+        let text = match text {
+            Some(text) => Some(text.to_string()),
+            None => read_beside(&file, name, report),
+        };
+        let diags = &mut report.diagnostics;
+        match text.as_deref().map(yaml::read) {
+            None => {}
+            Some(Ok(root)) if name == "tables.yaml" => {
+                let tables = schema::build_tables(root.as_ref(), diags);
+                check::check_tables(schema, tables, diags);
+            }
+            Some(Ok(root)) => {
+                let mappings = schema::build_mappings(root.as_ref(), diags);
+                schema.mappings.extend(mappings);
+                check::check_mappings(schema, diags);
+            }
+            Some(Err(mut diagnostic)) => {
+                diagnostic.message = format!("{}: {}", file.display(), diagnostic.message);
+                diags.push(diagnostic);
+            }
+        }
+        for diagnostic in &mut diags[start..] {
+            diagnostic.file = Some(file.clone());
+        }
     }
 }
 
-pub(super) fn load_mappings_file(
-    mapping_path: &Path,
-    schema: &mut schema::Schema,
-    report: &mut Report,
-) {
-    let bytes = match read_contents(mapping_path) {
-        Ok(Contents::Bytes(bytes)) => bytes,
-        Ok(Contents::TooLarge(len)) => {
-            report.diagnostics.push(Diagnostic::new(
-                "LAT-E011",
-                crate::diagnostic::Pos::START,
-                0,
-                format!(
-                    "mappings.yaml is {len} bytes, over the {} byte limit",
-                    yaml::MAX_BYTES
-                ),
-            ));
-            return;
-        }
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return,
-        Err(error) => {
-            report.diagnostics.push(Diagnostic::new(
-                "LAT-E009",
-                crate::diagnostic::Pos::START,
-                0,
-                format!("cannot read {}: {error}", mapping_path.display()),
-            ));
-            return;
-        }
-    };
-    let text = match std::str::from_utf8(&bytes) {
-        Ok(text) => text,
-        Err(error) => {
-            report.diagnostics.push(Diagnostic::new(
+/// The text of a file beside the ontology, or `None` when there is none or it cannot be used.
+fn read_beside(file: &Path, name: &str, report: &mut Report) -> Option<String> {
+    let start = crate::diagnostic::Pos::START;
+    let problem = match read_contents(file) {
+        Ok(Contents::Bytes(bytes)) => match String::from_utf8(bytes) {
+            Ok(text) => return Some(text),
+            Err(_) => Diagnostic::new(
                 "LAT-E010",
-                crate::diagnostic::Pos::START,
+                start,
                 1,
-                format!("{} is not valid UTF-8 text", mapping_path.display()),
-            ));
-            let _ = error;
-            return;
-        }
+                format!("{} is not valid UTF-8 text", file.display()),
+            ),
+        },
+        Ok(Contents::TooLarge(len)) => Diagnostic::new(
+            "LAT-E011",
+            start,
+            0,
+            format!(
+                "{name} is {len} bytes, over the {} byte limit",
+                yaml::MAX_BYTES
+            ),
+        ),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return None,
+        Err(error) => Diagnostic::new(
+            "LAT-E009",
+            start,
+            0,
+            format!("cannot read {}: {error}", file.display()),
+        ),
     };
-    check_mappings_text(mapping_path, text, schema, report);
-}
-
-fn check_mappings_text(
-    mapping_path: &Path,
-    text: &str,
-    schema: &mut schema::Schema,
-    report: &mut Report,
-) {
-    match yaml::read(text) {
-        Ok(root) => {
-            schema.mappings.extend(schema::build_mappings(
-                root.as_ref(),
-                &mut report.diagnostics,
-            ));
-            check::check_mappings(schema, &mut report.diagnostics);
-        }
-        Err(mut diagnostic) => {
-            diagnostic.message = format!("{}: {}", mapping_path.display(), diagnostic.message);
-            report.diagnostics.push(diagnostic);
-        }
-    }
+    report.diagnostics.push(problem);
+    None
 }
 
 /// Parses the mappings sidecar bytes without reading the file again. Diagnostics are not given a

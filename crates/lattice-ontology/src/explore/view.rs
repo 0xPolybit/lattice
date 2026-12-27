@@ -308,6 +308,7 @@ fn stamp(project_dir: &Path) -> Stamp {
         project_dir.join("ontology.yaml"),
         project_dir.join("ontology.lock.json"),
         project_dir.join("mappings.yaml"),
+        project_dir.join("tables.yaml"),
     ];
     if let Ok(entries) = fs::read_dir(project_dir.join("data")) {
         files.extend(entries.flatten().map(|entry| entry.path()));

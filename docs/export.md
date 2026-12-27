@@ -62,7 +62,7 @@ When a format would give a rule a different meaning, Lattice refuses with `LAT-E
 lattice export ossie > shop.ossie.yaml
 ```
 
-Lattice does not know where your data is, so each `source` is a placeholder such as `shop.public.Customer`. Change it to the table or view that holds those records, and change a field's `sql` where the column has another name.
+Name your tables and columns in [`tables.yaml`](tables.md), and the file uses them. A class that is not there gets a placeholder `source`, such as `shop.public.Customer`, for you to change. NVIDIA Auto-Ontology needs all three parts of a table's name: `database.schema.table`.
 
 | In Lattice | In Ossie |
 |---|---|

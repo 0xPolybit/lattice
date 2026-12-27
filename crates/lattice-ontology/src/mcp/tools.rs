@@ -450,6 +450,7 @@ struct DraftProposalsArgs {
 
 const CHANGE_FORMS: &str = r#"Each item is one of:
 {"op":"set","path":["classes","Order","attributes","total"],"value":{"type":"decimal","required":true}} sets a part of ontology.yaml (add "file":"mappings" for mappings.yaml);
+{"op":"set","file":"tables","path":["tables","Order"],"value":{"table":"sales.orders","id":"order_id","columns":{"customer":"customer_id"},"links":{"items":{"table":"sales.order_items","from":"order_id","to":"product_id"}}}} says in tables.yaml which database table holds a class; an attribute with no column has the column of its own name;
 {"op":"set","path":["classes","Order","metrics","revenue"],"value":{"total":"sum:items.price","where":["status=paid"],"description":"What paid orders are worth."}} defines a metric, a total with a name, which can also be "sum:quantity * unit_price" or "revenue / count";
 {"op":"remove","path":["classes","Order","attributes","total"]};
 {"op":"rename","path":["classes","Customer"],"to":"Buyer"} (also attributes, relations, metrics, enums, and ["enums","OrderStatus","values","paid"]; it must be the only item);

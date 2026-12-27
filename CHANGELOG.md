@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Database tables
+
+- `tables.yaml` says which database table and columns hold each class. `lattice check` reads it, `lattice show` prints it, renames keep it right, and the Apache Ossie export uses it in place of placeholder names. See [name your database tables](docs/tables.md).
+
 ### Import
 
 - `lattice import shop.db --table customers` loads records straight from a table or view of a SQLite database, and `imports.json` entries can name a `table`. Release builds include it; add `--features sqlite` when you build from source. See [SQLite](docs/import.md#sqlite).
