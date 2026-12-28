@@ -52,6 +52,8 @@ pub(super) struct Column {
     values_at: Option<Range<usize>>,
     comment: Option<(String, Range<usize>)>,
     pub(super) target: Option<String>,
+    /// The column of the target that this one holds, when the reference names it.
+    target_column: Option<String>,
     required: bool,
     unique: bool,
     at: Range<usize>,
@@ -154,8 +156,19 @@ fn member(
 ) -> Option<(String, Option<String>)> {
     let name = names::to_snake_case(&lower(&column.name));
     if let Some(target) = target_class(column, classes) {
-        let name = name.strip_suffix("_id").unwrap_or(&name);
-        return names::is_snake_case(name).then(|| (name.to_string(), Some(target)));
+        let short = name.strip_suffix("_id").unwrap_or(&name);
+        let is_other = |other: &Column| {
+            other.name != column.name && names::to_snake_case(&lower(&other.name)) == short
+        };
+        let name = if names::is_reserved(short) {
+            // Such as a column `ID` that holds the id of a patient.
+            names::to_snake_case(&target)
+        } else if table.columns.iter().any(is_other) {
+            name
+        } else {
+            short.to_string()
+        };
+        return names::is_snake_case(&name).then_some((name, Some(target)));
     }
     // The primary key is the record's own id, so it is not an attribute.
     let is_key = matches!(&table.primary[..], [key] if key.eq_ignore_ascii_case(&column.name));
@@ -519,7 +532,46 @@ pub(super) fn tables(text: &str) -> Vec<Table> {
             column.values_at = Some(at.clone());
         }
     }
+    use_referenced_keys(&mut tables);
     tables
+}
+
+/// A reference can lead to another unique column than the primary key, such as `cards (uuid)`. A class has
+/// one id, so it is the column that most references hold, and the others are no relations.
+fn use_referenced_keys(tables: &mut [Table]) {
+    for at in 0..tables.len() {
+        let name = tables[at].name.clone();
+        let mut held: BTreeMap<String, usize> = BTreeMap::new();
+        let leads_here = |column: &Column| {
+            let target = column.target.as_ref();
+            target.is_some_and(|target| target.eq_ignore_ascii_case(&name))
+        };
+        for column in tables.iter().flat_map(|table| &table.columns) {
+            if let Some(key) = column.target_column.as_ref().filter(|_| leads_here(column)) {
+                *held.entry(key.to_lowercase()).or_default() += 1;
+            }
+        }
+        let is_primary =
+            |key: &str| matches!(&tables[at].primary[..], [own] if own.eq_ignore_ascii_case(key));
+        let most = held
+            .iter()
+            .max_by_key(|(key, count)| (**count, is_primary(key)));
+        let Some(key) = most.map(|(key, _)| key.clone()) else {
+            continue;
+        };
+        if !is_primary(&key) {
+            let Some(column) = tables[at].column(&key) else {
+                continue;
+            };
+            tables[at].primary = vec![column.name.clone()];
+        }
+        for column in tables.iter_mut().flat_map(|table| &mut table.columns) {
+            let other = column.target_column.as_ref();
+            if leads_here(column) && other.is_some_and(|other| !other.eq_ignore_ascii_case(&key)) {
+                column.target = None;
+            }
+        }
+    }
 }
 
 /// The table with this name and schema, or else the first with this name.
@@ -613,7 +665,7 @@ fn read_item(item: &[Token], table: &mut Table) {
             column.unique |= index > 0 && token.is("unique");
         }
         if token.is("references") {
-            column.target = path(item, index + 1).and_then(|(path, _)| path.last().cloned());
+            (column.target, column.target_column) = reference(&item[index..]);
         }
     }
     if item
@@ -674,19 +726,26 @@ fn read_constraint(item: &[Token], table: &mut Table) {
                 table.column(name).into_iter().for_each(|c| c.unique = true);
                 continue;
             }
-            let target = rest
-                .iter()
-                .position(|token| token.is("references"))
-                .and_then(|at| path(rest, at + 1))
-                .and_then(|(path, _)| path.last().cloned());
+            let at = rest.iter().position(|token| token.is("references"));
+            let (target, target_column) = at.map(|at| reference(&rest[at..])).unwrap_or_default();
             let at = item[0].start..item[item.len() - 1].end;
             if let Some(column) = table.column(name) {
                 column.target = target;
+                column.target_column = target_column;
                 column.at = at;
             }
         }
     }
     read_checks(item, table);
+}
+
+/// The table and column of `REFERENCES customers (id)`.
+fn reference(tokens: &[Token]) -> (Option<String>, Option<String>) {
+    let Some((path, next)) = path(tokens, 1) else {
+        return (None, None);
+    };
+    let column = group(tokens, next).and_then(<[Token]>::first);
+    (path.last().cloned(), column.map(|token| token.text.clone()))
 }
 
 /// `CHECK (status IN ('pending', 'paid'))`, also as PostgreSQL rewrites it, with `= ANY (ARRAY[…])`.

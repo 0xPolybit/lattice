@@ -166,7 +166,7 @@ def is_same(said: object, expected: object) -> bool:
     if expected is None or said is None:
         return said is expected
     try:
-        left, right = float(said), float(expected)
+        left, right = (float(str(cell).strip().removesuffix("%")) for cell in (said, expected))
         return abs(left - right) <= max(0.005, abs(right) * 1e-6)
     except (TypeError, ValueError):
         return str(said).strip().casefold() == str(expected).strip().casefold()
