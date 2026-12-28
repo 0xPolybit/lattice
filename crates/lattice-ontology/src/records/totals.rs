@@ -267,16 +267,12 @@ impl Plan {
                 Some(_) if name == COUNT => Column::Groups,
                 Some(counted) => match column(name, "sort") {
                     Ok(Column::Key(at)) if at != counted => Column::Key(at),
-                    _ => return Err(invalid(format!(
-                        "cannot sort counted groups by '{name}'; use a column of the answer: {}",
-                        wanted
-                            .columns()
-                            .0
-                            .into_iter()
-                            .chain([COUNT])
-                            .collect::<Vec<_>>()
-                            .join(", ")
-                    ))),
+                    _ => {
+                        let known = [wanted.columns().0, vec![COUNT]].concat().join(", ");
+                        return Err(invalid(format!(
+                            "cannot sort counted groups by '{name}'; use a column of the answer: {known}"
+                        )));
+                    }
                 },
             };
             sort.push((column, descending));
