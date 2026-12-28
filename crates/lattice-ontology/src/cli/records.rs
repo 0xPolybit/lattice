@@ -195,6 +195,14 @@ pub(super) fn query_command() -> Command {
                 .help("Show totals for each value of FIELD, such as status or placed_at:month; may be repeated"),
         )
         .arg(
+            Arg::new("having")
+                .long("having")
+                .value_name("FILTER")
+                .action(ArgAction::Append)
+                .conflicts_with("follow")
+                .help("Show only the groups whose total matches, as in 'sum:price>100'; takes the filters of --where on any --total or --group-by of the command; may be repeated"),
+        )
+        .arg(
             Arg::new("sort")
                 .long("sort")
                 .value_name("FIELD")
@@ -663,6 +671,7 @@ pub(super) fn query_from_args(args: &ArgMatches, console: &mut Console<'_>) -> u
     let wanted = TotalsOptions {
         totals: list("total"),
         group_by: list("group-by"),
+        having: list("having"),
     };
     if wanted != TotalsOptions::default() {
         return totals_from_args(args, &schema, &class, &options, &wanted, console);

@@ -325,6 +325,12 @@ export function questionForm(project: Project, number?: number, current?: unknow
       },
       { name: "group_by", label: "Totals for each", kind: "list", hint: "Such as status or placed_at:month." },
       {
+        name: "having",
+        label: "Keep groups where",
+        kind: "list",
+        hint: "A filter on a total per line, such as count>2.",
+      },
+      {
         name: "sort",
         label: "Order by",
         kind: "list",
@@ -345,6 +351,7 @@ export function questionForm(project: Project, number?: number, current?: unknow
       follow: query.follow,
       totals: query.totals,
       group_by: query.group_by,
+      having: query.having,
       sort: query.sort,
       limit: query.limit,
       expected: question.expected ?? [],
@@ -358,6 +365,7 @@ export function questionForm(project: Project, number?: number, current?: unknow
         follow: after.follow,
         totals: after.totals,
         group_by: after.group_by,
+        having: after.having,
         sort: after.sort,
         limit: after.limit,
       };

@@ -14,8 +14,8 @@ use time::{OffsetDateTime, UtcOffset};
 
 use super::index::canonical_value;
 use super::query::{
-    did_you_mean, matching_records, parse_sort, prepare_query, sorted, unknown_class, values,
-    PreparedQuery, Reach,
+    column_filter, did_you_mean, matching_records, parse_filter, parse_sort, prepare_query, sorted,
+    unknown_class, values, ClassFilter, PreparedQuery, Reach,
 };
 use super::validation::Operand;
 use super::{parse_timestamp, QueryOptions, Record, RecordError, Replay};
@@ -37,6 +37,9 @@ pub struct TotalsOptions {
     /// Attributes or paths, such as `status` or `customer.name`. A date can be grouped by `:year`,
     /// `:month`, or `:day`, as in `placed_at:month`.
     pub group_by: Vec<String>,
+    /// Filters on the answer, such as `sum:price>100`. Only the groups that match all are kept. Each
+    /// names an entry of `totals` or `group_by`.
+    pub having: Vec<String>,
 }
 
 /// The totals of one group. Without `group_by` there is one row, and its `group` is empty.
@@ -134,6 +137,8 @@ pub(super) struct Plan {
     pub(super) query: PreparedQuery,
     pub(super) measures: Vec<Measure>,
     pub(super) keys: Vec<GroupKey>,
+    /// What the rows must match.
+    having: Vec<(Column, ClassFilter<'static>)>,
     /// What the rows are ordered by, and whether the largest comes first.
     sort: Vec<(Column, bool)>,
     limit: Option<usize>,
@@ -193,33 +198,54 @@ impl Plan {
                 )));
             }
         }
-        let mut sort = Vec::new();
-        for text in &options.sort {
-            let (name, descending) = parse_sort(text);
+        let column = |name: &str, action: &str| {
             let key = keys.iter().position(|key| key.label == name);
             let measure = measures.iter().position(|item| item.label == name);
             let column = key.map(Column::Key).or(measure.map(Column::Measure));
-            let column = column.ok_or_else(|| {
+            column.ok_or_else(|| {
                 let groups = keys.iter().map(|key| key.label.as_str());
                 let known = groups.chain(measures.iter().map(|item| item.label.as_str()));
                 invalid(format!(
-                    "cannot sort totals by '{name}'; use a column of the answer: {}",
+                    "cannot {action} totals by '{name}'; use a column of the answer: {}",
                     known.collect::<Vec<_>>().join(", ")
                 ))
-            })?;
-            sort.push((column, descending));
+            })
+        };
+        let mut having = Vec::new();
+        for text in &wanted.having {
+            let filter = parse_filter(text)?;
+            let column = column(&filter.field, "filter")?;
+            let ty = match column {
+                Column::Key(at) => keys[at].ty(),
+                Column::Measure(at) => measures[at].ty(),
+            };
+            having.push((column, column_filter(schema, &filter, ty)?));
+        }
+        let mut sort = Vec::new();
+        for text in &options.sort {
+            let (name, descending) = parse_sort(text);
+            sort.push((column(name, "sort")?, descending));
         }
         Ok(Self {
             query,
             measures,
             keys,
+            having,
             sort,
             limit: options.limit,
         })
     }
 
-    /// Puts the rows in the order that was asked for, and leaves out those past the limit.
+    /// Keeps the rows that were asked for, puts them in order, and leaves out those past the limit.
     pub(super) fn arrange(&self, mut rows: Vec<TotalsRow>) -> Vec<TotalsRow> {
+        rows.retain(|row| {
+            self.having.iter().all(|(column, filter)| {
+                filter.matches_value(match column {
+                    Column::Key(at) => &row.group[&self.keys[*at].label],
+                    Column::Measure(at) => &row.totals[&self.measures[*at].label],
+                })
+            })
+        });
         if !self.sort.is_empty() {
             let descending: Vec<_> = self
                 .sort

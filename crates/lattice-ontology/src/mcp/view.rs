@@ -61,6 +61,8 @@ pub(crate) struct QueryRecordsArgs {
     #[serde(default)]
     group_by: Vec<String>,
     #[serde(default)]
+    having: Vec<String>,
+    #[serde(default)]
     sort: Vec<String>,
     #[serde(default)]
     limit: Option<usize>,
@@ -125,11 +127,12 @@ impl ProjectView {
             sort: args.sort,
             limit: args.limit,
         };
-        if !args.totals.is_empty() || !args.group_by.is_empty() {
-            let wanted = TotalsOptions {
-                totals: args.totals,
-                group_by: args.group_by,
-            };
+        let wanted = TotalsOptions {
+            totals: args.totals,
+            group_by: args.group_by,
+            having: args.having,
+        };
+        if wanted != TotalsOptions::default() {
             if let Some(path) = &self.database {
                 return on_database(path, |database| {
                     database.query_totals(schema, class, &options, &wanted)

@@ -36,11 +36,13 @@ pub(crate) struct QuestionQuery {
     pub(crate) filters: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) follow: Vec<String>,
-    /// With `totals` or `group_by`, the answer is totals and not a list of records.
+    /// With `totals`, `group_by`, or `having`, the answer is totals and not a list of records.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) totals: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) group_by: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) having: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) sort: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -59,10 +61,12 @@ impl QuestionQuery {
     }
 
     fn wanted_totals(&self) -> Option<TotalsOptions> {
-        (!self.totals.is_empty() || !self.group_by.is_empty()).then(|| TotalsOptions {
+        let wanted = TotalsOptions {
             totals: self.totals.clone(),
             group_by: self.group_by.clone(),
-        })
+            having: self.having.clone(),
+        };
+        (wanted != TotalsOptions::default()).then_some(wanted)
     }
 }
 

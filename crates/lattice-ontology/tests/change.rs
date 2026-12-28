@@ -236,7 +236,8 @@ fn a_rename_reaches_the_design_the_records_and_the_questions() {
         "query": {
             "class": "Order", "where": ["customer.name~Ada"],
             "totals": ["sum:items.price"], "group_by": ["customer.name", "status", "placed_at:year"],
-            "sort": ["sum:items.price:desc", "status", "customer.name:asc"], "limit": 5
+            "sort": ["sum:items.price:desc", "status", "customer.name:asc"], "limit": 5,
+            "having": ["sum:items.price>=28", "status=[pending, paid]", "placed_at:year=2026"]
         },
         "expected": [{
             "group": {"status": "pending", "placed_at:year": "2026"},
@@ -290,6 +291,9 @@ fn a_rename_reaches_the_design_the_records_and_the_questions() {
         "\"buyer.name\"",
         "\"sum:items.cost:desc\"",
         "\"buyer.name:asc\"",
+        "\"sum:items.cost>=28\"",
+        "\"placed_at:year=2026\"",
+        "\"state=[waiting, paid]\"",
         "\"sum:items.cost\": 28.45",
         "\"state\": \"waiting\"",
         "\"unpaid\": 28.45",

@@ -1466,6 +1466,14 @@ fn terms_are_found_by_word_and_totals_replace_records() {
     let (failed, text) = run_tool(
         scratch.path(),
         "query_records",
+        json!({"class": "Order", "group_by": ["status"], "having": ["count>1000"]}),
+    );
+    assert!(!failed, "{text}");
+    assert_eq!(text, "[]");
+
+    let (failed, text) = run_tool(
+        scratch.path(),
+        "query_records",
         json!({"class": "Order", "filters": ["id!=nobody"], "sort": ["id:desc"], "limit": 1}),
     );
     assert!(!failed, "{text}");

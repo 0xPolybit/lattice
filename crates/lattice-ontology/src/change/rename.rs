@@ -347,20 +347,32 @@ impl Rename<'_> {
         for relation in &mut question.query.follow {
             *relation = self.relation(&owner, relation).to_string();
         }
-        for sort in &mut question.query.sort {
-            let (name, _) = parse_sort(sort);
-            let order = &sort.trim()[name.len()..];
-            let is_total = question
-                .query
-                .totals
-                .iter()
-                .any(|total| total.trim() == name);
-            let new = if is_total {
+        let totals = question.query.totals.clone();
+        let column = |name: &str| {
+            if totals.iter().any(|total| total.trim() == name) {
                 self.total(&owner, name)
             } else {
                 self.group(&owner, name)
+            }
+        };
+        for having in &mut question.query.having {
+            let Ok(mut filter) = parse_filter(having) else {
+                continue;
             };
-            *sort = format!("{new}{order}");
+            let field = column(&filter.field);
+            let is_total = totals.iter().any(|total| total.trim() == filter.field);
+            if !is_total && !filter.field.contains(':') {
+                // A group of an enum can also have a renamed value.
+                *having = self.filter(&owner, having);
+            } else if field != filter.field {
+                filter.field = field;
+                *having = filter.to_string();
+            }
+        }
+        for sort in &mut question.query.sort {
+            let (name, _) = parse_sort(sort);
+            let order = &sort.trim()[name.len()..];
+            *sort = format!("{}{order}", column(name));
         }
         for total in &mut question.query.totals {
             *total = self.total(&owner, total);

@@ -1086,8 +1086,8 @@ pub(crate) fn parse_filter(text: &str) -> Result<Filter, RecordError> {
 }
 
 /// A filter with its values read as the type the attribute has in one class.
-struct ClassFilter<'a> {
-    attribute: &'a AttributeInfo,
+pub(super) struct ClassFilter<'a> {
+    attribute: Cow<'a, AttributeInfo>,
     operator: Operator,
     expected: Vec<Operand<'static>>,
     negated: bool,
@@ -1122,7 +1122,43 @@ fn class_filter<'a>(
         .map(|value| Operand::new(Cow::Owned(value), &attribute.ty))
         .collect();
     (filter.operator == Operator::Present || !expected.is_empty()).then_some(ClassFilter {
-        attribute,
+        attribute: Cow::Borrowed(attribute),
+        operator: filter.operator,
+        expected,
+        negated: filter.negated,
+    })
+}
+
+/// A filter on a column of the answer instead of an attribute.
+pub(super) fn column_filter(
+    schema: &Schema,
+    filter: &Filter,
+    ty: &str,
+) -> Result<ClassFilter<'static>, RecordError> {
+    let column = AttributeInfo {
+        name: filter.field.clone(),
+        ty: ty.to_string(),
+        ..ID.clone()
+    };
+    if !valid_operator(&column, filter.operator) {
+        return Err(RecordError::at(
+            0,
+            format!(
+                "'{filter}' looks for text, and '{}' is not text",
+                column.name
+            ),
+        ));
+    }
+    let expected = filter
+        .values
+        .iter()
+        .map(|value| {
+            let value = parse_filter_value(schema, &column, value)?;
+            Ok(Operand::new(Cow::Owned(value), ty))
+        })
+        .collect::<Result<_, _>>()?;
+    Ok(ClassFilter {
+        attribute: Cow::Owned(column),
         operator: filter.operator,
         expected,
         negated: filter.negated,
@@ -1130,6 +1166,11 @@ fn class_filter<'a>(
 }
 
 impl ClassFilter<'_> {
+    /// Whether one value matches. `null` is no value.
+    pub(super) fn matches_value(&self, value: &Value) -> bool {
+        (!value.is_null() && self.holds(value)) != self.negated
+    }
+
     fn matches(&self, record: &Record) -> bool {
         self.finds(record) != self.negated
     }
@@ -1141,26 +1182,28 @@ impl ClassFilter<'_> {
             return false;
         };
         let mut found = values(value, self.attribute.many);
+        found.any(|value| self.holds(value))
+    }
+
+    fn holds(&self, value: &Value) -> bool {
         if self.operator == Operator::Present {
-            return found.next().is_some();
+            return true;
         }
-        found.any(|value| {
-            let operand = Operand::new(Cow::Borrowed(value), &self.attribute.ty);
-            self.expected.iter().any(|expected| {
-                let ordering = || operand.compare(expected);
-                match self.operator {
-                    Operator::Equal => ordering().is_eq(),
-                    Operator::Greater => ordering().is_gt(),
-                    Operator::GreaterEqual => ordering().is_ge(),
-                    Operator::Less => ordering().is_lt(),
-                    Operator::LessEqual => ordering().is_le(),
-                    Operator::Contains => value
-                        .as_str()
-                        .zip(expected.value.as_str())
-                        .is_some_and(|(value, query)| value.contains(query)),
-                    Operator::Present => true,
-                }
-            })
+        let operand = Operand::new(Cow::Borrowed(value), &self.attribute.ty);
+        self.expected.iter().any(|expected| {
+            let ordering = || operand.compare(expected);
+            match self.operator {
+                Operator::Equal => ordering().is_eq(),
+                Operator::Greater => ordering().is_gt(),
+                Operator::GreaterEqual => ordering().is_ge(),
+                Operator::Less => ordering().is_lt(),
+                Operator::LessEqual => ordering().is_le(),
+                Operator::Contains => value
+                    .as_str()
+                    .zip(expected.value.as_str())
+                    .is_some_and(|(value, query)| value.contains(query)),
+                Operator::Present => true,
+            }
         })
     }
 }

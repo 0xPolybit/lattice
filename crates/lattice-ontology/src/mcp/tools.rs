@@ -169,6 +169,11 @@ impl Tool {
                         "items": {"type": "string"},
                         "description": "Totals for each value of these fields, such as status, customer.name, or placed_at:month"
                     },
+                    "having": {
+                        "type": "array",
+                        "items": {"type": "string"},
+                        "description": "Keep only the groups whose total matches, such as sum:items.price>100 or count>=3. Takes the same operators as filters, on an entry of totals or group_by written the same way. Use filters for conditions on the records themselves"
+                    },
                     "sort": {
                         "type": "array",
                         "items": {"type": "string"},
@@ -434,7 +439,7 @@ const CHANGE_FORMS: &str = r#"Each item is one of:
 {"op":"delete_record","class":"Order","id":"o-9"};
 {"op":"merge","class":"Customer","keep":"c-1","other":"c-7"} moves the values and links of "other" to "keep", whose values win, then deletes "other";
 {"op":"link","class":"Order","id":"o-9","relation":"customer","to":"c-1"} and "unlink";
-{"op":"set_question","question":{"question":"Which orders are paid?","query":{"class":"Order","where":["status=paid"]},"expected":[]}} adds a question, or replaces one with "number"; its query also takes "follow", "totals", "group_by", "sort", and "limit" as query_records does;
+{"op":"set_question","question":{"question":"Which orders are paid?","query":{"class":"Order","where":["status=paid"]},"expected":[]}} adds a question, or replaces one with "number"; its query also takes "follow", "totals", "group_by", "having", "sort", and "limit" as query_records does;
 {"op":"remove_question","number":2}."#;
 
 #[cfg(test)]

@@ -284,6 +284,8 @@ export declare function runCli(args: Array<string>, streams?: object | undefined
 export interface TotalsQueryOptions {
   totals?: Array<string>
   groupBy?: Array<string>
+  /** Only the groups that match these filters on the answer, such as `sum:items.price>100`. */
+  having?: Array<string>
   filters?: Array<string>
   /** Inclusive RFC 3339 event-time cutoff. */
   asOf?: string

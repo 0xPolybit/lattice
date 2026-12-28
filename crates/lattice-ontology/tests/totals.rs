@@ -315,6 +315,66 @@ fn records_and_totals_can_be_sorted_and_cut() {
 }
 
 #[test]
+fn groups_can_be_kept_by_their_total() {
+    let shop = Shop::new();
+    let names = |args: &[&str]| -> Vec<Value> {
+        let base = ["--group-by", "customer.name", "--total", "sum:items.price"];
+        let rows = shop.query(&[&base[..], args].concat());
+        let rows = rows.as_array().unwrap().iter();
+        rows.map(|row| row["group"]["customer.name"].clone())
+            .collect()
+    };
+    // Ada's order is worth 28.45, and Grace's 4.
+    assert_eq!(names(&["--having", "sum:items.price>4"]), ["Ada Lovelace"]);
+    assert_eq!(
+        names(&["--having", "sum:items.price<=4.00"]),
+        ["Grace Hopper"]
+    );
+    assert_eq!(names(&["--having", "customer.name~Gr"]), ["Grace Hopper"]);
+    assert_eq!(
+        names(&[
+            "--having",
+            "sum:items.price>1",
+            "--having",
+            "sum:items.price<2"
+        ]),
+        [""; 0]
+    );
+    // The groups are left out before the limit.
+    assert_eq!(
+        names(&["--having", "sum:items.price<20", "--limit", "1"]),
+        ["Grace Hopper"]
+    );
+    assert!(shop.test(
+        json!({"class": "Order", "group_by": ["status"], "totals": ["sum:items.price"], "having": ["sum:items.price>4"]}),
+        json!([{"group": {"status": "pending"}}]),
+    ));
+    for (args, problem) in [
+        (
+            &["--group-by", "status", "--having", "sum:items.price>4"][..],
+            "cannot filter totals by 'sum:items.price'; use a column of the answer: status, count",
+        ),
+        (&["--group-by", "status", "--having", "count>few"], "'few'"),
+        (
+            &["--group-by", "status", "--having", "count~1"],
+            "is not text",
+        ),
+        (
+            &["--group-by", "status", "--having", "status=lost"],
+            "'lost'",
+        ),
+        (
+            &["--group-by", "status", "--having", "count"],
+            "invalid filter",
+        ),
+    ] {
+        let (code, text) = shop.run(&[&["query", "Order"], args].concat());
+        assert_eq!(code, 1, "{args:?}");
+        assert!(text.contains(problem), "{args:?}: {text}");
+    }
+}
+
+#[test]
 fn a_record_id_works_like_an_attribute() {
     let shop = Shop::new();
     let ids = |filters: &[&str]| -> Vec<Value> {

@@ -216,9 +216,10 @@ impl PyProject {
 
     /// Work out totals over the records a query matches. `totals` holds `count`, or `sum:`, `average:`, `min:`,
     /// `max:`, or `distinct:` with an attribute, such as `sum:items.price`; `group_by` holds attributes such as `status`.
+    /// `having` keeps the groups that match filters on either, such as `count>2`.
     /// `sort` holds entries of either, such as `count:desc`, and `limit` is the most groups to return.
     /// Returns a list of dictionaries with `group` and `totals`; amounts are `decimal.Decimal`.
-    #[pyo3(signature = (class_name, *, totals=None, group_by=None, filters=None, as_of=None, sort=None, limit=None))]
+    #[pyo3(signature = (class_name, *, totals=None, group_by=None, filters=None, as_of=None, sort=None, limit=None, having=None))]
     fn query_totals<'py>(
         &self,
         py: Python<'py>,
@@ -229,6 +230,7 @@ impl PyProject {
         as_of: Option<String>,
         sort: Option<Vec<String>>,
         limit: Option<usize>,
+        having: Option<Vec<String>>,
     ) -> PyResult<Bound<'py, PyAny>> {
         let options = QueryOptions {
             filters: filters.unwrap_or_default(),
@@ -240,6 +242,7 @@ impl PyProject {
         let wanted = TotalsOptions {
             totals: totals.unwrap_or_default(),
             group_by: group_by.unwrap_or_default(),
+            having: having.unwrap_or_default(),
         };
         let rows = self
             .inner

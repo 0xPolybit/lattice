@@ -104,6 +104,14 @@ pending	1
 shipped	1
 ```
 
+To see only some of the groups, filter them by a total with `--having`. This gives the customers whose orders are worth less than 20 in all:
+
+```sh
+lattice query Order --total sum:items.price --group-by customer.name --having 'sum:items.price<20'
+```
+
+`--where` chooses the records before they are added up, and `--having` the groups after. It takes the same [filters](#filters), on any `--total` or `--group-by` of the same command, written the same way. Repeat it to require all of them. A customer with no orders has no group, so is not in the answer.
+
 - Both accept a path such as `customer.name`. Group by `customer.id` when two customers can share a name. Group dates with `:year`, `:month`, or `:day`; date-times are read in UTC.
 - Sums are exact: `0.1` and `0.2` give `0.3`.
 - A value is added once for each record that reaches it, so a product in two orders counts twice in `sum:items.price`.

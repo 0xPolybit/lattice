@@ -254,6 +254,16 @@ const QUESTIONS: &[&str] = &[
     "Product|--total|distinct:sold_in.customer.id|--total|sum:price",
     "Order|--total|paid_products|--total|paid_products / count|--total|count",
     "Party|--where|name=Nobody|--group-by|name|--total|distinct:orders.id",
+    // Groups with a total that matches.
+    "Order|--group-by|customer.name|--total|sum:total|--having|sum:total>20",
+    "Order|--group-by|customer.name|--total|sum:total|--total|count|--having|sum:total<30|--having|count=1|--sort|sum:total:desc|--limit|1",
+    "Order|--group-by|status|--total|average:fee|--having|average:fee is missing",
+    "Order|--group-by|status|--total|max:placed_at|--having|max:placed_at>=2026-12-31T10:00:00Z",
+    "Order|--group-by|customer.id|--total|sum:lines.quantity * lines.price|--having|sum:lines.quantity * lines.price>=60.17",
+    "Order|--group-by|customer.name|--total|average_revenue|--having|average_revenue!=0",
+    "Order|--group-by|placed_at:month|--having|count>1|--having|placed_at:month>2026-11",
+    "Order|--group-by|status|--total|distinct:products.id|--having|distinct:products.id=[1, 2]",
+    "Order|--total|count|--having|count>100",
     // Groups.
     "Order|--group-by|status",
     "Order|--group-by|code|--total|sum:total",
