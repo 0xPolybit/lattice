@@ -203,6 +203,8 @@ pub struct TotalsQueryOptions {
     pub group_by: Option<Vec<String>>,
     /// Only the groups that match these filters on the answer, such as `sum:items.price>100`.
     pub having: Option<Vec<String>>,
+    /// An entry of `groupBy`, to get how many groups it has, in `count`, instead of the groups.
+    pub count_groups: Option<String>,
     pub filters: Option<Vec<String>>,
     /// Inclusive RFC 3339 event-time cutoff.
     pub as_of: Option<String>,
@@ -442,6 +444,7 @@ impl Project {
             totals: None,
             group_by: None,
             having: None,
+            count_groups: None,
             filters: None,
             as_of: None,
             sort: None,
@@ -458,6 +461,7 @@ impl Project {
             totals: options.totals.unwrap_or_default(),
             group_by: options.group_by.unwrap_or_default(),
             having: options.having.unwrap_or_default(),
+            count_groups: options.count_groups,
         };
         let rows = self
             .inner

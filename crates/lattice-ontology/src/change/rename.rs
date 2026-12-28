@@ -369,6 +369,9 @@ impl Rename<'_> {
                 *having = filter.to_string();
             }
         }
+        if let Some(counted) = &mut question.query.count_groups {
+            *counted = self.group(&owner, counted);
+        }
         for sort in &mut question.query.sort {
             let (name, _) = parse_sort(sort);
             let order = &sort.trim()[name.len()..];

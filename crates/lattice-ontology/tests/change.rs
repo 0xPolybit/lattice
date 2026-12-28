@@ -244,6 +244,11 @@ fn a_rename_reaches_the_design_the_records_and_the_questions() {
             "totals": {"sum:items.price": 28.45}
         }]
     }));
+    suite["questions"].as_array_mut().unwrap().push(json!({
+        "question": "How many customers ordered?",
+        "query": {"class": "Order", "group_by": ["customer.id"], "count_groups": "customer.id"},
+        "expected": [{"totals": {"count": 2}}]
+    }));
     std::fs::write(shop.0.join("competency-questions.json"), suite.to_string()).unwrap();
     for (path, to) in [
         (&["classes", "Order"][..], "Purchase"),
@@ -292,6 +297,7 @@ fn a_rename_reaches_the_design_the_records_and_the_questions() {
         "\"sum:items.cost:desc\"",
         "\"buyer.name:asc\"",
         "\"sum:items.cost>=28\"",
+        "\"count_groups\": \"buyer.id\"",
         "\"placed_at:year=2026\"",
         "\"state=[waiting, paid]\"",
         "\"sum:items.cost\": 28.45",

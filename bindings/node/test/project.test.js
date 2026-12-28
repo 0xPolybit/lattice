@@ -543,6 +543,8 @@ test('queries can leave out, sort, and stop early', () => {
     totals: ['sum:items.price'], groupBy: ['customer.name'], having: ['sum:items.price<20'],
   });
   assert.deepEqual(small, [{ group: { 'customer.name': 'Grace Hopper' }, totals: { 'sum:items.price': 4 } }]);
+  const customers = project.queryTotals('Order', { groupBy: ['customer.id'], countGroups: 'customer.id' });
+  assert.deepEqual(customers, [{ group: {}, totals: { count: 2 } }]);
 });
 
 test('a metric is listed with its class and used as a total', () => {

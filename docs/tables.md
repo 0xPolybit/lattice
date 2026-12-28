@@ -112,7 +112,7 @@ In PowerShell, write `$env:SHOP_DB = 'postgres://…'` for the first line. The a
 - A query stops when a column it filters, totals, or groups by holds something that SQL would misread, such as `1,200.00` in a number or `12/05/2026` in a date.
 - SQLite adds whole numbers exactly. It adds decimals as floating point, so Lattice rounds the result to 15 digits. PostgreSQL adds both exactly.
 - Attributes with `many` values can be listed, but not filtered or totalled.
-- `--sort` and `--limit` are part of the SQL when you list records. For totals, Lattice applies them and `--having` itself, after it has divided any ratios, so the SQL gives all of them.
+- `--sort` and `--limit` are part of the SQL when you list records. For totals, Lattice applies them, `--having`, and `--count-groups` itself, after it has divided any ratios, so the SQL gives all of them.
 - A record in a list has no `source` or `updated_at`, and `--as-of` does not work, because a database does not keep its history. [Import the rows](import.md#sqlite) when you need that.
 - A `note:` says what is missing from an answer, such as an attribute that has no column.
 - Every other command, and the Explorer, still reads the records in `data/`.

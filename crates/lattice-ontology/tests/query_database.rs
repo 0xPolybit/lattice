@@ -264,6 +264,14 @@ const QUESTIONS: &[&str] = &[
     "Order|--group-by|placed_at:month|--having|count>1|--having|placed_at:month>2026-11",
     "Order|--group-by|status|--total|distinct:products.id|--having|distinct:products.id=[1, 2]",
     "Order|--total|count|--having|count>100",
+    // How many groups there are.
+    "Order|--group-by|customer.id|--count-groups|customer.id",
+    "Order|--group-by|customer.id|--total|sum:total|--having|sum:total>20|--count-groups|customer.id",
+    "Order|--group-by|customer.id|--having|count>9|--count-groups|customer.id",
+    "Order|--group-by|customer.id|--group-by|status|--count-groups|customer.id",
+    "Order|--group-by|placed_at:month|--group-by|code|--count-groups|code|--sort|count:desc|--limit|2",
+    "Order|--group-by|products.price|--group-by|customer.id|--count-groups|customer.id|--sort|products.price:desc",
+    "Order|--group-by|status|--group-by|customer.id|--group-by|placed_at:year|--count-groups|customer.id",
     // Groups.
     "Order|--group-by|status",
     "Order|--group-by|code|--total|sum:total",

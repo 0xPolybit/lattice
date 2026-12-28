@@ -40,7 +40,29 @@ pub struct TotalsOptions {
     /// Filters on the answer, such as `sum:price>100`. Only the groups that match all are kept. Each
     /// names an entry of `totals` or `group_by`.
     pub having: Vec<String>,
+    /// An entry of `group_by`, to count its groups instead of listing them. With `customer.id` this
+    /// gives how many customers are left after `having`, for each group of the other entries. The
+    /// answer is in `count`.
+    pub count_groups: Option<String>,
 }
+
+impl TotalsOptions {
+    /// The names of the groups and totals that an answer has, in the order they were asked for.
+    pub(crate) fn columns(&self) -> (Vec<&str>, Vec<&str>) {
+        let counted = self.count_groups.as_deref().map(str::trim);
+        let groups = self.group_by.iter().map(|name| name.trim());
+        let groups = groups.filter(|name| Some(*name) != counted).collect();
+        let totals = if counted.is_some() || self.totals.is_empty() {
+            vec![COUNT]
+        } else {
+            self.totals.iter().map(|name| name.trim()).collect()
+        };
+        (groups, totals)
+    }
+}
+
+/// The total that counts records, and the name of a count of groups.
+const COUNT: &str = "count";
 
 /// The totals of one group. Without `group_by` there is one row, and its `group` is empty.
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -139,6 +161,8 @@ pub(super) struct Plan {
     pub(super) keys: Vec<GroupKey>,
     /// What the rows must match.
     having: Vec<(Column, ClassFilter<'static>)>,
+    /// The key whose groups are counted, by its place.
+    counted: Option<usize>,
     /// What the rows are ordered by, and whether the largest comes first.
     sort: Vec<(Column, bool)>,
     limit: Option<usize>,
@@ -148,6 +172,8 @@ pub(super) struct Plan {
 enum Column {
     Key(usize),
     Measure(usize),
+    /// How many groups were counted.
+    Groups,
 }
 
 impl Plan {
@@ -218,19 +244,49 @@ impl Plan {
             let ty = match column {
                 Column::Key(at) => keys[at].ty(),
                 Column::Measure(at) => measures[at].ty(),
+                Column::Groups => "integer",
             };
             having.push((column, column_filter(schema, &filter, ty)?));
         }
+        let counted = match wanted.count_groups.as_deref().map(str::trim) {
+            None => None,
+            Some(name) => {
+                let at = keys.iter().position(|key| key.label == name);
+                Some(at.ok_or_else(|| {
+                    invalid(format!(
+                        "cannot count the groups of '{name}'; group by it too, or name something that you group by"
+                    ))
+                })?)
+            }
+        };
         let mut sort = Vec::new();
         for text in &options.sort {
             let (name, descending) = parse_sort(text);
-            sort.push((column(name, "sort")?, descending));
+            let column = match counted {
+                None => column(name, "sort")?,
+                Some(_) if name == COUNT => Column::Groups,
+                Some(counted) => match column(name, "sort") {
+                    Ok(Column::Key(at)) if at != counted => Column::Key(at),
+                    _ => return Err(invalid(format!(
+                        "cannot sort counted groups by '{name}'; use a column of the answer: {}",
+                        wanted
+                            .columns()
+                            .0
+                            .into_iter()
+                            .chain([COUNT])
+                            .collect::<Vec<_>>()
+                            .join(", ")
+                    ))),
+                },
+            };
+            sort.push((column, descending));
         }
         Ok(Self {
             query,
             measures,
             keys,
             having,
+            counted,
             sort,
             limit: options.limit,
         })
@@ -240,12 +296,13 @@ impl Plan {
     pub(super) fn arrange(&self, mut rows: Vec<TotalsRow>) -> Vec<TotalsRow> {
         rows.retain(|row| {
             self.having.iter().all(|(column, filter)| {
-                filter.matches_value(match column {
-                    Column::Key(at) => &row.group[&self.keys[*at].label],
-                    Column::Measure(at) => &row.totals[&self.measures[*at].label],
-                })
+                let (value, _) = self.cell(row, column);
+                filter.matches_value(value)
             })
         });
+        if let Some(counted) = self.counted {
+            rows = self.count_groups(rows, counted);
+        }
         if !self.sort.is_empty() {
             let descending: Vec<_> = self
                 .sort
@@ -254,16 +311,7 @@ impl Plan {
                 .collect();
             rows = sorted(rows, &descending, |row| {
                 let keys = self.sort.iter().map(|(column, _)| {
-                    let (value, ty) = match column {
-                        Column::Key(at) => {
-                            let key = &self.keys[*at];
-                            (&row.group[&key.label], key.ty())
-                        }
-                        Column::Measure(at) => {
-                            let measure = &self.measures[*at];
-                            (&row.totals[&measure.label], measure.ty())
-                        }
-                    };
+                    let (value, ty) = self.cell(row, column);
                     (!value.is_null()).then(|| (value.clone(), ty.to_string()))
                 });
                 keys.collect()
@@ -271,6 +319,54 @@ impl Plan {
         }
         rows.truncate(self.limit.unwrap_or(usize::MAX));
         rows
+    }
+
+    /// The value of a column and its type.
+    fn cell<'a>(&'a self, row: &'a TotalsRow, column: &Column) -> (&'a Value, &'a str) {
+        match column {
+            Column::Key(at) => (&row.group[&self.keys[*at].label], self.keys[*at].ty()),
+            Column::Measure(at) => {
+                let measure = &self.measures[*at];
+                (&row.totals[&measure.label], measure.ty())
+            }
+            Column::Groups => (&row.totals[COUNT], "integer"),
+        }
+    }
+
+    /// One row for each group of the other keys, with how many values of `counted` it has. The group
+    /// of records that have no value is not one of them.
+    fn count_groups(&self, rows: Vec<TotalsRow>, counted: usize) -> Vec<TotalsRow> {
+        let mut found: Vec<(Vec<Value>, u64)> = rows
+            .into_iter()
+            .map(|mut row| {
+                let values = self.keys.iter().map(|key| row.group.remove(&key.label));
+                let mut values: Vec<_> = values.map(Option::unwrap_or_default).collect();
+                let has_value = !values[counted].is_null();
+                values[counted] = Value::Null;
+                (values, u64::from(has_value))
+            })
+            .collect();
+        found.sort_by(|(left, _), (right, _)| self.compare(left, right));
+        found.dedup_by(|(next, more), (group, count)| {
+            let same = self.compare(next, group).is_eq();
+            if same {
+                *count += *more;
+            }
+            same
+        });
+        if found.is_empty() && self.keys.len() == 1 {
+            found.push((vec![Value::Null], 0));
+        }
+        let rows = found.into_iter().map(|(values, count)| {
+            let labels = self.keys.iter().map(|key| key.label.clone());
+            let mut group: BTreeMap<_, _> = labels.zip(values).collect();
+            group.remove(&self.keys[counted].label);
+            TotalsRow {
+                group,
+                totals: BTreeMap::from([(COUNT.to_string(), count.into())]),
+            }
+        });
+        rows.collect()
     }
 
     fn run(

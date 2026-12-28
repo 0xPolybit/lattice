@@ -63,6 +63,8 @@ pub(crate) struct QueryRecordsArgs {
     #[serde(default)]
     having: Vec<String>,
     #[serde(default)]
+    count_groups: Option<String>,
+    #[serde(default)]
     sort: Vec<String>,
     #[serde(default)]
     limit: Option<usize>,
@@ -131,6 +133,7 @@ impl ProjectView {
             totals: args.totals,
             group_by: args.group_by,
             having: args.having,
+            count_groups: args.count_groups,
         };
         if wanted != TotalsOptions::default() {
             if let Some(path) = &self.database {

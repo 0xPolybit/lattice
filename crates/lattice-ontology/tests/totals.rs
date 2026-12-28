@@ -375,6 +375,75 @@ fn groups_can_be_kept_by_their_total() {
 }
 
 #[test]
+fn the_groups_that_are_left_can_be_counted() {
+    let shop = Shop::new();
+    for (id, attrs) in [
+        ("ord-102", r#"{"status":"pending"}"#),
+        ("ord-103", r#"{"status":"paid"}"#),
+    ] {
+        let (code, text) = shop.run(&["add", "record", "Order", id, "--attrs", attrs]);
+        assert_eq!(code, 0, "{text}");
+    }
+    let by_status = ["--group-by", "customer.id", "--group-by", "status"];
+    let count = ["--count-groups", "customer.id"];
+    // The new orders have no customer, and nobody is not one of the customers.
+    assert_eq!(
+        shop.query(&[&by_status[..], &count].concat()),
+        json!([
+            {"group": {"status": "paid"}, "totals": {"count": 0}},
+            {"group": {"status": "pending"}, "totals": {"count": 1}},
+            {"group": {"status": "shipped"}, "totals": {"count": 1}}
+        ])
+    );
+    let worth = |filter: &str| {
+        let args = ["--group-by", "customer.id", "--total", "sum:items.price"];
+        shop.query(&[&args[..], &["--having", filter], &count].concat())
+    };
+    assert_eq!(
+        worth("sum:items.price<100"),
+        json!([{"group": {}, "totals": {"count": 2}}])
+    );
+    assert_eq!(
+        worth("sum:items.price>4"),
+        json!([{"group": {}, "totals": {"count": 1}}])
+    );
+    assert_eq!(
+        worth("sum:items.price>100"),
+        json!([{"group": {}, "totals": {"count": 0}}])
+    );
+    // The table has the columns of the answer.
+    let table = [
+        &["query", "Order", "--sort", "count:desc", "--limit", "1"],
+        &by_status[..],
+        &count,
+    ]
+    .concat();
+    assert_eq!(shop.run(&table), (0, "status\tcount\npending\t1\n".into()));
+    assert!(shop.test(
+        json!({"class": "Order", "group_by": ["customer.id"], "count_groups": "customer.id"}),
+        json!([{"totals": {"count": 2}}]),
+    ));
+    for (args, problem) in [
+        (&["--count-groups", "customer.id"][..], "group by it too"),
+        (
+            &[
+                "--group-by",
+                "status",
+                "--count-groups",
+                "status",
+                "--sort",
+                "status",
+            ],
+            "use a column of the answer: count",
+        ),
+    ] {
+        let (code, text) = shop.run(&[&["query", "Order"], args].concat());
+        assert_eq!(code, 1, "{args:?}");
+        assert!(text.contains(problem), "{args:?}: {text}");
+    }
+}
+
+#[test]
 fn a_record_id_works_like_an_attribute() {
     let shop = Shop::new();
     let ids = |filters: &[&str]| -> Vec<Value> {

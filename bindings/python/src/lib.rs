@@ -217,9 +217,10 @@ impl PyProject {
     /// Work out totals over the records a query matches. `totals` holds `count`, or `sum:`, `average:`, `min:`,
     /// `max:`, or `distinct:` with an attribute, such as `sum:items.price`; `group_by` holds attributes such as `status`.
     /// `having` keeps the groups that match filters on either, such as `count>2`.
+    /// `count_groups` names an entry of `group_by`, to get how many groups it has, in `count`, instead of the groups.
     /// `sort` holds entries of either, such as `count:desc`, and `limit` is the most groups to return.
     /// Returns a list of dictionaries with `group` and `totals`; amounts are `decimal.Decimal`.
-    #[pyo3(signature = (class_name, *, totals=None, group_by=None, filters=None, as_of=None, sort=None, limit=None, having=None))]
+    #[pyo3(signature = (class_name, *, totals=None, group_by=None, filters=None, as_of=None, sort=None, limit=None, having=None, count_groups=None))]
     fn query_totals<'py>(
         &self,
         py: Python<'py>,
@@ -231,6 +232,7 @@ impl PyProject {
         sort: Option<Vec<String>>,
         limit: Option<usize>,
         having: Option<Vec<String>>,
+        count_groups: Option<String>,
     ) -> PyResult<Bound<'py, PyAny>> {
         let options = QueryOptions {
             filters: filters.unwrap_or_default(),
@@ -243,6 +245,7 @@ impl PyProject {
             totals: totals.unwrap_or_default(),
             group_by: group_by.unwrap_or_default(),
             having: having.unwrap_or_default(),
+            count_groups,
         };
         let rows = self
             .inner
