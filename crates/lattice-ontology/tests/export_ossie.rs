@@ -80,6 +80,14 @@ fn a_metric_becomes_the_sql_that_gives_the_same_number() {
             "total: count, where: [\"note~it's\", 'day>=2026-01-02', 'group<5']",
             "COUNT(Orders.id) FILTER (WHERE CONTAINS(Orders.note, 'it''s') AND Orders.day >= DATE '2026-01-02' AND Orders.group_ < 5)",
         ),
+        (
+            "total: count, where: ['status!=paid', note is present]",
+            "COUNT(Orders.id) FILTER (WHERE (Orders.status <> 'paid' OR Orders.status IS NULL) AND Orders.note IS NOT NULL)",
+        ),
+        (
+            "total: count, where: ['group=[1, 2]', 'note!=[a, b]', day is missing]",
+            "COUNT(Orders.id) FILTER (WHERE Orders.group_ IN (1, 2) AND (Orders.note NOT IN ('a', 'b') OR Orders.note IS NULL) AND Orders.day IS NULL)",
+        ),
     ] {
         let text = with_metrics(&format!("      m: {{{metric}}}"));
         assert!(text.contains(&format!("sql: \"{sql}\"")) || text.contains(&format!("sql: {sql}\n")), "{text}");

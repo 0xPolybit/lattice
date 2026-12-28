@@ -5,7 +5,7 @@ use serde::de::DeserializeOwned;
 use serde::Deserialize;
 use serde_json::{json, Value};
 
-use super::view::ProjectView;
+use super::view::{ProjectView, QueryRecordsArgs};
 
 #[cfg(test)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -152,7 +152,7 @@ impl Tool {
                     "filters": {
                         "type": "array",
                         "items": {"type": "string"},
-                        "description": "Filters as FIELD=VALUE, FIELD~TEXT, or FIELD>=VALUE. FIELD is an attribute or id, and may go through relations, such as customer.name or customer.id"
+                        "description": "Filters as FIELD=VALUE, FIELD!=VALUE, FIELD~TEXT, or FIELD>=VALUE. FIELD=[A, B] takes any of a list, and FIELD!=[A, B] none of it. 'FIELD is missing' and 'FIELD is present' ask for no value or any, and FIELD can then be a relation. Records must match all filters. FIELD is an attribute or id, and may go through relations, such as customer.name or customer.id"
                     },
                     "follow": {
                         "type": "array",
@@ -168,6 +168,16 @@ impl Tool {
                         "type": "array",
                         "items": {"type": "string"},
                         "description": "Totals for each value of these fields, such as status, customer.name, or placed_at:month"
+                    },
+                    "sort": {
+                        "type": "array",
+                        "items": {"type": "string"},
+                        "description": "What to order by, such as placed_at, or placed_at:desc for the largest first. With totals, name one of the totals or group_by fields, such as revenue:desc"
+                    },
+                    "limit": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "description": "The most records or groups to return. With sort, this gives the top ones, such as the 10 customers with the most revenue"
                     },
                     "as_of": {
                         "type": "string",
@@ -257,25 +267,7 @@ impl Tool {
             }
             Tool::QueryRecords => {
                 let args: QueryRecordsArgs = parse_arguments(self, arguments)?;
-                if !args.totals.is_empty() || !args.group_by.is_empty() {
-                    return view
-                        .query_totals(
-                            &args.class,
-                            &args.filters,
-                            &args.follow,
-                            args.as_of.as_deref(),
-                            args.totals,
-                            args.group_by,
-                        )
-                        .map_err(ToolCallError::Execution);
-                }
-                view.query_records(
-                    &args.class,
-                    &args.filters,
-                    &args.follow,
-                    args.as_of.as_deref(),
-                )
-                .map_err(ToolCallError::Execution)
+                view.query_records(args).map_err(ToolCallError::Execution)
             }
             Tool::FindDuplicates => {
                 let args: FindDuplicatesArgs = parse_arguments(self, arguments)?;
@@ -371,22 +363,6 @@ struct ShowSchemaArgs {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct QueryRecordsArgs {
-    class: String,
-    #[serde(default)]
-    filters: Vec<String>,
-    #[serde(default)]
-    follow: Vec<String>,
-    #[serde(default)]
-    totals: Vec<String>,
-    #[serde(default)]
-    group_by: Vec<String>,
-    #[serde(default)]
-    as_of: Option<String>,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
 struct FindDuplicatesArgs {
     class: String,
     #[serde(default)]
@@ -458,7 +434,7 @@ const CHANGE_FORMS: &str = r#"Each item is one of:
 {"op":"delete_record","class":"Order","id":"o-9"};
 {"op":"merge","class":"Customer","keep":"c-1","other":"c-7"} moves the values and links of "other" to "keep", whose values win, then deletes "other";
 {"op":"link","class":"Order","id":"o-9","relation":"customer","to":"c-1"} and "unlink";
-{"op":"set_question","question":{"question":"Which orders are paid?","query":{"class":"Order","where":["status=paid"]},"expected":[]}} adds a question, or replaces one with "number"; its query also takes "follow", "totals", and "group_by" as query_records does;
+{"op":"set_question","question":{"question":"Which orders are paid?","query":{"class":"Order","where":["status=paid"]},"expected":[]}} adds a question, or replaces one with "number"; its query also takes "follow", "totals", "group_by", "sort", and "limit" as query_records does;
 {"op":"remove_question","number":2}."#;
 
 #[cfg(test)]

@@ -1462,4 +1462,13 @@ fn terms_are_found_by_word_and_totals_replace_records() {
     assert!(!failed, "{text}");
     let rows: Value = serde_json::from_str(&text).unwrap();
     assert!(rows[0]["totals"]["count"].is_number(), "{text}");
+
+    let (failed, text) = run_tool(
+        scratch.path(),
+        "query_records",
+        json!({"class": "Order", "filters": ["id!=nobody"], "sort": ["id:desc"], "limit": 1}),
+    );
+    assert!(!failed, "{text}");
+    let rows: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(rows.as_array().unwrap().len(), 1, "{text}");
 }

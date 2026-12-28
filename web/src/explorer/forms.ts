@@ -325,6 +325,13 @@ export function questionForm(project: Project, number?: number, current?: unknow
       },
       { name: "group_by", label: "Totals for each", kind: "list", hint: "Such as status or placed_at:month." },
       {
+        name: "sort",
+        label: "Order by",
+        kind: "list",
+        hint: "Such as placed_at, or placed_at:desc for the largest first. With totals, name one of them.",
+      },
+      { name: "limit", label: "At most", kind: "number", hint: "Leave empty for all rows." },
+      {
         name: "expected",
         label: "Expected rows",
         kind: "json",
@@ -338,6 +345,8 @@ export function questionForm(project: Project, number?: number, current?: unknow
       follow: query.follow,
       totals: query.totals,
       group_by: query.group_by,
+      sort: query.sort,
+      limit: query.limit,
       expected: question.expected ?? [],
     },
     changes: (after, changed) => {
@@ -349,6 +358,8 @@ export function questionForm(project: Project, number?: number, current?: unknow
         follow: after.follow,
         totals: after.totals,
         group_by: after.group_by,
+        sort: after.sort,
+        limit: after.limit,
       };
       return [
         {

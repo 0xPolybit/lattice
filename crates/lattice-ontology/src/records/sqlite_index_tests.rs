@@ -287,6 +287,7 @@ fn query_options(filters: &[&str], follow: &[&str]) -> QueryOptions {
         filters: filters.iter().map(|value| value.to_string()).collect(),
         follow: follow.iter().map(|value| value.to_string()).collect(),
         as_of: None,
+        ..QueryOptions::default()
     }
 }
 
@@ -482,6 +483,7 @@ fn as_of_and_non_equality_shapes_stay_full_replay_without_sqlite_cache() {
         filters: vec!["tier=3".to_string()],
         follow: Vec::new(),
         as_of: Some("2026-11-28T09:03:30Z".to_string()),
+        ..QueryOptions::default()
     };
     let replay = query_records_read_only(&root, &schema, "Customer", &historical).unwrap();
     let sqlite = query_records_with_accelerator(

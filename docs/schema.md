@@ -132,7 +132,7 @@ lattice query Order --total revenue --group-by placed_at:month
 | Key | Meaning |
 |---|---|
 | `total` | Required: any total that [queries](query.md#totals) take, such as `count`, `sum:items.price`, or a [calculation](#calculated-metrics) |
-| `where` | Only the records that match all of these [filters](query.md#filters) count |
+| `where` | Only the records that match all of these [filters](query.md#filters) count. Quote one with a list, as in `['status=[paid, shipped]']` |
 | `description`, `synonyms`, `deprecated`, `owner`, `reviewed` | As for classes |
 
 `lattice check` refuses a metric that cannot be worked out, such as one that adds up text.

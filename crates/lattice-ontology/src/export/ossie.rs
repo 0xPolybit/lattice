@@ -470,19 +470,36 @@ fn total_sql(info: &ClassInfo, total: &str, filters: &[String]) -> Option<(Strin
         .map(|filter| {
             let filter = parse_filter(filter).ok()?;
             let (column, datatype) = field(&filter.field)?;
-            let text = format!("'{}'", filter.value.replace('\'', "''"));
-            let value = match (datatype, filter.operator) {
-                ("String", Operator::Contains) => {
-                    return Some(format!("CONTAINS({column}, {text})"))
-                }
-                ("String", Operator::Equal) => text,
-                ("Integer" | "Decimal" | "Boolean", _) => filter.value.to_ascii_uppercase(),
-                ("Date", _) => format!("DATE {text}"),
-                // Databases sort text differently, and Ossie has no literal for a moment in time.
-                _ => return None,
-            };
+            if filter.operator == Operator::Present {
+                let not = if filter.negated { "" } else { "NOT " };
+                return Some(format!("{column} IS {not}NULL"));
+            }
+            let mut values = Vec::new();
+            for value in &filter.values {
+                let text = format!("'{}'", value.replace('\'', "''"));
+                values.push(match (datatype, filter.operator) {
+                    ("String", Operator::Contains) => {
+                        return Some(format!("CONTAINS({column}, {text})"))
+                    }
+                    ("String", Operator::Equal) => text,
+                    ("Integer" | "Decimal" | "Boolean", _) => value.to_ascii_uppercase(),
+                    ("Date", _) => format!("DATE {text}"),
+                    // Databases sort text differently, and Ossie has no literal for a moment in time.
+                    _ => return None,
+                });
+            }
+            let value = values.join(", ");
+            let one = values.len() == 1;
             let operator = match filter.operator {
-                Operator::Equal | Operator::Contains => "=",
+                // SQL leaves out a row with no value, which is not one of the values either.
+                Operator::Equal if filter.negated && one => {
+                    return Some(format!("({column} <> {value} OR {column} IS NULL)"))
+                }
+                Operator::Equal if filter.negated => {
+                    return Some(format!("({column} NOT IN ({value}) OR {column} IS NULL)"))
+                }
+                Operator::Equal if !one => return Some(format!("{column} IN ({value})")),
+                Operator::Equal | Operator::Contains | Operator::Present => "=",
                 Operator::Greater => ">",
                 Operator::GreaterEqual => ">=",
                 Operator::Less => "<",

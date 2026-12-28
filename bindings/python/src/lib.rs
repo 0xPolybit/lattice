@@ -182,9 +182,11 @@ impl PyProject {
         json_to_python(py, json)
     }
 
-    /// Query records in the project. Filters use `field=value`, `field~text`, or comparisons such as `age>=18`.
+    /// Query records in the project. Filters use `field=value`, `field~text`, comparisons such as `age>=18`,
+    /// `field!=value`, `field=[a, b]`, or `field is missing`. `sort` holds attributes such as `placed_at`, or
+    /// `placed_at:desc` for the largest first, and `limit` is the most records to return.
     /// The result is a list of dictionaries; JSON decimal values become `decimal.Decimal` to retain their digits.
-    #[pyo3(signature = (class_name, *, filters=None, follow=None, as_of=None))]
+    #[pyo3(signature = (class_name, *, filters=None, follow=None, as_of=None, sort=None, limit=None))]
     fn query_records<'py>(
         &self,
         py: Python<'py>,
@@ -192,11 +194,15 @@ impl PyProject {
         filters: Option<Vec<String>>,
         follow: Option<Vec<String>>,
         as_of: Option<String>,
+        sort: Option<Vec<String>>,
+        limit: Option<usize>,
     ) -> PyResult<Bound<'py, PyAny>> {
         let options = QueryOptions {
             filters: filters.unwrap_or_default(),
             follow: follow.unwrap_or_default(),
             as_of,
+            sort: sort.unwrap_or_default(),
+            limit,
         };
         let records = self
             .inner
@@ -210,8 +216,9 @@ impl PyProject {
 
     /// Work out totals over the records a query matches. `totals` holds `count`, or `sum:`, `average:`, `min:`, or
     /// `max:` with an attribute, such as `sum:items.price`; `group_by` holds attributes such as `status`.
+    /// `sort` holds entries of either, such as `count:desc`, and `limit` is the most groups to return.
     /// Returns a list of dictionaries with `group` and `totals`; amounts are `decimal.Decimal`.
-    #[pyo3(signature = (class_name, *, totals=None, group_by=None, filters=None, as_of=None))]
+    #[pyo3(signature = (class_name, *, totals=None, group_by=None, filters=None, as_of=None, sort=None, limit=None))]
     fn query_totals<'py>(
         &self,
         py: Python<'py>,
@@ -220,11 +227,15 @@ impl PyProject {
         group_by: Option<Vec<String>>,
         filters: Option<Vec<String>>,
         as_of: Option<String>,
+        sort: Option<Vec<String>>,
+        limit: Option<usize>,
     ) -> PyResult<Bound<'py, PyAny>> {
         let options = QueryOptions {
             filters: filters.unwrap_or_default(),
             follow: Vec::new(),
             as_of,
+            sort: sort.unwrap_or_default(),
+            limit,
         };
         let wanted = TotalsOptions {
             totals: totals.unwrap_or_default(),

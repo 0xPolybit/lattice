@@ -9,13 +9,17 @@ lattice query Customer --where 'name~Ada' --format json
 lattice query Order --where 'placed_at>=2026-12-01T00:00:00Z' --where status=shipped
 ```
 
-Quote any filter that contains `>`, `<`, or spaces, so the shell passes it through.
+Quote any filter that contains `>`, `<`, `!`, `[`, or spaces, so the shell passes it through.
 
 ## Filters
 
 | Filter | Matches |
 |---|---|
 | `status=pending` | equal |
+| `status!=cancelled` | everything that `status=cancelled` does not match, so also records with no status |
+| `status=[pending, paid]` | any of the list |
+| `status!=[shipped, cancelled]` | none of the list |
+| `email is missing`, `email is present` | records with no value, or with one |
 | `name~Ada` | text containing `Ada` |
 | `id=ord-100` | the record with that id |
 | `price>10`, `price>=10`, `price<10`, `price<=10` | comparisons |
@@ -28,11 +32,32 @@ A field can go through relations. This finds the orders placed by Ada, whatever 
 lattice query Order --where 'customer.name~Ada'
 ```
 
-When a relation has several targets, one that matches is enough.
+When a relation has several targets, one that matches is enough. With `!=`, none of them may match.
+
+`is missing` and `is present` also take a relation:
+
+```sh
+lattice query Order --where 'customer is missing'
+```
+
+A value in a list cannot contain a comma.
 
 ## Follow relations
 
 `--follow customer` adds the linked records to each result, one step deep. Repeat it for more relations.
+
+## Sort and limit
+
+`--sort` orders the records, and `--limit` shows only the first ones. Add `:desc` to put the largest or latest first.
+
+```sh
+lattice query Order --sort placed_at:desc --limit 10
+lattice query Order --sort customer.name --sort placed_at
+```
+
+- Records with no value are last, in both directions. Records that are equal stay in order of id.
+- A path such as `customer.name` works when each record has one of it at most.
+- Text is ordered by its characters, so capitals come before small letters, and an enum by the text of its values.
 
 ## Totals
 
@@ -52,6 +77,14 @@ lattice query Order --total sum:items.price --group-by placed_at:month
 | `sum:quantity * unit_price` | The two multiplied for each record, then added up. Works with `average`, `min`, and `max` too. |
 | `sum:price / count` | One total divided by another, rounded to 6 decimal places. Empty when there is nothing to divide by. |
 | `revenue` | A [metric](schema.md#metrics) that your ontology defines, with its own filters |
+
+To find the top ones, sort by a total. This gives the ten customers with the largest orders in all:
+
+```sh
+lattice query Order --total sum:items.price --group-by customer.name --sort sum:items.price:desc --limit 10
+```
+
+`--sort` takes any `--total` or `--group-by` of the same command, written the same way.
 
 `--group-by` gives one line for each value, and counts when you name no total:
 

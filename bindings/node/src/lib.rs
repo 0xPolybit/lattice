@@ -190,6 +190,10 @@ pub struct RecordQueryOptions {
     pub follow: Option<Vec<String>>,
     /// Inclusive RFC 3339 event-time cutoff.
     pub as_of: Option<String>,
+    /// What to order by, such as `placed_at`, or `placed_at:desc` for the largest first.
+    pub sort: Option<Vec<String>>,
+    /// The most records to return.
+    pub limit: Option<u32>,
 }
 
 /// What to work out about the records a query matches, such as `totals: ['sum:items.price']`.
@@ -200,6 +204,10 @@ pub struct TotalsQueryOptions {
     pub filters: Option<Vec<String>>,
     /// Inclusive RFC 3339 event-time cutoff.
     pub as_of: Option<String>,
+    /// What to order by: entries of `totals` or `groupBy`, such as `count:desc` for the largest first.
+    pub sort: Option<Vec<String>>,
+    /// The most groups to return.
+    pub limit: Option<u32>,
 }
 
 /// The totals of one group, keyed by the text that asked for them.
@@ -403,11 +411,15 @@ impl Project {
             filters: None,
             follow: None,
             as_of: None,
+            sort: None,
+            limit: None,
         });
         let core_options = CoreQueryOptions {
             filters: options.filters.unwrap_or_default(),
             follow: options.follow.unwrap_or_default(),
             as_of: options.as_of,
+            sort: options.sort.unwrap_or_default(),
+            limit: options.limit.map(|limit| limit as usize),
         };
         let records = self
             .inner
@@ -429,11 +441,15 @@ impl Project {
             group_by: None,
             filters: None,
             as_of: None,
+            sort: None,
+            limit: None,
         });
         let query = CoreQueryOptions {
             filters: options.filters.unwrap_or_default(),
             follow: Vec::new(),
             as_of: options.as_of,
+            sort: options.sort.unwrap_or_default(),
+            limit: options.limit.map(|limit| limit as usize),
         };
         let wanted = CoreTotalsOptions {
             totals: options.totals.unwrap_or_default(),

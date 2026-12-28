@@ -27,10 +27,15 @@ lattice query Order --where status=pending --follow customer --format json
 lattice query Order --where 'customer.name~Ada'
 lattice query Order --where 'placed_at>=2026-12-01T00:00:00Z' --total count --group-by status
 lattice query Order --total sum:items.price --group-by placed_at:month
+lattice query Order --total sum:items.price --group-by customer.name --sort sum:items.price:desc --limit 10
+lattice query Order --where 'status!=[shipped, cancelled]' --sort placed_at:desc --limit 5
 lattice show-record Customer cust-ada
 ```
 
-- Filters are `=`, `~` (contains), `>`, `>=`, `<`, and `<=`. Quote any that has `>`, `<`, or a space. Repeat `--where` to require all of them; there is no "or" and no "not", so ask twice.
+- Filters are `=`, `!=`, `~` (contains), `>`, `>=`, `<`, and `<=`. `'status=[pending, paid]'` takes any of a list. `'email is missing'` and `'email is present'` ask for no value or any, and also take a relation, as in `'customer is missing'`. Put filters in single quotes.
+- `!=` also gives the records that have no value. Add `'status is present'` when the person does not want those.
+- Repeat `--where` to require all of them. There is no "or" between two fields, so ask twice.
+- For "top", "latest", or "largest", use `--sort` with `:desc` and `--limit`. Do not sort records yourself.
 - `--follow` adds the linked records. A path such as `customer.name` or `items.price` reads them.
 - Totals are `count`, `sum`, `average`, `min`, `max`, or the name of a metric. `'sum:quantity * unit_price'` multiplies two fields of the same record, and `'revenue / count'` divides two totals.
 - **If a metric fits the question, use its name**, as in `--total revenue`, and do not write its sum yourself. It is the definition people agreed on.
