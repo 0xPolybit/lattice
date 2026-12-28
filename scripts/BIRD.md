@@ -43,7 +43,9 @@ The same 120 questions, asked of three builds:
 - **The latest row of each**, such as every player's newest rating, needs a query for each one.
 - **Different things cannot be averaged in one step**, such as the age of the users who wrote some
   comments. A user with ten comments counts ten times.
-- **Groups cannot be filtered by their total**, such as the customers who used less than 30,000.
+- **Groups could not be filtered by their total**, such as the customers who used less than 30,000.
+  Since this test, `--having` does that. Counting the groups that are left still needs a second step, and
+  an assistant gets all of them: 25,023 customers for that question.
 - **Numbers kept as text** are compared as text.
 
 Lattice gave up on 6 of the 180 questions, and SQL on 2. Most of the other mistakes are readings of the
