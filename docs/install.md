@@ -1,16 +1,26 @@
 # Install
 
-Lattice is one command, `lattice`. Install the Windows release, or build from source on any system with Rust.
+Lattice is one command, `lattice`. Install the release for Windows or Linux, or build from source on any system with Rust, such as macOS.
 
 ## Windows x64 release
 
-Install the v0.3.0 CLI from PowerShell without a Rust toolchain.
+Install the v0.3.1 CLI from PowerShell without a Rust toolchain.
 
 ```powershell
-& ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/0xPolybit/lattice/v0.3.0/scripts/install-windows.ps1'))) -Version v0.3.0
+& ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/0xPolybit/lattice/v0.3.1/scripts/install-windows.ps1'))) -Version v0.3.1
 ```
 
-The script downloads the ZIP and its SHA-256 checksum from the [release page](https://github.com/0xPolybit/lattice/releases/tag/v0.3.0), verifies them, copies `lattice.exe` into your local app data, and adds that folder to your user `PATH`. Open a new terminal afterwards.
+The script downloads the ZIP and its SHA-256 checksum from the [release page](https://github.com/0xPolybit/lattice/releases/tag/v0.3.1), verifies them, copies `lattice.exe` into your local app data, and adds that folder to your user `PATH`. Open a new terminal afterwards.
+
+## Linux release
+
+The same release runs on any distribution, on x64 and ARM64.
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/0xPolybit/lattice/v0.3.1/scripts/install.sh | sh -s -- v0.3.1
+```
+
+The script downloads the archive for your machine, verifies its SHA-256 checksum, and puts `lattice` in `~/.local/bin`. If that folder is not on your `PATH`, it prints the line to add. To use another folder, name it at the end, as in `sh -s -- v0.3.1 ~/bin`.
 
 ## Build from source
 
@@ -68,7 +78,7 @@ See [Python, Node, and Rust](libraries.md) for how to use them.
 
 ## Optional features
 
-Two features are off when you build from source, unless you ask for them. Releases after v0.3.0 include `sqlite`.
+Two features are off when you build from source, unless you ask for them. The releases include `sqlite`.
 
 | Feature | What it adds | Build |
 |---|---|---|
@@ -77,4 +87,4 @@ Two features are off when you build from source, unless you ask for them. Releas
 
 ## Uninstall
 
-If you installed with Cargo, run `cargo uninstall lattice-ontology`. With pip, run `pip uninstall lattice-ontology`. For the Windows installer, delete `%LOCALAPPDATA%\Lattice` and remove its `bin` folder from your `PATH`.
+If you installed with Cargo, run `cargo uninstall lattice-ontology`. With pip, run `pip uninstall lattice-ontology`. For the Windows installer, delete `%LOCALAPPDATA%\Lattice` and remove its `bin` folder from your `PATH`. For the Linux installer, delete `~/.local/bin/lattice`.
