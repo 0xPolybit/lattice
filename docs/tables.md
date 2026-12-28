@@ -89,7 +89,7 @@ lattice mcp /absolute/path/to/your/project --database shop.db
 
 ### What to know
 
-- Only SQLite works for now. It is an [optional feature](install.md#optional-features) when you build from source, and it is not in the v0.3.0 download.
+- Only SQLite works for now. It is an [optional feature](install.md#optional-features) when you build from source.
 - The database is opened read-only. Lattice never changes it.
 - A table name in SQLite has no schema: write `orders`, not `sales.orders`.
 - Values are read as [an import](import.md#sqlite) reads them: empty text is no value, `0` and `1` are booleans, and a time with no time zone is in UTC. Times in totals and groups are shown in UTC.

@@ -21,7 +21,7 @@ Lattice keeps that question with its expected answer, next to a written definiti
 
 Run `lattice explore examples/shop` from the repository root to open the shop graph. Select `ord-100` to see who placed the order and what it contains. Open **Questions** to see the expected answer for orders waiting for payment.
 
-In v0.3.0, you can edit records and their definitions from the browser, then review the diff and affected checks before saving. You can connect a locally installed assistant in **Settings → Providers** and select **Ask** on a record to start a separate conversation with that record attached. See the [Explorer guide](docs/explorer.md) and [v0.3.0 changes](CHANGELOG.md#v030).
+You can edit records and their definitions from the browser, then review the diff and affected checks before saving. You can connect a locally installed assistant in **Settings → Providers** and select **Ask** on a record to start a separate conversation with that record attached. See the [Explorer guide](docs/explorer.md) and the [changelog](CHANGELOG.md).
 
 ## Features
 
@@ -30,8 +30,8 @@ In v0.3.0, you can edit records and their definitions from the browser, then rev
 - **Start from what you already have.** Draft a first version from documents, a SQLite database, other database schemas (`.sql`), CSV, JSON, and JSON Lines tables, and WebVTT transcripts. Drafting runs offline by default or with a model provider you configure. Every suggestion shows its source quote and needs a person's approval before it is applied. Rejected suggestions are remembered.
 - **Look at it and change it in a browser.** `lattice explore` shows records as a graph or a table, the ontology, question results, and check findings. You can edit all of them, and every change is shown before it is saved. It stays on your machine ([guide](docs/explorer.md)).
 - **Work with your AI assistant.** Chat with Claude Code, Codex, Antigravity, or OpenCode in that page, or connect any assistant with `lattice mcp`. [Two skills](docs/mcp.md#teach-a-coding-agent) teach coding agents to use the commands. It reads the schema, queries records, and suggests changes; only you can apply them. In [our test](scripts/ANSWERS.md) on a shop with 5,000 orders, a small model got 36 of 36 answers right with Lattice and 33 of 36 from plain tables, for about an eighth of the cost.
-- **Work with records** using append-only JSONL files, CSV and JSON import (`import --all` repeats a saved list of imports), queries, `show-record` to see one record and what links to it, historical views, and deletion tools. Optional SQLite acceleration is available through a Cargo feature.
-- **Query a SQLite database where it is.** Draft the ontology and its [table names](docs/tables.md) from the file, then use the same filters, totals, and metrics with `--database shop.db`. Each answer comes with the SQL that gave it. This is not in the v0.3.0 download yet.
+- **Work with records** using append-only JSONL files, CSV and JSON import (`import --all` repeats a saved list of imports), queries, `show-record` to see one record and what links to it, historical views, and deletion tools. The releases can also import from SQLite and keep a SQLite cache for repeated queries.
+- **Query a SQLite database where it is.** Draft the ontology and its [table names](docs/tables.md) from the file, then use the same filters, totals, and metrics with `--database shop.db`. Each answer comes with the SQL that gave it.
 - **Reuse and share** definitions through locked local paths, Git revisions, and installed Python or npm packages.
 - **Export** to OWL/Turtle, SHACL, JSON Schema, LinkML, Apache Ossie, Python dataclasses, TypeScript interfaces, and Markdown.
 
@@ -39,13 +39,19 @@ The core is written in Rust and provides a command-line interface and Rust, Pyth
 
 ## Installation
 
-**Windows x64** · The prebuilt [v0.3.0 CLI release](https://github.com/0xPolybit/lattice/releases/tag/v0.3.0) installs from PowerShell without a Rust toolchain.
+**Windows x64** · The prebuilt [v0.3.1 CLI release](https://github.com/0xPolybit/lattice/releases/tag/v0.3.1) installs from PowerShell without a Rust toolchain.
 
 ```powershell
-& ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/0xPolybit/lattice/v0.3.0/scripts/install-windows.ps1'))) -Version v0.3.0
+& ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/0xPolybit/lattice/v0.3.1/scripts/install-windows.ps1'))) -Version v0.3.1
 ```
 
-You can also [download the ZIP](https://github.com/0xPolybit/lattice/releases/download/v0.3.0/lattice-windows-x64.zip) and verify its [SHA-256 checksum](https://github.com/0xPolybit/lattice/releases/download/v0.3.0/lattice-windows-x64.zip.sha256).
+You can also [download the ZIP](https://github.com/0xPolybit/lattice/releases/download/v0.3.1/lattice-windows-x64.zip) and verify its [SHA-256 checksum](https://github.com/0xPolybit/lattice/releases/download/v0.3.1/lattice-windows-x64.zip.sha256).
+
+**Linux x64 and ARM64** · One script picks the build for your machine, checks it, and puts it in `~/.local/bin`.
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/0xPolybit/lattice/v0.3.1/scripts/install.sh | sh -s -- v0.3.1
+```
 
 **Source build** · Install the CLI from Git with a current stable Rust toolchain.
 
