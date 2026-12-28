@@ -149,30 +149,36 @@ def is_right(said: str, answer: object) -> bool:
     return found is not None and abs(Decimal(found[0].replace(",", "")) - number) < Decimal("0.005")
 
 
-def ask(arm: str, question: dict, args: argparse.Namespace, folders: dict[str, Path], config: Path) -> dict:
-    # No settings of the user, so that hooks and memory do not change the result.
+def run_claude(args: argparse.Namespace, options: list[str], prompt: str, folder: Path) -> dict:
+    """Asks Claude Code once, with no settings of the user, so that hooks and memory do not change the result."""
     command = [args.claude, "-p", "--output-format", "json", "--setting-sources", "project", "--strict-mcp-config", "--model", args.model]
-    if arm == "tables":
-        command += ["--tools", "Read,Grep,Glob"]
-        prompt = f"The data is in the CSV files of this folder: {', '.join(sorted(path.name for path in folders[arm].iterdir()))}. "
-    else:
-        command += ["--tools", "", "--mcp-config", str(config), "--allowedTools", "mcp__lattice"]
-        prompt = "The data is in a Lattice project, which the lattice tools read. "
-    run = subprocess.run(command, input=prompt + RULES + question["question"], cwd=folders[arm], capture_output=True, text=True,
-                         encoding="utf-8", timeout=args.timeout)
+    run = subprocess.run(command + options, input=prompt, cwd=folder, capture_output=True, text=True, encoding="utf-8", timeout=args.timeout)
     try:
         out = json.loads(run.stdout)
     except json.JSONDecodeError:
         raise SystemExit(f"claude failed: {run.stderr.strip() or run.stdout.strip()}") from None
     if out.get("is_error"):
         raise SystemExit(f"claude failed: {out.get('result')}")
+    return out
+
+
+def tokens(out: dict) -> int:
+    return sum(out["usage"].get(key, 0) for key in ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens", "output_tokens"))
+
+
+def ask(arm: str, question: dict, args: argparse.Namespace, folders: dict[str, Path], config: Path) -> dict:
+    if arm == "tables":
+        options = ["--tools", "Read,Grep,Glob"]
+        prompt = f"The data is in the CSV files of this folder: {', '.join(sorted(path.name for path in folders[arm].iterdir()))}. "
+    else:
+        options = ["--tools", "", "--mcp-config", str(config), "--allowedTools", "mcp__lattice"]
+        prompt = "The data is in a Lattice project, which the lattice tools read. "
+    out = run_claude(args, options, prompt + RULES + question["question"], folders[arm])
     said = re.findall(r"ANSWER:\s*(.*)", out["result"])
-    usage = out["usage"]
     return {
         "arm": arm, "question": question["question"], "answer": question["answer"], "said": said[-1] if said else "",
         "right": bool(said) and is_right(said[-1], question["answer"]),
-        "tokens": sum(usage.get(key, 0) for key in ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens", "output_tokens")),
-        "output": usage["output_tokens"], "turns": out["num_turns"], "seconds": out["duration_ms"] / 1000,
+        "tokens": tokens(out), "output": out["usage"]["output_tokens"], "turns": out["num_turns"], "seconds": out["duration_ms"] / 1000,
         "cost": out["total_cost_usd"], "models": sorted(out["modelUsage"]),
     }
 

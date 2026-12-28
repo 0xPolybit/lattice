@@ -91,7 +91,7 @@ A schema says more than a table of values does, so Lattice reads what it declare
 | `NOT NULL` and `UNIQUE` | `required` and `unique` |
 | `COMMENT` on a table or column | A description |
 
-The primary key becomes the record's own id. A key of several columns stays as attributes and relations; the record's id is then the row number in SQLite, and for other databases the table is left out of `tables.yaml`, which `lattice draft` tells you. Defaults and views are not carried over, and an array column is drafted as a single text value: add `many` yourself after the review.
+The primary key becomes the record's own id, unless other tables refer to another unique column, such as `cards (uuid)`: then that column is the id. A key of several columns stays as attributes and relations; the record's id is then the row number in SQLite, and for other databases the table is left out of `tables.yaml`, which `lattice draft` tells you. Defaults and views are not carried over, and an array column is drafted as a single text value: add `many` yourself after the review.
 
 You do not need the rows in a `.sql` file. A dump that holds them works too, but its text is then copied into `.lattice/ingest/`. To bring rows in as records, [import a SQLite database](import.md#sqlite) directly, or export each table of another database as CSV and [import that](import.md).
 

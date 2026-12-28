@@ -384,3 +384,44 @@ INSERT INTO order_products VALUES (1, 1), (1, 2), (2, 1);
     assert!(price.1.contains("open\t1.5\npaid\t13.5\n"), "{}", price.1);
     assert!(agent.1.starts_with("count\n1\n"), "{}", agent.1);
 }
+
+#[test]
+fn references_that_are_not_plain_keep_their_links() {
+    let database = r#"
+CREATE TABLE cards (id INTEGER PRIMARY KEY, uuid TEXT UNIQUE, serial INTEGER UNIQUE, name TEXT);
+CREATE TABLE rulings (id INTEGER PRIMARY KEY, uuid TEXT REFERENCES cards (uuid), card_uuid TEXT REFERENCES cards (uuid), serial INTEGER REFERENCES cards (serial), text TEXT);
+CREATE TABLE tests (ID INTEGER, day DATE, score REAL, PRIMARY KEY (ID, day), FOREIGN KEY (ID) REFERENCES patients (ID));
+CREATE TABLE patients (ID INTEGER PRIMARY KEY, sex TEXT);
+CREATE TABLE payments (payment_id INTEGER PRIMARY KEY, patient_id INTEGER REFERENCES patients (ID), patient TEXT);
+INSERT INTO cards VALUES (1, 'u-1', 70, 'Oak'), (2, 'u-2', 71, 'Elm');
+INSERT INTO rulings VALUES (1, 'u-2', 'u-1', 70, 'Tall.');
+INSERT INTO patients VALUES (5, 'F'), (6, 'M');
+INSERT INTO tests VALUES (5, '2026-01-01', 1.5), (5, '2026-01-02', 2), (6, '2026-01-01', 4);
+INSERT INTO payments VALUES (1, 6, 'someone else');
+"#;
+    let project = Project::new("references", EMPTY, database);
+    project.ok(&["ingest", "shop.db"], "");
+    project.ok(&["draft"], "");
+    project.ok(&["review", "draft", "--accept-all"], "y\n");
+    let ontology = project.read("ontology.yaml");
+    // The column that most references hold is the id. One that holds another column is a plain value.
+    assert!(ontology.contains("serial: {type: integer}"), "{ontology}");
+    let count = |class: &str, filter: &str| {
+        let args = [
+            "query",
+            class,
+            "--where",
+            filter,
+            "--total",
+            "count",
+            "--database",
+            "shop.db",
+        ];
+        project.ok(&args, "").lines().last().unwrap().to_string()
+    };
+    assert_eq!(count("Ruling", "uuid.name=Elm"), "1");
+    assert_eq!(count("Ruling", "card_uuid.name=Oak"), "1");
+    assert_eq!(count("Test", "patient.sex=F"), "2");
+    assert_eq!(count("Payment", "patient_id.sex=M"), "1");
+    assert_eq!(count("Payment", "patient~else"), "1");
+}
