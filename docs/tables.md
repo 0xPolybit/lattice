@@ -2,7 +2,7 @@
 
 If your data is already in a database, `tables.yaml` says which table and columns hold each class. It sits beside `ontology.yaml`, so an ontology that you share stays free of your table names.
 
-Lattice can then [query a SQLite database](#query-the-database) directly. For any database, the names appear in `lattice show`, for people and assistants who write SQL, and in the [Apache Ossie export](export.md#apache-ossie).
+Lattice can then [query a SQLite or PostgreSQL database](#query-the-database) directly. For any database, the names appear in `lattice show`, for people and assistants who write SQL, and in the [Apache Ossie export](export.md#apache-ossie).
 
 You do not have to write it by hand: [`lattice draft`](sources.md#databases) writes it from a SQLite database or a `.sql` file, and `lattice review` adds the tables of the classes you accept. If your ontology already exists, draft anyway: a class with the same name gets its table.
 
@@ -87,14 +87,30 @@ lattice mcp /absolute/path/to/your/project --database shop.db
 
 `test` runs your [saved questions](testing.md) on the database. `mcp` makes an [assistant](mcp.md#read-a-database) query it, and gives it the SQL with each answer.
 
+### PostgreSQL
+
+Put the address of the database in an environment variable, and give `--database` the name of that variable after `env:`.
+
+```sh
+export SHOP_DB='postgres://reader:password@db.example.com/shop'
+lattice query Order --where status=shipped --database env:SHOP_DB
+```
+
+In PowerShell, write `$env:SHOP_DB = 'postgres://…'` for the first line. The address holds a password, so Lattice does not take it on the command line, save it, or show it in a message.
+
+- Use a user that may only read. Lattice also asks for a read-only transaction, so nothing can be written.
+- Write a special character in the password as its percent code, such as `%40` for `@`.
+- The connection is encrypted and the server's certificate is checked, unless the server is on this machine. To trust a certificate of your own, add it to your system, or name its file in `SSL_CERT_FILE`. For a private network without encryption, add `?sslmode=disable` to the address.
+- A table outside the search path of the user needs its schema, as in `sales.orders`.
+
 ### What to know
 
-- Only SQLite works for now. It is an [optional feature](install.md#optional-features) when you build from source.
+- SQLite and PostgreSQL work for now. They are [optional features](install.md#optional-features) when you build from source.
 - The database is opened read-only. Lattice never changes it.
 - A table name in SQLite has no schema: write `orders`, not `sales.orders`.
-- Values are read as [an import](import.md#sqlite) reads them: empty text is no value, `0` and `1` are booleans, and a time with no time zone is in UTC. Times in totals and groups are shown in UTC.
+- Values are read as [an import](import.md#sqlite) reads them: empty text is no value, `0` and `1` are booleans, and a time with no time zone is in UTC. Times in totals and groups are shown in UTC, and PostgreSQL gives all times that way.
 - A query stops when a column it filters, totals, or groups by holds something that SQL would misread, such as `1,200.00` in a number or `12/05/2026` in a date.
-- SQLite adds whole numbers exactly. It adds decimals as floating point, so Lattice rounds the result to 15 digits.
+- SQLite adds whole numbers exactly. It adds decimals as floating point, so Lattice rounds the result to 15 digits. PostgreSQL adds both exactly.
 - Attributes with `many` values can be listed, but not filtered or totalled.
 - `--sort` and `--limit` are part of the SQL when you list records. For totals, Lattice sorts and cuts the groups itself, after it has divided any ratios, so the SQL gives all of them.
 - A record in a list has no `source` or `updated_at`, and `--as-of` does not work, because a database does not keep its history. [Import the rows](import.md#sqlite) when you need that.

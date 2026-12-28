@@ -1,4 +1,4 @@
-//! Queries on a SQLite database whose tables and columns are named in `tables.yaml`. A query becomes
+//! Queries on a SQLite or PostgreSQL database whose tables and columns are named in `tables.yaml`. A query becomes
 //! SQL, so the database does the work, and the answer is the one that the same rows give as records.
 
 use std::cell::{Cell as Counter, RefCell};
@@ -8,12 +8,13 @@ use std::rc::Rc;
 use std::str::FromStr;
 
 use rusqlite::types::ValueRef;
-use rusqlite::{Connection, OptionalExtension};
+use rusqlite::Connection;
 use serde_json::{Number as JsonNumber, Value};
 use time::format_description::well_known::Rfc3339;
 use time::UtcOffset;
 
 use super::import::{open_sqlite, parse_attribute_cell, sqlite_datetime, sqlite_text, Cell};
+use super::postgres::{self, Type};
 use super::query::{
     attribute_named, is_same_or_subclass, parse_filter_value, prepare_query, sorted, Filter,
     PreparedQuery, Reach,
@@ -26,11 +27,14 @@ use super::{
 use crate::query::{AttributeInfo, ClassInfo, RelationInfo};
 use crate::schema::{Schema, Table};
 
-/// A SQLite database, opened read-only.
+/// How `--database` names an environment variable that holds the address of a PostgreSQL database.
+const VARIABLE: &str = "env:";
+
+/// A database, opened read-only.
 pub(crate) struct Database {
-    connection: Connection,
+    engine: Engine,
     path: PathBuf,
-    tables: Vec<String>,
+    tables: Vec<Relation>,
     /// The columns of each table that was used, with their declared types.
     columns: RefCell<BTreeMap<String, Columns>>,
     /// The columns whose values were found to fit their attribute.
@@ -39,7 +43,85 @@ pub(crate) struct Database {
     notes: RefCell<BTreeSet<String>>,
 }
 
-type Columns = Rc<Vec<(String, String)>>;
+enum Engine {
+    Sqlite(Connection),
+    #[cfg(feature = "postgres")]
+    Postgres(postgres::Server),
+}
+
+/// A table or view.
+struct Relation {
+    schema: String,
+    name: String,
+    /// Whether it is found without its schema.
+    visible: bool,
+}
+
+impl Relation {
+    fn is(&self, name: &str, same: fn(&str, &str) -> bool) -> bool {
+        if self.visible && same(&self.name, name) {
+            return true;
+        }
+        // The name of the database can come first, as in `shop.sales.orders`.
+        let parts: Vec<_> = name.split('.').collect();
+        matches!(&parts[..], [.., schema, table] if same(&self.schema, schema) && same(&self.name, table))
+    }
+}
+
+impl std::fmt::Display for Relation {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        if self.visible {
+            f.write_str(&self.name)
+        } else {
+            write!(f, "{}.{}", self.schema, self.name)
+        }
+    }
+}
+
+#[derive(Clone)]
+struct Column {
+    name: String,
+    kind: Kind,
+}
+
+/// The name as SQL writes it.
+impl std::fmt::Display for Column {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&quoted(&self.name))
+    }
+}
+
+impl Column {
+    fn as_text(&self, alias: &str) -> String {
+        let column = format!("{alias}.{self}");
+        match self.kind {
+            Kind::Postgres(ty) => postgres::as_text(&column, ty),
+            Kind::Text => column,
+            _ => format!("CAST({column} AS TEXT)"),
+        }
+    }
+
+    /// What orders rows by this id.
+    fn as_order(&self, alias: &str) -> String {
+        match self.kind {
+            Kind::Postgres(_) => format!("{} COLLATE \"C\"", self.as_text(alias)),
+            _ => self.as_text(alias),
+        }
+    }
+
+    /// Two columns that hold the same ids, so that they can be compared. PostgreSQL does not compare
+    /// different types.
+    fn pair(&self, alias: &str, other: &Column, other_alias: &str) -> (String, String) {
+        match (self.kind, other.kind) {
+            (Kind::Postgres(left), Kind::Postgres(right)) if !left.fits(right) => {
+                (self.as_text(alias), other.as_text(other_alias))
+            }
+            _ => (format!("{alias}.{self}"), format!("{other_alias}.{other}")),
+        }
+    }
+}
+
+type Columns = Rc<Vec<Column>>;
 
 /// A class and where its records are.
 #[derive(Clone)]
@@ -55,14 +137,14 @@ struct Stored<'a> {
 /// How the rows of one class lead to those of another.
 enum Link {
     /// A column of the first with the id of the second.
-    Column(String),
+    Column(Column),
     /// A column of the second with the id of the first.
-    Inverse(String),
+    Inverse(Column),
     /// A table with both ids.
     Table {
         source: String,
-        from: String,
-        to: String,
+        from: Column,
+        to: Column,
     },
 }
 
@@ -110,20 +192,87 @@ const START: &str = "t0";
 
 impl Database {
     pub(crate) fn open(path: &Path) -> Result<Self, RecordError> {
+        if let Some(variable) = path.to_str().and_then(|path| path.strip_prefix(VARIABLE)) {
+            return Self::open_postgres(path, variable);
+        }
+        if path
+            .to_str()
+            .is_some_and(|path| path.starts_with("postgres"))
+            && !path.exists()
+        {
+            return Err(invalid(
+                "write the address of a PostgreSQL database in an environment variable, so that its password stays out of commands and files, and name that: --database env:SHOP_DB",
+            ));
+        }
         let cannot_read =
             |error| RecordError::io(0, format!("cannot read {}: {error}", path.display()));
         let (connection, tables) = open_sqlite(path).map_err(cannot_read)?;
         // Every statement of an answer reads the same state of the database.
         connection.execute_batch("BEGIN").map_err(cannot_read)?;
-        Ok(Self {
-            connection,
+        let tables = tables.into_iter().map(|name| Relation {
+            schema: "main".to_string(),
+            name,
+            visible: true,
+        });
+        Ok(Self::new(
+            Engine::Sqlite(connection),
+            path,
+            tables.collect(),
+        ))
+    }
+
+    fn new(engine: Engine, path: &Path, tables: Vec<Relation>) -> Self {
+        Self {
+            engine,
             path: path.to_path_buf(),
             tables,
             columns: RefCell::default(),
             checked: RefCell::default(),
             statements: RefCell::default(),
             notes: RefCell::default(),
-        })
+        }
+    }
+
+    #[cfg(not(feature = "postgres"))]
+    fn open_postgres(_: &Path, _: &str) -> Result<Self, RecordError> {
+        Err(invalid(
+            "this build of lattice cannot read PostgreSQL databases; build it with --features postgres",
+        ))
+    }
+
+    #[cfg(feature = "postgres")]
+    fn open_postgres(path: &Path, variable: &str) -> Result<Self, RecordError> {
+        let engine = Engine::Postgres(postgres::Server::open(variable)?);
+        let mut database = Self::new(engine, path, Vec::new());
+        let tables = database.rows(
+            "SELECT n.nspname, c.relname, pg_table_is_visible(c.oid) FROM pg_class c \
+             JOIN pg_namespace n ON n.oid = c.relnamespace WHERE c.relkind IN ('r', 'p', 'v', 'm', 'f') \
+             AND n.nspname <> 'information_schema' AND n.nspname !~ '^pg_' ORDER BY 1, 2",
+        )?;
+        for row in tables {
+            let [Answer::Text(schema), Answer::Text(name), visible] = &row[..] else {
+                continue;
+            };
+            database.tables.push(Relation {
+                schema: schema.clone(),
+                name: name.clone(),
+                visible: matches!(visible, Answer::Text(text) if text == "t"),
+            });
+        }
+        Ok(database)
+    }
+
+    fn is_postgres(&self) -> bool {
+        !matches!(self.engine, Engine::Sqlite(_))
+    }
+
+    /// No value, with the type that the other rows have. PostgreSQL does not guess it.
+    fn null(&self, ty: &str) -> String {
+        match (self.is_postgres(), ty) {
+            (false, _) => "NULL".to_string(),
+            (true, "integer" | "decimal") => "CAST(NULL AS NUMERIC)".to_string(),
+            (true, _) => "CAST(NULL AS TEXT)".to_string(),
+        }
     }
 
     /// The SQL that was run since this was last asked.
@@ -216,74 +365,102 @@ impl Database {
     }
 
     /// Runs a statement that is shown with the answer.
-    fn run<T>(
-        &self,
-        sql: String,
-        read: impl FnMut(&rusqlite::Row<'_>) -> Result<T, RecordError>,
-    ) -> Result<Vec<T>, RecordError> {
-        let rows = self.rows(&sql, read);
+    fn run(&self, sql: String) -> Result<Vec<Vec<Answer>>, RecordError> {
+        let rows = self.rows(&sql);
         self.statements.borrow_mut().push(sql);
         rows
     }
 
-    fn rows<T>(
-        &self,
-        sql: &str,
-        mut read: impl FnMut(&rusqlite::Row<'_>) -> Result<T, RecordError>,
-    ) -> Result<Vec<T>, RecordError> {
-        let failed = |error| {
+    fn rows(&self, sql: &str) -> Result<Vec<Vec<Answer>>, RecordError> {
+        let failed = |error: String| {
             invalid(format!(
                 "the database cannot run this query: {error}\n{sql}"
             ))
         };
-        let mut statement = self.connection.prepare(sql).map_err(failed)?;
-        let mut rows = statement.query([]).map_err(failed)?;
-        let mut found = Vec::new();
-        while let Some(row) = rows.next().map_err(failed)? {
-            found.push(read(row)?);
+        match &self.engine {
+            Engine::Sqlite(connection) => {
+                let failed = |error: rusqlite::Error| failed(error.to_string());
+                let mut statement = connection.prepare(sql).map_err(failed)?;
+                let width = statement.column_count();
+                let mut rows = statement.query([]).map_err(failed)?;
+                let mut found = Vec::new();
+                while let Some(row) = rows.next().map_err(failed)? {
+                    let cells = (0..width).map(|at| row.get_ref(at).map(Answer::read));
+                    found.push(cells.collect::<Result<_, _>>().map_err(failed)?);
+                }
+                Ok(found)
+            }
+            #[cfg(feature = "postgres")]
+            Engine::Postgres(server) => {
+                let rows = server.rows(sql).map_err(failed)?.into_iter();
+                Ok(rows
+                    .map(|row| {
+                        let cells = row.into_iter();
+                        cells
+                            .map(|cell| cell.map_or(Answer::Null, Answer::Text))
+                            .collect()
+                    })
+                    .collect())
+            }
         }
-        Ok(found)
     }
 
-    /// The table as SQL writes it, and its columns. SQLite ignores the case of a name.
+    /// The table as SQL writes it, and its columns. SQLite ignores the case of a name, and PostgreSQL
+    /// ignores it in names that were made without quotes.
     fn table(&self, name: &str) -> Result<(String, Columns), RecordError> {
-        let plain = match name.split_once('.') {
-            Some((part, rest)) if part.eq_ignore_ascii_case("main") => rest,
-            _ => name,
-        };
-        let known = self
-            .tables
-            .iter()
-            .find(|item| item.eq_ignore_ascii_case(plain));
+        let find =
+            |same: fn(&str, &str) -> bool| self.tables.iter().find(|item| item.is(name, same));
+        let known = find(|left, right| left == right).or_else(|| find(str::eq_ignore_ascii_case));
         let Some(known) = known else {
+            let tables: Vec<_> = self.tables.iter().map(Relation::to_string).collect();
             return Err(invalid(format!(
                 "{} has no table '{name}', which tables.yaml names; it has: {}",
                 self.path.display(),
-                self.tables.join(", ")
+                tables.join(", ")
             )));
         };
-        let source = quoted(known);
-        if let Some(columns) = self.columns.borrow().get(known) {
+        let source = if known.visible {
+            quoted(&known.name)
+        } else {
+            format!("{}.{}", quoted(&known.schema), quoted(&known.name))
+        };
+        if let Some(columns) = self.columns.borrow().get(&source) {
             return Ok((source, columns.clone()));
         }
-        let sql = format!(
-            // SQLite numbers the rows of most tables, which is an id for one that has no other.
-            "SELECT name, type FROM pragma_table_xinfo({name}) WHERE hidden <> 1 \
-             UNION ALL SELECT 'rowid', 'INTEGER' FROM pragma_table_list \
-             WHERE schema = 'main' AND name = {name} AND type = 'table' AND wr = 0",
-            name = text(known)
-        );
-        let columns = self.rows(&sql, |row| {
-            let read = |index| {
-                row.get::<_, String>(index)
-                    .map_err(|error| invalid(error.to_string()))
-            };
-            Ok((read(0)?, read(1)?))
-        })?;
+        let sql = if self.is_postgres() {
+            format!(
+                // The type below a domain is what its values are.
+                "SELECT a.attname, b.typname FROM pg_attribute a JOIN pg_type t ON t.oid = a.atttypid \
+                 JOIN pg_type b ON b.oid = COALESCE(NULLIF(t.typbasetype, 0), t.oid) \
+                 WHERE a.attrelid = {}::regclass AND a.attnum > 0 AND NOT a.attisdropped ORDER BY a.attnum",
+                text(&source)
+            )
+        } else {
+            format!(
+                // SQLite numbers the rows of most tables, which is an id for one that has no other.
+                "SELECT name, type FROM pragma_table_xinfo({name}) WHERE hidden <> 1 \
+                 UNION ALL SELECT 'rowid', 'INTEGER' FROM pragma_table_list \
+                 WHERE schema = 'main' AND name = {name} AND type = 'table' AND wr = 0",
+                name = text(&known.name)
+            )
+        };
+        let mut columns = Vec::new();
+        for row in self.rows(&sql)? {
+            if let [Answer::Text(name), Answer::Text(ty)] = &row[..] {
+                columns.push(Column {
+                    name: name.clone(),
+                    kind: if self.is_postgres() {
+                        Kind::Postgres(Type::of(ty))
+                    } else {
+                        Kind::of(ty)
+                    },
+                });
+            }
+        }
         let columns = Rc::new(columns);
         self.columns
             .borrow_mut()
-            .insert(known.clone(), columns.clone());
+            .insert(source.clone(), columns.clone());
         Ok((source, columns))
     }
 }
@@ -439,24 +616,28 @@ impl<'a> Compiler<'a> {
             let Some(condition) = self.linked(&to, &next, rest, filter, reach)? else {
                 continue;
             };
-            let rows = |column: &str| {
+            // `left` is one of the ids that the rows of the target give in `right`.
+            let among = |left: &Column, left_alias: &str, right: &Column| {
+                let (left, right) = left.pair(left_alias, right, &next);
                 format!(
-                    "SELECT {next}.{column} FROM {} AS {next} WHERE {condition}",
+                    "{left} IN (SELECT {right} FROM {} AS {next} WHERE {condition})",
                     to.source
                 )
             };
             let id = self.id(from)?;
             any.push(match link {
-                Link::Column(column) => format!("{alias}.{column} IN ({})", rows(&self.id(&to)?)),
-                Link::Inverse(column) => format!("{alias}.{id} IN ({})", rows(&column)),
+                Link::Column(column) => among(&column, alias, &self.id(&to)?),
+                Link::Inverse(column) => among(&id, alias, &column),
                 Link::Table {
                     source,
                     from,
                     to: other,
-                } => format!(
-                    "{alias}.{id} IN (SELECT {from} FROM {source} WHERE {other} IN ({}))",
-                    rows(&self.id(&to)?)
-                ),
+                } => {
+                    let links = self.alias();
+                    let (left, right) = id.pair(alias, &from, &links);
+                    let among = among(&other, &links, &self.id(&to)?);
+                    format!("{left} IN (SELECT {right} FROM {source} AS {links} WHERE {among})")
+                }
             });
         }
         Ok(match any.len() {
@@ -499,9 +680,14 @@ impl<'a> Compiler<'a> {
             return Ok(None);
         };
         let value = self.value(stored, alias, attribute)?;
-        let (column, kind) = self.column(stored, &attribute.name)?;
-        let column = format!("{alias}.{column}");
+        let found = self.column(stored, &attribute.name)?;
+        let kind = found.kind;
+        let column = format!("{alias}.{found}");
         let literal = match (&expected, attribute.ty.as_str()) {
+            (Value::String(time), "datetime") if self.database.is_postgres() => {
+                let time = postgres::moment_literal(time);
+                text(&time.expect("the filter value was checked"))
+            }
             (Value::String(time), "datetime") => {
                 let time = parse_timestamp(time).expect("the filter value was checked");
                 let time = time.to_offset(UtcOffset::UTC).format(&Rfc3339);
@@ -514,9 +700,14 @@ impl<'a> Compiler<'a> {
         };
         let operator = match operator {
             Operator::Present => return Ok(None),
+            Operator::Contains if self.database.is_postgres() => {
+                let column = found.as_text(alias);
+                return Ok(Some(format!("strpos({column}, {literal}) > 0")));
+            }
             Operator::Contains => {
                 return Ok(Some(format!("instr({column}, {literal}) > 0")));
             }
+            Operator::Equal if self.database.is_postgres() => "=",
             Operator::Equal => {
                 // The plain column, where it gives the same answer, lets the database use an index.
                 let number = matches!(attribute.ty.as_str(), "integer" | "decimal");
@@ -525,7 +716,7 @@ impl<'a> Compiler<'a> {
                         !number && !matches!(attribute.ty.as_str(), "datetime" | "boolean")
                     }
                     Kind::Number => number,
-                    Kind::Unknown => false,
+                    Kind::Unknown | Kind::Postgres(_) => false,
                 };
                 if plain {
                     return Ok(Some(format!("{column} = {literal}")));
@@ -544,13 +735,20 @@ impl<'a> Compiler<'a> {
             Operator::Less => "<",
             Operator::LessEqual => "<=",
         };
+        if let Kind::Postgres(ty) = kind {
+            let ty = (ty, attribute.ty.as_str());
+            let plain = postgres::plain_comparison(&column, ty.0, ty.1, operator, &expected);
+            if plain.is_some() {
+                return Ok(plain);
+            }
+        }
         Ok(Some(format!("{value} {operator} {literal}")))
     }
 
     /// The column of a member, or the error that it is not there.
-    fn column(&self, stored: &Stored<'a>, member: &str) -> Result<(String, Kind), RecordError> {
+    fn column(&self, stored: &Stored<'a>, member: &str) -> Result<Column, RecordError> {
         self.find_column(stored, member).ok_or_else(|| {
-            let columns: Vec<_> = stored.columns.iter().map(|(name, _)| name.as_str()).collect();
+            let columns: Vec<_> = stored.columns.iter().map(|item| item.name.as_str()).collect();
             invalid(format!(
                 "table '{}' has no column '{}' for {}.{member}; it has: {}. Name the right one in tables.yaml",
                 stored.table.name.value,
@@ -561,17 +759,25 @@ impl<'a> Compiler<'a> {
         })
     }
 
-    fn find_column(&self, stored: &Stored<'a>, member: &str) -> Option<(String, Kind)> {
-        let name = column_name(stored, member);
-        let found = stored
-            .columns
-            .iter()
-            .find(|(item, _)| item.eq_ignore_ascii_case(name));
-        found.map(|(name, ty)| (quoted(name), Kind::of(ty)))
+    fn find_column(&self, stored: &Stored<'a>, member: &str) -> Option<Column> {
+        column_named(&stored.columns, column_name(stored, member))
     }
 
-    fn id(&self, stored: &Stored<'a>) -> Result<String, RecordError> {
-        Ok(self.column(stored, "id")?.0)
+    fn id(&self, stored: &Stored<'a>) -> Result<Column, RecordError> {
+        self.column(stored, "id")
+    }
+
+    /// The error that a column cannot hold the values of an attribute.
+    fn unfit(
+        &self,
+        stored: &Stored<'a>,
+        column: &Column,
+        attribute: &AttributeInfo,
+    ) -> RecordError {
+        invalid(format!(
+            "column {column} of table '{}' has a type that cannot be read as the {} of {}.{}",
+            stored.table.name.value, attribute.ty, stored.class, attribute.name
+        ))
     }
 
     /// The value of an attribute, read the way an import reads it: empty text is no value, and a time
@@ -588,9 +794,14 @@ impl<'a> Compiler<'a> {
                 stored.class, attribute.name
             )));
         }
-        let (name, kind) = self.column(stored, &attribute.name)?;
-        let column = format!("{alias}.{name}");
-        self.check_values(stored, &name, attribute)?;
+        let found = self.column(stored, &attribute.name)?;
+        let kind = found.kind;
+        let column = format!("{alias}.{found}");
+        self.check_values(stored, &found, attribute)?;
+        if let Kind::Postgres(ty) = kind {
+            let value = postgres::value(&column, ty, attribute);
+            return value.ok_or_else(|| self.unfit(stored, &found, attribute));
+        }
         Ok(match (attribute.ty.as_str(), kind) {
             ("integer" | "decimal", Kind::Number) => format!("NULLIF({column}, '')"),
             ("integer" | "decimal", _) => format!("CAST(NULLIF({column}, '') AS NUMERIC)"),
@@ -610,35 +821,27 @@ impl<'a> Compiler<'a> {
     fn check_values(
         &self,
         stored: &Stored<'a>,
-        column: &str,
+        column: &Column,
         attribute: &AttributeInfo,
     ) -> Result<(), RecordError> {
-        let wrong = match attribute.ty.as_str() {
-            "integer" | "decimal" => format!(
-                "typeof({column}) = 'blob' OR (typeof({column}) = 'text' AND ({column} GLOB '*[^0-9.eE+-]*' OR {column} NOT GLOB '*[0-9]*'))"
-            ),
-            "boolean" => format!("{column} NOT IN (0, 1, 'true', 'false')"),
-            "date" => format!("date({column}) IS NOT {column}"),
-            "datetime" => format!("typeof({column}) <> 'text' OR datetime({column}) IS NULL"),
-            _ => return Ok(()),
+        let wrong = if let Kind::Postgres(ty) = column.kind {
+            postgres::is_wrong(&column.to_string(), ty, &attribute.ty)
+        } else {
+            Self::is_wrong(column, attribute)
+                .map(|wrong| format!("{column} IS NOT NULL AND {column} <> '' AND ({wrong})"))
+        };
+        let Some(wrong) = wrong else {
+            return Ok(());
         };
         let key = format!("{}.{column} {}", stored.source, attribute.ty);
         if self.database.checked.borrow().contains(&key) {
             return Ok(());
         }
         let sql = format!(
-            "SELECT CAST({column} AS TEXT) FROM {} WHERE {column} IS NOT NULL AND {column} <> '' AND ({wrong}) LIMIT 1",
+            "SELECT CAST({column} AS TEXT) FROM {} WHERE {wrong} LIMIT 1",
             stored.source
         );
-        let found = self
-            .database
-            .connection
-            .query_row(&sql, [], |row| {
-                Ok(String::from_utf8_lossy(row.get_ref(0)?.as_bytes()?).into_owned())
-            })
-            .optional()
-            .map_err(|error| invalid(format!("cannot read the database: {error}")))?;
-        if let Some(found) = found {
+        if let Some(Ok(found)) = self.database.rows(&sql)?.first().map(|row| row[0].text()) {
             return Err(invalid(format!(
                 "column {column} of table '{}' holds '{found}', which cannot be read as the {} of {}.{}",
                 stored.table.name.value, attribute.ty, stored.class, attribute.name
@@ -646,6 +849,18 @@ impl<'a> Compiler<'a> {
         }
         self.database.checked.borrow_mut().insert(key);
         Ok(())
+    }
+
+    fn is_wrong(column: &Column, attribute: &AttributeInfo) -> Option<String> {
+        Some(match attribute.ty.as_str() {
+            "integer" | "decimal" => format!(
+                "typeof({column}) = 'blob' OR (typeof({column}) = 'text' AND ({column} GLOB '*[^0-9.eE+-]*' OR {column} NOT GLOB '*[0-9]*'))"
+            ),
+            "boolean" => format!("{column} NOT IN (0, 1, 'true', 'false')"),
+            "date" => format!("date({column}) IS NOT {column}"),
+            "datetime" => format!("typeof({column}) <> 'text' OR datetime({column}) IS NULL"),
+            _ => return None,
+        })
     }
 
     fn link(
@@ -681,10 +896,7 @@ impl<'a> Compiler<'a> {
         let table = |links: &crate::schema::LinkTable, swap: bool| {
             let (source, columns) = self.database.table(&links.name.value)?;
             let column = |name: &str| {
-                let found = columns
-                    .iter()
-                    .find(|(item, _)| item.eq_ignore_ascii_case(name));
-                found.map(|(name, _)| quoted(name)).ok_or_else(|| {
+                column_named(&columns, name).ok_or_else(|| {
                     invalid(format!(
                         "table '{}' has no column '{name}', which tables.yaml names in 'links'",
                         links.name.value
@@ -702,14 +914,14 @@ impl<'a> Compiler<'a> {
             return table(links, true);
         }
         if !relation.many {
-            if let Some((column, _)) = self.find_column(from, &relation.name) {
+            if let Some(column) = self.find_column(from, &relation.name) {
                 return Ok(Some(Link::Column(column)));
             }
         }
         let column = inverse
             .filter(|item| !item.many)
             .and_then(|item| self.find_column(to, &item.name));
-        Ok(column.map(|(column, _)| Link::Inverse(column)))
+        Ok(column.map(Link::Inverse))
     }
 
     /// The rows that meet the conditions, in the order of a query and no more than its limit.
@@ -725,7 +937,7 @@ impl<'a> Compiler<'a> {
         for key in &query.sort {
             let values = self.reached(stored, START, &key.reach)?;
             let value = if is_direct(&values) {
-                select.join(values)
+                select.join(values, self.database.null(key.reach.ty()))
             } else {
                 let alias = self.each(stored, &mut select, &values, "MIN(value) AS value")?;
                 format!("{alias}.value")
@@ -734,11 +946,7 @@ impl<'a> Compiler<'a> {
             order.push_str(&format!("{value}{direction} NULLS LAST, "));
             keys.push((value, key.reach.ty().to_string()));
         }
-        let (id, kind) = self.column(stored, "id")?;
-        order = match kind {
-            Kind::Text => format!("\nORDER BY {order}{START}.{id}"),
-            _ => format!("\nORDER BY {order}CAST({START}.{id} AS TEXT)"),
-        };
+        order = format!("\nORDER BY {order}{}", self.id(stored)?.as_order(START));
         let joins: String = select
             .joins
             .iter()
@@ -783,9 +991,18 @@ impl<'a> Compiler<'a> {
         let rows = rows.collect::<Vec<_>>().join(" UNION ALL ");
         let alias = self.alias();
         select.joins.push(format!(
-            "LEFT JOIN (SELECT id, {columns} FROM ({rows}) GROUP BY id) AS {alias} ON {alias}.id = {START}.{id}"
+            "LEFT JOIN (SELECT id, {columns} FROM ({rows}) AS found GROUP BY id) AS {alias} ON {alias}.id = {START}.{id}"
         ));
         Ok(alias)
+    }
+
+    /// An id as it is read. SQLite gives the value itself.
+    fn shown(&self, column: &Column, alias: &str) -> String {
+        if self.database.is_postgres() {
+            column.as_text(alias)
+        } else {
+            format!("{alias}.{column}")
+        }
     }
 
     /// The rows of a class with everything they hold.
@@ -818,12 +1035,17 @@ impl<'a> Compiler<'a> {
             Ok(())
         };
         let id = self.id(stored)?;
-        let mut columns = vec![format!("{START}.{id}")];
+        let mut columns = vec![self.shown(&id, START)];
         let mut held = Vec::new();
         for attribute in attributes {
             match self.find_column(stored, &attribute.name) {
-                Some((column, _)) => {
-                    columns.push(format!("{START}.{column}"));
+                Some(column) => {
+                    let place = format!("{START}.{column}");
+                    columns.push(match column.kind {
+                        Kind::Postgres(ty) => postgres::value(&place, ty, attribute)
+                            .ok_or_else(|| self.unfit(stored, &column, attribute))?,
+                        _ => place,
+                    });
                     held.push(attribute);
                 }
                 None => missing(&attribute.name)?,
@@ -836,8 +1058,8 @@ impl<'a> Compiler<'a> {
             match column
                 .filter(|_| !relation.many && stored.table.link_table(&relation.name).is_none())
             {
-                Some((column, _)) => {
-                    columns.push(format!("{START}.{column}"));
+                Some(column) => {
+                    columns.push(self.shown(&column, START));
                     to_one.push(relation);
                 }
                 None => linked.push(relation),
@@ -856,12 +1078,9 @@ impl<'a> Compiler<'a> {
             columns.join(", "),
             stored.source
         );
-        let mut records = self.database.run(sql, |row| {
-            let read = |index: usize, ty: Option<&str>| {
-                let value = row.get_ref(index).map_err(|error| error.to_string())?;
-                sqlite_text(value, ty)
-            };
-            let id = read(0, None).map_err(|problem| {
+        let mut records = Vec::new();
+        for row in self.database.run(sql)? {
+            let id = row[0].text().map_err(|problem| {
                 invalid(format!(
                     "the id of a row in '{}' {problem}",
                     stored.table.name.value
@@ -878,18 +1097,32 @@ impl<'a> Compiler<'a> {
             };
             let mut attrs = BTreeMap::new();
             for (index, attribute) in held.iter().enumerate() {
-                let value = read(index + 1, Some(&attribute.ty))
-                    .and_then(|value| {
-                        (!value.is_empty())
-                            .then(|| parse_attribute_cell(&Cell::Csv(value), attribute))
-                            .transpose()
-                    })
-                    .map_err(|problem| wrong(&attribute.name, problem))?;
+                let cell = &row[index + 1];
+                let value = if self.database.is_postgres() && !attribute.many {
+                    let value = cell.value(&attribute.ty)?;
+                    (!value.is_null()).then_some(value)
+                } else {
+                    cell.text()
+                        .and_then(|value| {
+                            let value = match (cell, attribute.ty.as_str()) {
+                                (Answer::Integer(number @ (0 | 1)), "boolean") => {
+                                    (*number == 1).to_string()
+                                }
+                                (Answer::Text(_), "datetime") => sqlite_datetime(&value),
+                                _ => value,
+                            };
+                            (!value.is_empty())
+                                .then(|| parse_attribute_cell(&Cell::Csv(value), attribute))
+                                .transpose()
+                        })
+                        .map_err(|problem| wrong(&attribute.name, problem))?
+                };
                 attrs.extend(value.map(|value| (attribute.name.clone(), value)));
             }
             let mut relations = BTreeMap::new();
             for (index, relation) in to_one.iter().enumerate() {
-                let target = read(held.len() + index + 1, None)
+                let target = row[held.len() + index + 1]
+                    .text()
                     .map_err(|problem| wrong(&relation.name, problem))?;
                 if !target.is_empty() {
                     relations.insert(relation.name.clone(), BTreeSet::from([target]));
@@ -897,19 +1130,16 @@ impl<'a> Compiler<'a> {
             }
             let mut keys = Vec::new();
             for (index, (_, ty)) in rows.keys.iter().enumerate() {
-                let value = row
-                    .get_ref(first_key + index)
-                    .map_err(|error| invalid(error.to_string()))?;
-                let value = Answer::read(value)?.value(ty)?;
+                let value = row[first_key + index].value(ty)?;
                 keys.push((!value.is_null()).then_some(value));
             }
-            Ok(Loaded {
+            records.push(Loaded {
                 id,
                 keys,
                 attrs,
                 relations,
-            })
-        })?;
+            });
+        }
         for relation in linked {
             // Nothing asked for this relation, so one that has no place is left out.
             let Some(pairs) = self.pairs(stored, relation, &id, matching)? else {
@@ -932,18 +1162,10 @@ impl<'a> Compiler<'a> {
         &self,
         from: &Stored<'a>,
         relation: &RelationInfo,
-        id: &str,
+        id: &Column,
         matching: &str,
     ) -> Result<Option<HashMap<String, BTreeSet<String>>>, RecordError> {
-        let ids = if matching.is_empty() {
-            "IS NOT NULL".to_string()
-        } else {
-            let matching = matching.trim_start();
-            format!(
-                "IN (SELECT {START}.{id} FROM {} AS {START} {matching})",
-                from.source
-            )
-        };
+        let matching = matching.trim_start();
         let mut statements = BTreeSet::new();
         let in_database = self.schema.classes.iter().any(|class| {
             class.table.is_some()
@@ -958,8 +1180,19 @@ impl<'a> Compiler<'a> {
                 Some(Link::Inverse(column)) => (to.source.clone(), column, self.id(&to)?),
                 Some(Link::Column(_)) | None => continue,
             };
+            let condition = if matching.is_empty() {
+                format!("{START}.{first} IS NOT NULL")
+            } else {
+                let (first, id) = first.pair(START, id, START);
+                format!(
+                    "{first} IN (SELECT {id} FROM {} AS {START} {matching})",
+                    from.source
+                )
+            };
             statements.insert(format!(
-                "SELECT {first}, {second}\nFROM {source}\nWHERE {first} {ids}"
+                "SELECT {}, {}\nFROM {source} AS {START}\nWHERE {condition}",
+                self.shown(&first, START),
+                self.shown(&second, START)
             ));
         }
         if statements.is_empty() {
@@ -967,20 +1200,15 @@ impl<'a> Compiler<'a> {
         }
         let mut found: HashMap<String, BTreeSet<String>> = HashMap::new();
         for sql in statements {
-            let pairs = self.database.run(sql, |row| {
-                let read = |index| {
-                    let value = row
-                        .get_ref(index)
-                        .map_err(|error| invalid(error.to_string()))?;
-                    sqlite_text(value, None).map_err(|problem| {
+            for row in self.database.run(sql)? {
+                let read = |index: usize| {
+                    row[index].text().map_err(|problem| {
                         invalid(format!("{}.{} {problem}", from.class, relation.name))
                     })
                 };
-                Ok((read(0)?, read(1)?))
-            })?;
-            for (from, to) in pairs {
+                let to = read(1)?;
                 if !to.is_empty() {
-                    found.entry(from).or_default().insert(to);
+                    found.entry(read(0)?).or_default().insert(to);
                 }
             }
         }
@@ -1012,21 +1240,25 @@ impl<'a> Compiler<'a> {
             let Some(conditions) = conditions else {
                 continue;
             };
-            let rows = |column: &str| {
+            // `left` is one of the ids that the matching rows give in `right`.
+            let among = |left: &Column, left_alias: &str, right: &Column| {
                 let matching = where_clause(&conditions).replace('\n', " ");
+                let (left, right) = left.pair(left_alias, right, &alias);
                 format!(
-                    "SELECT {alias}.{column} FROM {} AS {alias}{matching}",
+                    "{left} IN (SELECT {right} FROM {} AS {alias}{matching})",
                     from.source
                 )
             };
             let (id, from_id) = (self.id(&to)?, self.id(from)?);
             let condition = match self.link(from, relation, &to)? {
-                Link::Column(column) => format!("{START}.{id} IN ({})", rows(&column)),
-                Link::Inverse(column) => format!("{START}.{column} IN ({})", rows(&from_id)),
-                Link::Table { source, from, to } => format!(
-                    "{START}.{id} IN (SELECT {to} FROM {source} WHERE {from} IN ({}))",
-                    rows(&from_id)
-                ),
+                Link::Column(column) => among(&id, START, &column),
+                Link::Inverse(column) => among(&column, START, &from_id),
+                Link::Table { source, from, to } => {
+                    let links = self.alias();
+                    let (left, right) = id.pair(START, &to, &links);
+                    let among = among(&from, &links, &from_id);
+                    format!("{left} IN (SELECT {right} FROM {source} AS {links} WHERE {among})")
+                }
             };
             let rows = self.select(&to, &[condition], &PreparedQuery::default())?;
             for record in self.load(&to, &rows)? {
@@ -1074,14 +1306,16 @@ impl<'a> Compiler<'a> {
                     let (id, last_id) = (self.id(&to)?, self.id(&way.end)?);
                     let source = &to.source;
                     match self.link(&way.end, relation, &to)? {
-                        Link::Column(column) => way.joins.push(format!(
-                            "{source} AS {next} ON {next}.{id} = {last}.{column}"
-                        )),
+                        Link::Column(column) => {
+                            let (left, right) = id.pair(&next, &column, &last);
+                            way.joins
+                                .push(format!("{source} AS {next} ON {left} = {right}"));
+                        }
                         Link::Inverse(column) => {
                             way.to_one = false;
-                            way.joins.push(format!(
-                                "{source} AS {next} ON {next}.{column} = {last}.{last_id}"
-                            ));
+                            let (left, right) = column.pair(&next, &last_id, &last);
+                            way.joins
+                                .push(format!("{source} AS {next} ON {left} = {right}"));
                         }
                         Link::Table {
                             source: links,
@@ -1091,11 +1325,13 @@ impl<'a> Compiler<'a> {
                             way.to_one = false;
                             let link = self.alias();
                             // Two records are linked once, however many rows say so.
+                            let (left, right) = from.pair(&link, &last_id, &last);
                             way.joins.push(format!(
-                                "(SELECT DISTINCT {from}, {to} FROM {links}) AS {link} ON {link}.{from} = {last}.{last_id}"
+                                "(SELECT DISTINCT {from}, {to} FROM {links}) AS {link} ON {left} = {right}"
                             ));
+                            let (left, right) = id.pair(&next, &to, &link);
                             way.joins
-                                .push(format!("{source} AS {next} ON {next}.{id} = {link}.{to}"));
+                                .push(format!("{source} AS {next} ON {left} = {right}"));
                         }
                     }
                     way.alias = next;
@@ -1181,17 +1417,14 @@ impl<'a> Compiler<'a> {
                 .then(|| vec![Answer::Null; outer.len()]);
             empty.into_iter().collect()
         } else {
-            let sql = statement(plan.keys.len(), &classes, &selects, &outer);
-            self.database.run(sql, |row| {
-                (0..outer.len())
-                    .map(|index| {
-                        let value = row
-                            .get_ref(index)
-                            .map_err(|error| invalid(error.to_string()))?;
-                        Answer::read(value)
-                    })
-                    .collect()
-            })?
+            // SQLite puts the group that has no value first by itself.
+            let nulls = if self.database.is_postgres() {
+                " NULLS FIRST"
+            } else {
+                ""
+            };
+            let sql = statement(plan.keys.len(), nulls, &classes, &selects, &outer);
+            self.database.run(sql)?
         };
         let labels = || plan.keys.iter().map(|key| key.label.clone());
         let mut found = Vec::new();
@@ -1224,20 +1457,24 @@ impl<'a> Compiler<'a> {
             let mut values = self.reached(stored, START, &key.reach)?;
             let format = match key.part {
                 None => None,
-                Some(Part::Year) => Some("%Y"),
-                Some(Part::Month) => Some("%Y-%m"),
-                Some(Part::Day) => Some("%Y-%m-%d"),
+                Some(Part::Year) => Some(("%Y", 4)),
+                Some(Part::Month) => Some(("%Y-%m", 7)),
+                Some(Part::Day) => Some(("%Y-%m-%d", 10)),
             };
-            if let Some(format) = format {
+            if let Some((format, length)) = format {
                 for item in &mut values {
-                    item.value = format!("strftime('{format}', {})", item.value);
+                    item.value = if self.database.is_postgres() {
+                        format!("LEFT({}, {length})", item.value)
+                    } else {
+                        format!("strftime('{format}', {})", item.value)
+                    };
                 }
             }
             reached.push(values);
         }
         for ((stored, _), (select, values)) in classes.iter().zip(selects.iter_mut().zip(reached)) {
             if is_direct(&values) {
-                let value = select.join(values);
+                let value = select.join(values, self.database.null(key.ty()));
                 select.columns.push(value);
                 continue;
             }
@@ -1283,8 +1520,9 @@ impl<'a> Compiler<'a> {
             }
             only.push(conditions);
         }
+        let null = self.database.null(measure.ty());
         let when = |conditions: &Option<Vec<String>>, value: String| match conditions {
-            None => "NULL".to_string(),
+            None => null.clone(),
             Some(all) if all.is_empty() => value,
             Some(all) => format!("CASE WHEN {} THEN {value} END", all.join(" AND ")),
         };
@@ -1309,7 +1547,7 @@ impl<'a> Compiler<'a> {
         for (index, values) in reached.into_iter().enumerate() {
             let (stored, select, only) = (&classes[index].0, &mut selects[index], &only[index]);
             if direct {
-                let value = select.join(values);
+                let value = select.join(values, null.clone());
                 if average {
                     select.columns.push(when(only, value.clone()));
                 }
@@ -1317,9 +1555,9 @@ impl<'a> Compiler<'a> {
                 continue;
             }
             if values.is_empty() {
-                select.columns.push("NULL".to_string());
+                select.columns.push(null.clone());
                 if average {
-                    select.columns.push("NULL".to_string());
+                    select.columns.push(null.clone());
                 }
                 continue;
             }
@@ -1349,10 +1587,10 @@ struct Select {
 }
 
 impl Select {
-    /// Joins the tables of a value that each row has one of at most.
-    fn join(&mut self, values: Vec<Reached>) -> String {
+    /// Joins the tables of a value that each row has one of at most, or gives `null` for none.
+    fn join(&mut self, values: Vec<Reached>, null: String) -> String {
         let Some(item) = values.into_iter().next() else {
-            return "NULL".to_string();
+            return null;
         };
         self.joins
             .extend(item.joins.iter().map(|join| format!("LEFT JOIN {join}")));
@@ -1368,6 +1606,7 @@ fn is_direct(values: &[Reached]) -> bool {
 /// `keys` columns are the groups.
 fn statement(
     keys: usize,
+    nulls: &str,
     classes: &[(Stored<'_>, Vec<String>)],
     selects: &[Select],
     outer: &[(String, String)],
@@ -1398,7 +1637,7 @@ fn statement(
             format!("SELECT {}{}", columns.join(", "), rows(class, select))
         });
         let each = each.collect::<Vec<_>>().join("\nUNION ALL\n");
-        (names, format!("\nFROM (\n{each}\n)"))
+        (names, format!("\nFROM (\n{each}\n) AS each_class"))
     };
     let columns = columns
         .iter()
@@ -1414,8 +1653,12 @@ fn statement(
     let mut sql = format!("SELECT {}{from}", columns.collect::<Vec<_>>().join(", "));
     if keys > 0 {
         let numbers: Vec<_> = (1..=keys).map(|number| number.to_string()).collect();
-        let numbers = numbers.join(", ");
-        sql.push_str(&format!("\nGROUP BY {numbers}\nORDER BY {numbers}"));
+        let order: Vec<_> = numbers.iter().map(|key| format!("{key}{nulls}")).collect();
+        sql.push_str(&format!(
+            "\nGROUP BY {}\nORDER BY {}",
+            numbers.join(", "),
+            order.join(", ")
+        ));
     }
     sql
 }
@@ -1463,19 +1706,31 @@ enum Answer {
     Integer(i64),
     Real(f64),
     Text(String),
+    /// Binary data, or text that is not UTF-8, with what is wrong with it.
+    Unreadable(String),
 }
 
 impl Answer {
-    fn read(value: ValueRef<'_>) -> Result<Self, RecordError> {
-        Ok(match value {
+    fn read(value: ValueRef<'_>) -> Self {
+        match value {
             ValueRef::Null => Answer::Null,
             ValueRef::Integer(number) => Answer::Integer(number),
             ValueRef::Real(number) => Answer::Real(number),
-            ValueRef::Text(_) | ValueRef::Blob(_) => Answer::Text(
-                sqlite_text(value, None)
-                    .map_err(|problem| invalid(format!("a column of the answer {problem}")))?,
-            ),
-        })
+            ValueRef::Text(_) | ValueRef::Blob(_) => {
+                sqlite_text(value, None).map_or_else(Answer::Unreadable, Answer::Text)
+            }
+        }
+    }
+
+    /// The value as an import reads it, which is empty for none.
+    fn text(&self) -> Result<String, String> {
+        match self {
+            Answer::Null => Ok(String::new()),
+            Answer::Integer(number) => Ok(number.to_string()),
+            Answer::Real(number) => Ok(format!("{number:?}")),
+            Answer::Text(text) => Ok(text.clone()),
+            Answer::Unreadable(problem) => Err(problem.clone()),
+        }
     }
 
     /// A number that the database added up is a float, which has 15 digits that can be relied on.
@@ -1483,10 +1738,8 @@ impl Answer {
     fn json_number(&self, rounded: bool) -> Result<Option<Value>, RecordError> {
         let text = match self {
             Answer::Null => return Ok(None),
-            Answer::Integer(number) => number.to_string(),
             Answer::Real(number) if rounded => format!("{number:.14e}"),
-            Answer::Real(number) => format!("{number:?}"),
-            Answer::Text(text) => text.clone(),
+            _ => self.readable()?,
         };
         match JsonNumber::from_str(&text) {
             Ok(number) => Ok(Some(Value::Number(number))),
@@ -1494,6 +1747,11 @@ impl Answer {
                 "the database gave '{text}', which is not a number"
             ))),
         }
+    }
+
+    fn readable(&self) -> Result<String, RecordError> {
+        self.text()
+            .map_err(|problem| invalid(format!("a column of the answer {problem}")))
     }
 
     fn number(&self, rounded: bool) -> Result<Option<Decimal>, RecordError> {
@@ -1517,20 +1775,19 @@ impl Answer {
                 let text = text.strip_suffix('.').unwrap_or(text);
                 Value::from(sqlite_datetime(text))
             }
-            (Answer::Text(text), _) => Value::from(text.as_str()),
-            (Answer::Integer(number), _) => Value::from(number.to_string()),
-            (Answer::Real(number), _) => Value::from(format!("{number:?}")),
+            _ => Value::from(self.readable()?),
         })
     }
 }
 
-/// How SQLite compares the values of a column, from its declared type.
+/// How the database compares the values of a column, from its declared type.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Kind {
     Number,
     Text,
     /// A column of a view that is worked out, or one without a type.
     Unknown,
+    Postgres(Type),
 }
 
 impl Kind {
@@ -1548,6 +1805,16 @@ impl Kind {
             Kind::Number
         }
     }
+}
+
+/// A column by its name, whose case counts only when two names differ in nothing else.
+fn column_named(columns: &[Column], name: &str) -> Option<Column> {
+    let exact = columns.iter().find(|column| column.name == name);
+    let found = exact.or_else(|| {
+        let mut columns = columns.iter();
+        columns.find(|column| column.name.eq_ignore_ascii_case(name))
+    });
+    found.cloned()
 }
 
 fn column_name<'s>(stored: &'s Stored<'_>, member: &'s str) -> &'s str {
@@ -1587,7 +1854,7 @@ fn quoted(name: &str) -> String {
     format!("\"{}\"", name.replace('"', "\"\""))
 }
 
-fn text(value: &str) -> String {
+pub(super) fn text(value: &str) -> String {
     format!("'{}'", value.replace('\'', "''"))
 }
 

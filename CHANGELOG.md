@@ -6,8 +6,13 @@
 
 - Filters can leave out a value with `status!=cancelled`, take any of a list with `status=[pending, paid]`, and ask for records with no value or link with `email is missing` and `customer is missing`, or with one with `is present`. They work wherever filters do, on records and on a database.
 - `--sort placed_at:desc` orders records, or the groups of a total, and `--limit 10` shows only the first, so one query gives the top ten customers by revenue. Saved questions, `query_records` for assistants, and the Python and Node libraries take `sort` and `limit` too.
+- `name=[a, b]` used to match that exact text. It now means "a or b".
 - In Rust, `QueryOptions` has the new fields `sort` and `limit`. Code that lists every field needs `..QueryOptions::default()`.
 - v0.3.1 does not read the new filters, or `sort` and `limit` in saved questions. Upgrade everyone who shares the project before you use them.
+
+### PostgreSQL
+
+- `lattice query`, `lattice test`, and `lattice mcp` answer from a PostgreSQL database with `--database env:SHOP_DB`, where `SHOP_DB` is an environment variable that holds its address. Filters, relations, totals, and metrics give the answers that the same rows give as records, in a read-only transaction. Release builds include it; add `--features postgres` when you build from source. See [PostgreSQL](https://github.com/0xPolybit/lattice/blob/main/docs/tables.md#postgresql).
 
 ## v0.3.1
 

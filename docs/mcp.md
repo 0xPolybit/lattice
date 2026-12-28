@@ -73,7 +73,9 @@ Add `--database shop.db` to make `query_records` and `run_questions` read a SQLi
 claude mcp add lattice -- lattice mcp /absolute/path/to/your/project --database shop.db
 ```
 
-Each answer then holds `rows`, the `sql` that gave them, and `notes` on anything left out, so you can ask the assistant how it got a number. The database is opened read-only, and the assistant cannot send SQL of its own.
+Each answer then holds `rows`, the `sql` that gave them, and `notes` on anything left out, so you can ask the assistant how it got a number. For [PostgreSQL](tables.md#postgresql), write `--database env:SHOP_DB`, and give the server that environment variable in your assistant's settings.
+
+The database is opened read-only, and the assistant cannot send SQL of its own.
 
 ## Teach a coding agent
 

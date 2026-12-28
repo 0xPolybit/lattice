@@ -399,7 +399,7 @@ impl Part {
 
 impl Measure {
     /// The type of the result, which is a number unless it is the smallest or largest of something else.
-    fn ty(&self) -> &str {
+    pub(super) fn ty(&self) -> &str {
         match &self.top.of {
             Some((Function::Min | Function::Max, Source::Values(reach)))
                 if self.bottom.is_none() =>

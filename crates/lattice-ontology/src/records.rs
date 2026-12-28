@@ -14,6 +14,8 @@ mod duplicates;
 mod import;
 mod index;
 mod members;
+#[cfg(feature = "sqlite")]
+mod postgres;
 mod query;
 mod questions;
 #[cfg(feature = "sqlite")]

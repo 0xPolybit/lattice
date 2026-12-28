@@ -1,5 +1,6 @@
-//! `lattice query --database`: the answers from a SQLite database are those of the same rows imported
-//! as records.
+//! `lattice query --database`: the answers from a database are those of the same rows imported as
+//! records. The PostgreSQL tests need a server, whose address is in `LATTICE_POSTGRES`:
+//! `cargo test --features postgres --test query_database -- --include-ignored`.
 #![cfg(feature = "sqlite")]
 
 use std::io::Write;
@@ -125,6 +126,134 @@ const IMPORTS: &str = r#"{"imports": [
   {"file": "shop.db", "table": "lines", "as": "Line", "id_column": "id", "map": {"order_id": "order", "product_id": "product"}}
 ]}"#;
 
+const QUESTIONS: &[&str] = &[
+    // Records, in the same order, with what they hold and link to.
+    "Order",
+    "Party",
+    "Product",
+    "Line",
+    "Order|--follow|customer|--follow|products|--follow|lines",
+    "Party|--where|name~d|--follow|orders",
+    "Order|--where|lines.quantity>=3|--follow|products",
+    // Filters on each type.
+    "Party|--where|name=Ada O'Hara",
+    "Party|--where|name~da",
+    "Party|--where|name<B",
+    "Party|--where|active=true",
+    "Party|--where|active=false",
+    "Party|--where|id=c1",
+    "Party|--where|staff>7",
+    "Party|--where|born<1990-01-01",
+    "Order|--where|id=1",
+    "Order|--where|id=01",
+    "Order|--where|id>1",
+    "Order|--where|id~1",
+    "Order|--where|code=5",
+    "Order|--where|code=5.0",
+    "Order|--where|code<2",
+    "Order|--where|total=19.99",
+    "Order|--where|total>1e1",
+    "Order|--where|total<=20",
+    "Order|--where|fee=10",
+    "Order|--where|fee<1",
+    "Order|--where|status=open",
+    "Order|--where|placed_at>=2026-12-01T00:00:00Z",
+    "Order|--where|placed_at<2026-12-01T00:00:00+00:00",
+    "Order|--where|placed_at=2026-12-05T14:30:00.5+05:30",
+    "Order|--where|status=paid|--where|total>19.99",
+    // Filters on linked records.
+    "Order|--where|customer.name=Acme",
+    "Order|--where|customer.active=true",
+    "Order|--where|customer.staff=7",
+    "Order|--where|customer.id=gone",
+    "Order|--where|products.label=Ink",
+    "Order|--where|lines.product.price>2",
+    "Party|--where|orders.products.label=Pen",
+    "Party|--where|orders.status=open|--where|active=false",
+    "Product|--where|sold_in.customer.name~da",
+    // What a filter leaves out, any of a list, and no value.
+    "Party|--where|name!=Acme",
+    "Party|--where|name=[Acme, ada, Nobody]",
+    "Party|--where|name!=[Acme, ada]",
+    "Party|--where|staff!=7",
+    "Party|--where|staff is missing",
+    "Party|--where|name is missing",
+    "Party|--where|active is present",
+    "Party|--where|orders is missing",
+    "Party|--where|orders is present",
+    "Order|--where|status!=paid",
+    "Order|--where|status=[paid, open]",
+    "Order|--where|status!=[paid, open]",
+    "Order|--where|id!=[1, 10]",
+    "Order|--where|code=[5, 7]",
+    "Order|--where|code!=5",
+    "Order|--where|fee!=0.1",
+    "Order|--where|placed_at!=2026-12-05T14:30:00.5+05:30",
+    "Order|--where|placed_at is missing",
+    "Order|--where|fee is missing|--where|status is present",
+    "Order|--where|customer is missing",
+    "Order|--where|customer.name!=Acme",
+    "Order|--where|customer.staff!=12",
+    "Order|--where|customer.staff is missing",
+    "Order|--where|products.label!=[Pen, Pad]",
+    "Order|--where|products is missing|--total|count",
+    "Order|--where|lines.product.price is present|--follow|lines",
+    // Order, and no more than some.
+    "Order|--sort|total",
+    "Order|--sort|total:desc|--limit|3",
+    "Order|--sort|placed_at:desc",
+    "Order|--sort|status|--sort|id:desc|--limit|4",
+    "Order|--sort|customer.name:desc",
+    "Order|--sort|customer.name|--limit|2|--follow|customer|--follow|products",
+    "Order|--sort|customer.staff|--limit|3|--where|status!=open",
+    "Order|--sort|fee:desc|--limit|2|--follow|lines",
+    "Order|--limit|2|--follow|products",
+    "Order|--limit|0",
+    "Party|--sort|name",
+    "Party|--sort|name:desc|--limit|2|--follow|orders",
+    "Party|--sort|active:desc|--limit|3",
+    "Party|--sort|staff:desc|--limit|2",
+    "Party|--sort|born:asc",
+    "Party|--limit|4",
+    "Order|--group-by|customer.name|--total|sum:total|--sort|sum:total:desc|--limit|2",
+    "Order|--group-by|customer.name|--total|average_revenue|--sort|average_revenue:desc",
+    "Order|--group-by|placed_at:month|--total|count|--sort|placed_at:month:desc|--limit|2",
+    "Order|--group-by|status|--total|max:placed_at|--sort|max:placed_at:desc",
+    "Order|--group-by|code|--sort|count:desc|--sort|code:desc",
+    "Party|--group-by|orders.status|--sort|count:desc|--limit|1",
+    // Totals.
+    "Order|--total|count|--total|sum:total|--total|average:total|--total|min:total|--total|max:total",
+    "Order|--total|sum:fee|--total|min:fee|--total|max:placed_at",
+    "Order|--where|status=paid|--where|id=3|--total|count|--total|sum:total|--total|min:total|--total|average:total",
+    "Order|--total|sum:lines.quantity|--total|average:lines.price|--total|min:lines.price|--total|count",
+    "Order|--total|sum:lines.quantity * lines.price|--total|max:lines.quantity * lines.price",
+    "Order|--total|sum:lines.quantity * lines.product.price",
+    "Order|--total|sum:total * fee|--total|average:total * fee",
+    "Order|--total|sum:products.price|--total|average:products.price|--total|sum:total",
+    "Order|--total|revenue|--total|average_revenue|--total|revenue / count|--total|sum:total / max:fee",
+    "Order|--total|average:total / average:lines.quantity|--total|min:total / count",
+    "Party|--total|count|--total|sum:orders.total|--total|average:orders.lines.quantity|--total|sum:staff",
+    "Party|--total|average:staff|--total|min:born",
+    // Groups.
+    "Order|--group-by|status",
+    "Order|--group-by|code|--total|sum:total",
+    "Order|--group-by|total",
+    "Order|--group-by|fee",
+    "Order|--group-by|placed_at:year|--total|count|--total|average:total",
+    "Order|--group-by|placed_at:month|--group-by|status|--total|revenue|--total|count",
+    "Order|--group-by|placed_at:day|--total|sum:total",
+    "Order|--group-by|customer.name|--total|sum:total|--total|sum:lines.quantity",
+    "Order|--group-by|customer.active|--total|average:total",
+    "Order|--group-by|customer.born:year",
+    "Order|--group-by|products.label|--total|count|--total|min:total",
+    "Order|--group-by|products.price|--group-by|status",
+    "Party|--group-by|active|--total|count|--total|sum:orders.total|--total|average:staff",
+    "Party|--group-by|orders.status|--total|count",
+    "Party|--group-by|name|--where|active=true",
+    "Line|--group-by|order.customer.name|--total|sum:quantity * price",
+    "Line|--group-by|product.label|--total|average:quantity * product.price",
+];
+
 struct Project(PathBuf);
 
 impl Project {
@@ -226,140 +355,22 @@ fn a_database_gives_the_answers_that_its_records_give() {
     let (code, out, err) = project.run(&["import", "--all"]);
     assert_eq!(code, 0, "{out}{err}");
 
-    let questions = [
-        // Records, in the same order, with what they hold and link to.
-        "Order",
-        "Party",
-        "Product",
-        "Line",
-        "Order|--follow|customer|--follow|products|--follow|lines",
-        "Party|--where|name~d|--follow|orders",
-        "Order|--where|lines.quantity>=3|--follow|products",
-        // Filters on each type.
-        "Party|--where|name=Ada O'Hara",
-        "Party|--where|name~da",
-        "Party|--where|name<B",
-        "Party|--where|active=true",
-        "Party|--where|active=false",
-        "Party|--where|id=c1",
-        "Party|--where|staff>7",
-        "Party|--where|born<1990-01-01",
-        "Order|--where|id=1",
-        "Order|--where|id=01",
-        "Order|--where|id>1",
-        "Order|--where|id~1",
-        "Order|--where|code=5",
-        "Order|--where|code=5.0",
-        "Order|--where|code<2",
-        "Order|--where|total=19.99",
-        "Order|--where|total>1e1",
-        "Order|--where|total<=20",
-        "Order|--where|fee=10",
-        "Order|--where|fee<1",
-        "Order|--where|status=open",
-        "Order|--where|placed_at>=2026-12-01T00:00:00Z",
-        "Order|--where|placed_at<2026-12-01T00:00:00+00:00",
-        "Order|--where|placed_at=2026-12-05T14:30:00.5+05:30",
-        "Order|--where|status=paid|--where|total>19.99",
-        // Filters on linked records.
-        "Order|--where|customer.name=Acme",
-        "Order|--where|customer.active=true",
-        "Order|--where|customer.staff=7",
-        "Order|--where|customer.id=gone",
-        "Order|--where|products.label=Ink",
-        "Order|--where|lines.product.price>2",
-        "Party|--where|orders.products.label=Pen",
-        "Party|--where|orders.status=open|--where|active=false",
-        "Product|--where|sold_in.customer.name~da",
-        // What a filter leaves out, any of a list, and no value.
-        "Party|--where|name!=Acme",
-        "Party|--where|name=[Acme, ada, Nobody]",
-        "Party|--where|name!=[Acme, ada]",
-        "Party|--where|staff!=7",
-        "Party|--where|staff is missing",
-        "Party|--where|name is missing",
-        "Party|--where|active is present",
-        "Party|--where|orders is missing",
-        "Party|--where|orders is present",
-        "Order|--where|status!=paid",
-        "Order|--where|status=[paid, open]",
-        "Order|--where|status!=[paid, open]",
-        "Order|--where|id!=[1, 10]",
-        "Order|--where|code=[5, 7]",
-        "Order|--where|code!=5",
-        "Order|--where|fee!=0.1",
-        "Order|--where|placed_at!=2026-12-05T14:30:00.5+05:30",
-        "Order|--where|placed_at is missing",
-        "Order|--where|fee is missing|--where|status is present",
-        "Order|--where|customer is missing",
-        "Order|--where|customer.name!=Acme",
-        "Order|--where|customer.staff!=12",
-        "Order|--where|customer.staff is missing",
-        "Order|--where|products.label!=[Pen, Pad]",
-        "Order|--where|products is missing|--total|count",
-        "Order|--where|lines.product.price is present|--follow|lines",
-        // Order, and no more than some.
-        "Order|--sort|total",
-        "Order|--sort|total:desc|--limit|3",
-        "Order|--sort|placed_at:desc",
-        "Order|--sort|status|--sort|id:desc|--limit|4",
-        "Order|--sort|customer.name:desc",
-        "Order|--sort|customer.name|--limit|2|--follow|customer|--follow|products",
-        "Order|--sort|customer.staff|--limit|3|--where|status!=open",
-        "Order|--sort|fee:desc|--limit|2|--follow|lines",
-        "Order|--limit|2|--follow|products",
-        "Order|--limit|0",
-        "Party|--sort|name",
-        "Party|--sort|name:desc|--limit|2|--follow|orders",
-        "Party|--sort|active:desc|--limit|3",
-        "Party|--sort|staff:desc|--limit|2",
-        "Party|--sort|born:asc",
-        "Party|--limit|4",
-        "Order|--group-by|customer.name|--total|sum:total|--sort|sum:total:desc|--limit|2",
-        "Order|--group-by|customer.name|--total|average_revenue|--sort|average_revenue:desc",
-        "Order|--group-by|placed_at:month|--total|count|--sort|placed_at:month:desc|--limit|2",
-        "Order|--group-by|status|--total|max:placed_at|--sort|max:placed_at:desc",
-        "Order|--group-by|code|--sort|count:desc|--sort|code:desc",
-        "Party|--group-by|orders.status|--sort|count:desc|--limit|1",
-        // Totals.
-        "Order|--total|count|--total|sum:total|--total|average:total|--total|min:total|--total|max:total",
-        "Order|--total|sum:fee|--total|min:fee|--total|max:placed_at",
-        "Order|--where|status=paid|--where|id=3|--total|count|--total|sum:total|--total|min:total|--total|average:total",
-        "Order|--total|sum:lines.quantity|--total|average:lines.price|--total|min:lines.price|--total|count",
-        "Order|--total|sum:lines.quantity * lines.price|--total|max:lines.quantity * lines.price",
-        "Order|--total|sum:lines.quantity * lines.product.price",
-        "Order|--total|sum:total * fee|--total|average:total * fee",
-        "Order|--total|sum:products.price|--total|average:products.price|--total|sum:total",
-        "Order|--total|revenue|--total|average_revenue|--total|revenue / count|--total|sum:total / max:fee",
-        "Order|--total|average:total / average:lines.quantity|--total|min:total / count",
-        "Party|--total|count|--total|sum:orders.total|--total|average:orders.lines.quantity|--total|sum:staff",
-        "Party|--total|average:staff|--total|min:born",
-        // Groups.
-        "Order|--group-by|status",
-        "Order|--group-by|code|--total|sum:total",
-        "Order|--group-by|total",
-        "Order|--group-by|fee",
-        "Order|--group-by|placed_at:year|--total|count|--total|average:total",
-        "Order|--group-by|placed_at:month|--group-by|status|--total|revenue|--total|count",
-        "Order|--group-by|placed_at:day|--total|sum:total",
-        "Order|--group-by|customer.name|--total|sum:total|--total|sum:lines.quantity",
-        "Order|--group-by|customer.active|--total|average:total",
-        "Order|--group-by|customer.born:year",
-        "Order|--group-by|products.label|--total|count|--total|min:total",
-        "Order|--group-by|products.price|--group-by|status",
-        "Party|--group-by|active|--total|count|--total|sum:orders.total|--total|average:staff",
-        "Party|--group-by|orders.status|--total|count",
-        "Party|--group-by|name|--where|active=true",
-        "Line|--group-by|order.customer.name|--total|sum:quantity * price",
-        "Line|--group-by|product.label|--total|average:quantity * product.price",
-    ];
+    same_answers(&project, |question| project.ask(question), plain);
+}
+
+/// Asks each question of the records, and of a database with the same rows.
+fn same_answers(
+    project: &Project,
+    ask: impl Fn(&str) -> (Value, String),
+    plain: fn(Value) -> Value,
+) {
     let mut different = Vec::new();
-    for question in questions {
+    for question in QUESTIONS {
         let args = [&words(question)[..], &["--format", "json"]].concat();
         let (code, out, err) = project.run(&args);
         assert_eq!(code, 0, "{question}: {err}");
         let expected = plain(serde_json::from_str(&out).unwrap());
-        let (found, sql) = project.ask(question);
+        let (found, sql) = ask(question);
         let found = plain(found);
         if found != expected {
             different.push(format!(
@@ -585,4 +596,317 @@ fn assistants_get_the_sql_with_the_answer() {
     assert_eq!(answers[1]["rows"][0]["id"], "1");
     assert!(answers[1]["rows"][0].get("updated_at").is_none());
     assert_eq!(answers[2]["passed"], true);
+}
+
+#[cfg(feature = "postgres")]
+mod postgres_server {
+    use super::*;
+    use postgres::{Client, NoTls};
+
+    const NATIVE: &str = r#"
+CREATE TYPE order_status AS ENUM ('paid', 'open');
+CREATE DOMAIN money_amount AS numeric(12, 2);
+CREATE TABLE people (person_id varchar(10) PRIMARY KEY, full_name text, active boolean, born date);
+INSERT INTO people VALUES ('p1', 'Ada O''Hara', true, '1990-02-03'), ('p2', 'ada', false, NULL), ('p3', '', NULL, '1985-12-31');
+CREATE TABLE companies (id char(2) PRIMARY KEY, name varchar(50), active boolean, staff smallint);
+INSERT INTO companies VALUES ('c1', 'Acme', true, 12), ('c2', 'Bolt', false, 7);
+CREATE TABLE products (id serial PRIMARY KEY, label text, price money_amount);
+INSERT INTO products VALUES (7, 'Pen', 1.1), (8, 'Ink', 20), (10, 'Pad', NULL);
+CREATE TABLE "Order list" (id bigserial PRIMARY KEY, customer_id text, placed_at timestamptz, status order_status, code integer, "Total" numeric, fee numeric(8, 3));
+INSERT INTO "Order list" VALUES
+  (1, 'p1', '2026-11-30 23:59:59Z', 'paid', 5, 19.99, 0.1),
+  (2, 'c1', '2026-12-05T09:00:00.5Z', 'paid', 12, 29.99, 0.2),
+  (3, 'p1', '2026-12-01T01:00:00+05:30', 'open', NULL, 10.01, NULL),
+  (4, 'gone', '2026-12-31 10:00:00Z', 'paid', 5, 20, 10),
+  (10, NULL, NULL, NULL, 120, NULL, NULL),
+  (11, 'c2', '2027-01-01T00:00:00Z', 'open', 7, 0.1, 9);
+CREATE TABLE order_products (order_id bigint, product_id integer);
+INSERT INTO order_products VALUES (1, 7), (1, 8), (1, 7), (2, 8), (3, 10), (4, 99);
+CREATE TABLE lines (id integer PRIMARY KEY, order_id bigint, product_id integer, quantity integer, price numeric(10, 2));
+INSERT INTO lines VALUES (101, 1, 7, 3, 19.99), (102, 1, 8, 2, 0.1), (103, 2, 8, 1, 0.2), (104, 3, 10, 4, NULL), (105, 11, 7, 7, 1.15);
+"#;
+
+    /// Types that hold the same values in another way, and links whose types differ from the ids.
+    const LOOSE: &str = r#"
+CREATE TABLE people (person_id text, full_name text, active integer, born text);
+INSERT INTO people VALUES ('p1', 'Ada O''Hara', 1, '1990-02-03'), ('p2', 'ada', 0, ''), ('p3', '', NULL, '1985-12-31');
+CREATE TABLE companies (id text, name text, active text, staff text);
+INSERT INTO companies VALUES ('c1', 'Acme', 'true', '12'), ('c2', 'Bolt', 'false', '7');
+CREATE VIEW products AS SELECT * FROM (VALUES ('7', 'Pen', 1.1::float8), ('8', 'Ink', 20), ('10', 'Pad', NULL)) AS item (id, label, price);
+CREATE TABLE "Order list" (id integer, customer_id varchar(9), placed_at text, status text, code text, total real, fee text);
+INSERT INTO "Order list" VALUES
+  (1, 'p1', '2026-11-30 23:59:59', 'paid', '5', 19.99, '0.1'),
+  (2, 'c1', '2026-12-05T09:00:00.5Z', 'paid', '12', 29.99, '0.2'),
+  (3, 'p1', '2026-12-01T01:00:00+05:30', 'open', NULL, 10.01, ''),
+  (4, 'gone', '2026-12-31 10:00:00', 'paid', '5', 20, '10'),
+  (10, NULL, NULL, '', '120', NULL, NULL),
+  (11, 'c2', '2027-01-01T00:00:00Z', 'open', '7', 0.1, '9');
+CREATE TABLE order_products (order_id text, product_id integer);
+INSERT INTO order_products VALUES ('1', 7), ('1', 8), ('1', 7), ('2', 8), ('3', 10), ('4', 99);
+CREATE TABLE lines (id text, order_id text, product_id numeric, quantity float8, price text);
+INSERT INTO lines VALUES ('101', '1', 7, 3, '19.99'), ('102', '1', 8, 2, '0.1'), ('103', '2', 8, 1, '0.2'), ('104', '3', 10, 4, NULL), ('105', '11', 7, 7, '1.15');
+"#;
+
+    /// A schema of the server for one test.
+    struct Server {
+        project: Project,
+        client: Client,
+        address: String,
+        schema: String,
+    }
+
+    impl Server {
+        fn new(label: &str, tables: &str) -> Self {
+            let server = std::env::var("LATTICE_POSTGRES").expect("LATTICE_POSTGRES is set");
+            let schema = format!("lattice_{}_{label}", std::process::id());
+            let mut client = Client::connect(&server, NoTls).unwrap();
+            client
+                .batch_execute(&format!(
+                    "CREATE SCHEMA {schema}; SET search_path = {schema}; {tables}"
+                ))
+                .unwrap();
+            let project = Project::new(&format!("postgres-{label}"));
+            let names = TABLES.replace("main.companies", &format!("{schema}.companies"));
+            std::fs::write(project.0.join("tables.yaml"), names).unwrap();
+            let mark = if server.contains('?') { '&' } else { '?' };
+            Self {
+                project,
+                client,
+                address: format!("{server}{mark}options=-csearch_path%3D{schema}"),
+                schema,
+            }
+        }
+
+        fn run(&self, args: &[&str]) -> (i32, String, String) {
+            let output = Command::new(env!("CARGO_BIN_EXE_lattice"))
+                .args(args)
+                .current_dir(&self.project.0)
+                .env("SHOP_DB", &self.address)
+                .output()
+                .unwrap();
+            (
+                output.status.code().unwrap_or(-1),
+                String::from_utf8(output.stdout).unwrap(),
+                String::from_utf8(output.stderr).unwrap(),
+            )
+        }
+
+        fn ask(&self, args: &str) -> (Value, String) {
+            let args = [
+                &words(args)[..],
+                &["--database", "env:SHOP_DB", "--format", "json"],
+            ]
+            .concat();
+            let (code, out, err) = self.run(&args);
+            assert_eq!(code, 0, "{args:?}: {out}{err}");
+            (serde_json::from_str(&out).unwrap(), err)
+        }
+
+        fn refuse(&self, args: &str) -> String {
+            let args = [&words(args)[..], &["--database", "env:SHOP_DB"]].concat();
+            let (code, out, err) = self.run(&args);
+            assert_eq!((code, out.as_str()), (1, ""), "{args:?}: {err}");
+            err
+        }
+    }
+
+    impl Drop for Server {
+        fn drop(&mut self) {
+            let drop = format!("DROP SCHEMA IF EXISTS {0}_other, {0} CASCADE", self.schema);
+            let _ = self.client.batch_execute(&drop);
+        }
+    }
+
+    /// PostgreSQL gives times in UTC, and a whole number in place of `20.0`.
+    fn by_value(answer: Value) -> Value {
+        fn numbers(value: &mut Value) {
+            match value {
+                Value::Number(number) => *value = number.as_f64().into(),
+                Value::Array(items) => items.iter_mut().for_each(numbers),
+                Value::Object(items) => items.values_mut().for_each(numbers),
+                _ => {}
+            }
+        }
+        let text = plain(answer).to_string();
+        let text = text.replace("2026-12-01T01:00:00+05:30", "2026-11-30T19:30:00Z");
+        let mut answer = serde_json::from_str(&text).unwrap();
+        numbers(&mut answer);
+        answer
+    }
+
+    fn check_answers(server: &Server) {
+        std::fs::write(server.project.0.join("imports.json"), IMPORTS).unwrap();
+        let (code, out, err) = server.project.run(&["import", "--all"]);
+        assert_eq!(code, 0, "{out}{err}");
+        same_answers(&server.project, |question| server.ask(question), by_value);
+    }
+
+    #[test]
+    #[ignore = "needs a PostgreSQL server"]
+    fn native_types_give_the_answers_that_records_give() {
+        check_answers(&Server::new("native", NATIVE));
+    }
+
+    #[test]
+    #[ignore = "needs a PostgreSQL server"]
+    fn loose_types_give_the_answers_that_records_give() {
+        check_answers(&Server::new("loose", LOOSE));
+    }
+
+    #[test]
+    #[ignore = "needs a PostgreSQL server"]
+    fn the_address_is_never_shown() {
+        let server = Server::new("address", NATIVE);
+        let run = |address: &str, database: &str| {
+            let output = Command::new(env!("CARGO_BIN_EXE_lattice"))
+                .args(["query", "Order", "--database", database])
+                .current_dir(&server.project.0)
+                .env("SHOP_DB", address)
+                .output()
+                .unwrap();
+            assert!(!output.status.success());
+            let shown = String::from_utf8([output.stdout, output.stderr].concat()).unwrap();
+            assert!(!shown.contains("s3cret"), "{shown}");
+            shown
+        };
+        let shown = run("postgres://reader:s3cret@127.0.0.1:1/shop", "env:SHOP_DB");
+        assert!(
+            shown.contains("cannot open the database in 'SHOP_DB'"),
+            "{shown}"
+        );
+        let shown = run("postgres://reader:s3cret@[bad", "env:SHOP_DB");
+        assert!(
+            shown.contains("does not hold a PostgreSQL address"),
+            "{shown}"
+        );
+        let shown = run("", "env:NO_SUCH_DB");
+        assert!(shown.contains("NO_SUCH_DB"), "{shown}");
+        let shown = run("", "postgres://reader:s3cret@127.0.0.1/shop");
+        assert!(shown.contains("--database env:SHOP_DB"), "{shown}");
+    }
+
+    #[test]
+    #[ignore = "needs a PostgreSQL server"]
+    fn wrong_values_names_and_types_are_refused() {
+        let mut server = Server::new("refused", LOOSE);
+        let schema = server.schema.clone();
+        let mut sql = |sql: &str| server.client.batch_execute(sql).unwrap();
+        sql("UPDATE lines SET price = '1,200.00' WHERE id = '101'");
+        sql("UPDATE \"Order list\" SET placed_at = '12/05/2026' WHERE id = 1");
+        sql("ALTER TABLE companies DROP COLUMN staff; ALTER TABLE companies ADD staff bytea");
+        let err = server.refuse("Line|--total|sum:price");
+        assert!(
+            err.contains("holds '1,200.00', which cannot be read"),
+            "{err}"
+        );
+        let err = server.refuse("Order|--group-by|placed_at:month");
+        assert!(err.contains("holds '12/05/2026'"), "{err}");
+        let err = server.refuse("Company|--total|sum:staff");
+        assert!(
+            err.contains("has a type that cannot be read as the integer"),
+            "{err}"
+        );
+        let tables = "tables:\n  Product:\n    table: goods\n";
+        std::fs::write(server.project.0.join("tables.yaml"), tables).unwrap();
+        let err = server.refuse("Product");
+        assert!(err.contains("has no table 'goods'"), "{err}");
+        assert!(err.contains("order_products"), "{err}");
+        assert!(!err.contains(&format!("{schema}.order_products")), "{err}");
+    }
+
+    #[test]
+    #[ignore = "needs a PostgreSQL server"]
+    fn uuids_arrays_and_other_schemas_can_be_read() {
+        let mut server = Server::new("types", NATIVE);
+        let other = format!("{}_other", server.schema);
+        server
+            .client
+            .batch_execute(&format!(
+                r#"CREATE SCHEMA {other};
+CREATE TABLE {other}."Makers" (id uuid PRIMARY KEY, "Name" text, tags text[], extra jsonb);
+INSERT INTO {other}."Makers" VALUES
+  ('5d1c1c0e-0f6e-4b0c-9a52-0a0f3f0a5b11', 'Zed', ARRAY['a, b', 'c'], '{{"x": 1}}'),
+  ('00000000-0000-0000-0000-000000000002', 'émile', '{{}}', NULL);
+CREATE TABLE {other}.items (id integer, maker text);
+INSERT INTO {other}.items VALUES (1, '5d1c1c0e-0f6e-4b0c-9a52-0a0f3f0a5b11'), (2, NULL);"#
+            ))
+            .unwrap();
+        let write = |name, text: &str| std::fs::write(server.project.0.join(name), text).unwrap();
+        write(
+            "ontology.yaml",
+            "name: makers
+version: 0.1.0
+classes:
+  Maker:
+    description: Someone who makes things.
+    attributes:
+      name: {type: string}
+      tags: {type: string, many: true}
+      extra: {type: string}
+    relations:
+      items: {to: Item, many: true, inverse: maker}
+  Item:
+    description: Something made.
+    relations:
+      maker: {to: Maker}
+",
+        );
+        write(
+            "tables.yaml",
+            &format!("tables:\n  Maker:\n    table: postgres.{other}.Makers\n  Item:\n    table: {other}.items\n"),
+        );
+        let (rows, _) = server.ask("Maker|--sort|name");
+        assert_eq!(rows[0]["attrs"]["tags"], serde_json::json!(["a, b", "c"]));
+        assert_eq!(rows[0]["attrs"]["extra"], r#"{"x": 1}"#);
+        assert_eq!(rows[0]["relations"]["items"], serde_json::json!(["1"]));
+        assert_eq!(
+            rows[1]["attrs"],
+            serde_json::json!({"name": "émile", "tags": []})
+        );
+        for question in [
+            "Maker|--where|id=5d1c1c0e-0f6e-4b0c-9a52-0a0f3f0a5b11",
+            "Maker|--where|items.id=1",
+            "Maker|--where|items is present",
+            "Item|--where|maker.name~e",
+        ] {
+            assert_eq!(
+                server.ask(question).0.as_array().unwrap().len(),
+                1,
+                "{question}"
+            );
+        }
+        assert_eq!(server.ask("Maker|--where|id=5D1C").0, serde_json::json!([]));
+        let (rows, _) = server.ask("Item|--group-by|maker.name|--total|count");
+        assert_eq!(rows[1]["group"]["maker.name"], "Zed");
+    }
+
+    #[test]
+    #[ignore = "needs a PostgreSQL server"]
+    fn saved_questions_and_assistants_ask_the_server() {
+        let server = Server::new("mcp", NATIVE);
+        std::fs::write(
+            server.project.0.join("competency-questions.json"),
+            r#"{"questions": [{"question": "What is revenue?", "query": {"class": "Order", "totals": ["revenue"]}, "expected": [{"totals": {"revenue": 60.37}}]}]}"#,
+        )
+        .unwrap();
+        let (code, out, err) = server.run(&["test", "--database", "env:SHOP_DB"]);
+        assert_eq!(
+            (code, out.as_str()),
+            (0, "PASS What is revenue?\n"),
+            "{err}"
+        );
+
+        let mut child = Command::new(env!("CARGO_BIN_EXE_lattice"))
+            .args(["mcp", ".", "--database", "env:SHOP_DB"])
+            .current_dir(&server.project.0)
+            .env("SHOP_DB", &server.address)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        writeln!(child.stdin.take().unwrap(), r#"{{"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {{"name": "query_records", "arguments": {{"class": "Order", "totals": ["revenue"]}}}}}}"#).unwrap();
+        let output = child.wait_with_output().unwrap();
+        let answer = String::from_utf8(output.stdout).unwrap();
+        assert!(answer.contains("60.37"), "{answer}");
+    }
 }
