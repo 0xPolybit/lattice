@@ -259,6 +259,8 @@ def main() -> None:
     if not args.binary.is_file():
         parser.error(f"no Lattice binary at {args.binary}")
 
+    # Claude Code runs in another folder.
+    args.data = args.data.resolve()
     fetch(args.data)
     questions = choose(args)
     schemas = json.loads((args.data / "schemas.json").read_text(encoding="utf-8"))
