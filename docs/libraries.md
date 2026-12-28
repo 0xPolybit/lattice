@@ -67,7 +67,7 @@ let orders = project.query_records(
     &QueryOptions {
         filters: vec!["status=pending".into()],
         follow: vec!["customer".into()],
-        as_of: None,
+        ..QueryOptions::default()
     },
 )?;
 let types = project.export(Format::TypeScript)?;
@@ -82,6 +82,6 @@ let report = project.run_questions()?;
 project.add_attribute("Order", "note:string", write=True)
 ```
 
-The libraries read and query records but do not write them; use the [command line](cli.md). A project made from text (`from_text`, `fromText`) has no folder, so it cannot query records or run questions. `find("client")` lists the [terms](schema.md#find-a-term) some words are about. [Totals](query.md#totals) are `query_totals` in Python and Rust, and `queryTotals` in Node.
+The libraries read and query records but do not write them; use the [command line](cli.md). A project made from text (`from_text`, `fromText`) has no folder, so it cannot query records or run questions. `find("client")` lists the [terms](schema.md#find-a-term) some words are about. Queries also take [`sort` and `limit`](query.md#sort-and-limit). [Totals](query.md#totals) are `query_totals` in Python and Rust, and `queryTotals` in Node.
 
 The Python and Node packages also install the `lattice` command.

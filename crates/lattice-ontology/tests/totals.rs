@@ -149,6 +149,135 @@ fn filters_can_go_through_relations() {
     );
 }
 
+/// Four orders: `ord-103` is cancelled and of no known customer, and `ord-102` has no status.
+fn shop_with_gaps() -> Shop {
+    let shop = Shop::new();
+    for (id, attrs) in [
+        ("ord-102", r#"{"placed_at":"2026-11-01T00:00:00Z"}"#),
+        ("ord-103", r#"{"status":"cancelled"}"#),
+    ] {
+        let added = ["add", "record", "Order", id, "--attrs", attrs];
+        assert_eq!(shop.run(&added).0, 0);
+    }
+    let linked = ["link", "Order", "ord-102", "customer", "cust-ada"];
+    assert_eq!(shop.run(&linked).0, 0);
+    shop
+}
+
+fn ids(rows: &Value) -> Vec<&str> {
+    let rows = rows.as_array().unwrap().iter();
+    rows.map(|row| row["id"].as_str().unwrap()).collect()
+}
+
+#[test]
+fn filters_can_leave_out_list_and_ask_for_no_value() {
+    let shop = shop_with_gaps();
+    for (filter, expected) in [
+        // An order with no status is not cancelled either.
+        ("status!=cancelled", &["ord-100", "ord-101", "ord-102"][..]),
+        ("status=[pending, shipped]", &["ord-100", "ord-101"]),
+        ("status!=[pending, shipped]", &["ord-102", "ord-103"]),
+        ("status is missing", &["ord-102"]),
+        ("status is present", &["ord-100", "ord-101", "ord-103"]),
+        ("customer is missing", &["ord-103"]),
+        ("items is missing", &["ord-102", "ord-103"]),
+        ("customer.name!=Ada Lovelace", &["ord-101", "ord-103"]),
+        (
+            "customer.name is present",
+            &["ord-100", "ord-101", "ord-102"],
+        ),
+        // None of its products may be the one that is named.
+        ("items.id!=book-001", &["ord-101", "ord-102", "ord-103"]),
+        ("id!=ord-100", &["ord-101", "ord-102", "ord-103"]),
+        ("id=[ord-101, ord-103]", &["ord-101", "ord-103"]),
+    ] {
+        let rows = shop.query(&["--where", filter]);
+        assert_eq!(ids(&rows), expected, "{filter}");
+    }
+    let rows = shop.query(&["--where", "status!=cancelled", "--where", "id=ord-103"]);
+    assert_eq!(ids(&rows), [""; 0]);
+    for (filter, problem) in [
+        ("status!=canceled", "invalid operator or value"),
+        ("status=[pending, nothing]", "invalid operator or value"),
+        ("status=[pending, ]", "must not be empty"),
+        ("status=", "write 'status is missing'"),
+        ("colour is missing", "unknown attribute 'colour'"),
+        ("status is unknown", "invalid filter"),
+    ] {
+        let (code, text) = shop.run(&["query", "Order", "--where", filter]);
+        assert_eq!(code, 1, "{filter}");
+        assert!(text.contains(problem), "{filter}: {text}");
+    }
+}
+
+#[test]
+fn records_and_totals_can_be_sorted_and_cut() {
+    let shop = shop_with_gaps();
+    for (args, expected) in [
+        // What has no value is last both ways.
+        (
+            &["--sort", "placed_at"][..],
+            &["ord-102", "ord-100", "ord-101", "ord-103"][..],
+        ),
+        (
+            &["--sort", "placed_at:desc"],
+            &["ord-101", "ord-100", "ord-102", "ord-103"],
+        ),
+        (
+            &["--sort", "customer.name:desc", "--sort", "id:desc"],
+            &["ord-101", "ord-102", "ord-100", "ord-103"],
+        ),
+        (&["--sort", "placed_at:desc", "--limit", "1"], &["ord-101"]),
+        (&["--where", "id=ord-100", "--limit", "0"], &[]),
+        (&["--limit", "3"], &["ord-100", "ord-101", "ord-102"]),
+    ] {
+        assert_eq!(ids(&shop.query(args)), expected, "{args:?}");
+    }
+    let top = shop.query(&[
+        "--group-by",
+        "customer.name",
+        "--total",
+        "sum:items.price",
+        "--sort",
+        "sum:items.price:desc",
+        "--limit",
+        "1",
+    ]);
+    assert_eq!(
+        top,
+        json!([{"group": {"customer.name": "Ada Lovelace"}, "totals": {"sum:items.price": 28.45}}])
+    );
+    let months = shop.query(&[
+        "--group-by",
+        "placed_at:month",
+        "--sort",
+        "placed_at:month:desc",
+    ]);
+    let months = months.as_array().unwrap().iter();
+    assert_eq!(
+        months
+            .map(|row| row["group"]["placed_at:month"].clone())
+            .collect::<Vec<_>>(),
+        [json!("2026-12"), json!("2026-11"), Value::Null]
+    );
+    assert!(shop.test(
+        json!({"class": "Order", "sort": ["placed_at"], "limit": 1}),
+        json!([{"id": "ord-102"}]),
+    ));
+    for (args, problem) in [
+        (&["--sort", "items.price"][..], "can have several"),
+        (&["--sort", "plcaed_at"], "did you mean 'placed_at'?"),
+        (
+            &["--total", "count", "--sort", "status"],
+            "use a column of the answer: count",
+        ),
+    ] {
+        let (code, text) = shop.run(&[&["query", "Order"], args].concat());
+        assert_eq!(code, 1, "{args:?}");
+        assert!(text.contains(problem), "{args:?}: {text}");
+    }
+}
+
 #[test]
 fn a_record_id_works_like_an_attribute() {
     let shop = Shop::new();

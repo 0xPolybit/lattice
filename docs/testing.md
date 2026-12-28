@@ -37,6 +37,8 @@ A question can also ask for an amount, with `totals` and `group_by` as in [`latt
 }
 ```
 
+`sort` and `limit` work [as they do there](query.md#sort-and-limit): `"sort": ["placed_at:desc"], "limit": 1` asks for the latest order.
+
 To test an agreed definition, name a [metric](schema.md#metrics): `"totals": ["revenue"]`.
 
 Each row holds `totals`, and `group` when you use `group_by`: `{"group": {"status": "shipped"}, "totals": {"count": 1}}`.
@@ -44,7 +46,7 @@ Each row holds `totals`, and `group` when you use `group_by`: `{"group": {"statu
 ## How answers are compared
 
 - Only the fields you write in `expected` are compared. Leave out timestamps and anything you do not care about.
-- A list must have the same length and order as the result. Records are ordered by class, then id, and totals by group.
+- A list must have the same length and order as the result. Without `sort`, records are ordered by class, then id, and totals by group.
 - Numbers are compared by value, so `20` matches `20.00`.
 - An empty list, `[]`, asserts that nothing matches.
 

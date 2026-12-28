@@ -41,6 +41,10 @@ pub(crate) struct QuestionQuery {
     pub(crate) totals: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) group_by: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) sort: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) limit: Option<usize>,
 }
 
 impl QuestionQuery {
@@ -49,6 +53,8 @@ impl QuestionQuery {
             filters: self.filters.clone(),
             follow: self.follow.clone(),
             as_of: None,
+            sort: self.sort.clone(),
+            limit: self.limit,
         }
     }
 

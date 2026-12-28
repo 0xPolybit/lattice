@@ -169,7 +169,7 @@ pub(super) fn query_command() -> Command {
                 .long("where")
                 .value_name("FILTER")
                 .action(ArgAction::Append)
-                .help("Filter with FIELD=VALUE, FIELD~TEXT, or FIELD>=VALUE; may be repeated. FIELD can be id, and can go through relations, as in customer.name"),
+                .help("Filter with FIELD=VALUE, FIELD!=VALUE, FIELD~TEXT, FIELD>=VALUE, 'FIELD=[A, B]' for any of a list, or 'FIELD is missing' or 'FIELD is present'; may be repeated. FIELD can be id, and can go through relations, as in customer.name"),
         )
         .arg(
             Arg::new("follow")
@@ -193,6 +193,20 @@ pub(super) fn query_command() -> Command {
                 .action(ArgAction::Append)
                 .conflicts_with("follow")
                 .help("Show totals for each value of FIELD, such as status or placed_at:month; may be repeated"),
+        )
+        .arg(
+            Arg::new("sort")
+                .long("sort")
+                .value_name("FIELD")
+                .action(ArgAction::Append)
+                .help("Order by FIELD, or by a total or group of the answer; add :desc for the largest first, as in placed_at:desc; may be repeated"),
+        )
+        .arg(
+            Arg::new("limit")
+                .long("limit")
+                .value_name("NUMBER")
+                .value_parser(clap::value_parser!(usize))
+                .help("Show this many records or groups at most"),
         )
         .arg(
             Arg::new("as-of")
@@ -617,6 +631,11 @@ pub(super) fn query_from_args(args: &ArgMatches, console: &mut Console<'_>) -> u
             .map(|values| values.cloned().collect())
             .unwrap_or_default(),
         as_of: args.get_one::<String>("as-of").cloned(),
+        sort: args
+            .get_many::<String>("sort")
+            .map(|values| values.cloned().collect())
+            .unwrap_or_default(),
+        limit: args.get_one::<usize>("limit").copied(),
     };
     let schema = match read_design(Path::new("ontology.yaml"), console) {
         Ok(schema) => schema,

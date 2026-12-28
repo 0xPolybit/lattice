@@ -234,6 +234,10 @@ export interface RecordQueryOptions {
   follow?: Array<string>
   /** Inclusive RFC 3339 event-time cutoff. */
   asOf?: string
+  /** What to order by, such as `placed_at`, or `placed_at:desc` for the largest first. */
+  sort?: Array<string>
+  /** The most records to return. */
+  limit?: number
 }
 
 /** A record returned by a query. Attribute values keep their JSON types. */
@@ -283,6 +287,10 @@ export interface TotalsQueryOptions {
   filters?: Array<string>
   /** Inclusive RFC 3339 event-time cutoff. */
   asOf?: string
+  /** What to order by: entries of `totals` or `groupBy`, such as `count:desc` for the largest first. */
+  sort?: Array<string>
+  /** The most groups to return. */
+  limit?: number
 }
 
 /** The totals of one group, keyed by the text that asked for them. */

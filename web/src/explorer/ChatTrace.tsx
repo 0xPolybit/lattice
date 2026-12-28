@@ -19,6 +19,7 @@ function describe({ text, input = {} }: ChatEntry): { before: string; after: str
       return {
         before: totals ? `Worked out ${totals} of` : "Read",
         after: list("where", input.filters) + list("by", input.group_by) + list("with", input.follow)
+          + list("ordered by", input.sort) + (typeof input.limit === "number" ? `, first ${input.limit}` : "")
           + (typeof input.as_of === "string" ? ` as of ${input.as_of}` : ""),
       };
     }

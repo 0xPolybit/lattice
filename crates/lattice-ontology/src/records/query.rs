@@ -36,13 +36,21 @@ pub(crate) enum Accelerator {
 /// Query controls shared by Rust, Python, Node, and the command line.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct QueryOptions {
-    /// Filters written as `attribute=value`, `attribute~text`, or `age>=18`. A path such as
-    /// `customer.name=Ada` reads linked records.
+    /// Filters written as `attribute=value`, `attribute~text`, or `age>=18`. `status!=paid` keeps what
+    /// `status=paid` leaves out, `status=[paid, shipped]` takes any of a list, and `email is missing`
+    /// and `email is present` ask for no value or any. A path such as `customer.name=Ada` reads linked
+    /// records.
     pub filters: Vec<String>,
     /// Relation names whose targets should be included one level deep.
     pub follow: Vec<String>,
     /// Inclusive RFC 3339 event-time cutoff.
     pub as_of: Option<String>,
+    /// What to order by, most important first: an attribute or path for records, or an entry of
+    /// `totals` or `group_by` for totals. `placed_at:desc` puts the largest first. What has no value
+    /// is last.
+    pub sort: Vec<String>,
+    /// The most records, or groups of totals, to return.
+    pub limit: Option<usize>,
 }
 
 /// A current or historical record returned by a query.
@@ -85,15 +93,88 @@ pub(crate) enum Operator {
     GreaterEqual,
     Less,
     LessEqual,
+    /// Any value at all.
+    Present,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Filter {
     pub(crate) field: String,
-    pub(crate) value: String,
+    /// One of these is enough. Only `Equal` can have several, and `Present` has none.
+    pub(crate) values: Vec<String>,
     pub(crate) operator: Operator,
+    /// Takes the records that the rest of the filter leaves out.
+    pub(crate) negated: bool,
 }
 
+impl std::fmt::Display for Filter {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let symbol = match (self.operator, self.negated) {
+            (Operator::Present, true) => return write!(f, "{} is missing", self.field),
+            (Operator::Present, false) => return write!(f, "{} is present", self.field),
+            (Operator::Equal, true) => "!=",
+            (Operator::Equal, false) => "=",
+            (Operator::Contains, _) => "~",
+            (Operator::Greater, _) => ">",
+            (Operator::GreaterEqual, _) => ">=",
+            (Operator::Less, _) => "<",
+            (Operator::LessEqual, _) => "<=",
+        };
+        match &self.values[..] {
+            [value] => write!(f, "{}{symbol}{value}", self.field),
+            values => write!(f, "{}{symbol}[{}]", self.field, values.join(", ")),
+        }
+    }
+}
+
+/// Something that records are ordered by.
+pub(super) struct SortKey {
+    pub(super) reach: Reach,
+    pub(super) descending: bool,
+}
+
+/// `placed_at:desc` as `placed_at` and whether the largest comes first.
+pub(crate) fn parse_sort(text: &str) -> (&str, bool) {
+    let text = text.trim();
+    match text.rsplit_once(':') {
+        Some((field, "desc")) => (field.trim(), true),
+        Some((field, "asc")) => (field.trim(), false),
+        _ => (text, false),
+    }
+}
+
+/// Orders items by a value and its type for each entry of `descending`. What has no value is last, and
+/// equal items stay in the order they came in.
+pub(super) fn sorted<T>(
+    items: Vec<T>,
+    descending: &[bool],
+    keys: impl Fn(&T) -> Vec<Option<(Value, String)>>,
+) -> Vec<T> {
+    let mut keyed: Vec<_> = items
+        .into_iter()
+        .map(|item| {
+            let keys = keys(&item).into_iter();
+            let operands: Vec<_> = keys
+                .map(|key| key.map(|(value, ty)| Operand::new(Cow::Owned(value), &ty)))
+                .collect();
+            (operands, item)
+        })
+        .collect();
+    keyed.sort_by(|(left, _), (right, _)| {
+        let pairs = left.iter().zip(right).zip(descending);
+        pairs
+            .map(|((left, right), descending)| match (left, right) {
+                (Some(left), Some(right)) if *descending => right.compare(left),
+                (Some(left), Some(right)) => left.compare(right),
+                (left, right) => left.is_none().cmp(&right.is_none()),
+            })
+            .find(|ordering| ordering.is_ne())
+            .unwrap_or(Ordering::Equal)
+    });
+    keyed.into_iter().map(|(_, item)| item).collect()
+}
+
+#[derive(Default)]
 pub(super) struct PreparedQuery {
     pub(super) candidate_classes: Vec<(String, crate::query::ClassInfo)>,
     pub(super) filters: Vec<Filter>,
@@ -101,6 +182,8 @@ pub(super) struct PreparedQuery {
     pub(super) path_filters: Vec<(Filter, Reach)>,
     pub(super) follow: Vec<String>,
     pub(super) as_of: Option<OffsetDateTime>,
+    pub(super) sort: Vec<SortKey>,
+    pub(super) limit: Option<usize>,
 }
 
 /// The id of a record, which a query can use like an attribute. No attribute can have this name.
@@ -316,10 +399,19 @@ pub(super) fn prepare_query(
     let mut path_filters = Vec::new();
     let mut own_filters = Vec::new();
     for filter in filters {
-        let reach = Reach::new(schema, class_name, &candidate_classes, &filter.field)?;
-        if !reach.ends.values().any(|attribute| {
-            valid_operator(attribute, filter.operator)
-                && parse_filter_value(schema, attribute, &filter.value).is_ok()
+        let reach = |path: &str| Reach::new(schema, class_name, &candidate_classes, path);
+        let reach = match reach(&filter.field) {
+            // `customer is missing` asks for the record that a relation leads to.
+            Err(error) if filter.operator == Operator::Present => {
+                reach(&format!("{}.{}", filter.field, ID.name)).map_err(|_| error)?
+            }
+            found => found?,
+        };
+        if !filter.values.iter().all(|value| {
+            reach.ends.values().any(|attribute| {
+                valid_operator(attribute, filter.operator)
+                    && parse_filter_value(schema, attribute, value).is_ok()
+            })
         }) {
             return Err(RecordError::at(
                 0,
@@ -368,12 +460,26 @@ pub(super) fn prepare_query(
             })
         })
         .transpose()?;
+    let mut sort = Vec::new();
+    for text in &options.sort {
+        let (field, descending) = parse_sort(text);
+        let reach = Reach::new(schema, class_name, &candidate_classes, field)?;
+        if reach.many {
+            return Err(RecordError::at(
+                0,
+                format!("cannot sort by '{field}': one record can have several of its values"),
+            ));
+        }
+        sort.push(SortKey { reach, descending });
+    }
     Ok(PreparedQuery {
         candidate_classes,
         filters: own_filters,
         path_filters,
         follow: options.follow.clone(),
         as_of,
+        sort,
+        limit: options.limit,
     })
 }
 
@@ -384,14 +490,14 @@ pub(super) fn matching_records<'a>(
     prepared: &'a PreparedQuery,
 ) -> Vec<(&'a crate::query::ClassInfo, &'a Record)> {
     // Each path filter, read for every class it can end at.
-    let path_filters: Vec<(&Reach, BTreeMap<&str, ClassFilter<'_>>)> = prepared
+    let path_filters: Vec<(&Filter, &Reach, BTreeMap<&str, ClassFilter<'_>>)> = prepared
         .path_filters
         .iter()
         .map(|(filter, reach)| {
             let ends = reach.ends.iter().filter_map(|(class, attribute)| {
                 class_filter(filter, attribute, schema).map(|filter| (class.as_str(), filter))
             });
-            (reach, ends.collect())
+            (filter, reach, ends.collect())
         })
         .collect();
     let mut found = Vec::new();
@@ -407,11 +513,12 @@ pub(super) fn matching_records<'a>(
                 .live_records()
                 .filter(|record| filters.iter().all(|filter| filter.matches(record)))
                 .filter(|record| {
-                    path_filters.iter().all(|(reach, ends)| {
-                        reach
+                    path_filters.iter().all(|(filter, reach, ends)| {
+                        let found = reach
                             .records(snapshot, schema, record)
                             .iter()
-                            .any(|end| ends.get(end.class.as_str()).is_some_and(|f| f.matches(end)))
+                            .any(|end| ends.get(end.class.as_str()).is_some_and(|f| f.finds(end)));
+                        found != filter.negated
                     })
                 })
                 .map(|record| (class_info, record)),
@@ -425,7 +532,20 @@ fn query_from_snapshot(
     schema: &Schema,
     prepared: &PreparedQuery,
 ) -> Vec<QueryRecord> {
-    matching_records(snapshot, schema, prepared)
+    let mut found = matching_records(snapshot, schema, prepared);
+    if !prepared.sort.is_empty() {
+        let descending: Vec<_> = prepared.sort.iter().map(|key| key.descending).collect();
+        found = sorted(found, &descending, |(_, record)| {
+            let keys = prepared.sort.iter().map(|key| {
+                let values = key.reach.values(snapshot, schema, record);
+                let value = values.into_iter().next();
+                value.map(|(value, ty)| (value.into_owned(), ty.to_string()))
+            });
+            keys.collect()
+        });
+    }
+    found.truncate(prepared.limit.unwrap_or(usize::MAX));
+    found
         .into_iter()
         .map(|(class_info, record)| {
             let mut followed = BTreeMap::new();
@@ -476,11 +596,12 @@ fn query_with_index(
     prepared: &PreparedQuery,
     accelerator: Accelerator,
 ) -> Result<Option<Vec<QueryRecord>>, RecordError> {
-    let has_equality = prepared
-        .filters
-        .iter()
-        .any(|filter| filter.operator == Operator::Equal);
-    if prepared.as_of.is_some() || !has_equality || !prepared.path_filters.is_empty() {
+    if prepared.as_of.is_some()
+        || !prepared.filters.iter().any(is_indexed)
+        || !prepared.path_filters.is_empty()
+        || !prepared.sort.is_empty()
+        || prepared.limit.is_some()
+    {
         return Ok(None);
     }
     #[cfg(feature = "sqlite")]
@@ -742,6 +863,11 @@ impl QueryLookup for SqliteIndex {
     }
 }
 
+/// Whether the index can find the records of a filter: those with one value.
+fn is_indexed(filter: &Filter) -> bool {
+    filter.operator == Operator::Equal && !filter.negated && filter.values.len() == 1
+}
+
 fn indexed_candidates(
     index: &dyn QueryLookup,
     candidate_classes: &[(String, crate::query::ClassInfo)],
@@ -749,16 +875,14 @@ fn indexed_candidates(
     schema: &Schema,
 ) -> Result<Option<Vec<u32>>, RecordError> {
     let mut best: Option<Vec<u32>> = None;
-    for filter in filters
-        .iter()
-        .filter(|filter| filter.operator == Operator::Equal)
-    {
+    for filter in filters.iter().filter(|filter| is_indexed(filter)) {
+        let wanted = &filter.values[0];
         let mut candidates = Vec::new();
         let mut complete = true;
         for (class, info) in candidate_classes {
             if filter.field == ID.name {
                 if let Some(class) = index.class_index(class) {
-                    candidates.extend(index.find_record(class, &filter.value)?);
+                    candidates.extend(index.find_record(class, wanted)?);
                 }
                 continue;
             }
@@ -769,7 +893,7 @@ fn indexed_candidates(
             else {
                 continue;
             };
-            let expected = match parse_filter_value(schema, attribute, &filter.value) {
+            let expected = match parse_filter_value(schema, attribute, wanted) {
                 Ok(value) => value,
                 Err(_) => continue,
             };
@@ -903,6 +1027,7 @@ fn indexed_record(
 
 pub(crate) fn parse_filter(text: &str) -> Result<Filter, RecordError> {
     let operators = [
+        ("!=", Operator::Equal),
         (">=", Operator::GreaterEqual),
         ("<=", Operator::LessEqual),
         ("~", Operator::Contains),
@@ -915,31 +1040,57 @@ pub(crate) fn parse_filter(text: &str) -> Result<Filter, RecordError> {
         .filter_map(|(symbol, operator)| text.find(symbol).map(|at| (at, *symbol, *operator)))
         .min_by_key(|(at, symbol, _)| (*at, usize::MAX - symbol.len()))
     else {
-        return Err(RecordError::at(
-            0,
-            format!("invalid filter '{text}'; use FIELD=VALUE or FIELD~TEXT"),
-        ));
+        let words = [(" is missing", true), (" is present", false)];
+        let found = words.into_iter().find_map(|(words, negated)| {
+            Some(Filter {
+                field: text.trim().strip_suffix(words)?.trim().to_string(),
+                values: Vec::new(),
+                operator: Operator::Present,
+                negated,
+            })
+        });
+        return found.ok_or_else(|| {
+            RecordError::at(
+                0,
+                format!(
+                    "invalid filter '{text}'; use FIELD=VALUE, FIELD!=VALUE, FIELD~TEXT, or 'FIELD is missing'"
+                ),
+            )
+        });
     };
     let field = text[..at].trim();
     let value = text[at + symbol.len()..].trim();
-    if field.is_empty() || value.is_empty() {
+    let list = value
+        .strip_prefix('[')
+        .and_then(|value| value.strip_suffix(']'))
+        .filter(|_| operator == Operator::Equal);
+    let values: Vec<String> = match list {
+        Some(list) => list.split(',').map(|value| value.trim().into()).collect(),
+        None => vec![value.to_string()],
+    };
+    if field.is_empty() || values.iter().any(String::is_empty) {
         return Err(RecordError::at(
             0,
-            format!("invalid filter '{text}'; field and value must not be empty"),
+            format!(
+                "invalid filter '{text}'; field and value must not be empty. For records with no value, write '{} is missing'",
+                if field.is_empty() { "FIELD" } else { field }
+            ),
         ));
     }
     Ok(Filter {
         field: field.to_string(),
-        value: value.to_string(),
+        values,
         operator,
+        negated: symbol == "!=",
     })
 }
 
-/// A filter with its value read as the type the attribute has in one class.
+/// A filter with its values read as the type the attribute has in one class.
 struct ClassFilter<'a> {
     attribute: &'a AttributeInfo,
     operator: Operator,
-    expected: Operand<'static>,
+    expected: Vec<Operand<'static>>,
+    negated: bool,
 }
 
 /// The filters for the records of one class, or `None` when no record of the class can match.
@@ -950,9 +1101,11 @@ fn class_filters<'a>(
 ) -> Option<Vec<ClassFilter<'a>>> {
     filters
         .iter()
-        .map(|filter| {
-            let attribute = attribute_named(attributes, &filter.field)?;
-            class_filter(filter, attribute, schema)
+        .filter_map(|filter| {
+            let found = attribute_named(attributes, &filter.field)
+                .and_then(|attribute| class_filter(filter, attribute, schema));
+            // What no record of the class can be, none of them is.
+            (found.is_some() || !filter.negated).then_some(found)
         })
         .collect()
 }
@@ -962,45 +1115,59 @@ fn class_filter<'a>(
     attribute: &'a AttributeInfo,
     schema: &Schema,
 ) -> Option<ClassFilter<'a>> {
-    let expected = parse_filter_value(schema, attribute, &filter.value).ok()?;
-    Some(ClassFilter {
+    let expected: Vec<_> = filter
+        .values
+        .iter()
+        .filter_map(|value| parse_filter_value(schema, attribute, value).ok())
+        .map(|value| Operand::new(Cow::Owned(value), &attribute.ty))
+        .collect();
+    (filter.operator == Operator::Present || !expected.is_empty()).then_some(ClassFilter {
         attribute,
         operator: filter.operator,
-        expected: Operand::new(Cow::Owned(expected), &attribute.ty),
+        expected,
+        negated: filter.negated,
     })
 }
 
 impl ClassFilter<'_> {
     fn matches(&self, record: &Record) -> bool {
+        self.finds(record) != self.negated
+    }
+
+    /// Whether the record has a value that the filter names, before it is negated.
+    fn finds(&self, record: &Record) -> bool {
         let id = (self.attribute.name == ID.name).then(|| Value::from(record.id.as_str()));
         let Some(value) = id.as_ref().or(record.attrs.get(&self.attribute.name)) else {
             return false;
         };
         let mut found = values(value, self.attribute.many);
+        if self.operator == Operator::Present {
+            return found.next().is_some();
+        }
         found.any(|value| {
-            if self.operator == Operator::Contains {
-                return value
-                    .as_str()
-                    .zip(self.expected.value.as_str())
-                    .is_some_and(|(value, query)| value.contains(query));
-            }
-            let ordering =
-                Operand::new(Cow::Borrowed(value), &self.attribute.ty).compare(&self.expected);
-            match self.operator {
-                Operator::Equal => ordering == Ordering::Equal,
-                Operator::Greater => ordering == Ordering::Greater,
-                Operator::GreaterEqual => ordering != Ordering::Less,
-                Operator::Less => ordering == Ordering::Less,
-                Operator::LessEqual => ordering != Ordering::Greater,
-                Operator::Contains => false,
-            }
+            let operand = Operand::new(Cow::Borrowed(value), &self.attribute.ty);
+            self.expected.iter().any(|expected| {
+                let ordering = || operand.compare(expected);
+                match self.operator {
+                    Operator::Equal => ordering().is_eq(),
+                    Operator::Greater => ordering().is_gt(),
+                    Operator::GreaterEqual => ordering().is_ge(),
+                    Operator::Less => ordering().is_lt(),
+                    Operator::LessEqual => ordering().is_le(),
+                    Operator::Contains => value
+                        .as_str()
+                        .zip(expected.value.as_str())
+                        .is_some_and(|(value, query)| value.contains(query)),
+                    Operator::Present => true,
+                }
+            })
         })
     }
 }
 
 fn valid_operator(attribute: &AttributeInfo, operator: Operator) -> bool {
     match operator {
-        Operator::Equal => true,
+        Operator::Equal | Operator::Present => true,
         Operator::Contains => attribute.ty == "string",
         Operator::Greater | Operator::GreaterEqual | Operator::Less | Operator::LessEqual => {
             matches!(
@@ -1238,6 +1405,7 @@ mod tests {
                 filters: vec!["rank>=7".to_string(), "name~Ada".to_string()],
                 follow: vec!["owns".to_string()],
                 as_of: Some("2026-11-28T09:02:00Z".to_string()),
+                ..QueryOptions::default()
             },
         )
         .unwrap();

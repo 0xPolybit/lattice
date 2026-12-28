@@ -531,6 +531,16 @@ test('queryTotals adds up linked records for each group', () => {
   );
 });
 
+test('queries can leave out, sort, and stop early', () => {
+  const project = Project.open(SHOP);
+  const [order] = project.queryRecords('Order', { filters: ['status!=cancelled'], sort: ['placed_at:desc'], limit: 1 });
+  assert.equal(order.id, 'ord-101');
+  const top = project.queryTotals('Order', {
+    totals: ['sum:items.price'], groupBy: ['customer.name'], sort: ['sum:items.price:desc'], limit: 1,
+  });
+  assert.deepEqual(top, [{ group: { 'customer.name': 'Ada Lovelace' }, totals: { 'sum:items.price': 28.45 } }]);
+});
+
 test('a metric is listed with its class and used as a total', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lattice-metric-'));
   try {

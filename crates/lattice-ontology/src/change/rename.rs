@@ -14,8 +14,8 @@ use super::{
 use crate::edit::{self, Edit};
 use crate::names::{is_camel_case, is_reserved, is_snake_case};
 use crate::records::{
-    check_data, class_is_or_subclass, class_log_name, class_log_names, replay, Question,
-    QuestionSuite, Replay, QUESTION_FILE,
+    check_data, class_is_or_subclass, class_log_name, class_log_names, parse_filter, parse_sort,
+    replay, Question, QuestionSuite, Replay, QUESTION_FILE,
 };
 use crate::report::{load_file_with, Beside};
 use crate::schema::{Class, Schema};
@@ -152,7 +152,10 @@ impl Rename<'_> {
     /// The new wording of a path such as `customer.name`.
     fn path(&self, owner: &str, path: &str) -> String {
         match path.split_once('.') {
-            None => self.attribute(owner, path).to_string(),
+            // A filter such as `customer is missing` ends at a relation.
+            None => self
+                .attribute(owner, self.relation(owner, path))
+                .to_string(),
             Some((relation, rest)) => {
                 let target = member_type(self.old, owner, relation).1.unwrap_or_default();
                 format!(
@@ -179,26 +182,24 @@ impl Rename<'_> {
         })
     }
 
-    /// `status=pending`, or `customer.name~Ada`.
+    /// `status=pending`, or `customer.name~Ada`. One that names nothing renamed is left as it is.
     fn filter(&self, owner: &str, filter: &str) -> String {
-        let Some(at) = filter.find(['=', '~', '>', '<']) else {
+        let Ok(old) = parse_filter(filter) else {
             return filter.to_string();
         };
-        let path = filter[..at].trim();
-        let (end, field) = self.end_of(owner, path);
-        let operator = if filter[at..].starts_with(">=") || filter[at..].starts_with("<=") {
-            2
+        let mut new = old.clone();
+        let (end, field) = self.end_of(owner, &old.field);
+        for text in &mut new.values {
+            let mut value = Value::from(text.as_str());
+            self.value(&end, field, &mut value);
+            *text = value.as_str().unwrap_or_default().to_string();
+        }
+        new.field = self.path(owner, &old.field);
+        if new == old {
+            filter.to_string()
         } else {
-            1
-        };
-        let (symbol, value) = filter[at..].split_at(operator);
-        let mut value = Value::from(value.trim());
-        self.value(&end, field, &mut value);
-        format!(
-            "{}{symbol}{}",
-            self.path(owner, path),
-            value.as_str().unwrap_or_default()
-        )
+            new.to_string()
+        }
     }
 
     /// `customer.name`, or `placed_at:month`.
@@ -345,6 +346,21 @@ impl Rename<'_> {
         }
         for relation in &mut question.query.follow {
             *relation = self.relation(&owner, relation).to_string();
+        }
+        for sort in &mut question.query.sort {
+            let (name, _) = parse_sort(sort);
+            let order = &sort.trim()[name.len()..];
+            let is_total = question
+                .query
+                .totals
+                .iter()
+                .any(|total| total.trim() == name);
+            let new = if is_total {
+                self.total(&owner, name)
+            } else {
+                self.group(&owner, name)
+            };
+            *sort = format!("{new}{order}");
         }
         for total in &mut question.query.totals {
             *total = self.total(&owner, total);

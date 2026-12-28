@@ -431,6 +431,21 @@ classes:
                 ],
             )
 
+    def test_queries_can_leave_out_sort_and_stop_early(self):
+        project = lattice.Project.open(SHOP)
+        orders = project.query_records(
+            "Order", filters=["status!=cancelled"], sort=["placed_at:desc"], limit=1
+        )
+        self.assertEqual([order["id"] for order in orders], ["ord-101"])
+        top = project.query_totals(
+            "Order",
+            totals=["sum:items.price"],
+            group_by=["customer.name"],
+            sort=["sum:items.price:desc"],
+            limit=1,
+        )
+        self.assertEqual([row["group"] for row in top], [{"customer.name": "Ada Lovelace"}])
+
     def test_query_records_requires_a_project_directory(self):
         with self.assertRaises(lattice.LatticeError) as caught:
             lattice.Project.from_text(SMALL).query_records("Customer")

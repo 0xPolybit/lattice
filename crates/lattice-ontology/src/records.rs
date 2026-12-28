@@ -38,7 +38,7 @@ pub(crate) use index::RecordIndex;
 pub(crate) use members::ClassMembers;
 pub use members::Members;
 pub(crate) use query::{
-    parse_filter, query_record, query_records, query_records_from_snapshot,
+    parse_filter, parse_sort, query_record, query_records, query_records_from_snapshot,
     query_records_read_only, query_records_with_accelerator, query_records_with_cached_snapshot,
     Accelerator, Operator,
 };

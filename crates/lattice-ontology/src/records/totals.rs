@@ -14,7 +14,8 @@ use time::{OffsetDateTime, UtcOffset};
 
 use super::index::canonical_value;
 use super::query::{
-    did_you_mean, matching_records, prepare_query, unknown_class, values, PreparedQuery, Reach,
+    did_you_mean, matching_records, parse_sort, prepare_query, sorted, unknown_class, values,
+    PreparedQuery, Reach,
 };
 use super::validation::Operand;
 use super::{parse_timestamp, QueryOptions, Record, RecordError, Replay};
@@ -130,6 +131,15 @@ pub(super) struct Plan {
     pub(super) query: PreparedQuery,
     pub(super) measures: Vec<Measure>,
     pub(super) keys: Vec<GroupKey>,
+    /// What the rows are ordered by, and whether the largest comes first.
+    sort: Vec<(Column, bool)>,
+    limit: Option<usize>,
+}
+
+/// A column of the answer, by its place.
+enum Column {
+    Key(usize),
+    Measure(usize),
 }
 
 impl Plan {
@@ -144,7 +154,13 @@ impl Plan {
                 "totals do not list records, so they cannot follow a relation; use a path such as sum:items.price",
             ));
         }
-        let query = prepare_query(schema, class, options)?;
+        // These are about the rows of the answer, and not the records.
+        let records = QueryOptions {
+            sort: Vec::new(),
+            limit: None,
+            ..options.clone()
+        };
+        let query = prepare_query(schema, class, &records)?;
         let reach = |path: &str| Reach::new(schema, class, &query.candidate_classes, path);
         let count = ["count".to_string()];
         let totals = if wanted.totals.is_empty() {
@@ -174,11 +190,58 @@ impl Plan {
                 )));
             }
         }
+        let mut sort = Vec::new();
+        for text in &options.sort {
+            let (name, descending) = parse_sort(text);
+            let key = keys.iter().position(|key| key.label == name);
+            let measure = measures.iter().position(|item| item.label == name);
+            let column = key.map(Column::Key).or(measure.map(Column::Measure));
+            let column = column.ok_or_else(|| {
+                let groups = keys.iter().map(|key| key.label.as_str());
+                let known = groups.chain(measures.iter().map(|item| item.label.as_str()));
+                invalid(format!(
+                    "cannot sort totals by '{name}'; use a column of the answer: {}",
+                    known.collect::<Vec<_>>().join(", ")
+                ))
+            })?;
+            sort.push((column, descending));
+        }
         Ok(Self {
             query,
             measures,
             keys,
+            sort,
+            limit: options.limit,
         })
+    }
+
+    /// Puts the rows in the order that was asked for, and leaves out those past the limit.
+    pub(super) fn arrange(&self, mut rows: Vec<TotalsRow>) -> Vec<TotalsRow> {
+        if !self.sort.is_empty() {
+            let descending: Vec<_> = self
+                .sort
+                .iter()
+                .map(|(_, descending)| *descending)
+                .collect();
+            rows = sorted(rows, &descending, |row| {
+                let keys = self.sort.iter().map(|(column, _)| {
+                    let (value, ty) = match column {
+                        Column::Key(at) => {
+                            let key = &self.keys[*at];
+                            (&row.group[&key.label], key.ty())
+                        }
+                        Column::Measure(at) => {
+                            let measure = &self.measures[*at];
+                            (&row.totals[&measure.label], measure.ty())
+                        }
+                    };
+                    (!value.is_null()).then(|| (value.clone(), ty.to_string()))
+                });
+                keys.collect()
+            });
+        }
+        rows.truncate(self.limit.unwrap_or(usize::MAX));
+        rows
     }
 
     fn run(
@@ -232,7 +295,7 @@ impl Plan {
                 sides.collect()
             })
             .collect();
-        found
+        let rows: Result<Vec<_>, _> = found
             .into_iter()
             .map(|(shown, records)| {
                 let totals = self
@@ -261,7 +324,8 @@ impl Plan {
                     totals,
                 })
             })
-            .collect()
+            .collect();
+        Ok(self.arrange(rows?))
     }
 
     /// Orders two groups by value, with the group that has none first.
@@ -271,15 +335,8 @@ impl Plan {
             .zip(left.iter().zip(right))
             .map(
                 |(key, (left, right))| match (left.is_null(), right.is_null()) {
-                    (false, false) => {
-                        let ty = if key.part.is_some() {
-                            "string"
-                        } else {
-                            key.reach.ty()
-                        };
-                        Operand::new(Cow::Borrowed(left), ty)
-                            .compare(&Operand::new(Cow::Borrowed(right), ty))
-                    }
+                    (false, false) => Operand::new(Cow::Borrowed(left), key.ty())
+                        .compare(&Operand::new(Cow::Borrowed(right), key.ty())),
                     (left, right) => right.cmp(&left),
                 },
             )
@@ -289,6 +346,14 @@ impl Plan {
 }
 
 impl GroupKey {
+    /// The type of the group's values. A part of a date, such as `2026-12`, is text.
+    pub(super) fn ty(&self) -> &str {
+        match self.part {
+            Some(_) => "string",
+            None => self.reach.ty(),
+        }
+    }
+
     /// The groups a record belongs to: each distinct value it reaches, or the one with no value.
     fn values(
         &self,
@@ -333,6 +398,18 @@ impl Part {
 }
 
 impl Measure {
+    /// The type of the result, which is a number unless it is the smallest or largest of something else.
+    fn ty(&self) -> &str {
+        match &self.top.of {
+            Some((Function::Min | Function::Max, Source::Values(reach)))
+                if self.bottom.is_none() =>
+            {
+                reach.ty()
+            }
+            _ => "decimal",
+        }
+    }
+
     pub(super) fn sides(&self) -> impl Iterator<Item = &Side> {
         std::iter::once(&self.top).chain(&self.bottom)
     }

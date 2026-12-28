@@ -15,8 +15,8 @@ use time::UtcOffset;
 
 use super::import::{open_sqlite, parse_attribute_cell, sqlite_datetime, sqlite_text, Cell};
 use super::query::{
-    attribute_named, is_same_or_subclass, parse_filter_value, prepare_query, Filter, PreparedQuery,
-    Reach,
+    attribute_named, is_same_or_subclass, parse_filter_value, prepare_query, sorted, Filter,
+    PreparedQuery, Reach,
 };
 use super::totals::{Decimal, Function, GroupKey, Measure, Part, Plan, Side, Source};
 use super::{
@@ -86,8 +86,23 @@ struct Reached {
 
 struct Loaded {
     id: String,
+    /// What it is ordered by.
+    keys: Vec<Option<Value>>,
     attrs: BTreeMap<String, Value>,
     relations: BTreeMap<String, BTreeSet<String>>,
+}
+
+/// Which rows of a class a query is about.
+#[derive(Default)]
+struct Rows {
+    /// `WHERE`, and with a limit also what puts the rows in order.
+    matching: String,
+    /// The tables that hold what the rows are ordered by, when `matching` does not have them.
+    joins: String,
+    /// The values that the rows are ordered by, with their types.
+    keys: Vec<(String, String)>,
+    order: String,
+    limited: bool,
 }
 
 /// The alias of the table that a statement starts from.
@@ -130,6 +145,7 @@ impl Database {
         let query = prepare_query(schema, class, options)?;
         let sql = Compiler::new(self, schema, &query)?;
         let mut found = Vec::new();
+        let mut places = Vec::new();
         for stored in sql.stored(
             query
                 .candidate_classes
@@ -139,16 +155,17 @@ impl Database {
             let Some(condition) = sql.matching(&stored, START, &query)? else {
                 continue;
             };
+            let rows = sql.select(&stored, &condition, &query)?;
             let mut followed = Vec::new();
             for name in &query.follow {
                 let relation = stored.info.relations.iter().find(|item| item.name == *name);
                 let targets = match relation {
-                    Some(relation) => sql.follow(&stored, relation, &query)?,
+                    Some(relation) => sql.follow(&stored, relation, &query, &rows)?,
                     None => HashMap::new(),
                 };
                 followed.push((name, targets));
             }
-            for record in sql.load(&stored, &condition)? {
+            for record in sql.load(&stored, &rows)? {
                 let followed = followed
                     .iter()
                     .map(|(name, targets)| {
@@ -157,6 +174,7 @@ impl Database {
                         ((*name).clone(), records.collect())
                     })
                     .collect();
+                places.push(record.keys);
                 found.push(QueryRecord {
                     class: stored.class.to_string(),
                     id: record.id,
@@ -170,7 +188,20 @@ impl Database {
                 });
             }
         }
-        Ok(found)
+        // Each class came in order, and together they are put in order again.
+        let descending: Vec<_> = query.sort.iter().map(|key| key.descending).collect();
+        let types: Vec<_> = query.sort.iter().map(|key| key.reach.ty()).collect();
+        let found = sorted(
+            places.into_iter().zip(found).collect(),
+            &descending,
+            |(keys, _)| {
+                let keys = keys.iter().zip(&types);
+                keys.map(|(value, ty)| Some((value.clone()?, ty.to_string())))
+                    .collect()
+            },
+        );
+        let found = found.into_iter().map(|(_, record)| record);
+        Ok(found.take(query.limit.unwrap_or(usize::MAX)).collect())
     }
 
     pub(crate) fn query_totals(
@@ -357,22 +388,27 @@ impl<'a> Compiler<'a> {
         query: &PreparedQuery,
     ) -> Result<Option<Vec<String>>, RecordError> {
         let mut conditions = Vec::new();
+        let mut found = Vec::new();
         for filter in &query.filters {
             let attribute = attribute_named(&stored.info.attributes, &filter.field);
             let condition = match attribute {
                 Some(attribute) => self.condition(stored, alias, filter, attribute)?,
                 None => None,
             };
-            let Some(condition) = condition else {
-                return Ok(None);
-            };
-            conditions.push(condition);
+            found.push((filter, condition));
         }
         for (filter, reach) in &query.path_filters {
-            let Some(condition) = self.linked(stored, alias, &reach.steps, filter, reach)? else {
-                return Ok(None);
-            };
-            conditions.push(condition);
+            let condition = self.linked(stored, alias, &reach.steps, filter, reach)?;
+            found.push((filter, condition));
+        }
+        for (filter, condition) in found {
+            conditions.push(match condition {
+                // A comparison with no value is neither true nor false in SQL.
+                Some(condition) if filter.negated => format!("({condition}) IS NOT TRUE"),
+                Some(condition) => condition,
+                None if filter.negated => continue,
+                None => return Ok(None),
+            });
         }
         Ok(Some(conditions))
     }
@@ -429,7 +465,7 @@ impl<'a> Compiler<'a> {
         })
     }
 
-    /// A filter on a column, or `None` when its value does not fit the attribute.
+    /// A filter on a column before it is negated, or `None` when no value of it fits the attribute.
     fn condition(
         &self,
         stored: &Stored<'a>,
@@ -437,7 +473,29 @@ impl<'a> Compiler<'a> {
         filter: &Filter,
         attribute: &AttributeInfo,
     ) -> Result<Option<String>, RecordError> {
-        let Ok(expected) = parse_filter_value(self.schema, attribute, &filter.value) else {
+        if filter.operator == Operator::Present {
+            let value = self.value(stored, alias, attribute)?;
+            return Ok(Some(format!("{value} IS NOT NULL")));
+        }
+        let mut any = Vec::new();
+        for value in &filter.values {
+            any.extend(self.comparison(stored, alias, filter.operator, value, attribute)?);
+        }
+        Ok(match any.len() {
+            0 | 1 => any.pop(),
+            _ => Some(format!("({})", any.join(" OR "))),
+        })
+    }
+
+    fn comparison(
+        &self,
+        stored: &Stored<'a>,
+        alias: &str,
+        operator: Operator,
+        wanted: &str,
+        attribute: &AttributeInfo,
+    ) -> Result<Option<String>, RecordError> {
+        let Ok(expected) = parse_filter_value(self.schema, attribute, wanted) else {
             return Ok(None);
         };
         let value = self.value(stored, alias, attribute)?;
@@ -454,7 +512,8 @@ impl<'a> Compiler<'a> {
             (Value::Bool(value), _) => text(&value.to_string()),
             (value, _) => value.to_string(),
         };
-        let operator = match filter.operator {
+        let operator = match operator {
+            Operator::Present => return Ok(None),
             Operator::Contains => {
                 return Ok(Some(format!("instr({column}, {literal}) > 0")));
             }
@@ -472,8 +531,8 @@ impl<'a> Compiler<'a> {
                     return Ok(Some(format!("{column} = {literal}")));
                 }
                 // An id such as 12 in a column of numbers.
-                let whole = filter.value.parse::<i64>().ok();
-                let whole = whole.filter(|whole| whole.to_string() == filter.value);
+                let whole = wanted.parse::<i64>().ok();
+                let whole = whole.filter(|whole| whole.to_string() == wanted);
                 if let (Kind::Number, "string", Some(whole)) = (kind, attribute.ty.as_str(), whole)
                 {
                     return Ok(Some(format!("{column} = {whole}")));
@@ -653,8 +712,84 @@ impl<'a> Compiler<'a> {
         Ok(column.map(|(column, _)| Link::Inverse(column)))
     }
 
+    /// The rows that meet the conditions, in the order of a query and no more than its limit.
+    fn select(
+        &self,
+        stored: &Stored<'a>,
+        conditions: &[String],
+        query: &PreparedQuery,
+    ) -> Result<Rows, RecordError> {
+        let mut select = Select::default();
+        let mut keys = Vec::new();
+        let mut order = String::new();
+        for key in &query.sort {
+            let values = self.reached(stored, START, &key.reach)?;
+            let value = if is_direct(&values) {
+                select.join(values)
+            } else {
+                let alias = self.each(stored, &mut select, &values, "MIN(value) AS value")?;
+                format!("{alias}.value")
+            };
+            let direction = if key.descending { " DESC" } else { "" };
+            order.push_str(&format!("{value}{direction} NULLS LAST, "));
+            keys.push((value, key.reach.ty().to_string()));
+        }
+        let (id, kind) = self.column(stored, "id")?;
+        order = match kind {
+            Kind::Text => format!("\nORDER BY {order}{START}.{id}"),
+            _ => format!("\nORDER BY {order}CAST({START}.{id} AS TEXT)"),
+        };
+        let joins: String = select
+            .joins
+            .iter()
+            .map(|join| format!("\n{join}"))
+            .collect();
+        let matching = where_clause(conditions);
+        Ok(match query.limit {
+            Some(limit) => Rows {
+                matching: format!("{joins}{matching}{order}\nLIMIT {limit}"),
+                keys,
+                limited: true,
+                ..Rows::default()
+            },
+            None => Rows {
+                matching,
+                joins,
+                keys,
+                order,
+                limited: false,
+            },
+        })
+    }
+
+    /// Works out something about the values of each row first, so its links do not repeat it. Gives the
+    /// name of the table that holds it.
+    fn each(
+        &self,
+        stored: &Stored<'a>,
+        select: &mut Select,
+        values: &[Reached],
+        columns: &str,
+    ) -> Result<String, RecordError> {
+        let id = self.id(stored)?;
+        let rows = values.iter().map(|item| {
+            format!(
+                "SELECT {START}.{id} AS id, {} AS value FROM {} AS {START}{}",
+                item.value,
+                stored.source,
+                joined("JOIN", &item.joins)
+            )
+        });
+        let rows = rows.collect::<Vec<_>>().join(" UNION ALL ");
+        let alias = self.alias();
+        select.joins.push(format!(
+            "LEFT JOIN (SELECT id, {columns} FROM ({rows}) GROUP BY id) AS {alias} ON {alias}.id = {START}.{id}"
+        ));
+        Ok(alias)
+    }
+
     /// The rows of a class with everything they hold.
-    fn load(&self, stored: &Stored<'a>, conditions: &[String]) -> Result<Vec<Loaded>, RecordError> {
+    fn load(&self, stored: &Stored<'a>, rows: &Rows) -> Result<Vec<Loaded>, RecordError> {
         let mut attributes: Vec<&AttributeInfo> = Vec::new();
         for attribute in &stored.info.attributes {
             if !attributes.iter().any(|item| item.name == attribute.name) {
@@ -682,7 +817,7 @@ impl<'a> Compiler<'a> {
             ));
             Ok(())
         };
-        let (id, kind) = self.column(stored, "id")?;
+        let id = self.id(stored)?;
         let mut columns = vec![format!("{START}.{id}")];
         let mut held = Vec::new();
         for attribute in attributes {
@@ -708,13 +843,16 @@ impl<'a> Compiler<'a> {
                 None => linked.push(relation),
             }
         }
-        let matching = where_clause(conditions);
-        let order = match kind {
-            Kind::Text => format!("{START}.{id}"),
-            _ => format!("CAST({START}.{id} AS TEXT)"),
-        };
+        let first_key = columns.len();
+        columns.extend(rows.keys.iter().map(|(value, _)| value.clone()));
+        let Rows {
+            joins,
+            matching,
+            order,
+            ..
+        } = rows;
         let sql = format!(
-            "SELECT {}\nFROM {} AS {START}{matching}\nORDER BY {order}",
+            "SELECT {}\nFROM {} AS {START}{joins}{matching}{order}",
             columns.join(", "),
             stored.source
         );
@@ -757,15 +895,24 @@ impl<'a> Compiler<'a> {
                     relations.insert(relation.name.clone(), BTreeSet::from([target]));
                 }
             }
+            let mut keys = Vec::new();
+            for (index, (_, ty)) in rows.keys.iter().enumerate() {
+                let value = row
+                    .get_ref(first_key + index)
+                    .map_err(|error| invalid(error.to_string()))?;
+                let value = Answer::read(value)?.value(ty)?;
+                keys.push((!value.is_null()).then_some(value));
+            }
             Ok(Loaded {
                 id,
+                keys,
                 attrs,
                 relations,
             })
         })?;
         for relation in linked {
             // Nothing asked for this relation, so one that has no place is left out.
-            let Some(pairs) = self.pairs(stored, relation, &id, &matching)? else {
+            let Some(pairs) = self.pairs(stored, relation, &id, matching)? else {
                 missing(&relation.name)?;
                 continue;
             };
@@ -846,13 +993,23 @@ impl<'a> Compiler<'a> {
         from: &Stored<'a>,
         relation: &RelationInfo,
         query: &PreparedQuery,
+        matching: &Rows,
     ) -> Result<HashMap<String, Vec<FollowedRecord>>, RecordError> {
         let mut found: HashMap<String, Vec<FollowedRecord>> = HashMap::new();
         let mut targets = self.targets(&relation.target)?;
         targets.sort_by_key(|to| to.class);
         for to in targets {
             let alias = self.alias();
-            let Some(conditions) = self.matching(from, &alias, query)? else {
+            let conditions = if matching.limited {
+                let id = self.id(from)?;
+                Some(vec![format!(
+                    "{alias}.{id} IN (SELECT {START}.{id} FROM {} AS {START}{})",
+                    from.source, matching.matching
+                )])
+            } else {
+                self.matching(from, &alias, query)?
+            };
+            let Some(conditions) = conditions else {
                 continue;
             };
             let rows = |column: &str| {
@@ -871,7 +1028,8 @@ impl<'a> Compiler<'a> {
                     rows(&from_id)
                 ),
             };
-            for record in self.load(&to, &[condition])? {
+            let rows = self.select(&to, &[condition], &PreparedQuery::default())?;
+            for record in self.load(&to, &rows)? {
                 found
                     .entry(record.id.clone())
                     .or_default()
@@ -1041,12 +1199,7 @@ impl<'a> Compiler<'a> {
             let mut cells = row.into_iter();
             let mut group = Vec::new();
             for key in &plan.keys {
-                let ty = if key.part.is_some() {
-                    "string"
-                } else {
-                    key.reach.ty()
-                };
-                group.push(cells.next().unwrap_or(Answer::Null).value(ty)?);
+                group.push(cells.next().unwrap_or(Answer::Null).value(key.ty())?);
             }
             let mut totals = BTreeMap::new();
             for measure in &plan.measures {
@@ -1057,7 +1210,7 @@ impl<'a> Compiler<'a> {
                 totals,
             });
         }
-        Ok(found)
+        Ok(plan.arrange(found))
     }
 
     fn key(
@@ -1163,29 +1316,16 @@ impl<'a> Compiler<'a> {
                 select.columns.push(when(only, value));
                 continue;
             }
-            // Worked out for each record first, so its links do not repeat it in other totals.
-            let id = self.id(stored)?;
-            let rows = values.iter().map(|item| {
-                format!(
-                    "SELECT {START}.{id} AS id, {} AS value FROM {} AS {START}{}",
-                    item.value,
-                    stored.source,
-                    joined("JOIN", &item.joins)
-                )
-            });
-            let rows = rows.collect::<Vec<_>>().join(" UNION ALL ");
-            if rows.is_empty() {
+            if values.is_empty() {
                 select.columns.push("NULL".to_string());
                 if average {
                     select.columns.push("NULL".to_string());
                 }
                 continue;
             }
-            let alias = self.alias();
             let count = if average { ", COUNT(value) AS n" } else { "" };
-            select.joins.push(format!(
-                "LEFT JOIN (SELECT id, {aggregate}(value) AS value{count} FROM ({rows}) GROUP BY id) AS {alias} ON {alias}.id = {START}.{id}"
-            ));
+            let columns = format!("{aggregate}(value) AS value{count}");
+            let alias = self.each(stored, select, &values, &columns)?;
             select.columns.push(when(only, format!("{alias}.value")));
             if average {
                 select.columns.push(when(only, format!("{alias}.n")));

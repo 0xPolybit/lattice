@@ -4,7 +4,7 @@
 
 use std::path::{Path, PathBuf};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::export::Format;
 use crate::project::{Project, ProjectError};
@@ -45,6 +45,27 @@ struct DatabaseAnswer<T> {
     rows: Vec<T>,
     sql: Vec<String>,
     notes: Vec<String>,
+}
+
+/// What `query_records` takes.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct QueryRecordsArgs {
+    class: String,
+    #[serde(default)]
+    filters: Vec<String>,
+    #[serde(default)]
+    follow: Vec<String>,
+    #[serde(default)]
+    totals: Vec<String>,
+    #[serde(default)]
+    group_by: Vec<String>,
+    #[serde(default)]
+    sort: Vec<String>,
+    #[serde(default)]
+    limit: Option<usize>,
+    #[serde(default)]
+    as_of: Option<String>,
 }
 
 impl ProjectView {
@@ -91,22 +112,40 @@ impl ProjectView {
         encode(&output)
     }
 
-    pub(crate) fn query_records(
-        &self,
-        class: &str,
-        filters: &[String],
-        follow: &[String],
-        as_of: Option<&str>,
-    ) -> Result<String, String> {
+    pub(crate) fn query_records(&self, args: QueryRecordsArgs) -> Result<String, String> {
         let project = open()?;
         let Some(schema) = project.schema() else {
             return Err(ProjectError::Invalid(project.report().clone()).to_string());
         };
+        let class = &args.class;
         let options = QueryOptions {
-            filters: filters.to_vec(),
-            follow: follow.to_vec(),
-            as_of: as_of.map(str::to_string),
+            filters: args.filters,
+            follow: args.follow,
+            as_of: args.as_of,
+            sort: args.sort,
+            limit: args.limit,
         };
+        if !args.totals.is_empty() || !args.group_by.is_empty() {
+            let wanted = TotalsOptions {
+                totals: args.totals,
+                group_by: args.group_by,
+            };
+            if let Some(path) = &self.database {
+                return on_database(path, |database| {
+                    database.query_totals(schema, class, &options, &wanted)
+                });
+            }
+            let rows = crate::records::query_totals(
+                Path::new(PROJECT_DIR),
+                schema,
+                class,
+                &options,
+                &wanted,
+                crate::records::load_project_records,
+            )
+            .map_err(|error| error.to_string())?;
+            return encode(&rows);
+        }
         if let Some(path) = &self.database {
             return on_database(path, |database| {
                 database.query_records(schema, class, &options)
@@ -120,42 +159,6 @@ impl ProjectView {
         )
         .map_err(|error| error.to_string())?;
         encode(&records)
-    }
-
-    pub(crate) fn query_totals(
-        &self,
-        class: &str,
-        filters: &[String],
-        follow: &[String],
-        as_of: Option<&str>,
-        totals: Vec<String>,
-        group_by: Vec<String>,
-    ) -> Result<String, String> {
-        let project = open()?;
-        let Some(schema) = project.schema() else {
-            return Err(ProjectError::Invalid(project.report().clone()).to_string());
-        };
-        let options = QueryOptions {
-            filters: filters.to_vec(),
-            follow: follow.to_vec(),
-            as_of: as_of.map(str::to_string),
-        };
-        let wanted = TotalsOptions { totals, group_by };
-        if let Some(path) = &self.database {
-            return on_database(path, |database| {
-                database.query_totals(schema, class, &options, &wanted)
-            });
-        }
-        let rows = crate::records::query_totals(
-            Path::new(PROJECT_DIR),
-            schema,
-            class,
-            &options,
-            &wanted,
-            crate::records::load_project_records,
-        )
-        .map_err(|error| error.to_string())?;
-        encode(&rows)
     }
 
     pub(crate) fn find_duplicates(&self, class: &str, by: &[String]) -> Result<String, String> {
