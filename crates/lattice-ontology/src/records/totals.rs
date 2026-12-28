@@ -28,8 +28,9 @@ const AVERAGE_PLACES: i64 = 6;
 /// What to work out about the records a query matches.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct TotalsOptions {
-    /// `count`, or `sum:`, `average:`, `min:`, or `max:` followed by an attribute, such as
-    /// `sum:price`. A path such as `sum:items.price` reads linked records, and
+    /// `count`, or `sum:`, `average:`, `min:`, `max:`, or `distinct:` followed by an attribute, such as
+    /// `sum:price`. `distinct:customer.id` counts the different values. A path such as
+    /// `sum:items.price` reads linked records, and
     /// `sum:quantity * unit_price` multiplies two attributes. The name of a metric of the class works
     /// too, and `revenue / count` divides two totals. Empty means `count`.
     pub totals: Vec<String>,
@@ -53,6 +54,8 @@ pub(super) enum Function {
     Average,
     Min,
     Max,
+    /// How many different values there are.
+    Distinct,
 }
 
 pub(super) struct Measure {
@@ -185,7 +188,7 @@ impl Plan {
                 .find(|measure| measure.sides().any(Side::adds_up))
             {
                 return Err(invalid(format!(
-                    "'{}' cannot be grouped by '{}': one record can be in several of its groups, so amounts would be counted more than once. Use count, min, or max, or group by something each record has one of",
+                    "'{}' cannot be grouped by '{}': one record can be in several of its groups, so amounts would be counted more than once. Use count, distinct, min, or max, or group by something each record has one of",
                     measure.label, key.label
                 )));
             }
@@ -427,7 +430,7 @@ impl Measure {
             let found = side
                 .values(snapshot, schema, records)
                 .ok_or_else(too_long)?;
-            if self.bottom.is_none() && !side.adds_up() && side.of.is_some() {
+            if self.bottom.is_none() && !side.adds_up() && matches!(found, Found::Values(_)) {
                 // The smallest or largest value is shown as it was written, and can be a date.
                 return Ok(side.best(found).unwrap_or_default());
             }
@@ -462,16 +465,25 @@ impl Side {
         matches!(self.of, Some((Function::Sum | Function::Average, _)))
     }
 
-    /// Every value of the records, or none for a count. `None` when a product has too many digits.
+    /// Every value of the records, or how many for a count. `None` when a product has too many digits.
     fn values<'a>(
         &'a self,
         snapshot: &'a BTreeMap<String, Replay>,
         schema: &Schema,
         records: &[&'a Record],
     ) -> Option<Found<'a>> {
-        let Some((_, source)) = &self.of else {
+        let Some((function, source)) = &self.of else {
             return Some(Found::Count(records.len()));
         };
+        if let (Function::Distinct, Source::Values(reach)) = (function, source) {
+            let values = records
+                .iter()
+                .flat_map(|record| reach.values(snapshot, schema, record));
+            let different: BTreeSet<_> = values
+                .map(|(value, ty)| canonical_value(&value, ty))
+                .collect();
+            return Some(Found::Count(different.len()));
+        }
         let mut found = Vec::new();
         for record in records {
             match source {
@@ -731,8 +743,8 @@ impl<'a> Scope<'a> {
                 None if part != "count" && !part.contains(':') => return Err(self.unknown(part)),
                 None => self.total(start, part)?,
             };
-            if let Some((_, Source::Values(reach))) = &side.of {
-                if !reach.types().all(is_number) {
+            if let Some((function, Source::Values(reach))) = &side.of {
+                if *function != Function::Distinct && !reach.types().all(is_number) {
                     return Err(invalid(format!(
                         "'{text}' needs two numbers, and '{part}' has type '{}'",
                         reach.ty()
@@ -746,7 +758,7 @@ impl<'a> Scope<'a> {
 
     fn unknown(&self, name: &str) -> RecordError {
         invalid(format!(
-            "unknown total '{name}' on class '{}'{}; use a metric of the class, count, or sum, average, min, or max with an attribute, such as sum:price",
+            "unknown total '{name}' on class '{}'{}; use a metric of the class, count, or sum, average, min, max, or distinct with an attribute, such as sum:price",
             self.class,
             did_you_mean(name, self.metrics.iter().map(|metric| metric.name.as_str()))
         ))
@@ -764,23 +776,29 @@ impl<'a> Scope<'a> {
                 "average" => Function::Average,
                 "min" => Function::Min,
                 "max" => Function::Max,
+                "distinct" => Function::Distinct,
                 _ => return None,
             };
             Some((function, path.trim()))
         });
         let Some((function, path)) = parsed else {
             return Err(invalid(format!(
-                "unknown total '{text}'; use count, or sum, average, min, or max with an attribute, such as sum:price"
+                "unknown total '{text}'; use count, or sum, average, min, max, or distinct with an attribute, such as sum:price"
             )));
         };
         let product = path.split_once('*');
+        let distinct = function == Function::Distinct;
+        if distinct && product.is_some() {
+            return Err(invalid(format!(
+                "'{text}' counts the different values of one attribute, and cannot multiply"
+            )));
+        }
         let numbers = product.is_some() || matches!(function, Function::Sum | Function::Average);
         let reach = |path: &str| {
             let reach = Reach::new(self.schema, self.class, start, path)?;
-            if reach
-                .types()
-                .all(|ty| is_number(ty) || (!numbers && matches!(ty, "date" | "datetime")))
-            {
+            if reach.types().all(|ty| {
+                distinct || is_number(ty) || (!numbers && matches!(ty, "date" | "datetime"))
+            }) {
                 return Ok(reach);
             }
             Err(invalid(format!(

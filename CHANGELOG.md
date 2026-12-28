@@ -6,9 +6,10 @@
 
 - Filters can leave out a value with `status!=cancelled`, take any of a list with `status=[pending, paid]`, and ask for records with no value or link with `email is missing` and `customer is missing`, or with one with `is present`. They work wherever filters do, on records and on a database.
 - `--sort placed_at:desc` orders records, or the groups of a total, and `--limit 10` shows only the first, so one query gives the top ten customers by revenue. Saved questions, `query_records` for assistants, and the Python and Node libraries take `sort` and `limit` too.
+- `--total distinct:customer.id` counts different values, such as how many customers ordered, however many orders each has. It also works in a ratio such as `sum:items.price / distinct:customer.id`, in metrics, saved questions, and the libraries, for assistants, and on a database.
 - `name=[a, b]` used to match that exact text. It now means "a or b".
 - In Rust, `QueryOptions` has the new fields `sort` and `limit`. Code that lists every field needs `..QueryOptions::default()`.
-- v0.3.1 does not read the new filters, or `sort` and `limit` in saved questions. Upgrade everyone who shares the project before you use them.
+- v0.3.1 does not read the new filters, `distinct:`, or `sort` and `limit` in saved questions. Upgrade everyone who shares the project before you use them.
 
 ### PostgreSQL
 

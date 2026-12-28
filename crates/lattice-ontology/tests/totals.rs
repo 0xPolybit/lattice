@@ -130,6 +130,42 @@ fn records_without_a_value_are_a_group_and_nothing_matching_is_zero() {
 }
 
 #[test]
+fn different_values_are_counted_once() {
+    let shop = Shop::new();
+    // Ada's second order, with a book that is also in the first.
+    let path = shop.0.join("data/order.jsonl");
+    let mut orders = std::fs::read_to_string(&path).unwrap();
+    let at = "2026-12-01T10:05:00Z";
+    for line in [
+        json!({"op": "put", "class": "Order", "id": "ord-102", "attrs": {"status": "pending"}, "at": at}),
+        json!({"op": "link", "class": "Order", "id": "ord-102", "relation": "customer", "to": "cust-ada", "at": at}),
+        json!({"op": "link", "class": "Order", "id": "ord-102", "relation": "items", "to": "book-001", "at": at}),
+    ] {
+        orders.push_str(&format!("{line}\n"));
+    }
+    std::fs::write(&path, orders).unwrap();
+    let totals = [
+        "--total",
+        "count",
+        "--total",
+        "distinct:customer.id",
+        "--total",
+        "distinct:items.id",
+        "--total",
+        "count / distinct:customer.id",
+    ];
+    assert_eq!(
+        shop.query(&totals)[0]["totals"],
+        json!({"count": 3, "distinct:customer.id": 2, "distinct:items.id": 3, "count / distinct:customer.id": 1.5})
+    );
+    let grouped = [&totals[..], &["--group-by", "status"]].concat();
+    assert_eq!(
+        shop.query(&grouped)[0]["totals"],
+        json!({"count": 2, "distinct:customer.id": 1, "distinct:items.id": 2, "count / distinct:customer.id": 2})
+    );
+}
+
+#[test]
 fn filters_can_go_through_relations() {
     let shop = Shop::new();
     let ids = |rows: Value| -> Vec<String> {
@@ -314,6 +350,8 @@ fn totals_that_would_mislead_or_mean_nothing_are_refused() {
             "counted more than once",
         ),
         (vec!["--total", "sum:status"], "needs a number"),
+        (vec!["--total", "distinct:customer"], "it is a relation"),
+        (vec!["--total", "distinct:id * status"], "cannot multiply"),
         (vec!["--total", "total"], "unknown total 'total'"),
         (vec!["--total", "sum:items.prce"], "did you mean 'price'?"),
         (vec!["--total", "sum:itms.price"], "did you mean 'items'?"),

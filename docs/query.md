@@ -74,6 +74,7 @@ lattice query Order --total sum:items.price --group-by placed_at:month
 | `count` | The number of records |
 | `sum:price`, `average:price` | For numbers. An average is rounded to 6 decimal places. |
 | `min:price`, `max:price` | For numbers and dates |
+| `distinct:customer.id` | How many different values there are, for a field of any type |
 | `sum:quantity * unit_price` | The two multiplied for each record, then added up. Works with `average`, `min`, and `max` too. |
 | `sum:price / count` | One total divided by another, rounded to 6 decimal places. Empty when there is nothing to divide by. |
 | `revenue` | A [metric](schema.md#metrics) that your ontology defines, with its own filters |
@@ -83,6 +84,15 @@ To find the top ones, sort by a total. This gives the ten customers with the lar
 ```sh
 lattice query Order --total sum:items.price --group-by customer.name --sort sum:items.price:desc --limit 10
 ```
+
+To ask how many customers ordered, and not how many orders there are, count the different ones. A customer with three orders counts once:
+
+```sh
+lattice query Order --where status=shipped --total distinct:customer.id
+lattice query Order --total 'sum:items.price / distinct:customer.id'
+```
+
+The second gives the amount for each customer who ordered. Count `customer.id` and not `customer.name`, as two customers can share a name.
 
 `--sort` takes any `--total` or `--group-by` of the same command, written the same way.
 

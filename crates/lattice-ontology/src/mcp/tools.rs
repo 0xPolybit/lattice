@@ -162,7 +162,7 @@ impl Tool {
                     "totals": {
                         "type": "array",
                         "items": {"type": "string"},
-                        "description": "Return totals instead of records: count, sum:FIELD, average:FIELD, min:FIELD, or max:FIELD, such as sum:items.price. sum:quantity * unit_price multiplies two attributes of a record, and revenue / count divides two totals. When the class has a metric for it, such as revenue, give its name instead: that is the agreed definition. Prefer this to adding up records yourself"
+                        "description": "Return totals instead of records: count, sum:FIELD, average:FIELD, min:FIELD, or max:FIELD, such as sum:items.price. distinct:FIELD counts the different values, so distinct:customer.id is how many customers there are among the orders, however many each has. sum:quantity * unit_price multiplies two attributes of a record, and revenue / count divides two totals. When the class has a metric for it, such as revenue, give its name instead: that is the agreed definition. Prefer this to adding up records yourself"
                     },
                     "group_by": {
                         "type": "array",

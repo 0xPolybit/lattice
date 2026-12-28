@@ -214,8 +214,8 @@ impl PyProject {
         json_to_python(py, json)
     }
 
-    /// Work out totals over the records a query matches. `totals` holds `count`, or `sum:`, `average:`, `min:`, or
-    /// `max:` with an attribute, such as `sum:items.price`; `group_by` holds attributes such as `status`.
+    /// Work out totals over the records a query matches. `totals` holds `count`, or `sum:`, `average:`, `min:`,
+    /// `max:`, or `distinct:` with an attribute, such as `sum:items.price`; `group_by` holds attributes such as `status`.
     /// `sort` holds entries of either, such as `count:desc`, and `limit` is the most groups to return.
     /// Returns a list of dictionaries with `group` and `totals`; amounts are `decimal.Decimal`.
     #[pyo3(signature = (class_name, *, totals=None, group_by=None, filters=None, as_of=None, sort=None, limit=None))]
