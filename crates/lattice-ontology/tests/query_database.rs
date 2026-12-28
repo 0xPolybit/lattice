@@ -60,6 +60,10 @@ classes:
       average_revenue:
         description: Revenue for each order.
         total: revenue / count
+      paid_products:
+        description: The different products in paid orders.
+        total: distinct:products.id
+        where: [status=paid]
   Line:
     description: One line of an order.
     attributes:
@@ -234,6 +238,40 @@ const QUESTIONS: &[&str] = &[
     "Order|--total|average:total / average:lines.quantity|--total|min:total / count",
     "Party|--total|count|--total|sum:orders.total|--total|average:orders.lines.quantity|--total|sum:staff",
     "Party|--total|average:staff|--total|min:born",
+    // Different values.
+    "Order|--total|distinct:customer.id|--total|distinct:customer.name|--total|distinct:code|--total|count",
+    "Order|--total|distinct:total|--total|distinct:placed_at|--total|distinct:id|--total|distinct:status",
+    "Order|--total|distinct:products.id|--total|count|--total|sum:total|--total|average:lines.quantity",
+    "Order|--total|distinct:products.id|--total|distinct:lines.product.id|--total|distinct:products.label",
+    "Order|--where|status=paid|--total|distinct:products.id",
+    "Order|--where|id=99|--total|distinct:products.id|--total|distinct:code",
+    "Order|--total|sum:total / distinct:customer.id|--total|distinct:products.id / count",
+    "Order|--group-by|status|--total|distinct:products.id|--total|count|--total|max:placed_at",
+    "Order|--group-by|products.label|--total|distinct:customer.id|--total|distinct:lines.id",
+    "Order|--group-by|customer.name|--total|distinct:products.id|--sort|distinct:products.id:desc",
+    "Party|--total|distinct:orders.products.id|--total|distinct:staff|--total|distinct:born|--total|count",
+    "Party|--group-by|active|--total|distinct:orders.status",
+    "Product|--total|distinct:sold_in.customer.id|--total|sum:price",
+    "Order|--total|paid_products|--total|paid_products / count|--total|count",
+    "Party|--where|name=Nobody|--group-by|name|--total|distinct:orders.id",
+    // Groups with a total that matches.
+    "Order|--group-by|customer.name|--total|sum:total|--having|sum:total>20",
+    "Order|--group-by|customer.name|--total|sum:total|--total|count|--having|sum:total<30|--having|count=1|--sort|sum:total:desc|--limit|1",
+    "Order|--group-by|status|--total|average:fee|--having|average:fee is missing",
+    "Order|--group-by|status|--total|max:placed_at|--having|max:placed_at>=2026-12-31T10:00:00Z",
+    "Order|--group-by|customer.id|--total|sum:lines.quantity * lines.price|--having|sum:lines.quantity * lines.price>=60.17",
+    "Order|--group-by|customer.name|--total|average_revenue|--having|average_revenue!=0",
+    "Order|--group-by|placed_at:month|--having|count>1|--having|placed_at:month>2026-11",
+    "Order|--group-by|status|--total|distinct:products.id|--having|distinct:products.id=[1, 2]",
+    "Order|--total|count|--having|count>100",
+    // How many groups there are.
+    "Order|--group-by|customer.id|--count-groups|customer.id",
+    "Order|--group-by|customer.id|--total|sum:total|--having|sum:total>20|--count-groups|customer.id",
+    "Order|--group-by|customer.id|--having|count>9|--count-groups|customer.id",
+    "Order|--group-by|customer.id|--group-by|status|--count-groups|customer.id",
+    "Order|--group-by|placed_at:month|--group-by|code|--count-groups|code|--sort|count:desc|--limit|2",
+    "Order|--group-by|products.price|--group-by|customer.id|--count-groups|customer.id|--sort|products.price:desc",
+    "Order|--group-by|status|--group-by|customer.id|--group-by|placed_at:year|--count-groups|customer.id",
     // Groups.
     "Order|--group-by|status",
     "Order|--group-by|code|--total|sum:total",

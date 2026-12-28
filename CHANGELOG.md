@@ -6,9 +6,12 @@
 
 - Filters can leave out a value with `status!=cancelled`, take any of a list with `status=[pending, paid]`, and ask for records with no value or link with `email is missing` and `customer is missing`, or with one with `is present`. They work wherever filters do, on records and on a database.
 - `--sort placed_at:desc` orders records, or the groups of a total, and `--limit 10` shows only the first, so one query gives the top ten customers by revenue. Saved questions, `query_records` for assistants, and the Python and Node libraries take `sort` and `limit` too.
+- `--total distinct:customer.id` counts different values, such as how many customers ordered, however many orders each has. It also works in a ratio such as `sum:items.price / distinct:customer.id`, in metrics, saved questions, and the libraries, for assistants, and on a database.
+- `--having 'sum:items.price<20'` keeps only the groups whose total matches, such as the customers whose orders are worth less than 20. Saved questions, `query_records` for assistants, the web page, and the libraries take `having` too.
+- `--count-groups customer.id` counts the groups instead of listing them, so with `--having` one query answers how many customers ordered for less than 20, in all or for each status. It is `count_groups` in the same places as `having`.
 - `name=[a, b]` used to match that exact text. It now means "a or b".
-- In Rust, `QueryOptions` has the new fields `sort` and `limit`. Code that lists every field needs `..QueryOptions::default()`.
-- v0.3.1 does not read the new filters, or `sort` and `limit` in saved questions. Upgrade everyone who shares the project before you use them.
+- In Rust, `QueryOptions` has the new fields `sort` and `limit`, and `TotalsOptions` has `having` and `count_groups`. Code that lists every field needs `..QueryOptions::default()` or `..TotalsOptions::default()`.
+- v0.3.1 does not read the new filters, `distinct:`, or `having`, `count_groups`, `sort`, and `limit` in saved questions. Upgrade everyone who shares the project before you use them.
 
 ### PostgreSQL
 
@@ -18,7 +21,7 @@
 ### Drafting
 
 - `lattice draft` keeps links that it lost or got wrong: a reference to a unique column that is not the primary key, such as `REFERENCES cards (uuid)`, a reference in a column named `id`, and `account_id` beside a column named `account`. A draft made earlier from such a database can have relations that match no records, so draft it again.
-- We asked 120 questions of a public benchmark, BIRD Mini-Dev, on ontologies that nobody edited. See [the results](https://github.com/0xPolybit/lattice/blob/main/scripts/BIRD.md).
+- We asked 240 questions of a public benchmark, BIRD Mini-Dev, on ontologies that nobody edited. See [the results](https://github.com/0xPolybit/lattice/blob/main/scripts/BIRD.md).
 
 ## v0.3.1
 

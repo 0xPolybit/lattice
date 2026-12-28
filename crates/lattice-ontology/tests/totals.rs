@@ -130,6 +130,42 @@ fn records_without_a_value_are_a_group_and_nothing_matching_is_zero() {
 }
 
 #[test]
+fn different_values_are_counted_once() {
+    let shop = Shop::new();
+    // Ada's second order, with a book that is also in the first.
+    let path = shop.0.join("data/order.jsonl");
+    let mut orders = std::fs::read_to_string(&path).unwrap();
+    let at = "2026-12-01T10:05:00Z";
+    for line in [
+        json!({"op": "put", "class": "Order", "id": "ord-102", "attrs": {"status": "pending"}, "at": at}),
+        json!({"op": "link", "class": "Order", "id": "ord-102", "relation": "customer", "to": "cust-ada", "at": at}),
+        json!({"op": "link", "class": "Order", "id": "ord-102", "relation": "items", "to": "book-001", "at": at}),
+    ] {
+        orders.push_str(&format!("{line}\n"));
+    }
+    std::fs::write(&path, orders).unwrap();
+    let totals = [
+        "--total",
+        "count",
+        "--total",
+        "distinct:customer.id",
+        "--total",
+        "distinct:items.id",
+        "--total",
+        "count / distinct:customer.id",
+    ];
+    assert_eq!(
+        shop.query(&totals)[0]["totals"],
+        json!({"count": 3, "distinct:customer.id": 2, "distinct:items.id": 3, "count / distinct:customer.id": 1.5})
+    );
+    let grouped = [&totals[..], &["--group-by", "status"]].concat();
+    assert_eq!(
+        shop.query(&grouped)[0]["totals"],
+        json!({"count": 2, "distinct:customer.id": 1, "distinct:items.id": 2, "count / distinct:customer.id": 2})
+    );
+}
+
+#[test]
 fn filters_can_go_through_relations() {
     let shop = Shop::new();
     let ids = |rows: Value| -> Vec<String> {
@@ -279,6 +315,135 @@ fn records_and_totals_can_be_sorted_and_cut() {
 }
 
 #[test]
+fn groups_can_be_kept_by_their_total() {
+    let shop = Shop::new();
+    let names = |args: &[&str]| -> Vec<Value> {
+        let base = ["--group-by", "customer.name", "--total", "sum:items.price"];
+        let rows = shop.query(&[&base[..], args].concat());
+        let rows = rows.as_array().unwrap().iter();
+        rows.map(|row| row["group"]["customer.name"].clone())
+            .collect()
+    };
+    // Ada's order is worth 28.45, and Grace's 4.
+    assert_eq!(names(&["--having", "sum:items.price>4"]), ["Ada Lovelace"]);
+    assert_eq!(
+        names(&["--having", "sum:items.price<=4.00"]),
+        ["Grace Hopper"]
+    );
+    assert_eq!(names(&["--having", "customer.name~Gr"]), ["Grace Hopper"]);
+    assert_eq!(
+        names(&[
+            "--having",
+            "sum:items.price>1",
+            "--having",
+            "sum:items.price<2"
+        ]),
+        [""; 0]
+    );
+    // The groups are left out before the limit.
+    assert_eq!(
+        names(&["--having", "sum:items.price<20", "--limit", "1"]),
+        ["Grace Hopper"]
+    );
+    assert!(shop.test(
+        json!({"class": "Order", "group_by": ["status"], "totals": ["sum:items.price"], "having": ["sum:items.price>4"]}),
+        json!([{"group": {"status": "pending"}}]),
+    ));
+    for (args, problem) in [
+        (
+            &["--group-by", "status", "--having", "sum:items.price>4"][..],
+            "cannot filter totals by 'sum:items.price'; use a column of the answer: status, count",
+        ),
+        (&["--group-by", "status", "--having", "count>few"], "'few'"),
+        (
+            &["--group-by", "status", "--having", "count~1"],
+            "is not text",
+        ),
+        (
+            &["--group-by", "status", "--having", "status=lost"],
+            "'lost'",
+        ),
+        (
+            &["--group-by", "status", "--having", "count"],
+            "invalid filter",
+        ),
+    ] {
+        let (code, text) = shop.run(&[&["query", "Order"], args].concat());
+        assert_eq!(code, 1, "{args:?}");
+        assert!(text.contains(problem), "{args:?}: {text}");
+    }
+}
+
+#[test]
+fn the_groups_that_are_left_can_be_counted() {
+    let shop = Shop::new();
+    for (id, attrs) in [
+        ("ord-102", r#"{"status":"pending"}"#),
+        ("ord-103", r#"{"status":"paid"}"#),
+    ] {
+        let (code, text) = shop.run(&["add", "record", "Order", id, "--attrs", attrs]);
+        assert_eq!(code, 0, "{text}");
+    }
+    let by_status = ["--group-by", "customer.id", "--group-by", "status"];
+    let count = ["--count-groups", "customer.id"];
+    // The new orders have no customer, and nobody is not one of the customers.
+    assert_eq!(
+        shop.query(&[&by_status[..], &count].concat()),
+        json!([
+            {"group": {"status": "paid"}, "totals": {"count": 0}},
+            {"group": {"status": "pending"}, "totals": {"count": 1}},
+            {"group": {"status": "shipped"}, "totals": {"count": 1}}
+        ])
+    );
+    let worth = |filter: &str| {
+        let args = ["--group-by", "customer.id", "--total", "sum:items.price"];
+        shop.query(&[&args[..], &["--having", filter], &count].concat())
+    };
+    assert_eq!(
+        worth("sum:items.price<100"),
+        json!([{"group": {}, "totals": {"count": 2}}])
+    );
+    assert_eq!(
+        worth("sum:items.price>4"),
+        json!([{"group": {}, "totals": {"count": 1}}])
+    );
+    assert_eq!(
+        worth("sum:items.price>100"),
+        json!([{"group": {}, "totals": {"count": 0}}])
+    );
+    // The table has the columns of the answer.
+    let table = [
+        &["query", "Order", "--sort", "count:desc", "--limit", "1"],
+        &by_status[..],
+        &count,
+    ]
+    .concat();
+    assert_eq!(shop.run(&table), (0, "status\tcount\npending\t1\n".into()));
+    assert!(shop.test(
+        json!({"class": "Order", "group_by": ["customer.id"], "count_groups": "customer.id"}),
+        json!([{"totals": {"count": 2}}]),
+    ));
+    for (args, problem) in [
+        (&["--count-groups", "customer.id"][..], "group by it too"),
+        (
+            &[
+                "--group-by",
+                "status",
+                "--count-groups",
+                "status",
+                "--sort",
+                "status",
+            ],
+            "use a column of the answer: count",
+        ),
+    ] {
+        let (code, text) = shop.run(&[&["query", "Order"], args].concat());
+        assert_eq!(code, 1, "{args:?}");
+        assert!(text.contains(problem), "{args:?}: {text}");
+    }
+}
+
+#[test]
 fn a_record_id_works_like_an_attribute() {
     let shop = Shop::new();
     let ids = |filters: &[&str]| -> Vec<Value> {
@@ -314,6 +479,8 @@ fn totals_that_would_mislead_or_mean_nothing_are_refused() {
             "counted more than once",
         ),
         (vec!["--total", "sum:status"], "needs a number"),
+        (vec!["--total", "distinct:customer"], "it is a relation"),
+        (vec!["--total", "distinct:id * status"], "cannot multiply"),
         (vec!["--total", "total"], "unknown total 'total'"),
         (vec!["--total", "sum:items.prce"], "did you mean 'price'?"),
         (vec!["--total", "sum:itms.price"], "did you mean 'items'?"),

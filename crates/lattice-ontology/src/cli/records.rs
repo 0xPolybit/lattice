@@ -184,7 +184,7 @@ pub(super) fn query_command() -> Command {
                 .value_name("TOTAL")
                 .action(ArgAction::Append)
                 .conflicts_with("follow")
-                .help("Show a total instead of records: count, sum:FIELD, average:FIELD, min:FIELD, max:FIELD, or a metric such as revenue; FIELD * FIELD multiplies, and TOTAL / TOTAL divides; may be repeated"),
+                .help("Show a total instead of records: count, sum:FIELD, average:FIELD, min:FIELD, max:FIELD, distinct:FIELD (how many different values), or a metric such as revenue; FIELD * FIELD multiplies, and TOTAL / TOTAL divides; may be repeated"),
         )
         .arg(
             Arg::new("group-by")
@@ -193,6 +193,21 @@ pub(super) fn query_command() -> Command {
                 .action(ArgAction::Append)
                 .conflicts_with("follow")
                 .help("Show totals for each value of FIELD, such as status or placed_at:month; may be repeated"),
+        )
+        .arg(
+            Arg::new("having")
+                .long("having")
+                .value_name("FILTER")
+                .action(ArgAction::Append)
+                .conflicts_with("follow")
+                .help("Show only the groups whose total matches, as in 'sum:price>100'; takes the filters of --where on any --total or --group-by of the command; may be repeated"),
+        )
+        .arg(
+            Arg::new("count-groups")
+                .long("count-groups")
+                .value_name("FIELD")
+                .conflicts_with("follow")
+                .help("Count the groups of FIELD instead of listing them, after --having; FIELD is one of the --group-by fields, and there is a count for each group of the others"),
         )
         .arg(
             Arg::new("sort")
@@ -663,6 +678,8 @@ pub(super) fn query_from_args(args: &ArgMatches, console: &mut Console<'_>) -> u
     let wanted = TotalsOptions {
         totals: list("total"),
         group_by: list("group-by"),
+        having: list("having"),
+        count_groups: args.get_one::<String>("count-groups").cloned(),
     };
     if wanted != TotalsOptions::default() {
         return totals_from_args(args, &schema, &class, &options, &wanted, console);
@@ -780,12 +797,7 @@ fn render_totals(
     wanted: &TotalsOptions,
     delimiter: u8,
 ) -> Result<String, String> {
-    let count = ["count".to_string()];
-    let totals = if wanted.totals.is_empty() {
-        &count[..]
-    } else {
-        &wanted.totals
-    };
+    let (groups, totals) = wanted.columns();
     let cell = |value: Option<&serde_json::Value>| match value {
         None | Some(serde_json::Value::Null) => String::new(),
         Some(serde_json::Value::String(text)) => text.clone(),
@@ -795,14 +807,11 @@ fn render_totals(
         .delimiter(delimiter)
         .from_writer(Vec::new());
     writer
-        .write_record(wanted.group_by.iter().chain(totals))
+        .write_record(groups.iter().chain(&totals))
         .map_err(|error| error.to_string())?;
     for row in rows {
-        let group = wanted
-            .group_by
-            .iter()
-            .map(|name| cell(row.group.get(name.trim())));
-        let totals = totals.iter().map(|name| cell(row.totals.get(name.trim())));
+        let group = groups.iter().map(|name| cell(row.group.get(*name)));
+        let totals = totals.iter().map(|name| cell(row.totals.get(*name)));
         writer
             .write_record(group.chain(totals))
             .map_err(|error| error.to_string())?;

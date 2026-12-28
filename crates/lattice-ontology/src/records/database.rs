@@ -1404,14 +1404,43 @@ impl<'a> Compiler<'a> {
         // Each class gives the same columns: the groups of a row, and what it adds to each total.
         let mut selects: Vec<Select> = classes.iter().map(|_| Select::default()).collect();
         let mut outer = Vec::new();
+        let mut spread = Vec::new();
         for key in &plan.keys {
             self.key(key, &classes, &mut selects)?;
-            outer.push((String::new(), key.label.clone()));
+            outer.push(Outer {
+                function: "",
+                label: key.label.clone(),
+                null: self.database.null(key.ty()),
+            });
         }
+        let grouped = selects.clone();
         for measure in &plan.measures {
             for side in measure.sides() {
-                self.side(side, measure, &classes, &mut selects, &mut outer)?;
+                self.side(
+                    side,
+                    measure,
+                    &classes,
+                    &mut selects,
+                    &mut outer,
+                    &mut spread,
+                )?;
             }
+        }
+        // These rows are in the same groups, and have nothing for the other totals.
+        for item in spread {
+            let Select {
+                mut columns,
+                mut joins,
+            } = grouped[item.class].clone();
+            let nulls = outer[columns.len()..]
+                .iter()
+                .map(|outer| outer.null.clone());
+            columns.extend(nulls);
+            columns[item.column] = item.reached.value;
+            joins.extend(item.reached.joins.iter().map(|join| format!("JOIN {join}")));
+            let (stored, conditions) = &classes[item.class];
+            classes.push((stored.clone(), [&conditions[..], &item.only].concat()));
+            selects.push(Select { columns, joins });
         }
         let rows = if classes.is_empty() {
             // No row can match, which is one row of empty totals when there are no groups.
@@ -1511,8 +1540,14 @@ impl<'a> Compiler<'a> {
         measure: &Measure,
         classes: &[(Stored<'a>, Vec<String>)],
         selects: &mut [Select],
-        outer: &mut Vec<(String, String)>,
+        outer: &mut Vec<Outer>,
+        spread: &mut Vec<Spread>,
     ) -> Result<(), RecordError> {
+        let column = |function, label: &str, null: &str| Outer {
+            function,
+            label: label.to_string(),
+            null: null.to_string(),
+        };
         let label = &measure.label;
         // What a metric is about, for each class: `None` when none of its rows are.
         let mut only = Vec::new();
@@ -1524,7 +1559,10 @@ impl<'a> Compiler<'a> {
             }
             only.push(conditions);
         }
-        let null = self.database.null(measure.ty());
+        let null = self.database.null(match &side.of {
+            Some((Function::Distinct, Source::Values(reach))) => reach.ty(),
+            _ => measure.ty(),
+        });
         let when = |conditions: &Option<Vec<String>>, value: String| match conditions {
             None => null.clone(),
             Some(all) if all.is_empty() => value,
@@ -1534,7 +1572,7 @@ impl<'a> Compiler<'a> {
             for (select, only) in selects.iter_mut().zip(&only) {
                 select.columns.push(when(only, "1".to_string()));
             }
-            outer.push(("COUNT".to_string(), label.clone()));
+            outer.push(column("COUNT", label, &null));
             return Ok(());
         };
         let mut reached = Vec::new();
@@ -1545,6 +1583,26 @@ impl<'a> Compiler<'a> {
             Function::Sum | Function::Average => "SUM",
             Function::Min => "MIN",
             Function::Max => "MAX",
+            Function::Distinct => {
+                for (class, (values, only)) in reached.into_iter().zip(only).enumerate() {
+                    if is_direct(&values) {
+                        let value = selects[class].join(values, null.clone());
+                        selects[class].columns.push(when(&only, value));
+                        continue;
+                    }
+                    // Two rows can lead to the same value, so it cannot be counted for each row first.
+                    selects[class].columns.push(null.clone());
+                    let Some(only) = only else { continue };
+                    spread.extend(values.into_iter().map(|reached| Spread {
+                        class,
+                        column: outer.len(),
+                        only: only.clone(),
+                        reached,
+                    }));
+                }
+                outer.push(column("COUNT DISTINCT", label, &null));
+                return Ok(());
+            }
         };
         let average = matches!(function, Function::Average);
         let direct = reached.iter().all(|values| is_direct(values));
@@ -1573,18 +1631,35 @@ impl<'a> Compiler<'a> {
                 select.columns.push(when(only, format!("{alias}.n")));
             }
         }
-        outer.push((aggregate.to_string(), label.clone()));
+        outer.push(column(aggregate, label, &null));
         if average {
             // An average is its sum and its count, and is divided at the end.
             let count = if direct { "COUNT" } else { "SUM" };
-            outer.push((count.to_string(), format!("{label} (count)")));
+            outer.push(column(count, &format!("{label} (count)"), &null));
         }
         Ok(())
     }
 }
 
+/// A column of the answer.
+struct Outer {
+    /// Empty for a group.
+    function: &'static str,
+    label: String,
+    /// What a row gives that has nothing for it.
+    null: String,
+}
+
+/// Rows with the values that a class has several of, to count the different ones.
+struct Spread {
+    class: usize,
+    column: usize,
+    only: Vec<String>,
+    reached: Reached,
+}
+
 /// The columns that the rows of one class give, and the tables they need.
-#[derive(Default)]
+#[derive(Clone, Default)]
 struct Select {
     columns: Vec<String>,
     joins: Vec<String>,
@@ -1606,14 +1681,13 @@ fn is_direct(values: &[Reached]) -> bool {
     values.len() <= 1 && values.iter().all(|item| item.to_one)
 }
 
-/// The statement for all totals. `outer` has the function and the name of each column; the first
-/// `keys` columns are the groups.
+/// The statement for all totals. The first `keys` columns of `outer` are the groups.
 fn statement(
     keys: usize,
     nulls: &str,
     classes: &[(Stored<'_>, Vec<String>)],
     selects: &[Select],
-    outer: &[(String, String)],
+    outer: &[Outer],
 ) -> String {
     let rows = |(stored, conditions): &(Stored<'_>, Vec<String>), select: &Select| {
         let joins: String = select
@@ -1643,17 +1717,15 @@ fn statement(
         let each = each.collect::<Vec<_>>().join("\nUNION ALL\n");
         (names, format!("\nFROM (\n{each}\n) AS each_class"))
     };
-    let columns = columns
-        .iter()
-        .zip(outer)
-        .map(|(column, (function, label))| {
-            let column = match function.as_str() {
-                "" => column.clone(),
-                "COUNT" if column == "1" => "COUNT(*)".to_string(),
-                function => format!("{function}({column})"),
-            };
-            format!("{column} AS {}", quoted(label))
-        });
+    let columns = columns.iter().zip(outer).map(|(column, outer)| {
+        let column = match outer.function {
+            "" => column.clone(),
+            "COUNT" if column == "1" => "COUNT(*)".to_string(),
+            "COUNT DISTINCT" => format!("COUNT(DISTINCT {column})"),
+            function => format!("{function}({column})"),
+        };
+        format!("{column} AS {}", quoted(&outer.label))
+    });
     let mut sql = format!("SELECT {}{from}", columns.collect::<Vec<_>>().join(", "));
     if keys > 0 {
         let numbers: Vec<_> = (1..=keys).map(|number| number.to_string()).collect();
@@ -1679,7 +1751,7 @@ fn total(
     for side in measure.sides() {
         let found = next();
         fractions.push(match &side.of {
-            None => (found.number(false)?.unwrap_or(zero), one),
+            None | Some((Function::Distinct, _)) => (found.number(false)?.unwrap_or(zero), one),
             Some((Function::Sum, _)) => (found.number(true)?.unwrap_or(zero), one),
             Some((Function::Average, _)) => (
                 found.number(true)?.unwrap_or(zero),

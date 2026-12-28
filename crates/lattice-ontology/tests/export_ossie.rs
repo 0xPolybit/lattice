@@ -63,6 +63,7 @@ fn a_metric_becomes_the_sql_that_gives_the_same_number() {
         ("total: count", "COUNT(Orders.id)"),
         ("total: sum:group", "SUM(Orders.group_)"),
         ("total: max:seen", "MAX(Orders.seen)"),
+        ("total: distinct:note", "COUNT(DISTINCT Orders.note)"),
         ("total: sum:group * group", "SUM(Orders.group_ * Orders.group_)"),
         (
             "total: sum:group / count, where: [status=paid]",

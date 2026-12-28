@@ -49,7 +49,7 @@ To chat in the browser without any setup, see [the explorer](explorer.md#chat-wi
 | `find_terms` | `text` | The classes, attributes, relations, metrics, and enums [those words are about](schema.md#find-a-term) |
 | `show_schema` | `class` (optional) | The design, or one class |
 | `check_schema` | none | Whether the ontology is valid, with findings |
-| `query_records` | `class`, `filters`, `follow`, `totals`, `group_by`, `sort`, `limit`, `as_of` | Records or [totals](query.md#totals), as `lattice query --format json` |
+| `query_records` | `class`, `filters`, `follow`, `totals`, `group_by`, `having`, `count_groups`, `sort`, `limit`, `as_of` | Records or [totals](query.md#totals), as `lattice query --format json` |
 | `find_duplicates` | `class`, `by` (optional) | [Probable duplicates](records.md#duplicates), to merge with `propose_changes` |
 | `export_schema` | `format` | Any [export](export.md) |
 | `draft_proposals` | `min_support` (optional) | Offline [draft](drafting.md) proposals from ingested documents |
@@ -102,7 +102,7 @@ Unlike the server, an agent that runs commands can change your files. The guides
 
 ## Measure the difference
 
-A script in the repository asks a model your questions twice, once with plain tables and once with Lattice, and compares the right answers, tokens, time, and cost. [Results for a generated shop, and how to run it on your project](https://github.com/0xPolybit/lattice/blob/main/scripts/ANSWERS.md). On harder questions from a public benchmark, on ontologies that nobody edited, a small model that wrote SQL got 98 of 120 right and Lattice 92, at about three times the cost. [Results for BIRD Mini-Dev](https://github.com/0xPolybit/lattice/blob/main/scripts/BIRD.md).
+A script in the repository asks a model your questions twice, once with plain tables and once with Lattice, and compares the right answers, tokens, time, and cost. [Results for a generated shop, and how to run it on your project](https://github.com/0xPolybit/lattice/blob/main/scripts/ANSWERS.md). On harder questions from a public benchmark, on ontologies that nobody edited, a small model got 190 of 240 right with SQL and 188 with Lattice, which took about twice the time and three times the cost. [Results for BIRD Mini-Dev](https://github.com/0xPolybit/lattice/blob/main/scripts/BIRD.md).
 
 ## Suggested changes
 

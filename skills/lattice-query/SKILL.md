@@ -37,7 +37,10 @@ lattice show-record Customer cust-ada
 - Repeat `--where` to require all of them. There is no "or" between two fields, so ask twice.
 - For "top", "latest", or "largest", use `--sort` with `:desc` and `--limit`. Do not sort records yourself.
 - `--follow` adds the linked records. A path such as `customer.name` or `items.price` reads them.
-- Totals are `count`, `sum`, `average`, `min`, `max`, or the name of a metric. `'sum:quantity * unit_price'` multiplies two fields of the same record, and `'revenue / count'` divides two totals.
+- Totals are `count`, `sum`, `average`, `min`, `max`, `distinct`, or the name of a metric. `'sum:quantity * unit_price'` multiplies two fields of the same record, and `'revenue / count'` divides two totals.
+- To keep only the groups whose total passes a limit, such as customers with at least three orders, add `--having 'count>=3'`. It filters any `--total` or `--group-by` of the command. `--where` filters the records first.
+- For how many groups are left, add `--count-groups customer.id`, naming the `--group-by` field to count. Do not count rows yourself. With `--group-by status --group-by customer.id` it counts the customers for each status.
+- `count` counts the records of the class you query. For "how many customers ordered", use `--total distinct:customer.id` on `Order`: a customer with three orders counts once.
 - **If a metric fits the question, use its name**, as in `--total revenue`, and do not write its sum yourself. It is the definition people agreed on.
 - Let Lattice add up. Do not total records yourself or read `data/*.jsonl`: it is a log that also holds old values and deleted records.
 - `--as-of 2026-12-31T00:00:00Z` answers as the records stood then.

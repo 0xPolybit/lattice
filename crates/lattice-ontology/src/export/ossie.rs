@@ -459,6 +459,7 @@ fn total_sql(info: &ClassInfo, total: &str, filters: &[String]) -> Option<(Strin
         };
         match function {
             "average" => (format!("AVG({column})"), "Decimal"),
+            "distinct" => (format!("COUNT(DISTINCT {column})"), "Integer"),
             _ => (
                 format!("{}({column})", function.to_ascii_uppercase()),
                 datatype,

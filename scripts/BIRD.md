@@ -1,40 +1,53 @@
 # A public benchmark: BIRD Mini-Dev
 
 Can an assistant answer hard questions about real databases with only the Lattice tools, on an
-ontology that nobody edited? Measured on 28 December 2026 at f6e60ed with `scripts/benchmark_bird.py`,
+ontology that nobody edited? Measured on 28 December 2026 at cc3f533 with `scripts/benchmark_bird.py`,
 using Claude Haiku 5.5 through Claude Code on one Windows x64 machine.
 
 [BIRD Mini-Dev](https://huggingface.co/datasets/birdsql/bird_mini_dev) has 500 questions about 11
-SQLite databases, written and answered by others. We asked 120 of them, once each.
+SQLite databases, written and answered by others. We asked 240 of them, once each.
 
-| | SQL | Lattice before | Lattice |
-| --- | ---: | ---: | ---: |
-| Right answers, first 60 questions | 50 | 35 | 46 |
-| Right answers, 60 more questions | 48 | 30 | 46 |
-| Right answers, all 120 | 98 | 65 | 92 |
-| Tokens per question, median | 25,876 | 83,885 | 73,686 |
-| Seconds per question, median | 8.2 | 17.4 | 16.6 |
-| Cost of all 120, USD | 0.28 | 1.13 | 0.94 |
+| | SQL | Lattice |
+| --- | ---: | ---: |
+| Right answers, 180 questions we had learned from | 140 | 139 |
+| Right answers, 60 new questions | 50 | 49 |
+| Right answers, all 240 | 190 | 188 |
+| Tokens per question, median | 24,675 | 64,886 |
+| Seconds per question, median | 7.5 | 15.5 |
+| Cost of all 240, USD | 0.50 | 1.53 |
 
-"Lattice before" is 1076c81. Reading its mistakes on the first 60 questions showed that `lattice draft`
-lost links between tables: those that lead to another unique column than the primary key, those in a
-column named `ID`, and those beside a column of the same name. The last column is after that was
-fixed. The other 60 questions had no part in choosing the fixes, so they are the fairer comparison.
+**Both give about as many right answers, and SQL is faster and cheaper.** The 60 new questions had no
+part in any change to Lattice, so they are the fairer comparison. A model that writes SQL needs fewer
+steps: 3 turns to Lattice's 9. Lattice does not run the model's own SQL, and every number comes from a
+definition that a person can read, but this benchmark does not measure what that is worth.
 
-**SQL is still slightly ahead, and faster and cheaper.** On these questions, a model that writes SQL needs
-fewer steps. Lattice does not run the model's own SQL, and every number comes from a definition that a
-person can read, but this benchmark does not measure what that is worth.
+## What the benchmark changed
+
+The same 120 questions, asked of four builds:
+
+| | 1076c81 | f6e60ed | 937f0a9 | cc3f533 |
+| --- | ---: | ---: | ---: | ---: |
+| Right answers of Lattice | 65 | 92 | 94 | 95 |
+
+- **f6e60ed** keeps links between tables that `lattice draft` lost: those that lead to another unique
+  column than the primary key, those in a column named `ID`, and those beside a column of the same name.
+- **937f0a9** counts different values, as in `distinct:customer.id`. Of the 8 questions that seemed to
+  need this, 5 were then right. Others went wrong that had been right, so the total moved little.
+- **cc3f533** keeps the groups whose total matches with `--having`, and counts them with
+  `--count-groups`. This did not measurably change the number of right answers.
+
+Only the first step is larger than chance. In the last run the model used `distinct:` for 100 of the 240
+questions, `count_groups` for 15, and `having` for 11.
 
 ## What Lattice still gets wrong
 
-- **Different things cannot be counted or averaged in one step**, such as the players among many
-  ratings, or the average age of the users who wrote some comments. The model must group and count
-  the rows itself, or gives up.
 - **The latest row of each**, such as every player's newest rating, needs a query for each one.
+- **Different things cannot be averaged in one step**, such as the age of the users who wrote some
+  comments. A user with ten comments counts ten times.
 - **Numbers kept as text** are compared as text.
 
-Lattice gave up on 8 of the 120 questions, and SQL on 1. The other mistakes are mostly readings of the
-question that differ from the reference answer, and SQL makes many of the same ones.
+Lattice gave up on 7 of the 240 questions, and SQL on 1. Most of the other mistakes are readings of the
+question that differ from the reference answer. On 28 questions both were wrong.
 
 ## How it works
 
@@ -53,8 +66,8 @@ question that differ from the reference answer, and SQL makes many of the same o
   tools, and exact results. We left out the questions whose answer has more than 10 rows, as the model
   writes the rows out. The SQL side also scores above the published result for this model, probably because it
   can look at the data and try again.
-- Each question was asked once. The same build got 32 and then 35 of the first 60 right, so a
-  difference of a few answers can be chance.
+- Each question was asked once. SQL did not change between two runs of the same 180 questions, but 13
+  answers became right and 16 wrong. A difference of a few answers can be chance.
 - It covers one small model, and the databases have few tables and mostly declare their links.
 
 ## Repeating it
@@ -64,7 +77,7 @@ agree with `--yes`. It downloads 350 MB, and needs 2 GB.
 
 ```sh
 cargo build --release --locked -p lattice-ontology --features sqlite --bin lattice
-python scripts/benchmark_bird.py --data ../bird --yes --sample 120
+python scripts/benchmark_bird.py --data ../bird --yes --sample 240
 ```
 
 `--sample 500` asks every question that has a short answer. The benchmark is by the BIRD team, under

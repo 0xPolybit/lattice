@@ -14,8 +14,8 @@ use time::{OffsetDateTime, UtcOffset};
 
 use super::index::canonical_value;
 use super::query::{
-    did_you_mean, matching_records, parse_sort, prepare_query, sorted, unknown_class, values,
-    PreparedQuery, Reach,
+    column_filter, did_you_mean, matching_records, parse_filter, parse_sort, prepare_query, sorted,
+    unknown_class, values, ClassFilter, PreparedQuery, Reach,
 };
 use super::validation::Operand;
 use super::{parse_timestamp, QueryOptions, Record, RecordError, Replay};
@@ -28,15 +28,41 @@ const AVERAGE_PLACES: i64 = 6;
 /// What to work out about the records a query matches.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct TotalsOptions {
-    /// `count`, or `sum:`, `average:`, `min:`, or `max:` followed by an attribute, such as
-    /// `sum:price`. A path such as `sum:items.price` reads linked records, and
+    /// `count`, or `sum:`, `average:`, `min:`, `max:`, or `distinct:` followed by an attribute, such as
+    /// `sum:price`. `distinct:customer.id` counts the different values. A path such as
+    /// `sum:items.price` reads linked records, and
     /// `sum:quantity * unit_price` multiplies two attributes. The name of a metric of the class works
     /// too, and `revenue / count` divides two totals. Empty means `count`.
     pub totals: Vec<String>,
     /// Attributes or paths, such as `status` or `customer.name`. A date can be grouped by `:year`,
     /// `:month`, or `:day`, as in `placed_at:month`.
     pub group_by: Vec<String>,
+    /// Filters on the answer, such as `sum:price>100`. Only the groups that match all are kept. Each
+    /// names an entry of `totals` or `group_by`.
+    pub having: Vec<String>,
+    /// An entry of `group_by`, to count its groups instead of listing them. With `customer.id` this
+    /// gives how many customers are left after `having`, for each group of the other entries. The
+    /// answer is in `count`.
+    pub count_groups: Option<String>,
 }
+
+impl TotalsOptions {
+    /// The names of the groups and totals that an answer has, in the order they were asked for.
+    pub(crate) fn columns(&self) -> (Vec<&str>, Vec<&str>) {
+        let counted = self.count_groups.as_deref().map(str::trim);
+        let groups = self.group_by.iter().map(|name| name.trim());
+        let groups = groups.filter(|name| Some(*name) != counted).collect();
+        let totals = if counted.is_some() || self.totals.is_empty() {
+            vec![COUNT]
+        } else {
+            self.totals.iter().map(|name| name.trim()).collect()
+        };
+        (groups, totals)
+    }
+}
+
+/// The total that counts records, and the name of a count of groups.
+const COUNT: &str = "count";
 
 /// The totals of one group. Without `group_by` there is one row, and its `group` is empty.
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -53,6 +79,8 @@ pub(super) enum Function {
     Average,
     Min,
     Max,
+    /// How many different values there are.
+    Distinct,
 }
 
 pub(super) struct Measure {
@@ -131,6 +159,10 @@ pub(super) struct Plan {
     pub(super) query: PreparedQuery,
     pub(super) measures: Vec<Measure>,
     pub(super) keys: Vec<GroupKey>,
+    /// What the rows must match.
+    having: Vec<(Column, ClassFilter<'static>)>,
+    /// The key whose groups are counted, by its place.
+    counted: Option<usize>,
     /// What the rows are ordered by, and whether the largest comes first.
     sort: Vec<(Column, bool)>,
     limit: Option<usize>,
@@ -140,6 +172,8 @@ pub(super) struct Plan {
 enum Column {
     Key(usize),
     Measure(usize),
+    /// How many groups were counted.
+    Groups,
 }
 
 impl Plan {
@@ -185,38 +219,86 @@ impl Plan {
                 .find(|measure| measure.sides().any(Side::adds_up))
             {
                 return Err(invalid(format!(
-                    "'{}' cannot be grouped by '{}': one record can be in several of its groups, so amounts would be counted more than once. Use count, min, or max, or group by something each record has one of",
+                    "'{}' cannot be grouped by '{}': one record can be in several of its groups, so amounts would be counted more than once. Use count, distinct, min, or max, or group by something each record has one of",
                     measure.label, key.label
                 )));
             }
         }
-        let mut sort = Vec::new();
-        for text in &options.sort {
-            let (name, descending) = parse_sort(text);
+        let column = |name: &str, action: &str| {
             let key = keys.iter().position(|key| key.label == name);
             let measure = measures.iter().position(|item| item.label == name);
             let column = key.map(Column::Key).or(measure.map(Column::Measure));
-            let column = column.ok_or_else(|| {
+            column.ok_or_else(|| {
                 let groups = keys.iter().map(|key| key.label.as_str());
                 let known = groups.chain(measures.iter().map(|item| item.label.as_str()));
                 invalid(format!(
-                    "cannot sort totals by '{name}'; use a column of the answer: {}",
+                    "cannot {action} totals by '{name}'; use a column of the answer: {}",
                     known.collect::<Vec<_>>().join(", ")
                 ))
-            })?;
+            })
+        };
+        let mut having = Vec::new();
+        for text in &wanted.having {
+            let filter = parse_filter(text)?;
+            let column = column(&filter.field, "filter")?;
+            let ty = match column {
+                Column::Key(at) => keys[at].ty(),
+                Column::Measure(at) => measures[at].ty(),
+                Column::Groups => "integer",
+            };
+            having.push((column, column_filter(schema, &filter, ty)?));
+        }
+        let counted = match wanted.count_groups.as_deref().map(str::trim) {
+            None => None,
+            Some(name) => {
+                let at = keys.iter().position(|key| key.label == name);
+                Some(at.ok_or_else(|| {
+                    invalid(format!(
+                        "cannot count the groups of '{name}'; group by it too, or name something that you group by"
+                    ))
+                })?)
+            }
+        };
+        let mut sort = Vec::new();
+        for text in &options.sort {
+            let (name, descending) = parse_sort(text);
+            let column = match counted {
+                None => column(name, "sort")?,
+                Some(_) if name == COUNT => Column::Groups,
+                Some(counted) => match column(name, "sort") {
+                    Ok(Column::Key(at)) if at != counted => Column::Key(at),
+                    _ => {
+                        let known = [wanted.columns().0, vec![COUNT]].concat().join(", ");
+                        return Err(invalid(format!(
+                            "cannot sort counted groups by '{name}'; use a column of the answer: {known}"
+                        )));
+                    }
+                },
+            };
             sort.push((column, descending));
         }
         Ok(Self {
             query,
             measures,
             keys,
+            having,
+            counted,
             sort,
             limit: options.limit,
         })
     }
 
-    /// Puts the rows in the order that was asked for, and leaves out those past the limit.
+    /// Keeps the rows that were asked for, puts them in order, and leaves out those past the limit.
     pub(super) fn arrange(&self, mut rows: Vec<TotalsRow>) -> Vec<TotalsRow> {
+        rows.retain(|row| {
+            self.having.iter().all(|(column, filter)| {
+                let (value, _) = self.cell(row, column);
+                filter.matches_value(value)
+            })
+        });
+        if let Some(counted) = self.counted {
+            rows = self.count_groups(rows, counted);
+        }
         if !self.sort.is_empty() {
             let descending: Vec<_> = self
                 .sort
@@ -225,16 +307,7 @@ impl Plan {
                 .collect();
             rows = sorted(rows, &descending, |row| {
                 let keys = self.sort.iter().map(|(column, _)| {
-                    let (value, ty) = match column {
-                        Column::Key(at) => {
-                            let key = &self.keys[*at];
-                            (&row.group[&key.label], key.ty())
-                        }
-                        Column::Measure(at) => {
-                            let measure = &self.measures[*at];
-                            (&row.totals[&measure.label], measure.ty())
-                        }
-                    };
+                    let (value, ty) = self.cell(row, column);
                     (!value.is_null()).then(|| (value.clone(), ty.to_string()))
                 });
                 keys.collect()
@@ -242,6 +315,54 @@ impl Plan {
         }
         rows.truncate(self.limit.unwrap_or(usize::MAX));
         rows
+    }
+
+    /// The value of a column and its type.
+    fn cell<'a>(&'a self, row: &'a TotalsRow, column: &Column) -> (&'a Value, &'a str) {
+        match column {
+            Column::Key(at) => (&row.group[&self.keys[*at].label], self.keys[*at].ty()),
+            Column::Measure(at) => {
+                let measure = &self.measures[*at];
+                (&row.totals[&measure.label], measure.ty())
+            }
+            Column::Groups => (&row.totals[COUNT], "integer"),
+        }
+    }
+
+    /// One row for each group of the other keys, with how many values of `counted` it has. The group
+    /// of records that have no value is not one of them.
+    fn count_groups(&self, rows: Vec<TotalsRow>, counted: usize) -> Vec<TotalsRow> {
+        let mut found: Vec<(Vec<Value>, u64)> = rows
+            .into_iter()
+            .map(|mut row| {
+                let values = self.keys.iter().map(|key| row.group.remove(&key.label));
+                let mut values: Vec<_> = values.map(Option::unwrap_or_default).collect();
+                let has_value = !values[counted].is_null();
+                values[counted] = Value::Null;
+                (values, u64::from(has_value))
+            })
+            .collect();
+        found.sort_by(|(left, _), (right, _)| self.compare(left, right));
+        found.dedup_by(|(next, more), (group, count)| {
+            let same = self.compare(next, group).is_eq();
+            if same {
+                *count += *more;
+            }
+            same
+        });
+        if found.is_empty() && self.keys.len() == 1 {
+            found.push((vec![Value::Null], 0));
+        }
+        let rows = found.into_iter().map(|(values, count)| {
+            let labels = self.keys.iter().map(|key| key.label.clone());
+            let mut group: BTreeMap<_, _> = labels.zip(values).collect();
+            group.remove(&self.keys[counted].label);
+            TotalsRow {
+                group,
+                totals: BTreeMap::from([(COUNT.to_string(), count.into())]),
+            }
+        });
+        rows.collect()
     }
 
     fn run(
@@ -427,7 +548,7 @@ impl Measure {
             let found = side
                 .values(snapshot, schema, records)
                 .ok_or_else(too_long)?;
-            if self.bottom.is_none() && !side.adds_up() && side.of.is_some() {
+            if self.bottom.is_none() && !side.adds_up() && matches!(found, Found::Values(_)) {
                 // The smallest or largest value is shown as it was written, and can be a date.
                 return Ok(side.best(found).unwrap_or_default());
             }
@@ -462,16 +583,25 @@ impl Side {
         matches!(self.of, Some((Function::Sum | Function::Average, _)))
     }
 
-    /// Every value of the records, or none for a count. `None` when a product has too many digits.
+    /// Every value of the records, or how many for a count. `None` when a product has too many digits.
     fn values<'a>(
         &'a self,
         snapshot: &'a BTreeMap<String, Replay>,
         schema: &Schema,
         records: &[&'a Record],
     ) -> Option<Found<'a>> {
-        let Some((_, source)) = &self.of else {
+        let Some((function, source)) = &self.of else {
             return Some(Found::Count(records.len()));
         };
+        if let (Function::Distinct, Source::Values(reach)) = (function, source) {
+            let values = records
+                .iter()
+                .flat_map(|record| reach.values(snapshot, schema, record));
+            let different: BTreeSet<_> = values
+                .map(|(value, ty)| canonical_value(&value, ty))
+                .collect();
+            return Some(Found::Count(different.len()));
+        }
         let mut found = Vec::new();
         for record in records {
             match source {
@@ -731,8 +861,8 @@ impl<'a> Scope<'a> {
                 None if part != "count" && !part.contains(':') => return Err(self.unknown(part)),
                 None => self.total(start, part)?,
             };
-            if let Some((_, Source::Values(reach))) = &side.of {
-                if !reach.types().all(is_number) {
+            if let Some((function, Source::Values(reach))) = &side.of {
+                if *function != Function::Distinct && !reach.types().all(is_number) {
                     return Err(invalid(format!(
                         "'{text}' needs two numbers, and '{part}' has type '{}'",
                         reach.ty()
@@ -746,7 +876,7 @@ impl<'a> Scope<'a> {
 
     fn unknown(&self, name: &str) -> RecordError {
         invalid(format!(
-            "unknown total '{name}' on class '{}'{}; use a metric of the class, count, or sum, average, min, or max with an attribute, such as sum:price",
+            "unknown total '{name}' on class '{}'{}; use a metric of the class, count, or sum, average, min, max, or distinct with an attribute, such as sum:price",
             self.class,
             did_you_mean(name, self.metrics.iter().map(|metric| metric.name.as_str()))
         ))
@@ -764,23 +894,29 @@ impl<'a> Scope<'a> {
                 "average" => Function::Average,
                 "min" => Function::Min,
                 "max" => Function::Max,
+                "distinct" => Function::Distinct,
                 _ => return None,
             };
             Some((function, path.trim()))
         });
         let Some((function, path)) = parsed else {
             return Err(invalid(format!(
-                "unknown total '{text}'; use count, or sum, average, min, or max with an attribute, such as sum:price"
+                "unknown total '{text}'; use count, or sum, average, min, max, or distinct with an attribute, such as sum:price"
             )));
         };
         let product = path.split_once('*');
+        let distinct = function == Function::Distinct;
+        if distinct && product.is_some() {
+            return Err(invalid(format!(
+                "'{text}' counts the different values of one attribute, and cannot multiply"
+            )));
+        }
         let numbers = product.is_some() || matches!(function, Function::Sum | Function::Average);
         let reach = |path: &str| {
             let reach = Reach::new(self.schema, self.class, start, path)?;
-            if reach
-                .types()
-                .all(|ty| is_number(ty) || (!numbers && matches!(ty, "date" | "datetime")))
-            {
+            if reach.types().all(|ty| {
+                distinct || is_number(ty) || (!numbers && matches!(ty, "date" | "datetime"))
+            }) {
                 return Ok(reach);
             }
             Err(invalid(format!(
