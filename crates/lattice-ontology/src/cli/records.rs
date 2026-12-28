@@ -151,7 +151,7 @@ pub(super) fn database_arg() -> Arg {
         .long("database")
         .value_name("FILE")
         .value_parser(clap::value_parser!(PathBuf))
-        .help("Read a SQLite database instead of records, with the tables named in tables.yaml")
+        .help("Read a database instead of records, with the tables named in tables.yaml: a SQLite file, or env:NAME for the PostgreSQL address in an environment variable")
 }
 
 pub(super) fn query_command() -> Command {

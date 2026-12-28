@@ -35,7 +35,7 @@ struct CheckSchema {
 }
 
 pub(crate) struct ProjectView {
-    /// A SQLite database that queries and questions read instead of the records.
+    /// A database that queries and questions read instead of the records.
     pub(crate) database: Option<PathBuf>,
 }
 

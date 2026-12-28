@@ -9,8 +9,13 @@ use crate::schema::Schema;
 pub(crate) struct Database(Infallible);
 
 impl Database {
-    pub(crate) fn open(_: &Path) -> Result<Self, RecordError> {
-        Err(RecordError::at(0, super::import::NO_SQLITE))
+    pub(crate) fn open(path: &Path) -> Result<Self, RecordError> {
+        let reason = if super::is_server(path) {
+            super::import::NO_POSTGRES
+        } else {
+            super::import::NO_SQLITE
+        };
+        Err(RecordError::at(0, reason))
     }
 
     pub(crate) fn take_sql(&self) -> Vec<String> {

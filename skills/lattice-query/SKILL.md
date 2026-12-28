@@ -41,7 +41,7 @@ lattice show-record Customer cust-ada
 - **If a metric fits the question, use its name**, as in `--total revenue`, and do not write its sum yourself. It is the definition people agreed on.
 - Let Lattice add up. Do not total records yourself or read `data/*.jsonl`: it is a log that also holds old values and deleted records.
 - `--as-of 2026-12-31T00:00:00Z` answers as the records stood then.
-- When the project has a `tables.yaml` and the person names a SQLite file, add `--database shop.db` to `query` or `test`. It reads that database instead of `data/` and prints the SQL and any `note:` to standard error. Tell the person what a note leaves out.
+- When the project has a `tables.yaml` and the person names a SQLite file, add `--database shop.db` to `query` or `test`. For PostgreSQL, add `--database env:NAME`, where `NAME` is the environment variable that holds the address; never write the address itself in a command or a file. It reads that database instead of `data/` and prints the SQL and any `note:` to standard error. Tell the person what a note leaves out.
 
 More: https://github.com/0xPolybit/lattice/blob/main/docs/query.md
 

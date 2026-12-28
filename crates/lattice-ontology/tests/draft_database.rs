@@ -259,3 +259,128 @@ fn a_file_that_is_no_database_is_refused() {
     assert_eq!(code, 2);
     assert!(err.contains("not a database"), "{err}");
 }
+
+/// Needs a server, whose address is in `LATTICE_POSTGRES`, as in `query_database.rs`.
+#[cfg(feature = "postgres")]
+#[test]
+#[ignore = "needs a PostgreSQL server"]
+fn a_postgres_database_becomes_an_ontology_that_queries_it() {
+    let server = std::env::var("LATTICE_POSTGRES").expect("LATTICE_POSTGRES is set");
+    let schema = format!("lattice_draft_{}", std::process::id());
+    let sql = r#"
+CREATE TYPE order_status AS ENUM ('paid', 'open', 'lost');
+CREATE DOMAIN amount AS numeric(10, 2);
+CREATE TABLE customers (customer_id text, "fullName" text, joined text, seen text, tier text, zip text, tags text[]);
+COMMENT ON TABLE customers IS 'Someone who''s bought here.';
+CREATE TABLE products (id serial PRIMARY KEY, label varchar(20) NOT NULL UNIQUE, price amount);
+COMMENT ON COLUMN products.price IS 'In euros.';
+CREATE TABLE agents (id integer PRIMARY KEY, name text);
+CREATE TABLE OTHER.orders (id bigint PRIMARY KEY, customer_id text, agent_id text, placed_at timestamptz, status order_status,
+  channel text CHECK (channel IN ('web', 'shop')), paid boolean);
+CREATE TABLE order_products (order_id bigint REFERENCES OTHER.orders, product_id integer REFERENCES products, PRIMARY KEY (order_id, product_id));
+CREATE TABLE parts (id integer, day date) PARTITION BY RANGE (day);
+CREATE TABLE parts_2026 PARTITION OF parts FOR VALUES FROM ('2026-01-01') TO ('2027-01-01');
+CREATE VIEW recent AS SELECT * FROM products;
+INSERT INTO customers SELECT 'c' || i, 'Name ' || i, '2026-01-' || (10 + i), '2026-01-10 09:00:' || (10 + i),
+  CASE i % 3 WHEN 0 THEN 'gold' ELSE 'basic' END, '0' || (1000 + i), ARRAY['x'] FROM generate_series(1, 12) AS i;
+INSERT INTO products VALUES (1, 'Pen', 1.5), (2, 'Book', 12);
+INSERT INTO agents VALUES (1, 'Kim');
+INSERT INTO OTHER.orders VALUES (1, 'c1', '1', '2026-12-01 09:00:00Z', 'paid', 'web', true), (2, 'c2', '9', '2026-12-02T10:00:00Z', 'open', 'web', false);
+INSERT INTO order_products VALUES (1, 1), (1, 2), (2, 1);
+"#
+    .replace("OTHER", &format!("{schema}_other"));
+    let mut client = postgres::Client::connect(&server, postgres::NoTls).unwrap();
+    client
+        .batch_execute(&format!(
+            "CREATE SCHEMA {schema}; CREATE SCHEMA {schema}_other; SET search_path = {schema}; {sql}"
+        ))
+        .unwrap();
+    let project = Project::new("postgres", EMPTY, "");
+    let mark = if server.contains('?') { '&' } else { '?' };
+    let address = format!("{server}{mark}options=-csearch_path%3D{schema}");
+    let ok = |args: &[&str]| {
+        let output = Command::new(env!("CARGO_BIN_EXE_lattice"))
+            .args(args)
+            .current_dir(&project.0)
+            .env("SHOP_DB", &address)
+            .stdin(Stdio::null())
+            .output()
+            .unwrap();
+        let out = String::from_utf8([output.stdout, output.stderr].concat()).unwrap();
+        (output.status.success(), out)
+    };
+    let ingested = ok(&["ingest", "env:SHOP_DB"]);
+    let drafted = ok(&["draft"]);
+    let reviewed = project.answer(&["review", "draft", "--accept-all"], "y\n");
+    let checked = ok(&["check"]);
+    let price = ok(&[
+        "query",
+        "Order",
+        "--total",
+        "sum:products.price",
+        "--group-by",
+        "status",
+        "--database",
+        "env:SHOP_DB",
+    ]);
+    let agent = ok(&[
+        "query",
+        "Order",
+        "--where",
+        "agent.name=Kim",
+        "--where",
+        "customer.full_name=Name 1",
+        "--total",
+        "count",
+        "--database",
+        "env:SHOP_DB",
+    ]);
+    client
+        .batch_execute(&format!(
+            "DROP SCHEMA {schema}_other CASCADE; DROP SCHEMA {schema} CASCADE"
+        ))
+        .unwrap();
+
+    assert!(ingested.0, "{}", ingested.1);
+    assert!(drafted.0, "{}", drafted.1);
+    assert_eq!(reviewed.0, 0, "{reviewed:?}");
+    assert!(checked.0, "{}", checked.1);
+    let documents = project.read(".lattice/ingest/documents.jsonl");
+    for row in ["Name 1", "Pen", "01001", "scratch-pass", "postgres://"] {
+        assert!(!documents.contains(row), "{row} was copied: {documents}");
+    }
+    let draft = project.read("draft/ontology.yaml");
+    for line in [
+        "description: \"Someone who's bought here.\"",
+        "CustomerTier: {values: [\"basic\",\"gold\"]}",
+        "OrderStatus: {values: [\"paid\",\"open\",\"lost\"]}",
+        "OrderChannel: {values: [\"web\",\"shop\"]}",
+        "full_name: {type: string}",
+        "joined: {type: date}",
+        "seen: {type: datetime}",
+        "zip: {type: string}",
+        "label: {type: string, required: true, unique: true}",
+        "price: {type: decimal",
+        "paid: {type: boolean}",
+        "placed_at: {type: datetime}",
+        "customer: {to: Customer}",
+        "agent: {to: Agent}",
+        "products: {to: Product, many: true}",
+    ] {
+        assert!(draft.contains(line), "{line}: {draft}");
+    }
+    for name in ["Parts2026", "Recent", "OrderProduct:"] {
+        assert!(!draft.contains(name), "{name}: {draft}");
+    }
+    let tables = project.read("tables.yaml");
+    assert!(
+        tables.contains(&format!("{schema}_other.orders")),
+        "{tables}"
+    );
+    assert!(
+        tables.contains("table: \"customers\"") || tables.contains("table: customers"),
+        "{tables}"
+    );
+    assert!(price.1.contains("open\t1.5\npaid\t13.5\n"), "{}", price.1);
+    assert!(agent.1.starts_with("count\n1\n"), "{}", agent.1);
+}

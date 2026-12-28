@@ -61,7 +61,7 @@ pub(super) struct Column {
 pub(super) struct Table {
     pub(super) name: String,
     /// With its schema, such as `sales.orders`.
-    full_name: String,
+    pub(super) full_name: String,
     at: Range<usize>,
     pub(super) columns: Vec<Column>,
     pub(super) primary: Vec<String>,
@@ -482,7 +482,7 @@ pub(super) fn tables(text: &str) -> Vec<Table> {
                 .iter()
                 .position(|token| token.is(";"))
                 .unwrap_or(rest.len());
-            let Some(table) = find(&mut tables, path.last()) else {
+            let Some(table) = find(&mut tables, &path) else {
                 continue;
             };
             for item in items(rest.get(next..end).unwrap_or_default()) {
@@ -501,13 +501,12 @@ pub(super) fn tables(text: &str) -> Vec<Table> {
             };
             let comment = described(&text.text, rest[0].start..text.end);
             if rest[2].is("table") {
-                if let Some(table) = find(&mut tables, path.last()) {
+                if let Some(table) = find(&mut tables, &path) {
                     table.comment = comment;
                 }
             } else if rest[2].is("column") {
                 let name = path.pop().unwrap_or_default();
-                if let Some(column) =
-                    find(&mut tables, path.last()).and_then(|table| table.column(&name))
+                if let Some(column) = find(&mut tables, &path).and_then(|table| table.column(&name))
                 {
                     column.comment = comment;
                 }
@@ -523,11 +522,18 @@ pub(super) fn tables(text: &str) -> Vec<Table> {
     tables
 }
 
-fn find<'a>(tables: &'a mut [Table], name: Option<&String>) -> Option<&'a mut Table> {
-    let name = name?;
-    tables
-        .iter_mut()
-        .find(|table| table.name.eq_ignore_ascii_case(name))
+/// The table with this name and schema, or else the first with this name.
+fn find<'a>(tables: &'a mut [Table], path: &[String]) -> Option<&'a mut Table> {
+    let full_name = path.join(".");
+    let at = tables
+        .iter()
+        .position(|table| table.full_name.eq_ignore_ascii_case(&full_name));
+    let named = |table: &Table| {
+        path.last()
+            .is_some_and(|name| table.name.eq_ignore_ascii_case(name))
+    };
+    let at = at.or_else(|| tables.iter().position(named))?;
+    tables.get_mut(at)
 }
 
 /// `CREATE TYPE order_status AS ENUM ('pending', 'paid')`, as PostgreSQL writes it.

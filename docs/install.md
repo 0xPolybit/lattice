@@ -78,11 +78,12 @@ See [Python, Node, and Rust](libraries.md) for how to use them.
 
 ## Optional features
 
-Two features are off when you build from source, unless you ask for them. The releases include `sqlite`.
+Three features are off when you build from source, unless you ask for them. The releases include `sqlite` and `postgres`.
 
 | Feature | What it adds | Build |
 |---|---|---|
 | `sqlite` | [Importing from a SQLite database](import.md#sqlite), [querying one](tables.md#query-the-database), [drafting from one](sources.md#sqlite), and a SQLite cache for repeated [queries](query.md) | `cargo install --path crates/lattice-ontology --locked --features sqlite` |
+| `postgres` | [Querying a PostgreSQL database](tables.md#postgresql), [drafting from one](sources.md#postgresql), and everything in `sqlite` | `cargo install --path crates/lattice-ontology --locked --features postgres` |
 | `sparql` | [SPARQL queries](export.md#sparql) over the ontology | `cargo install --path crates/lattice-ontology --locked --features sparql` |
 
 ## Uninstall

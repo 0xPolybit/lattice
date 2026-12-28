@@ -55,6 +55,13 @@ jobs:
             echo "LATTICE_TSC=$RUNNER_TEMP/typescript/node_modules/typescript/bin/tsc"
           } >> "$GITHUB_ENV"
 
+      # The runner has PostgreSQL installed and stopped, with this documented password.
+      - name: Start PostgreSQL for the database tests
+        shell: pwsh
+        run: |
+          Get-Service postgresql* | Set-Service -StartupType Manual -PassThru | Start-Service
+          "LATTICE_POSTGRES=postgres://postgres:root@localhost:5432/postgres" >> $env:GITHUB_ENV
+
       - name: Run the full core checks
         run: python scripts/test_local.py --ci-core
 

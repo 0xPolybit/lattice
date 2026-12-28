@@ -7,6 +7,7 @@ Lattice runs on your machine. It needs no server or account and sends no usage d
 | Action | Where data can go |
 |---|---|
 | `draft` with a remote model | Your documents go to that endpoint, only after you consent on that run |
+| `--database env:NAME`, `ingest env:NAME` | Connects to the PostgreSQL server whose address you put in that variable |
 | `lock` with a Git import | Fetches from the repository you named |
 | `ingest --plugin` | Anywhere the plugin chooses: plugins are not sandboxed |
 | `mcp` | The assistant reads your project, and the database you name with `--database`, and may send what it reads to its model |
@@ -18,7 +19,8 @@ Everything else works offline.
 
 - Execute anything found in your ontology, records, documents, or model replies.
 - Install packages, run their code, or search your machine for plugins.
-- Write an API key into a project file, log, or cache.
+- Write an API key, or the address and password of a database, into a project file, log, or cache.
+- Change a database. It reads SQLite files and PostgreSQL servers in read-only mode.
 - Let an AI assistant change your project. It can suggest a change; a person applies it.
 
 ## Looking after your data

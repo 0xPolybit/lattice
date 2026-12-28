@@ -272,9 +272,18 @@ def ci_core_mode() -> None:
     run(["cargo", "test", "--locked", "-p", "lattice-ontology", "--features", "sqlite",
          "--lib", "--test", "draft_database", "--test", "import_sqlite", "--test", "query_database", "--test", "sqlite_accelerator"])
 
+    print("\n== PostgreSQL, which the release builds include too ==")
+    server = "LATTICE_POSTGRES" in os.environ
+    if not server:
+        print("LATTICE_POSTGRES does not name a server, so the tests that need one are left out")
+    run(["cargo", "test", "--locked", "-p", "lattice-ontology", "--features", "postgres",
+         "--test", "query_database", "--test", "draft_database",
+         *(["--", "--include-ignored"] if server else [])])
+
     print("\n== Clippy ==")
     run(["cargo", "clippy", "--locked", "-p", "lattice-ontology", "--all-targets", "--", "-D", "warnings"])
     run(["cargo", "clippy", "--locked", "-p", "lattice-ontology", "--features", "sqlite", "--all-targets", "--", "-D", "warnings"])
+    run(["cargo", "clippy", "--locked", "-p", "lattice-ontology", "--features", "postgres", "--all-targets", "--", "-D", "warnings"])
 
     print("\n== Rust formatting ==")
     run(["cargo", "fmt", "-p", "lattice-ontology", "--", "--check"])

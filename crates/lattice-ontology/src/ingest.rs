@@ -127,6 +127,10 @@ pub(crate) fn ingest(
     input: &Path,
     options: IngestOptions<'_>,
 ) -> Result<IngestSummary, IngestError> {
+    if crate::records::is_server(input) && !options.git && options.format == SourceFormat::Documents
+    {
+        return publish_documents(project_dir, input, read_database(input)?);
+    }
     let metadata = std::fs::symlink_metadata(input).map_err(|source| error(input, source))?;
     if metadata.file_type().is_symlink() {
         return Err(error(
@@ -207,17 +211,20 @@ fn publish_documents(
     })
 }
 
-/// The schema of a SQLite database, as the `.sql` file it could be saved to.
+/// The schema of a database, as the `.sql` file it could be saved to.
 fn read_database(input: &Path) -> Result<Vec<Document>, IngestError> {
     #[cfg(feature = "sqlite")]
-    let text = crate::draft::schema_text(input).map_err(|source| source.to_string());
+    let text = crate::draft::schema_text(input);
     #[cfg(not(feature = "sqlite"))]
-    let text = Err::<String, _>(crate::records::NO_SQLITE);
-    let text = text.map_err(|message| invalid_data(input, message))?;
+    let text = crate::records::Database::open(input).map(|_| String::new());
+    let text = text.map_err(|source| invalid_data(input, source.to_string()))?;
     if text.is_empty() {
         return Err(invalid_data(input, "the database has no tables"));
     }
-    let source = file_name(input);
+    let variable = input
+        .to_str()
+        .and_then(|input| input.strip_prefix(crate::records::VARIABLE));
+    let source = variable.map_or_else(|| file_name(input), |variable| format!("{variable}.sql"));
     Ok(vec![Document::new(format!("doc:{source}"), source, text)])
 }
 

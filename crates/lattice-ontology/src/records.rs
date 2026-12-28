@@ -14,6 +14,8 @@ mod duplicates;
 mod import;
 mod index;
 mod members;
+#[cfg(feature = "sqlite")]
+mod postgres;
 mod query;
 mod questions;
 #[cfg(feature = "sqlite")]
@@ -29,11 +31,7 @@ pub(super) const SQLITE_INDEX_FILE: &str = "records-index.sqlite3";
 pub(crate) use check::check_data;
 pub(crate) use database::Database;
 pub(crate) use duplicates::find_duplicates;
-#[cfg(feature = "sqlite")]
-pub(crate) use import::open_sqlite;
-#[cfg(not(feature = "sqlite"))]
-pub(crate) use import::NO_SQLITE;
-pub(crate) use import::{import_file, is_database, ImportMode};
+pub(crate) use import::{import_file, is_database, is_server, ImportMode, VARIABLE};
 pub(crate) use index::RecordIndex;
 pub(crate) use members::ClassMembers;
 pub use members::Members;

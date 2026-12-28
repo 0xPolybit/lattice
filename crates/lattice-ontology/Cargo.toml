@@ -16,6 +16,8 @@ default = []
 # Import from SQLite databases, and a derived query accelerator (ADR-021). Off by default, on in
 # release builds. JSONL stays authoritative.
 sqlite = ["dep:rusqlite"]
+# Query and draft from a PostgreSQL database, read-only. Off by default, on in release builds.
+postgres = ["sqlite", "dep:postgres", "dep:rustls", "dep:rustls-native-certs", "dep:tokio-postgres-rustls"]
 # ADR-023: optional, off-by-default read-only SPARQL query over the OWL export projection.
 sparql = ["dep:oxigraph", "dep:spargebra"]
 
@@ -59,9 +61,14 @@ oxigraph = { version = "=0.5.14", optional = true, default-features = false }
 # The parser types Oxigraph already uses, for pre-execution refusal of update, network, and
 # custom-function forms (ADR-023). Pinned to the version Oxigraph uses.
 spargebra = { version = "=0.4.9", optional = true }
+# Optional PostgreSQL client. TLS is rustls with ring, as for model requests, and trusts the certificates
+# that the operating system does, because companies sign their own.
+postgres = { version = "0.19.15", optional = true }
+rustls = { version = "0.23", optional = true, default-features = false, features = ["ring", "std", "tls12"] }
+rustls-native-certs = { version = "0.8", optional = true }
+tokio-postgres-rustls = { version = "0.14", optional = true, default-features = false, features = ["ring"] }
 # The allocator of the command line, not of the library.
 mimalloc = "0.1"
-
 [target.'cfg(windows)'.dependencies]
 # Reads how many names a file has on Windows, which the standard library does not offer yet.
 # Licence: MIT OR Apache-2.0, on the ADR-013 list.
