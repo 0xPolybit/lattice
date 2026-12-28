@@ -782,7 +782,7 @@ INSERT INTO lines VALUES ('101', '1', 7, 3, '19.99'), ('102', '1', 8, 2, '0.1'),
         let shown = run("", "env:NO_SUCH_DB");
         assert!(shown.contains("NO_SUCH_DB"), "{shown}");
         let shown = run("", "postgres://reader:s3cret@127.0.0.1/shop");
-        assert!(shown.contains("--database env:SHOP_DB"), "{shown}");
+        assert!(shown.contains("as in env:SHOP_DB"), "{shown}");
     }
 
     #[test]

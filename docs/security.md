@@ -7,7 +7,7 @@ Lattice runs on your machine. It needs no server or account and sends no usage d
 | Action | Where data can go |
 |---|---|
 | `draft` with a remote model | Your documents go to that endpoint, only after you consent on that run |
-| `--database env:NAME` | Connects to the PostgreSQL server whose address you put in that variable |
+| `--database env:NAME`, `ingest env:NAME` | Connects to the PostgreSQL server whose address you put in that variable |
 | `lock` with a Git import | Fetches from the repository you named |
 | `ingest --plugin` | Anywhere the plugin chooses: plugins are not sandboxed |
 | `mcp` | The assistant reads your project, and the database you name with `--database`, and may send what it reads to its model |

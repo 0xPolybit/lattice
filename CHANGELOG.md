@@ -13,6 +13,7 @@
 ### PostgreSQL
 
 - `lattice query`, `lattice test`, and `lattice mcp` answer from a PostgreSQL database with `--database env:SHOP_DB`, where `SHOP_DB` is an environment variable that holds its address. Filters, relations, totals, and metrics give the answers that the same rows give as records, in a read-only transaction. Release builds include it; add `--features postgres` when you build from source. See [PostgreSQL](https://github.com/0xPolybit/lattice/blob/main/docs/tables.md#postgresql).
+- `lattice ingest env:SHOP_DB` reads the schema of a PostgreSQL database, so `lattice draft` proposes its classes and `tables.yaml`, with the undeclared links, dates, and allowed values that the rows show. See [databases](https://github.com/0xPolybit/lattice/blob/main/docs/sources.md#postgresql).
 
 ## v0.3.1
 

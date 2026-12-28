@@ -9,18 +9,18 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 
-mod sql;
 #[cfg(feature = "sqlite")]
-mod sqlite;
+mod database;
+mod sql;
 mod tables;
 
 mod bundle;
 mod model;
 
 use bundle::*;
-use model::*;
 #[cfg(feature = "sqlite")]
-pub(crate) use sqlite::schema_text;
+pub(crate) use database::schema_text;
+use model::*;
 
 /// Proposals a person rejected in review. A later draft leaves them out.
 pub(crate) const REVIEW_REJECTIONS: &str = ".lattice/review-rejections.jsonl";

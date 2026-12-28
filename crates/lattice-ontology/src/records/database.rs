@@ -13,7 +13,9 @@ use serde_json::{Number as JsonNumber, Value};
 use time::format_description::well_known::Rfc3339;
 use time::UtcOffset;
 
-use super::import::{open_sqlite, parse_attribute_cell, sqlite_datetime, sqlite_text, Cell};
+use super::import::{
+    is_server, open_sqlite, parse_attribute_cell, sqlite_datetime, sqlite_text, Cell, VARIABLE,
+};
 use super::postgres::{self, Type};
 use super::query::{
     attribute_named, is_same_or_subclass, parse_filter_value, prepare_query, sorted, Filter,
@@ -26,9 +28,6 @@ use super::{
 };
 use crate::query::{AttributeInfo, ClassInfo, RelationInfo};
 use crate::schema::{Schema, Table};
-
-/// How `--database` names an environment variable that holds the address of a PostgreSQL database.
-const VARIABLE: &str = "env:";
 
 /// A database, opened read-only.
 pub(crate) struct Database {
@@ -195,13 +194,9 @@ impl Database {
         if let Some(variable) = path.to_str().and_then(|path| path.strip_prefix(VARIABLE)) {
             return Self::open_postgres(path, variable);
         }
-        if path
-            .to_str()
-            .is_some_and(|path| path.starts_with("postgres"))
-            && !path.exists()
-        {
+        if is_server(path) {
             return Err(invalid(
-                "write the address of a PostgreSQL database in an environment variable, so that its password stays out of commands and files, and name that: --database env:SHOP_DB",
+                "write the address of a PostgreSQL database in an environment variable, so that its password stays out of commands and files, and name that, as in env:SHOP_DB",
             ));
         }
         let cannot_read =
@@ -235,9 +230,7 @@ impl Database {
 
     #[cfg(not(feature = "postgres"))]
     fn open_postgres(_: &Path, _: &str) -> Result<Self, RecordError> {
-        Err(invalid(
-            "this build of lattice cannot read PostgreSQL databases; build it with --features postgres",
-        ))
+        Err(invalid(super::import::NO_POSTGRES))
     }
 
     #[cfg(feature = "postgres")]
@@ -262,7 +255,18 @@ impl Database {
         Ok(database)
     }
 
-    fn is_postgres(&self) -> bool {
+    /// The rows of a statement as text, for reading the schema.
+    pub(crate) fn texts(&self, sql: &str) -> Result<Vec<Vec<String>>, RecordError> {
+        let rows = self.rows(sql)?.into_iter();
+        Ok(rows
+            .map(|row| {
+                let cells = row.iter();
+                cells.map(|cell| cell.text().unwrap_or_default()).collect()
+            })
+            .collect())
+    }
+
+    pub(crate) fn is_postgres(&self) -> bool {
         !matches!(self.engine, Engine::Sqlite(_))
     }
 

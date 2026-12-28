@@ -276,7 +276,8 @@ def ci_core_mode() -> None:
     server = "LATTICE_POSTGRES" in os.environ
     if not server:
         print("LATTICE_POSTGRES does not name a server, so the tests that need one are left out")
-    run(["cargo", "test", "--locked", "-p", "lattice-ontology", "--features", "postgres", "--test", "query_database",
+    run(["cargo", "test", "--locked", "-p", "lattice-ontology", "--features", "postgres",
+         "--test", "query_database", "--test", "draft_database",
          *(["--", "--include-ignored"] if server else [])])
 
     print("\n== Clippy ==")

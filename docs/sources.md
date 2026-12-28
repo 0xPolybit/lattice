@@ -7,7 +7,7 @@
 | Source | Command |
 |---|---|
 | A file or folder (Markdown, text, CSV, JSON, JSON Lines, SQL, WebVTT) | `lattice ingest ./folder` |
-| The schema of a [SQLite database](#databases) | `lattice ingest shop.db` |
+| The schema of a [SQLite](#sqlite) or [PostgreSQL](#postgresql) database | `lattice ingest shop.db` or `lattice ingest env:SHOP_DB` |
 | ChatGPT data export | `lattice ingest export.zip --as chatgpt` |
 | Slack export | `lattice ingest slack-export.zip --as slack` |
 | A Git commit | `lattice ingest ./repo --git --rev HEAD` |
@@ -45,13 +45,29 @@ relation Order.customer → Customer (zero or one) — supported by 1 document(s
 
 The file must end in `.db`, `.sqlite`, or `.sqlite3`, and you name it yourself: databases inside a folder are skipped. Lattice opens it read-only. It copies the schema and those few repeated values into `.lattice/ingest/`, and no rows. Reading a database is an [optional feature](install.md#optional-features) when you build from source.
 
+### PostgreSQL
+
+Put the [address of the database](tables.md#postgresql) in an environment variable, and name that variable after `env:`.
+
+```sh
+export SHOP_DB='postgres://reader:password@db.example.com/shop'
+lattice ingest env:SHOP_DB
+lattice draft
+lattice review draft/
+lattice query Order --total count --database env:SHOP_DB
+```
+
+Lattice reads the tables that this user may read, in every schema, with their keys, checks, enums, and comments. It leaves out views, the partitions of a table, and the tables of extensions. It looks at the rows for the same undeclared links, dates, and allowed values as in [SQLite](#sqlite), and copies no rows.
+
+> To find these, Lattice reads each text column in full. For a large database, use a copy, or save the schema to a file as below.
+
 ### Other databases
 
 Save the schema to a `.sql` file with the tool you already use, and ingest that:
 
 | Database | Save the schema |
 |---|---|
-| PostgreSQL | `pg_dump --schema-only shop > shop.sql` |
+| PostgreSQL, without a connection | `pg_dump --schema-only shop > shop.sql` |
 | MySQL, MariaDB | `mysqldump --no-data shop > shop.sql` |
 | SQL Server | In Management Studio: Tasks → Generate Scripts |
 

@@ -401,7 +401,7 @@ fn command() -> Command {
                     Arg::new("input")
                         .value_name("FILE_OR_FOLDER")
                         .required(true)
-                        .help("A file or folder, an export ZIP, a git repository, or a plugin's input location"),
+                        .help("A file or folder, a SQLite file, env:NAME for the PostgreSQL address in an environment variable, an export ZIP, a git repository, or a plugin's input location"),
                 )
                 .arg(
                     Arg::new("as")

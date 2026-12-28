@@ -73,6 +73,9 @@ struct EventContext<'a> {
 #[cfg(not(feature = "sqlite"))]
 pub(crate) const NO_SQLITE: &str =
     "this build of lattice cannot read SQLite databases; build it with --features sqlite";
+#[cfg(not(feature = "postgres"))]
+pub(crate) const NO_POSTGRES: &str =
+    "this build of lattice cannot read PostgreSQL databases; build it with --features postgres";
 
 pub(super) enum Cell {
     Csv(String),
@@ -100,6 +103,19 @@ enum CsvQuoteIssueKind {
 
 /// The extensions of a SQLite database file.
 const SQLITE_EXTENSIONS: [&str; 3] = ["db", "sqlite", "sqlite3"];
+
+/// How a command names an environment variable that holds the address of a PostgreSQL database.
+pub(crate) const VARIABLE: &str = "env:";
+
+/// Whether a command names a PostgreSQL server, in an environment variable or by its address, which is
+/// refused with the reason when it is opened.
+pub(crate) fn is_server(path: &Path) -> bool {
+    path.to_str().is_some_and(|path| {
+        [VARIABLE, "postgres://", "postgresql://"]
+            .iter()
+            .any(|start| path.starts_with(start))
+    })
+}
 
 /// Whether a file name is that of a SQLite database.
 pub(crate) fn is_database(path: &Path) -> bool {
