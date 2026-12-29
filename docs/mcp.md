@@ -102,7 +102,7 @@ Unlike the server, an agent that runs commands can change your files. The guides
 
 ## Measure the difference
 
-A script in the repository asks a model your questions twice, once with plain tables and once with Lattice, and compares the right answers, tokens, time, and cost. [Results for a generated shop, and how to run it on your project](https://github.com/0xPolybit/lattice/blob/main/scripts/ANSWERS.md). On harder questions from a public benchmark, on ontologies that nobody edited, a small model got 190 of 240 right with SQL and 188 with Lattice, which took about twice the time and three times the cost. [Results for BIRD Mini-Dev](https://github.com/0xPolybit/lattice/blob/main/scripts/BIRD.md).
+A script in the repository asks a model your questions twice, once with plain tables and once with Lattice, and compares the right answers, tokens, time, and cost. [Results for a generated shop, and how to run it on your project](https://github.com/0xPolybit/lattice/blob/main/scripts/ANSWERS.md). On harder questions from a public benchmark, on ontologies that nobody edited, a small model got 187 of 240 right with SQL and 194 with Lattice, a difference that can be chance. Lattice took about twice the time and cost. [Results for BIRD Mini-Dev](https://github.com/0xPolybit/lattice/blob/main/scripts/BIRD.md).
 
 ## Suggested changes
 
