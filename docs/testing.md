@@ -37,7 +37,7 @@ A question can also ask for an amount, with `totals` and `group_by` as in [`latt
 }
 ```
 
-`having` keeps the groups whose total matches, as in `"having": ["count>2"]`, and `"count_groups": "customer.id"` [counts them](query.md#totals). `sort` and `limit` work [as they do there](query.md#sort-and-limit): `"sort": ["placed_at:desc"], "limit": 1` asks for the latest order.
+`having` keeps the groups whose total matches, as in `"having": ["count>2"]`, and `"count_groups": "customer.id"` [counts them](query.md#totals). `sort` and `limit` work [as they do there](query.md#sort-and-limit): `"sort": ["placed_at:desc"], "limit": 1` asks for the latest order. `"latest": "placed_at", "for_each": "customer.id"` asks for the [latest of each customer](query.md#the-latest-for-each), and `then_where` filters those.
 
 To test an agreed definition, name a [metric](schema.md#metrics): `"totals": ["revenue"]`.
 

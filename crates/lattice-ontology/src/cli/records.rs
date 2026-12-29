@@ -179,6 +179,28 @@ pub(super) fn query_command() -> Command {
                 .help("Include one level of related records; may be repeated"),
         )
         .arg(
+            Arg::new("latest")
+                .long("latest")
+                .value_name("FIELD")
+                .requires("for-each")
+                .help("Keep one record for each value of --for-each: the one with the largest FIELD, as in --latest placed_at --for-each customer.id"),
+        )
+        .arg(
+            Arg::new("for-each")
+                .long("for-each")
+                .value_name("FIELD")
+                .requires("latest")
+                .help("The field that --latest keeps a record for, such as customer.id"),
+        )
+        .arg(
+            Arg::new("then-where")
+                .long("then-where")
+                .value_name("FILTER")
+                .action(ArgAction::Append)
+                .requires("latest")
+                .help("Filter the records that --latest kept; --where chooses the ones it picks from; may be repeated"),
+        )
+        .arg(
             Arg::new("total")
                 .long("total")
                 .value_name("TOTAL")
@@ -643,6 +665,12 @@ pub(super) fn query_from_args(args: &ArgMatches, console: &mut Console<'_>) -> u
             .unwrap_or_default(),
         follow: args
             .get_many::<String>("follow")
+            .map(|values| values.cloned().collect())
+            .unwrap_or_default(),
+        latest: args.get_one::<String>("latest").cloned(),
+        for_each: args.get_one::<String>("for-each").cloned(),
+        then_where: args
+            .get_many::<String>("then-where")
             .map(|values| values.cloned().collect())
             .unwrap_or_default(),
         as_of: args.get_one::<String>("as-of").cloned(),

@@ -341,8 +341,12 @@ impl Rename<'_> {
     fn question(&self, question: &mut Question) -> Result<(), ChangeError> {
         let owner = question.query.class.clone();
         self.class_name(&mut question.query.class);
-        for filter in &mut question.query.filters {
+        let query = &mut question.query;
+        for filter in query.filters.iter_mut().chain(&mut query.then_where) {
             *filter = self.filter(&owner, filter);
+        }
+        for field in query.latest.iter_mut().chain(&mut query.for_each) {
+            *field = self.group(&owner, field);
         }
         for relation in &mut question.query.follow {
             *relation = self.relation(&owner, relation).to_string();

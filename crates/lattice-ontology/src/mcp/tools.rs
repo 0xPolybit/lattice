@@ -159,6 +159,19 @@ impl Tool {
                         "items": {"type": "string"},
                         "description": "Relation names whose targets to include one level deep"
                     },
+                    "latest": {
+                        "type": "string",
+                        "description": "Keep one record for each value of for_each: the one with the largest value of this field. The latest order of each customer: latest placed_at, for_each customer.id. Totals are then about the kept records only. Use this and do not pick records yourself"
+                    },
+                    "for_each": {
+                        "type": "string",
+                        "description": "The field that latest keeps a record for, such as customer.id"
+                    },
+                    "then_where": {
+                        "type": "array",
+                        "items": {"type": "string"},
+                        "description": "Filters on the records that latest kept, written as in filters. Customers whose latest order is paid need status=paid here. In filters it would give the latest paid order of each customer, even when a newer one is not paid"
+                    },
                     "totals": {
                         "type": "array",
                         "items": {"type": "string"},
@@ -443,7 +456,7 @@ const CHANGE_FORMS: &str = r#"Each item is one of:
 {"op":"delete_record","class":"Order","id":"o-9"};
 {"op":"merge","class":"Customer","keep":"c-1","other":"c-7"} moves the values and links of "other" to "keep", whose values win, then deletes "other";
 {"op":"link","class":"Order","id":"o-9","relation":"customer","to":"c-1"} and "unlink";
-{"op":"set_question","question":{"question":"Which orders are paid?","query":{"class":"Order","where":["status=paid"]},"expected":[]}} adds a question, or replaces one with "number"; its query also takes "follow", "totals", "group_by", "having", "count_groups", "sort", and "limit" as query_records does;
+{"op":"set_question","question":{"question":"Which orders are paid?","query":{"class":"Order","where":["status=paid"]},"expected":[]}} adds a question, or replaces one with "number"; its query also takes "follow", "latest", "for_each", "then_where", "totals", "group_by", "having", "count_groups", "sort", and "limit" as query_records does;
 {"op":"remove_question","number":2}."#;
 
 #[cfg(test)]

@@ -2,7 +2,7 @@
 
 use std::borrow::Cow;
 use std::cmp::Ordering;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::fs::File;
 use std::io::BufReader;
 use std::str::FromStr;
@@ -13,6 +13,7 @@ use serde_json::{Number as JsonNumber, Value};
 use time::format_description::well_known::Rfc3339;
 use time::OffsetDateTime;
 
+use super::index::canonical_value;
 #[cfg(feature = "sqlite")]
 use super::sqlite_index::SqliteIndex;
 use super::totals::attribute_values;
@@ -43,6 +44,13 @@ pub struct QueryOptions {
     pub filters: Vec<String>,
     /// Relation names whose targets should be included one level deep.
     pub follow: Vec<String>,
+    /// Keeps one record for each value of `for_each`: the one with the largest value of this attribute or
+    /// path, such as `placed_at` for the latest order of each customer. Of equal ones, the highest id.
+    pub latest: Option<String>,
+    /// The attribute or path that `latest` picks a record for, such as `customer.id`.
+    pub for_each: Option<String>,
+    /// Filters on the records that `latest` picked. `filters` choose the records it picks from.
+    pub then_where: Vec<String>,
     /// Inclusive RFC 3339 event-time cutoff.
     pub as_of: Option<String>,
     /// What to order by, most important first: an attribute or path for records, or an entry of
@@ -174,12 +182,21 @@ pub(super) fn sorted<T>(
     keyed.into_iter().map(|(_, item)| item).collect()
 }
 
+/// One record is kept for each value of `for_each`: the one with the largest `by`.
+pub(super) struct Latest {
+    pub(super) by: Reach,
+    pub(super) for_each: Reach,
+    /// What the picked records must match. Only its filters are used.
+    pub(super) then: Box<PreparedQuery>,
+}
+
 #[derive(Default)]
 pub(super) struct PreparedQuery {
     pub(super) candidate_classes: Vec<(String, crate::query::ClassInfo)>,
     pub(super) filters: Vec<Filter>,
     /// Filters on linked records, such as `customer.name=Ada`, with how to get there.
     pub(super) path_filters: Vec<(Filter, Reach)>,
+    pub(super) latest: Option<Latest>,
     pub(super) follow: Vec<String>,
     pub(super) as_of: Option<OffsetDateTime>,
     pub(super) sort: Vec<SortKey>,
@@ -360,6 +377,17 @@ impl Reach {
             })
             .collect()
     }
+
+    /// The value and its type, for a way that is not `many`.
+    fn value(
+        &self,
+        snapshot: &BTreeMap<String, Replay>,
+        schema: &Schema,
+        record: &Record,
+    ) -> Option<(Value, String)> {
+        let found = self.values(snapshot, schema, record).into_iter().next();
+        found.map(|(value, ty)| (value.into_owned(), ty.to_string()))
+    }
 }
 
 /// A class lookup that failed, with its hint.
@@ -460,22 +488,53 @@ pub(super) fn prepare_query(
             })
         })
         .transpose()?;
-    let mut sort = Vec::new();
-    for text in &options.sort {
-        let (field, descending) = parse_sort(text);
+    let single = |field: &str, action: &str| {
         let reach = Reach::new(schema, class_name, &candidate_classes, field)?;
         if reach.many {
             return Err(RecordError::at(
                 0,
-                format!("cannot sort by '{field}': one record can have several of its values"),
+                format!("cannot {action} '{field}': one record can have several of its values"),
             ));
         }
+        Ok(reach)
+    };
+    let latest = match (&options.latest, &options.for_each) {
+        (Some(by), Some(for_each)) => {
+            let then = QueryOptions {
+                filters: options.then_where.clone(),
+                ..QueryOptions::default()
+            };
+            Some(Latest {
+                by: single(by, "pick the latest by")?,
+                for_each: single(for_each, "pick a record for each")?,
+                then: Box::new(prepare_query(schema, class_name, &then)?),
+            })
+        }
+        (None, None) if options.then_where.is_empty() => None,
+        (None, None) => {
+            return Err(RecordError::at(
+                0,
+                "then-where filters the records that latest and for-each pick; without those, use where",
+            ))
+        }
+        _ => {
+            return Err(RecordError::at(
+                0,
+                "latest and for-each go together, as in latest placed_at for each customer.id",
+            ))
+        }
+    };
+    let mut sort = Vec::new();
+    for text in &options.sort {
+        let (field, descending) = parse_sort(text);
+        let reach = single(field, "sort by")?;
         sort.push(SortKey { reach, descending });
     }
     Ok(PreparedQuery {
         candidate_classes,
         filters: own_filters,
         path_filters,
+        latest,
         follow: options.follow.clone(),
         as_of,
         sort,
@@ -524,7 +583,49 @@ pub(super) fn matching_records<'a>(
                 .map(|record| (class_info, record)),
         );
     }
-    found
+    match &prepared.latest {
+        Some(latest) => latest.pick(snapshot, schema, found),
+        None => found,
+    }
+}
+
+type Matching<'a> = Vec<(&'a crate::query::ClassInfo, &'a Record)>;
+
+impl Latest {
+    /// The picked records that match `then`, in the order they came in. A record that has no value for
+    /// `by` or `for_each` is not picked.
+    fn pick<'a>(
+        &self,
+        snapshot: &BTreeMap<String, Replay>,
+        schema: &Schema,
+        found: Matching<'a>,
+    ) -> Matching<'a> {
+        let mut last = found.clone();
+        // A longer id is higher, so 10 comes after 9.
+        last.sort_by_key(|(_, record)| (record.id.chars().count(), &record.id));
+        last.retain(|(_, record)| self.by.value(snapshot, schema, record).is_some());
+        let last = sorted(last, &[false], |(_, record)| {
+            vec![self.by.value(snapshot, schema, record)]
+        });
+        let mut picked = BTreeMap::new();
+        for (_, record) in last {
+            let key = self.for_each.value(snapshot, schema, record);
+            if let Some(key) = key.and_then(|(value, ty)| canonical_value(&value, &ty)) {
+                picked.insert(key, std::ptr::from_ref(record));
+            }
+        }
+        let picked: HashSet<_> = picked.into_values().collect();
+        let then: HashSet<_> = matching_records(snapshot, schema, &self.then)
+            .into_iter()
+            .map(|(_, record)| std::ptr::from_ref(record))
+            .collect();
+        let mut found = found;
+        found.retain(|(_, record)| {
+            let record = std::ptr::from_ref(*record);
+            picked.contains(&record) && then.contains(&record)
+        });
+        found
+    }
 }
 
 fn query_from_snapshot(
@@ -536,11 +637,10 @@ fn query_from_snapshot(
     if !prepared.sort.is_empty() {
         let descending: Vec<_> = prepared.sort.iter().map(|key| key.descending).collect();
         found = sorted(found, &descending, |(_, record)| {
-            let keys = prepared.sort.iter().map(|key| {
-                let values = key.reach.values(snapshot, schema, record);
-                let value = values.into_iter().next();
-                value.map(|(value, ty)| (value.into_owned(), ty.to_string()))
-            });
+            let keys = prepared
+                .sort
+                .iter()
+                .map(|key| key.reach.value(snapshot, schema, record));
             keys.collect()
         });
     }
@@ -599,6 +699,7 @@ fn query_with_index(
     if prepared.as_of.is_some()
         || !prepared.filters.iter().any(is_indexed)
         || !prepared.path_filters.is_empty()
+        || prepared.latest.is_some()
         || !prepared.sort.is_empty()
         || prepared.limit.is_some()
     {

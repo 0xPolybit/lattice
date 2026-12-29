@@ -57,6 +57,12 @@ pub(crate) struct QueryRecordsArgs {
     #[serde(default)]
     follow: Vec<String>,
     #[serde(default)]
+    latest: Option<String>,
+    #[serde(default)]
+    for_each: Option<String>,
+    #[serde(default)]
+    then_where: Vec<String>,
+    #[serde(default)]
     totals: Vec<String>,
     #[serde(default)]
     group_by: Vec<String>,
@@ -125,6 +131,9 @@ impl ProjectView {
         let options = QueryOptions {
             filters: args.filters,
             follow: args.follow,
+            latest: args.latest,
+            for_each: args.for_each,
+            then_where: args.then_where,
             as_of: args.as_of,
             sort: args.sort,
             limit: args.limit,

@@ -185,8 +185,10 @@ impl PyProject {
     /// Query records in the project. Filters use `field=value`, `field~text`, comparisons such as `age>=18`,
     /// `field!=value`, `field=[a, b]`, or `field is missing`. `sort` holds attributes such as `placed_at`, or
     /// `placed_at:desc` for the largest first, and `limit` is the most records to return.
+    /// `latest='placed_at', for_each='customer.id'` keeps the latest order of each customer, and `then_where`
+    /// filters the records that were kept.
     /// The result is a list of dictionaries; JSON decimal values become `decimal.Decimal` to retain their digits.
-    #[pyo3(signature = (class_name, *, filters=None, follow=None, as_of=None, sort=None, limit=None))]
+    #[pyo3(signature = (class_name, *, filters=None, follow=None, as_of=None, sort=None, limit=None, latest=None, for_each=None, then_where=None))]
     fn query_records<'py>(
         &self,
         py: Python<'py>,
@@ -196,10 +198,16 @@ impl PyProject {
         as_of: Option<String>,
         sort: Option<Vec<String>>,
         limit: Option<usize>,
+        latest: Option<String>,
+        for_each: Option<String>,
+        then_where: Option<Vec<String>>,
     ) -> PyResult<Bound<'py, PyAny>> {
         let options = QueryOptions {
             filters: filters.unwrap_or_default(),
             follow: follow.unwrap_or_default(),
+            latest,
+            for_each,
+            then_where: then_where.unwrap_or_default(),
             as_of,
             sort: sort.unwrap_or_default(),
             limit,
@@ -219,8 +227,9 @@ impl PyProject {
     /// `having` keeps the groups that match filters on either, such as `count>2`.
     /// `count_groups` names an entry of `group_by`, to get how many groups it has, in `count`, instead of the groups.
     /// `sort` holds entries of either, such as `count:desc`, and `limit` is the most groups to return.
+    /// `latest`, `for_each`, and `then_where` choose the records first, as in `query_records`.
     /// Returns a list of dictionaries with `group` and `totals`; amounts are `decimal.Decimal`.
-    #[pyo3(signature = (class_name, *, totals=None, group_by=None, filters=None, as_of=None, sort=None, limit=None, having=None, count_groups=None))]
+    #[pyo3(signature = (class_name, *, totals=None, group_by=None, filters=None, as_of=None, sort=None, limit=None, having=None, count_groups=None, latest=None, for_each=None, then_where=None))]
     fn query_totals<'py>(
         &self,
         py: Python<'py>,
@@ -233,10 +242,16 @@ impl PyProject {
         limit: Option<usize>,
         having: Option<Vec<String>>,
         count_groups: Option<String>,
+        latest: Option<String>,
+        for_each: Option<String>,
+        then_where: Option<Vec<String>>,
     ) -> PyResult<Bound<'py, PyAny>> {
         let options = QueryOptions {
             filters: filters.unwrap_or_default(),
             follow: Vec::new(),
+            latest,
+            for_each,
+            then_where: then_where.unwrap_or_default(),
             as_of,
             sort: sort.unwrap_or_default(),
             limit,

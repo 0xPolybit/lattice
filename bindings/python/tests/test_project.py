@@ -454,6 +454,9 @@ classes:
         self.assertEqual([row["group"] for row in small], [{"customer.name": "Grace Hopper"}])
         customers = project.query_totals("Order", group_by=["customer.id"], count_groups="customer.id")
         self.assertEqual(customers, [{"group": {}, "totals": {"count": 2}}])
+        latest = {"latest": "placed_at", "for_each": "customer.id", "then_where": ["status=shipped"]}
+        self.assertEqual([order["id"] for order in project.query_records("Order", **latest)], ["ord-101"])
+        self.assertEqual(project.query_totals("Order", **latest), [{"group": {}, "totals": {"count": 1}}])
 
     def test_query_records_requires_a_project_directory(self):
         with self.assertRaises(lattice.LatticeError) as caught:

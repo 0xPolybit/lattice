@@ -545,6 +545,9 @@ test('queries can leave out, sort, and stop early', () => {
   assert.deepEqual(small, [{ group: { 'customer.name': 'Grace Hopper' }, totals: { 'sum:items.price': 4 } }]);
   const customers = project.queryTotals('Order', { groupBy: ['customer.id'], countGroups: 'customer.id' });
   assert.deepEqual(customers, [{ group: {}, totals: { count: 2 } }]);
+  const latest = { latest: 'placed_at', forEach: 'customer.id', thenWhere: ['status=shipped'] };
+  assert.deepEqual(project.queryRecords('Order', latest).map((found) => found.id), ['ord-101']);
+  assert.deepEqual(project.queryTotals('Order', latest), [{ group: {}, totals: { count: 1 } }]);
 });
 
 test('a metric is listed with its class and used as a total', () => {
