@@ -188,6 +188,13 @@ pub struct FoundTerm {
 pub struct RecordQueryOptions {
     pub filters: Option<Vec<String>>,
     pub follow: Option<Vec<String>>,
+    /// Only one record for each value of `forEach`: the one with the largest value of this field, such as
+    /// `placed_at` for the latest order of each customer.
+    pub latest: Option<String>,
+    /// The field that `latest` keeps a record for, such as `customer.id`.
+    pub for_each: Option<String>,
+    /// Filters on the records that `latest` kept.
+    pub then_where: Option<Vec<String>>,
     /// Inclusive RFC 3339 event-time cutoff.
     pub as_of: Option<String>,
     /// What to order by, such as `placed_at`, or `placed_at:desc` for the largest first.
@@ -206,6 +213,13 @@ pub struct TotalsQueryOptions {
     /// An entry of `groupBy`, to get how many groups it has, in `count`, instead of the groups.
     pub count_groups: Option<String>,
     pub filters: Option<Vec<String>>,
+    /// Only one record for each value of `forEach`: the one with the largest value of this field, such as
+    /// `placed_at` for the latest order of each customer.
+    pub latest: Option<String>,
+    /// The field that `latest` keeps a record for, such as `customer.id`.
+    pub for_each: Option<String>,
+    /// Filters on the records that `latest` kept.
+    pub then_where: Option<Vec<String>>,
     /// Inclusive RFC 3339 event-time cutoff.
     pub as_of: Option<String>,
     /// What to order by: entries of `totals` or `groupBy`, such as `count:desc` for the largest first.
@@ -414,6 +428,9 @@ impl Project {
         let options = options.unwrap_or(RecordQueryOptions {
             filters: None,
             follow: None,
+            latest: None,
+            for_each: None,
+            then_where: None,
             as_of: None,
             sort: None,
             limit: None,
@@ -421,6 +438,9 @@ impl Project {
         let core_options = CoreQueryOptions {
             filters: options.filters.unwrap_or_default(),
             follow: options.follow.unwrap_or_default(),
+            latest: options.latest,
+            for_each: options.for_each,
+            then_where: options.then_where.unwrap_or_default(),
             as_of: options.as_of,
             sort: options.sort.unwrap_or_default(),
             limit: options.limit.map(|limit| limit as usize),
@@ -446,6 +466,9 @@ impl Project {
             having: None,
             count_groups: None,
             filters: None,
+            latest: None,
+            for_each: None,
+            then_where: None,
             as_of: None,
             sort: None,
             limit: None,
@@ -453,6 +476,9 @@ impl Project {
         let query = CoreQueryOptions {
             filters: options.filters.unwrap_or_default(),
             follow: Vec::new(),
+            latest: options.latest,
+            for_each: options.for_each,
+            then_where: options.then_where.unwrap_or_default(),
             as_of: options.as_of,
             sort: options.sort.unwrap_or_default(),
             limit: options.limit.map(|limit| limit as usize),

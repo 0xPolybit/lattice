@@ -19,7 +19,7 @@ use super::import::{
 use super::postgres::{self, Type};
 use super::query::{
     attribute_named, is_same_or_subclass, parse_filter_value, prepare_query, sorted, Filter,
-    PreparedQuery, Reach,
+    Latest, PreparedQuery, Reach,
 };
 use super::totals::{Decimal, Function, GroupKey, Measure, Part, Plan, Side, Source};
 use super::{
@@ -568,6 +568,23 @@ impl<'a> Compiler<'a> {
         alias: &str,
         query: &PreparedQuery,
     ) -> Result<Option<Vec<String>>, RecordError> {
+        let Some(latest) = &query.latest else {
+            return self.filters(stored, alias, query);
+        };
+        let Some(mut conditions) = self.filters(stored, alias, &latest.then)? else {
+            return Ok(None);
+        };
+        conditions.insert(0, self.picked(stored, alias, query, latest)?);
+        Ok(Some(conditions))
+    }
+
+    /// The conditions that the filters of a query make.
+    fn filters(
+        &self,
+        stored: &Stored<'a>,
+        alias: &str,
+        query: &PreparedQuery,
+    ) -> Result<Option<Vec<String>>, RecordError> {
         let mut conditions = Vec::new();
         let mut found = Vec::new();
         for filter in &query.filters {
@@ -592,6 +609,63 @@ impl<'a> Compiler<'a> {
             });
         }
         Ok(Some(conditions))
+    }
+
+    /// Whether a row is the latest for its value of `for_each`, among the matching rows of every class of
+    /// the query.
+    fn picked(
+        &self,
+        stored: &Stored<'a>,
+        alias: &str,
+        query: &PreparedQuery,
+        latest: &Latest,
+    ) -> Result<String, RecordError> {
+        let mut rows = Vec::new();
+        let names = query
+            .candidate_classes
+            .iter()
+            .map(|(name, _)| name.as_str());
+        for from in self.stored(names)? {
+            let Some(conditions) = self.filters(&from, START, query)? else {
+                continue;
+            };
+            let mut select = Select::default();
+            let by = self.single(&from, &mut select, &latest.by)?;
+            let for_each = self.single(&from, &mut select, &latest.for_each)?;
+            rows.push(format!(
+                "SELECT {} AS id, {} AS class, {by} AS latest, {for_each} AS for_each FROM {} AS {START} {}{}",
+                self.id(&from)?.as_order(START),
+                text(from.class),
+                from.source,
+                select.joins.join(" "),
+                where_clause(&conditions).replace('\n', " ")
+            ));
+        }
+        if rows.is_empty() {
+            return Ok("1 = 0".to_string());
+        }
+        // A longer id is higher, so 10 comes after 9.
+        Ok(format!(
+            "{} IN (SELECT id FROM (SELECT id, class, ROW_NUMBER() OVER (PARTITION BY for_each ORDER BY latest DESC, LENGTH(id) DESC, id DESC) AS place FROM ({}) AS matching WHERE latest IS NOT NULL AND for_each IS NOT NULL) AS placed WHERE place = 1 AND class = {})",
+            self.id(stored)?.as_order(alias),
+            rows.join(" UNION ALL "),
+            text(stored.class)
+        ))
+    }
+
+    /// The value at the end of a path that gives each row one at most, with the tables it needs.
+    fn single(
+        &self,
+        stored: &Stored<'a>,
+        select: &mut Select,
+        reach: &Reach,
+    ) -> Result<String, RecordError> {
+        let values = self.reached(stored, START, reach)?;
+        if is_direct(&values) {
+            return Ok(select.join(values, self.database.null(reach.ty())));
+        }
+        let alias = self.each(stored, select, &values, "MIN(value) AS value")?;
+        Ok(format!("{alias}.value"))
     }
 
     /// Whether a row leads to one that a filter matches.
@@ -939,13 +1013,7 @@ impl<'a> Compiler<'a> {
         let mut keys = Vec::new();
         let mut order = String::new();
         for key in &query.sort {
-            let values = self.reached(stored, START, &key.reach)?;
-            let value = if is_direct(&values) {
-                select.join(values, self.database.null(key.reach.ty()))
-            } else {
-                let alias = self.each(stored, &mut select, &values, "MIN(value) AS value")?;
-                format!("{alias}.value")
-            };
+            let value = self.single(stored, &mut select, &key.reach)?;
             let direction = if key.descending { " DESC" } else { "" };
             order.push_str(&format!("{value}{direction} NULLS LAST, "));
             keys.push((value, key.reach.ty().to_string()));

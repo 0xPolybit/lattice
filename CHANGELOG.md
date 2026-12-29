@@ -9,9 +9,10 @@
 - `--total distinct:customer.id` counts different values, such as how many customers ordered, however many orders each has. It also works in a ratio such as `sum:items.price / distinct:customer.id`, in metrics, saved questions, and the libraries, for assistants, and on a database.
 - `--having 'sum:items.price<20'` keeps only the groups whose total matches, such as the customers whose orders are worth less than 20. Saved questions, `query_records` for assistants, the web page, and the libraries take `having` too.
 - `--count-groups customer.id` counts the groups instead of listing them, so with `--having` one query answers how many customers ordered for less than 20, in all or for each status. It is `count_groups` in the same places as `having`.
+- `--latest placed_at --for-each customer.id` keeps the latest order of each customer, for a list or a total. `--where` chooses the records it picks from, and `--then-where status=pending` filters the picked ones, for the customers whose latest order is pending. Saved questions, `query_records` for assistants, the web page, and the libraries take `latest`, `for_each`, and `then_where` too.
 - `name=[a, b]` used to match that exact text. It now means "a or b".
-- In Rust, `QueryOptions` has the new fields `sort` and `limit`, and `TotalsOptions` has `having` and `count_groups`. Code that lists every field needs `..QueryOptions::default()` or `..TotalsOptions::default()`.
-- v0.3.1 does not read the new filters, `distinct:`, or `having`, `count_groups`, `sort`, and `limit` in saved questions. Upgrade everyone who shares the project before you use them.
+- In Rust, `QueryOptions` has the new fields `sort`, `limit`, `latest`, `for_each`, and `then_where`, and `TotalsOptions` has `having` and `count_groups`. Code that lists every field needs `..QueryOptions::default()` or `..TotalsOptions::default()`.
+- v0.3.1 does not read the new filters, `distinct:`, or `having`, `count_groups`, `latest`, `for_each`, `then_where`, `sort`, and `limit` in saved questions. Upgrade everyone who shares the project before you use them.
 
 ### PostgreSQL
 

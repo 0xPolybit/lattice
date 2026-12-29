@@ -32,7 +32,7 @@ fn words(command: &str) -> Vec<String> {
 
 #[test]
 fn every_example_in_the_skills_works() {
-    for (name, commands) in [("lattice-ontology", 13), ("lattice-query", 10)] {
+    for (name, commands) in [("lattice-ontology", 13), ("lattice-query", 11)] {
         let guide = std::fs::read_to_string(repo().join("skills").join(name).join("SKILL.md"))
             .unwrap()
             .replace('\r', "");

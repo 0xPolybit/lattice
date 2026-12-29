@@ -49,7 +49,7 @@ To chat in the browser without any setup, see [the explorer](explorer.md#chat-wi
 | `find_terms` | `text` | The classes, attributes, relations, metrics, and enums [those words are about](schema.md#find-a-term) |
 | `show_schema` | `class` (optional) | The design, or one class |
 | `check_schema` | none | Whether the ontology is valid, with findings |
-| `query_records` | `class`, `filters`, `follow`, `totals`, `group_by`, `having`, `count_groups`, `sort`, `limit`, `as_of` | Records or [totals](query.md#totals), as `lattice query --format json` |
+| `query_records` | `class`, `filters`, `follow`, `latest`, `for_each`, `then_where`, `totals`, `group_by`, `having`, `count_groups`, `sort`, `limit`, `as_of` | Records or [totals](query.md#totals), as `lattice query --format json` |
 | `find_duplicates` | `class`, `by` (optional) | [Probable duplicates](records.md#duplicates), to merge with `propose_changes` |
 | `export_schema` | `format` | Any [export](export.md) |
 | `draft_proposals` | `min_support` (optional) | Offline [draft](drafting.md) proposals from ingested documents |

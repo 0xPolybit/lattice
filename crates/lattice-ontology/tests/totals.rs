@@ -444,6 +444,87 @@ fn the_groups_that_are_left_can_be_counted() {
 }
 
 #[test]
+fn the_latest_record_of_each_can_be_picked_and_then_filtered() {
+    let shop = Shop::new();
+    // Ada's pending ord-100 is followed by a paid order, and then by two at the same time.
+    for (id, attrs) in [
+        (
+            "ord-8",
+            r#"{"status":"paid","placed_at":"2027-01-01T00:00:00Z"}"#,
+        ),
+        (
+            "ord-9",
+            r#"{"status":"paid","placed_at":"2027-01-02T00:00:00Z"}"#,
+        ),
+        (
+            "ord-10",
+            r#"{"status":"shipped","placed_at":"2027-01-02T01:00:00+01:00"}"#,
+        ),
+        ("ord-11", r#"{"status":"shipped"}"#),
+        (
+            "ord-12",
+            r#"{"status":"shipped","placed_at":"2028-01-01T00:00:00Z"}"#,
+        ),
+    ] {
+        let (code, text) = shop.run(&["add", "record", "Order", id, "--attrs", attrs]);
+        assert_eq!(code, 0, "{text}");
+    }
+    let log = shop.0.join("data/order.jsonl");
+    let mut lines = std::fs::read_to_string(&log).unwrap();
+    for id in ["ord-8", "ord-9", "ord-10", "ord-11"] {
+        let link = json!({"at": "2027-02-01T00:00:00Z", "op": "link", "class": "Order", "id": id, "relation": "customer", "to": "cust-ada"});
+        lines.push_str(&format!("{link}\n"));
+    }
+    std::fs::write(&log, lines).unwrap();
+
+    let latest = ["--latest", "placed_at", "--for-each", "customer.id"];
+    let ids = |more: &[&str]| -> Vec<Value> {
+        let rows = shop.query(&[&latest[..], more].concat());
+        let rows = rows.as_array().unwrap().iter();
+        rows.map(|row| row["id"].clone()).collect()
+    };
+    // Of two at the same time, 10 is after 9. What has no date or no customer is left out.
+    assert_eq!(ids(&[]), ["ord-10", "ord-101"]);
+    // Before the pick, a filter chooses what it is picked from, and after it, what is kept.
+    assert_eq!(ids(&["--where", "status=paid"]), ["ord-9"]);
+    assert_eq!(ids(&["--then-where", "status=paid"]), [""; 0]);
+    assert_eq!(ids(&["--then-where", "customer.name~Ada"]), ["ord-10"]);
+    assert_eq!(
+        shop.query(&[&latest[..], &["--group-by", "status"]].concat()),
+        json!([{"group": {"status": "shipped"}, "totals": {"count": 2}}])
+    );
+    assert!(shop.test(
+        json!({"class": "Order", "latest": "placed_at", "for_each": "customer.id", "then_where": ["customer.name~Ada"]}),
+        json!([{"id": "ord-10"}]),
+    ));
+
+    for (args, code, problem) in [
+        (&["--latest", "placed_at"][..], 2, "--for-each"),
+        (&["--then-where", "status=paid"], 2, "--latest"),
+        (
+            &["--latest", "items.price", "--for-each", "customer.id"],
+            1,
+            "cannot pick the latest by 'items.price'",
+        ),
+        (
+            &["--latest", "placed_at", "--for-each", "items.id"],
+            1,
+            "cannot pick a record for each 'items.id'",
+        ),
+        (
+            &["--latest", "placed_at", "--for-each", "customer"],
+            1,
+            "name an attribute of its records",
+        ),
+    ] {
+        let (found, text) = shop.run(&[&["query", "Order"], args].concat());
+        assert_eq!(found, code, "{args:?}: {text}");
+        assert!(text.contains(problem), "{args:?}: {text}");
+    }
+    assert!(!shop.test(json!({"class": "Order", "latest": "placed_at"}), json!([])));
+}
+
+#[test]
 fn a_record_id_works_like_an_attribute() {
     let shop = Shop::new();
     let ids = |filters: &[&str]| -> Vec<Value> {

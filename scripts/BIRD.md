@@ -41,7 +41,9 @@ questions, `count_groups` for 15, and `having` for 11.
 
 ## What Lattice still gets wrong
 
-- **The latest row of each**, such as every player's newest rating, needs a query for each one.
+- **The latest row of each**, such as every player's newest rating, needed a query for each one in these
+  runs. `--latest` and `--for-each` came after them. Written by hand with those, questions 175, 185, 188,
+  189, 193, and 443 give the reference answers; no model has been asked again.
 - **Different things cannot be averaged in one step**, such as the age of the users who wrote some
   comments. A user with ten comments counts ten times.
 - **Numbers kept as text** are compared as text.

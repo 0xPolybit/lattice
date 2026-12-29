@@ -59,6 +59,29 @@ lattice query Order --sort customer.name --sort placed_at
 - A path such as `customer.name` works when each record has one of it at most.
 - Text is ordered by its characters, so capitals come before small letters, and an enum by the text of its values.
 
+## The latest for each
+
+`--latest` with `--for-each` keeps one record for each value of a field: the one with the largest date, or other value. This gives the latest order of each customer:
+
+```sh
+lattice query Order --latest placed_at --for-each customer.id
+```
+
+`--where` chooses the records it picks from, and `--then-where` filters the ones it picked. These two ask for different things:
+
+```sh
+lattice query Order --latest placed_at --for-each customer.id --where status=shipped
+lattice query Order --latest placed_at --for-each customer.id --then-where status=shipped
+```
+
+The first gives the latest shipped order of each customer. The second gives the customers' latest orders that are shipped, so a customer who has ordered again since is not in it.
+
+- For the latest up to a day, filter first: `--where 'placed_at<2027-01-01T00:00:00Z'`.
+- When two records have the same date, it keeps the one with the highest id. A longer id is higher, so `10` is after `9`.
+- Records with no date or no customer are left out.
+- Both fields can be paths such as `customer.id`, when each record has one of it at most.
+- `--sort`, `--limit`, and [totals](#totals) then work on the records that are left: add `--total count --group-by status` for how many customers have a latest order of each status.
+
 ## Totals
 
 `--total` works out amounts instead of listing records. Repeat it for more than one.

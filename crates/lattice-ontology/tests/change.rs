@@ -249,6 +249,14 @@ fn a_rename_reaches_the_design_the_records_and_the_questions() {
         "query": {"class": "Order", "group_by": ["customer.id"], "count_groups": "customer.id"},
         "expected": [{"totals": {"count": 2}}]
     }));
+    suite["questions"].as_array_mut().unwrap().push(json!({
+        "question": "Which customers have a pending latest order?",
+        "query": {
+            "class": "Order", "latest": "status", "for_each": "customer.id",
+            "then_where": ["status=pending"]
+        },
+        "expected": [{"id": "ord-100"}]
+    }));
     std::fs::write(shop.0.join("competency-questions.json"), suite.to_string()).unwrap();
     for (path, to) in [
         (&["classes", "Order"][..], "Purchase"),
@@ -298,6 +306,9 @@ fn a_rename_reaches_the_design_the_records_and_the_questions() {
         "\"buyer.name:asc\"",
         "\"sum:items.cost>=28\"",
         "\"count_groups\": \"buyer.id\"",
+        "\"latest\": \"state\"",
+        "\"for_each\": \"buyer.id\"",
+        "\"then_where\": [\n          \"state=waiting\"",
         "\"placed_at:year=2026\"",
         "\"state=[waiting, paid]\"",
         "\"sum:items.cost\": 28.45",

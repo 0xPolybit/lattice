@@ -18,7 +18,9 @@ function describe({ text, input = {} }: ChatEntry): { before: string; after: str
       const totals = texts(input.totals).join(", ") || (texts(input.group_by).length ? "count" : "");
       return {
         before: totals ? `Worked out ${totals} of` : "Read",
-        after: list("where", input.filters) + list("by", input.group_by) + list("having", input.having)
+        after: list("where", input.filters)
+          + (typeof input.latest === "string" ? `, latest ${input.latest} for each ${input.for_each}` : "")
+          + list("then where", input.then_where) + list("by", input.group_by) + list("having", input.having)
           + (typeof input.count_groups === "string" ? `, counting each ${input.count_groups}` : "") + list("with", input.follow)
           + list("ordered by", input.sort) + (typeof input.limit === "number" ? `, first ${input.limit}` : "")
           + (typeof input.as_of === "string" ? ` as of ${input.as_of}` : ""),

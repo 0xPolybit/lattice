@@ -29,6 +29,7 @@ lattice query Order --where 'placed_at>=2026-12-01T00:00:00Z' --total count --gr
 lattice query Order --total sum:items.price --group-by placed_at:month
 lattice query Order --total sum:items.price --group-by customer.name --sort sum:items.price:desc --limit 10
 lattice query Order --where 'status!=[shipped, cancelled]' --sort placed_at:desc --limit 5
+lattice query Order --latest placed_at --for-each customer.id --then-where status=pending
 lattice show-record Customer cust-ada
 ```
 
@@ -36,6 +37,7 @@ lattice show-record Customer cust-ada
 - `!=` also gives the records that have no value. Add `'status is present'` when the person does not want those.
 - Repeat `--where` to require all of them. There is no "or" between two fields, so ask twice.
 - For "top", "latest", or "largest", use `--sort` with `:desc` and `--limit`. Do not sort records yourself.
+- For the latest record **of each** customer, use `--latest placed_at --for-each customer.id`. `--where` chooses the records it picks from, and `--then-where` filters the picked ones: "customers whose latest order is pending" needs `--then-where status=pending`. Totals then count the picked records only.
 - `--follow` adds the linked records. A path such as `customer.name` or `items.price` reads them.
 - Totals are `count`, `sum`, `average`, `min`, `max`, `distinct`, or the name of a metric. `'sum:quantity * unit_price'` multiplies two fields of the same record, and `'revenue / count'` divides two totals.
 - To keep only the groups whose total passes a limit, such as customers with at least three orders, add `--having 'count>=3'`. It filters any `--total` or `--group-by` of the command. `--where` filters the records first.

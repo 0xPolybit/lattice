@@ -36,6 +36,12 @@ pub(crate) struct QuestionQuery {
     pub(crate) filters: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) follow: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) latest: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) for_each: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) then_where: Vec<String>,
     /// With `totals` or anything about groups, the answer is totals and not a list of records.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) totals: Vec<String>,
@@ -56,6 +62,9 @@ impl QuestionQuery {
         QueryOptions {
             filters: self.filters.clone(),
             follow: self.follow.clone(),
+            latest: self.latest.clone(),
+            for_each: self.for_each.clone(),
+            then_where: self.then_where.clone(),
             as_of: None,
             sort: self.sort.clone(),
             limit: self.limit,

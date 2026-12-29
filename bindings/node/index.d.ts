@@ -232,6 +232,15 @@ export interface QuestionResult {
 export interface RecordQueryOptions {
   filters?: Array<string>
   follow?: Array<string>
+  /**
+   * Only one record for each value of `forEach`: the one with the largest value of this field, such as
+   * `placed_at` for the latest order of each customer.
+   */
+  latest?: string
+  /** The field that `latest` keeps a record for, such as `customer.id`. */
+  forEach?: string
+  /** Filters on the records that `latest` kept. */
+  thenWhere?: Array<string>
   /** Inclusive RFC 3339 event-time cutoff. */
   asOf?: string
   /** What to order by, such as `placed_at`, or `placed_at:desc` for the largest first. */
@@ -289,6 +298,15 @@ export interface TotalsQueryOptions {
   /** An entry of `groupBy`, to get how many groups it has, in `count`, instead of the groups. */
   countGroups?: string
   filters?: Array<string>
+  /**
+   * Only one record for each value of `forEach`: the one with the largest value of this field, such as
+   * `placed_at` for the latest order of each customer.
+   */
+  latest?: string
+  /** The field that `latest` keeps a record for, such as `customer.id`. */
+  forEach?: string
+  /** Filters on the records that `latest` kept. */
+  thenWhere?: Array<string>
   /** Inclusive RFC 3339 event-time cutoff. */
   asOf?: string
   /** What to order by: entries of `totals` or `groupBy`, such as `count:desc` for the largest first. */
