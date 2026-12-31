@@ -18,7 +18,8 @@ pub fn link_problem(file: &Path) -> Option<String> {
              command on the file it points to instead."
         ));
     }
-    if link_count(file).is_some_and(|names| names > 1) {
+    // On Linux and macOS a folder always has several names, one for each folder in it.
+    if !metadata.is_dir() && link_count(file).is_some_and(|names| names > 1) {
         return Some(format!(
             "{name} has more than one name (a hard link), so lattice will not replace it."
         ));

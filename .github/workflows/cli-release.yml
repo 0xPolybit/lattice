@@ -6,6 +6,7 @@ on:
       - '.github/workflows/cli-release.yml'
       - 'scripts/install.sh'
       - 'scripts/install-windows.ps1'
+      - 'scripts/package-deb.sh'
       - 'scripts/package-windows-cli.ps1'
   workflow_dispatch:
   push:
@@ -49,13 +50,19 @@ jobs:
           path: target/windows-cli/
           if-no-files-found: error
 
-  linux:
+  unix:
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
       matrix:
         include:
+          - name: macos-x64
+            runner: macos-15-intel
+            target: x86_64-apple-darwin
+          - name: macos-arm64
+            runner: macos-15
+            target: aarch64-apple-darwin
           # musl links everything in, so that one file runs on any distribution.
           - name: linux-x64
             runner: ubuntu-22.04
@@ -66,6 +73,7 @@ jobs:
     env:
       CC_x86_64_unknown_linux_musl: musl-gcc
       CC_aarch64_unknown_linux_musl: musl-gcc
+      MACOSX_DEPLOYMENT_TARGET: '11.0'
     steps:
       - uses: actions/checkout@v4
         with:
@@ -76,7 +84,8 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           key: ${{ matrix.target }}
-      - run: sudo apt-get update && sudo apt-get install -y musl-tools
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y musl-tools
       - name: Build and package the CLI
         run: |
           cargo build --locked --release --target ${{ matrix.target }} -p lattice-ontology --features postgres --bin lattice
@@ -95,6 +104,22 @@ jobs:
           cd examples/shop
           "$RUNNER_TEMP/bin/lattice" check-data
           "$RUNNER_TEMP/bin/lattice" test
+      - name: Package for Debian, and install and verify it there
+        if: runner.os == 'Linux'
+        run: |
+          package=lattice-${{ matrix.name }}.deb
+          sh scripts/package-deb.sh target/${{ matrix.target }}/release/lattice "$(dpkg --print-architecture)" "target/cli/$package"
+          shasum -a 256 "target/cli/$package" | cut -d ' ' -f 1 > "target/cli/$package.sha256"
+          for debian in 12 13; do
+            docker run --rm -v "$PWD:/lattice:ro" "debian:$debian" sh -ec "
+              apt-get update
+              apt-get install -y --no-install-recommends /lattice/target/cli/$package
+              cp -r /lattice/examples/shop /tmp/shop
+              cd /tmp/shop
+              lattice check-data
+              lattice test
+              apt-get remove -y lattice-ontology"
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: lattice-${{ matrix.name }}
@@ -103,7 +128,7 @@ jobs:
 
   draft:
     if: github.ref_type == 'tag'
-    needs: [windows, linux]
+    needs: [windows, unix]
     runs-on: windows-latest
     permissions:
       contents: write

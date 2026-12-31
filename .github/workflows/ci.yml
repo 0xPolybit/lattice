@@ -1,6 +1,7 @@
 # Continuous integration for the Lattice core, language bindings, and landing page.
 #
-# The current CI gate runs on Windows (windows-latest) only. Linux and macOS CI checks are deferred to be added later.
+# The core and binding jobs run on Windows, macOS, and Debian. A Debian job runs in the official Python or Node image,
+# which is Debian 12 with that version installed, because setup-python has no builds for Debian.
 # The core job uses scripts/test_local.py --ci-core for the version guard, tests (including ignored interoperability
 # tests), competency questions, clippy, formatting, a clean cargo install, and the offline package-sharing checks.
 # The Python and Node binding jobs build and test their packages; the website job builds the informational landing page.
@@ -10,6 +11,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -20,8 +22,13 @@ concurrency:
 
 jobs:
   core:
-    name: core (windows-latest)
-    runs-on: windows-latest
+    name: core (${{ matrix.os }})
+    runs-on: ${{ matrix.os == 'Debian 12' && 'ubuntu-latest' || matrix.os }}
+    container: ${{ matrix.os == 'Debian 12' && 'python:3.13-bookworm' || '' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, Debian 12]
     steps:
       - uses: actions/checkout@v4
 
@@ -32,6 +39,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
 
       - uses: actions/setup-python@v5
+        if: matrix.os != 'Debian 12'
         with:
           python-version: "3.13"
 
@@ -55,28 +63,53 @@ jobs:
             echo "LATTICE_TSC=$RUNNER_TEMP/typescript/node_modules/typescript/bin/tsc"
           } >> "$GITHUB_ENV"
 
-      # The runner has PostgreSQL installed and stopped, with this documented password.
-      - name: Start PostgreSQL for the database tests
+      # The Windows runner has PostgreSQL installed and stopped, with this documented password.
+      - name: Start PostgreSQL for the database tests (Windows)
+        if: runner.os == 'Windows'
         shell: pwsh
         run: |
           Get-Service postgresql* | Set-Service -StartupType Manual -PassThru | Start-Service
           "LATTICE_POSTGRES=postgres://postgres:root@localhost:5432/postgres" >> $env:GITHUB_ENV
 
+      - name: Start PostgreSQL for the database tests (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          brew install --quiet postgresql@17
+          brew services start postgresql@17
+          "$(brew --prefix postgresql@17)/bin/pg_isready" --timeout 30
+          echo "LATTICE_POSTGRES=postgres://$USER@localhost:5432/postgres" >> "$GITHUB_ENV"
+
+      - name: Start PostgreSQL for the database tests (Debian)
+        if: runner.os == 'Linux'
+        run: |
+          apt-get update && apt-get install -y postgresql
+          service postgresql start
+          su postgres -c "psql -c \"ALTER USER postgres PASSWORD 'postgres'\""
+          echo "LATTICE_POSTGRES=postgres://postgres:postgres@localhost:5432/postgres" >> "$GITHUB_ENV"
+
+      # In a container, the checkout belongs to another user, so Git refuses to read it.
+      - name: Let Git read the checkout (Debian)
+        if: runner.os == 'Linux'
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
       - name: Run the full core checks
         run: python scripts/test_local.py --ci-core
 
   python:
-    name: Python binding (windows-latest, Python ${{ matrix.python }})
-    runs-on: windows-latest
+    name: Python binding (${{ matrix.os }}, Python ${{ matrix.python }})
+    runs-on: ${{ matrix.os == 'Debian 12' && 'ubuntu-latest' || matrix.os }}
+    container: ${{ matrix.os == 'Debian 12' && format('python:{0}-bookworm', matrix.python) || '' }}
     strategy:
       fail-fast: false
       matrix:
-        # 3.10 is the Python floor; the patch version provided by setup-python on Windows is fine.
+        os: [windows-latest, macos-latest, Debian 12]
+        # 3.10 is the Python floor; the patch version that setup-python provides is fine.
         python: ["3.10", "3.14"]
     steps:
       - uses: actions/checkout@v4
 
       - uses: actions/setup-python@v5
+        if: matrix.os != 'Debian 12'
         with:
           python-version: ${{ matrix.python }}
 
@@ -96,16 +129,19 @@ jobs:
         run: python -m unittest discover -s bindings/python/tests -v
 
   node:
-    name: Node binding (windows-latest, Node ${{ matrix.node }})
-    runs-on: windows-latest
+    name: Node binding (${{ matrix.os }}, Node ${{ matrix.node }})
+    runs-on: ${{ matrix.os == 'Debian 12' && 'ubuntu-latest' || matrix.os }}
+    container: ${{ matrix.os == 'Debian 12' && format('node:{0}-bookworm', matrix.node) || '' }}
     strategy:
       fail-fast: false
       matrix:
+        os: [windows-latest, macos-latest, Debian 12]
         node: ["20.17", "24"]
     steps:
       - uses: actions/checkout@v4
 
       - uses: actions/setup-node@v4
+        if: matrix.os != 'Debian 12'
         with:
           node-version: ${{ matrix.node }}
 

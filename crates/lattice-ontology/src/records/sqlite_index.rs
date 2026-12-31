@@ -233,6 +233,21 @@ fn sqlite_query_error(error: rusqlite::Error) -> RecordError {
     RecordError::at(0, format!("cannot read SQLite query index: {error}"))
 }
 
+/// Opens the cache unless the file is a link. SQLite would also refuse a path that goes through a linked
+/// folder, as every temporary folder on macOS does, so the folder is resolved first.
+fn open_unlinked(path: &Path, flags: OpenFlags) -> Result<Connection, rusqlite::Error> {
+    let resolved = match (path.parent(), path.file_name()) {
+        (Some(folder), Some(name)) if cfg!(unix) => fs::canonicalize(folder)
+            .map(|folder| folder.join(name))
+            .ok(),
+        _ => None,
+    };
+    Connection::open_with_flags(
+        resolved.as_deref().unwrap_or(path),
+        flags | OpenFlags::SQLITE_OPEN_NOFOLLOW,
+    )
+}
+
 fn configure_pragmas(connection: &Connection) -> Result<(), rusqlite::Error> {
     connection.execute_batch(
         "PRAGMA trusted_schema = OFF;
@@ -259,9 +274,8 @@ fn read_cached_index(
     }
     let flags = OpenFlags::SQLITE_OPEN_READ_ONLY
         | OpenFlags::SQLITE_OPEN_NO_MUTEX
-        | OpenFlags::SQLITE_OPEN_PRIVATE_CACHE
-        | OpenFlags::SQLITE_OPEN_NOFOLLOW;
-    let connection = match Connection::open_with_flags(path, flags) {
+        | OpenFlags::SQLITE_OPEN_PRIVATE_CACHE;
+    let connection = match open_unlinked(path, flags) {
         Ok(connection) => connection,
         Err(_) => return Ok(None),
     };
@@ -684,9 +698,8 @@ fn build_database(
     let flags = OpenFlags::SQLITE_OPEN_READ_WRITE
         | OpenFlags::SQLITE_OPEN_CREATE
         | OpenFlags::SQLITE_OPEN_NO_MUTEX
-        | OpenFlags::SQLITE_OPEN_PRIVATE_CACHE
-        | OpenFlags::SQLITE_OPEN_NOFOLLOW;
-    let mut connection = match Connection::open_with_flags(path, flags) {
+        | OpenFlags::SQLITE_OPEN_PRIVATE_CACHE;
+    let mut connection = match open_unlinked(path, flags) {
         Ok(connection) => connection,
         Err(_) => return false,
     };

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Installs the lattice command on Linux from a GitHub release, after checking its SHA-256.
+# Installs the lattice command on macOS or Linux from a GitHub release, after checking its SHA-256.
 #
 #   sh install.sh v0.3.1 [folder]
 #
@@ -17,6 +17,7 @@ folder=${2:-"$HOME/.local/bin"}
 echo "$version" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$' || fail "name a release, as in: sh install.sh v0.3.1"
 
 case "$(uname -s)" in
+    Darwin) system=macos ;;
     Linux) system=linux ;;
     *) fail "there is no release for $(uname -s); see docs/install.md" ;;
 esac
@@ -41,7 +42,11 @@ for name in "$archive" "$archive.sha256"; do
 done
 
 cd "$temp"
-actual=$(sha256sum "$archive")
+if command -v sha256sum >/dev/null; then
+    actual=$(sha256sum "$archive")
+else
+    actual=$(shasum -a 256 "$archive")
+fi
 [ "${actual%% *}" = "$(cat "$archive.sha256")" ] ||
     fail "the checksum does not match, so nothing was installed"
 

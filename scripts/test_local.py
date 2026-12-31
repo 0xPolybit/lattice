@@ -266,7 +266,7 @@ def ci_core_mode() -> None:
     run([sys.executable, str(ROOT / "scripts" / "test_measure_answers.py")])
 
     print("\n== Full Rust and cross-language golden tests ==")
-    run(["cargo", "test", "--locked", "-p", "lattice-ontology", "--", "--include-ignored"])
+    run(["cargo", "test", "--locked", "--no-fail-fast", "-p", "lattice-ontology", "--", "--include-ignored"])
 
     print("\n== SQLite, which the release builds include ==")
     run(["cargo", "test", "--locked", "-p", "lattice-ontology", "--features", "sqlite",

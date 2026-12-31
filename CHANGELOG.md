@@ -10,6 +10,7 @@
 - `--having 'sum:items.price<20'` keeps only the groups whose total matches, such as the customers whose orders are worth less than 20. Saved questions, `query_records` for assistants, the web page, and the libraries take `having` too.
 - `--count-groups customer.id` counts the groups instead of listing them, so with `--having` one query answers how many customers ordered for less than 20, in all or for each status. It is `count_groups` in the same places as `having`.
 - `--latest placed_at --for-each customer.id` keeps the latest order of each customer, for a list or a total. `--where` chooses the records it picks from, and `--then-where status=pending` filters the picked ones, for the customers whose latest order is pending. Saved questions, `query_records` for assistants, the web page, and the libraries take `latest`, `for_each`, and `then_where` too.
+- A query on a database says how many links lead to a record that is not there, such as orders that name a deleted customer, because an answer that goes through those links leaves them out.
 - `name=[a, b]` used to match that exact text. It now means "a or b".
 - In Rust, `QueryOptions` has the new fields `sort`, `limit`, `latest`, `for_each`, and `then_where`, and `TotalsOptions` has `having` and `count_groups`. Code that lists every field needs `..QueryOptions::default()` or `..TotalsOptions::default()`.
 - v0.3.1 does not read the new filters, `distinct:`, or `having`, `count_groups`, `latest`, `for_each`, `then_where`, `sort`, and `limit` in saved questions. Upgrade everyone who shares the project before you use them.
@@ -18,6 +19,19 @@
 
 - `lattice query`, `lattice test`, and `lattice mcp` answer from a PostgreSQL database with `--database env:SHOP_DB`, where `SHOP_DB` is an environment variable that holds its address. Filters, relations, totals, and metrics give the answers that the same rows give as records, in a read-only transaction. Release builds include it; add `--features postgres` when you build from source. See [PostgreSQL](https://github.com/0xPolybit/lattice/blob/main/docs/tables.md#postgresql).
 - `lattice ingest env:SHOP_DB` reads the schema of a PostgreSQL database, so `lattice draft` proposes its classes and `tables.yaml`, with the undeclared links, dates, and allowed values that the rows show. See [databases](https://github.com/0xPolybit/lattice/blob/main/docs/sources.md#postgresql).
+
+### Installing
+
+- The CLI is also built for macOS, on Apple silicon and Intel, and `install.sh` installs it there. The macOS builds are not signed by Apple.
+- Debian and Ubuntu have a package, for x64 and ARM64: download `lattice-linux-x64.deb` or `lattice-linux-arm64.deb`, then run `sudo apt install ./lattice-linux-x64.deb`.
+
+### Web page
+
+- In the chat, naming a document that `lattice ingest` read failed on Linux with "has more than one name (a hard link)". It works now.
+
+### Records
+
+- On Linux, a project under a linked folder never got its optional SQLite cache, so repeated queries were slower. It does now.
 
 ### Drafting
 

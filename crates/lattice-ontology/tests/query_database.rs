@@ -538,6 +538,60 @@ fn names_that_the_database_does_not_have_are_reported() {
     assert!(err.contains("both name the table 'people'"), "{err}");
 }
 
+/// The shop has an order for the customer 'gone' and the product 99, which are in no table.
+const BROKEN_LINKS: &[(&str, &[&str])] = &[
+    (
+        "Order|--total|distinct:customer.id",
+        &["1 of 5 links of Order.customer lead to a record that is not in the database"],
+    ),
+    (
+        "Order|--where|customer.name~a",
+        &["1 of 5 links of Order.customer"],
+    ),
+    (
+        "Order|--follow|customer",
+        &["1 of 5 links of Order.customer"],
+    ),
+    (
+        "Order|--latest|placed_at|--for-each|customer.id",
+        &["1 of 5 links of Order.customer"],
+    ),
+    (
+        "Order|--group-by|products.label",
+        &["1 of 6 links of Order.products"],
+    ),
+    // The same links from the other side.
+    (
+        "Party|--total|sum:orders.total",
+        &["1 of 5 links of Order.customer"],
+    ),
+    ("Order|--total|count", &[]),
+    ("Order|--total|sum:lines.quantity", &[]),
+    (
+        "Line|--group-by|order.customer.name",
+        &["1 of 5 links of Order.customer"],
+    ),
+];
+
+fn check_notes(ask: impl Fn(&str) -> (Value, String)) {
+    for (question, notes) in BROKEN_LINKS {
+        let (_, err) = ask(question);
+        assert_eq!(
+            err.matches(" links of ").count(),
+            notes.len(),
+            "{question}: {err}"
+        );
+        for note in *notes {
+            assert!(err.contains(note), "{question}: {err}");
+        }
+    }
+}
+
+#[test]
+fn links_to_records_that_are_not_there_are_noted() {
+    check_notes(|question| Project::new("links").ask(question));
+}
+
 #[test]
 fn a_value_that_sql_would_misread_is_refused() {
     let project = Project::new("values");
@@ -628,6 +682,10 @@ fn assistants_get_the_sql_with_the_answer() {
             r#"{"class": "Order", "filters": ["id=1"]}"#,
         ),
         ("run_questions", "{}"),
+        (
+            "query_records",
+            r#"{"class": "Order", "totals": ["distinct:customer.id"]}"#,
+        ),
     ];
     let mut input = child.stdin.take().unwrap();
     for (name, arguments) in calls {
@@ -655,6 +713,8 @@ fn assistants_get_the_sql_with_the_answer() {
     assert_eq!(answers[1]["rows"][0]["id"], "1");
     assert!(answers[1]["rows"][0].get("updated_at").is_none());
     assert_eq!(answers[2]["passed"], true);
+    let notes = answers[3]["notes"].to_string();
+    assert!(notes.contains("1 of 5 links of Order.customer"), "{notes}");
 }
 
 #[cfg(feature = "postgres")]
@@ -798,6 +858,7 @@ INSERT INTO lines VALUES ('101', '1', 7, 3, '19.99'), ('102', '1', 8, 2, '0.1'),
         let (code, out, err) = server.project.run(&["import", "--all"]);
         assert_eq!(code, 0, "{out}{err}");
         same_answers(&server.project, |question| server.ask(question), by_value);
+        check_notes(|question| server.ask(question));
     }
 
     #[test]
