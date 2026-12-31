@@ -87,6 +87,11 @@ jobs:
           su postgres -c "psql -c \"ALTER USER postgres PASSWORD 'postgres'\""
           echo "LATTICE_POSTGRES=postgres://postgres:postgres@localhost:5432/postgres" >> "$GITHUB_ENV"
 
+      # In a container, the checkout belongs to another user, so Git refuses to read it.
+      - name: Let Git read the checkout (Debian)
+        if: runner.os == 'Linux'
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
       - name: Run the full core checks
         run: python scripts/test_local.py --ci-core
 
