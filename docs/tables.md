@@ -115,6 +115,7 @@ In PowerShell, write `$env:SHOP_DB = 'postgres://…'` for the first line. The a
 - `--sort` and `--limit` are part of the SQL when you list records. For totals, Lattice applies them, `--having`, and `--count-groups` itself, after it has divided any ratios, so the SQL gives all of them.
 - A record in a list has no `source` or `updated_at`, and `--as-of` does not work, because a database does not keep its history. [Import the rows](import.md#sqlite) when you need that.
 - A `note:` says what is missing from an answer, such as an attribute that has no column.
+- A `note:` also counts broken links that a query goes through. If 1 of 5 orders names a customer who is not in the customers table, `--total distinct:customer.id` counts the customers of the other 4, and the note says `1 of 5 links of Order.customer lead to a record that is not in the database`.
 - Every other command, and the Explorer, still reads the records in `data/`.
 
 ## Next

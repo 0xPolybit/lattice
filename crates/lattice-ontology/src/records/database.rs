@@ -948,6 +948,17 @@ impl<'a> Compiler<'a> {
         to: &Stored<'a>,
     ) -> Result<Link, RecordError> {
         if let Some(link) = self.find_link(from, relation, to)? {
+            match &link {
+                Link::Column(column) => self.check_link(from, relation, &from.source, column)?,
+                Link::Table {
+                    source, to: column, ..
+                } => self.check_link(from, relation, source, column)?,
+                Link::Inverse(column) => {
+                    let inverse = self.inverse(from, relation, to);
+                    let inverse = inverse.expect("the column is that of the inverse");
+                    self.check_link(to, inverse, &to.source, column)?;
+                }
+            }
             return Ok(link);
         }
         if !relation.many {
@@ -959,6 +970,61 @@ impl<'a> Compiler<'a> {
         )))
     }
 
+    /// Notes how many links of a relation lead to a record that is in no table. An answer that goes through
+    /// them would leave those out without saying so.
+    fn check_link(
+        &self,
+        from: &Stored<'a>,
+        relation: &RelationInfo,
+        source: &str,
+        column: &Column,
+    ) -> Result<(), RecordError> {
+        let name = format!("{}.{}", from.class, relation.name);
+        if !self.database.checked.borrow_mut().insert(name.clone()) {
+            return Ok(());
+        }
+        let mut found = Vec::new();
+        for to in self.targets(&relation.target)? {
+            let id = self.id(&to)?;
+            let (left, right) = column.pair("links", &id, "ids");
+            found.push(format!(
+                "{left} IN (SELECT {right} FROM {} AS ids)",
+                to.source
+            ));
+        }
+        let sql = format!(
+            "SELECT COUNT(*), COUNT(CASE WHEN {} THEN 1 END) FROM {source} AS links WHERE links.{column} IS NOT NULL AND {} <> ''",
+            found.join(" OR "),
+            column.as_text("links")
+        );
+        let rows = self.database.rows(&sql)?;
+        // PostgreSQL gives every value as text.
+        let count = |at: usize| rows[0][at].text().ok()?.parse::<u64>().ok();
+        if let (Some(all), Some(there)) = (count(0), count(1)) {
+            if there < all {
+                self.note(format!(
+                    "{} of {all} links of {name} lead to a record that is not in the database, so nothing is read through them",
+                    all - there
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    /// The relation that names the same links from the other side.
+    fn inverse<'t>(
+        &self,
+        from: &Stored<'a>,
+        relation: &RelationInfo,
+        to: &'t Stored<'a>,
+    ) -> Option<&'t RelationInfo> {
+        to.info.relations.iter().find(|item| {
+            (relation.inverse.as_ref() == Some(&item.name)
+                || item.inverse.as_ref() == Some(&relation.name))
+                && is_same_or_subclass(self.schema, from.class, &item.target)
+        })
+    }
+
     /// Where the links of a relation are: in a table of their own, or in a column on either side.
     fn find_link(
         &self,
@@ -966,11 +1032,7 @@ impl<'a> Compiler<'a> {
         relation: &RelationInfo,
         to: &Stored<'a>,
     ) -> Result<Option<Link>, RecordError> {
-        let inverse = to.info.relations.iter().find(|item| {
-            (relation.inverse.as_ref() == Some(&item.name)
-                || item.inverse.as_ref() == Some(&relation.name))
-                && is_same_or_subclass(self.schema, from.class, &item.target)
-        });
+        let inverse = self.inverse(from, relation, to);
         let table = |links: &crate::schema::LinkTable, swap: bool| {
             let (source, columns) = self.database.table(&links.name.value)?;
             let column = |name: &str| {
