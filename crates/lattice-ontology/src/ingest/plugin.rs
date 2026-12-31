@@ -913,8 +913,8 @@ mod interrupts {
 
     pub(super) fn install() -> bool {
         unsafe {
-            signal(SIGINT, handler as usize);
-            signal(SIGTERM, handler as usize);
+            signal(SIGINT, handler as *const () as usize);
+            signal(SIGTERM, handler as *const () as usize);
         }
         true
     }
