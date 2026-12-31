@@ -225,7 +225,7 @@ def choose(args: argparse.Namespace) -> list[dict]:
         if len(chosen) == args.sample:
             break
         try:
-            _, rows = rows_of(args.data / "databases" / f"{question['db_id']}.db", question["SQL"], 30)
+            _, rows = rows_of(args.data / "databases" / f"{question['db_id']}.db", question["SQL"], 120)
         except sqlite3.OperationalError:
             continue
         if 1 <= len(rows) <= MOST_ROWS:
