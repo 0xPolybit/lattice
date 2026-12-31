@@ -25,6 +25,10 @@
 - The CLI is also built for macOS, on Apple silicon and Intel, and `install.sh` installs it there. The macOS builds are not signed by Apple.
 - Debian and Ubuntu have a package, for x64 and ARM64: download `lattice-linux-x64.deb` or `lattice-linux-arm64.deb`, then run `sudo apt install ./lattice-linux-x64.deb`.
 
+### Web page
+
+- In the chat, naming a document that `lattice ingest` read failed on Linux with "has more than one name (a hard link)". It works now.
+
 ### Drafting
 
 - `lattice draft` keeps links that it lost or got wrong: a reference to a unique column that is not the primary key, such as `REFERENCES cards (uuid)`, a reference in a column named `id`, and `account_id` beside a column named `account`. A draft made earlier from such a database can have relations that match no records, so draft it again.

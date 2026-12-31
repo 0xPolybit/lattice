@@ -114,7 +114,8 @@ jobs:
             docker run --rm -v "$PWD:/lattice:ro" "debian:$debian" sh -ec "
               apt-get update
               apt-get install -y --no-install-recommends /lattice/target/cli/$package
-              cd /lattice/examples/shop
+              cp -r /lattice/examples/shop /tmp/shop
+              cd /tmp/shop
               lattice check-data
               lattice test
               apt-get remove -y lattice-ontology"
