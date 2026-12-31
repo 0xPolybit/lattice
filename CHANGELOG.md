@@ -20,6 +20,11 @@
 - `lattice query`, `lattice test`, and `lattice mcp` answer from a PostgreSQL database with `--database env:SHOP_DB`, where `SHOP_DB` is an environment variable that holds its address. Filters, relations, totals, and metrics give the answers that the same rows give as records, in a read-only transaction. Release builds include it; add `--features postgres` when you build from source. See [PostgreSQL](https://github.com/0xPolybit/lattice/blob/main/docs/tables.md#postgresql).
 - `lattice ingest env:SHOP_DB` reads the schema of a PostgreSQL database, so `lattice draft` proposes its classes and `tables.yaml`, with the undeclared links, dates, and allowed values that the rows show. See [databases](https://github.com/0xPolybit/lattice/blob/main/docs/sources.md#postgresql).
 
+### Installing
+
+- The CLI is also built for macOS, on Apple silicon and Intel, and `install.sh` installs it there. The macOS builds are not signed by Apple.
+- Debian and Ubuntu have a package, for x64 and ARM64: download `lattice-linux-x64.deb` or `lattice-linux-arm64.deb`, then run `sudo apt install ./lattice-linux-x64.deb`.
+
 ### Drafting
 
 - `lattice draft` keeps links that it lost or got wrong: a reference to a unique column that is not the primary key, such as `REFERENCES cards (uuid)`, a reference in a column named `id`, and `account_id` beside a column named `account`. A draft made earlier from such a database can have relations that match no records, so draft it again.
