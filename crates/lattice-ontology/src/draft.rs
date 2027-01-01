@@ -82,6 +82,8 @@ struct Proposal {
     unique: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     many: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    inverse: Option<String>,
     support: usize,
 }
 
@@ -138,8 +140,9 @@ struct Candidate {
     /// Set only when a database schema declares it.
     required: bool,
     unique: bool,
-    /// Set for a relation whose links are in a table of their own.
+    /// Allows more than one target.
     many: bool,
+    inverse: Option<String>,
     type_conflict: bool,
     /// Set for table structure, whose one document is enough support.
     structural: bool,
@@ -218,6 +221,7 @@ impl Candidate {
             required: false,
             unique: false,
             many: false,
+            inverse: None,
             type_conflict: false,
             structural: false,
             question: None,
@@ -407,7 +411,7 @@ fn evaluate_candidates(
     let mut rejected = std::mem::take(&mut remembered_rejections);
     let mut questions = Vec::new();
     // Details come last, when it is known whether what they describe was accepted.
-    candidates.sort_by_key(Candidate::is_detail);
+    candidates.sort_by_key(|candidate| (candidate.is_detail(), candidate.inverse.is_some()));
     let mut accepted_ids = BTreeSet::new();
     let mut type_names = accepted_classes.clone();
     for candidate in candidates {
@@ -419,6 +423,14 @@ fn evaluate_candidates(
             &accepted_classes,
             &conflicting_members,
         )
+        .or_else(|| {
+            candidate.inverse.as_ref().and_then(|inverse| {
+                let class = candidate.class.as_deref()?;
+                let target = candidate.target.as_deref()?;
+                (!accepted_ids.contains(&format!("relation:{target}:{inverse}:{class}")))
+                    .then(|| "the forward link was not proposed".to_string())
+            })
+        })
         .or_else(|| {
             (candidate.is_detail() && !accepted_ids.contains(&candidate.parent_id()))
                 .then(|| "what it describes was not proposed".to_string())
@@ -1015,6 +1027,7 @@ fn proposal(candidate: &Candidate) -> Proposal {
         required: candidate.required,
         unique: candidate.unique,
         many: candidate.many,
+        inverse: candidate.inverse.clone(),
         support: candidate.documents.len(),
     }
 }

@@ -122,6 +122,9 @@ fn a_database_becomes_an_ontology_that_queries_it() {
         "customer: {to: Customer}",
         "agent: {to: Agent}",
         "products: {to: Product, many: true}",
+        "orders: {to: Order, many: true, inverse: customer}",
+        "orders: {to: Order, many: true, inverse: agent}",
+        "orders: {to: Order, many: true, inverse: products}",
         "order: {to: Order, required: true}",
         "quantity: {type: integer}",
     ] {
@@ -177,6 +180,26 @@ fn a_database_becomes_an_ontology_that_queries_it() {
         "open\t1.5|paid\t13.5"
     );
     assert_eq!(
+        total(&[
+            "Customer",
+            "--where",
+            "orders.status=paid",
+            "--total",
+            "count"
+        ]),
+        "1"
+    );
+    assert_eq!(
+        total(&[
+            "Product",
+            "--where",
+            "orders.status=open",
+            "--total",
+            "count"
+        ]),
+        "1"
+    );
+    assert_eq!(
         total(&["OrderLine", "--total", "sum:quantity * product.price"]),
         "24"
     );
@@ -187,6 +210,58 @@ fn a_database_becomes_an_ontology_that_queries_it() {
             .replace("\"\"", "")
     );
     assert_eq!(std::fs::read(project.0.join("shop.db")).unwrap(), before);
+}
+
+#[test]
+fn reverse_links_use_free_names_and_follow_the_foreign_key_cardinality() {
+    let project = Project::new(
+        "reverse",
+        EMPTY,
+        "CREATE TABLE customers (id INTEGER PRIMARY KEY, accounts TEXT);
+         CREATE TABLE accounts (id INTEGER PRIMARY KEY, owner_id INTEGER UNIQUE REFERENCES customers);
+         INSERT INTO customers VALUES (1, 'legacy'), (2, 'legacy');
+         INSERT INTO accounts VALUES (3, 1);",
+    );
+    project.ok(&["ingest", "shop.db"], "");
+    project.ok(&["draft"], "");
+    let draft = project.read("draft/ontology.yaml");
+    assert!(
+        draft.contains("accounts_by_owner: {to: Account, inverse: owner}"),
+        "{draft}"
+    );
+    project.ok(&["review", "draft", "--accept-all"], "y\n");
+    let rows = project.ok(
+        &[
+            "query",
+            "Customer",
+            "--where",
+            "accounts_by_owner.id=3",
+            "--total",
+            "count",
+            "--database",
+            "shop.db",
+        ],
+        "",
+    );
+    assert_eq!(rows.lines().last(), Some("1"));
+}
+
+#[test]
+fn rejecting_a_forward_link_skips_its_reverse() {
+    let project = Project::new(
+        "reject-forward",
+        EMPTY,
+        "CREATE TABLE customers (id INTEGER PRIMARY KEY);
+         CREATE TABLE orders (id INTEGER PRIMARY KEY, customer_id INTEGER REFERENCES customers);",
+    );
+    project.ok(&["ingest", "shop.db"], "");
+    project.ok(&["draft"], "");
+    let out = project.ok(&["review", "draft"], "a\na\nr\ny\n");
+    assert!(
+        out.contains("the forward link 'Order.customer' was not accepted"),
+        "{out}"
+    );
+    assert!(!project.read("ontology.yaml").contains("inverse:"));
 }
 
 #[test]
@@ -335,6 +410,16 @@ INSERT INTO order_products VALUES (1, 1), (1, 2), (2, 1);
         "--database",
         "env:SHOP_DB",
     ]);
+    let reverse = ok(&[
+        "query",
+        "Customer",
+        "--where",
+        "orders.status=paid",
+        "--total",
+        "count",
+        "--database",
+        "env:SHOP_DB",
+    ]);
     client
         .batch_execute(&format!(
             "DROP SCHEMA {schema}_other CASCADE; DROP SCHEMA {schema} CASCADE"
@@ -345,6 +430,11 @@ INSERT INTO order_products VALUES (1, 1), (1, 2), (2, 1);
     assert!(drafted.0, "{}", drafted.1);
     assert_eq!(reviewed.0, 0, "{reviewed:?}");
     assert!(checked.0, "{}", checked.1);
+    assert!(
+        reverse.0 && reverse.1.starts_with("count\n1\n"),
+        "{}",
+        reverse.1
+    );
     let documents = project.read(".lattice/ingest/documents.jsonl");
     for row in ["Name 1", "Pen", "01001", "scratch-pass", "postgres://"] {
         assert!(!documents.contains(row), "{row} was copied: {documents}");

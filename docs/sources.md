@@ -19,6 +19,11 @@ Folders are read recursively. Scanned PDFs without text are not read, and Parque
 
 Lattice drafts classes from the tables of a database, and writes the [`tables.yaml`](tables.md) that says where each one is stored.
 
+A draft also proposes reverse links. For example, `orders.customer_id` gives you
+`Order.customer` and `Customer.orders`, backed by the same column. During review,
+accept the forward link first to make its reverse link available. This also works
+for links stored in a separate table, such as `order_products`.
+
 ### SQLite
 
 ```sh
