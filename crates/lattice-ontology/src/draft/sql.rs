@@ -132,6 +132,69 @@ pub(super) fn collect_sql_candidates(
             }
         }
     }
+    let mut occupied: BTreeSet<_> = candidates
+        .values()
+        .filter(|item| matches!(item.kind.as_str(), "attribute" | "relation"))
+        .filter_map(|item| Some((item.class.clone()?, item.name.clone())))
+        .collect();
+    let mut reversed = BTreeSet::new();
+    let mut reverse = |class: &str, name: &str, target: &str, base: &str, many: bool| {
+        let id = format!("relation:{class}:{name}:{target}");
+        let Some(forward) = candidates.get(&id) else {
+            return;
+        };
+        if !reversed.insert(id) {
+            return;
+        }
+        let base = names::to_snake_case(&lower(base));
+        let mut reverse_name = base.clone();
+        if names::is_reserved(&base) || occupied.contains(&(target.into(), base.clone())) {
+            reverse_name = format!("{base}_by_{name}");
+        }
+        if !names::is_snake_case(&reverse_name)
+            || !occupied.insert((target.into(), reverse_name.clone()))
+        {
+            return;
+        }
+        let mut back = Candidate::new(
+            &format!("relation:{target}:{reverse_name}:{class}"),
+            "relation",
+            &reverse_name,
+            Some(target),
+            Some(class),
+            None,
+        );
+        back.inverse = Some(name.into());
+        back.many = many;
+        back.structural = true;
+        back.evidence = forward.evidence.clone();
+        for evidence in &mut back.evidence {
+            evidence.proposal_id.clone_from(&back.id);
+        }
+        candidates.insert(back.id.clone(), back);
+    };
+    for (_, tables) in &found {
+        for table in tables {
+            if let Some(link) = links(table, tables, &classes) {
+                if let Some(base) = table.columns[0].target.as_deref() {
+                    reverse(&link.class, &link.name, &link.target, base, true);
+                }
+            } else if let Some(class) = class_of(table) {
+                for column in &table.columns {
+                    if let Some((name, Some(target))) = member(table, column, &classes) {
+                        let primary = matches!(&table.primary[..], [key] if key == &column.name);
+                        reverse(
+                            &class,
+                            &name,
+                            &target,
+                            &table.name,
+                            !column.unique && !primary,
+                        );
+                    }
+                }
+            }
+        }
+    }
 }
 
 pub(super) fn class_of(table: &Table) -> Option<String> {
@@ -1011,6 +1074,8 @@ ALTER TABLE sales.orders ALTER COLUMN PlacedAt TYPE timestamp;";
                 "class:Product",
                 "relation:Order:products:Product",
                 "relation:Price:product:Product  required",
+                "relation:Product:orders:Order",
+                "relation:Product:prices:Price",
             ]
         );
         let ids = found.iter().filter_map(|item| item.split(' ').next());
@@ -1073,6 +1138,7 @@ ALTER TABLE ONLY public.orders
                 "class:Order",
                 "description:Customer A person who's buying.",
                 "description:Order.total With tax.",
+                "relation:Customer:orders:Order",
                 "relation:Order:customer:Customer",
                 "values:Customer.tier gold,basic",
                 "values:Order.status pending,paid",
@@ -1109,6 +1175,7 @@ CREATE TABLE buyers (id INTEGER PRIMARY KEY, key text, joined DATE);",
                 "class:Order",
                 "description:Order What was bought",
                 "description:Order.size It's the box",
+                "relation:Buyer:orders:Order",
                 "relation:Order:buyer:Buyer",
                 "values:Order.size small,large",
             ]
@@ -1121,6 +1188,7 @@ CREATE TABLE buyers (id INTEGER PRIMARY KEY, key text, joined DATE);",
                 "class:Note",
                 "class:OrderItem",
                 "relation:Note:order_item:OrderItem",
+                "relation:OrderItem:notes:Note",
             ]
         );
     }
@@ -1133,6 +1201,7 @@ CREATE TABLE buyers (id INTEGER PRIMARY KEY, key text, joined DATE);",
                 "attribute:Buyer:full_name string",
                 "class:Buyer",
                 "class:Sale",
+                "relation:Buyer:sales:Sale",
                 "relation:Sale:buyer:Buyer",
             ]
         );

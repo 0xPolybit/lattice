@@ -35,6 +35,7 @@
 
 ### Drafting
 
+- Drafting from a database proposes reverse links such as `Customer.orders` alongside `Order.customer`. Both use the same database links.
 - `lattice draft` keeps links that it lost or got wrong: a reference to a unique column that is not the primary key, such as `REFERENCES cards (uuid)`, a reference in a column named `id`, and `account_id` beside a column named `account`. A draft made earlier from such a database can have relations that match no records, so draft it again.
 - We asked 240 questions of a public benchmark, BIRD Mini-Dev, on ontologies that nobody edited. See [the results](https://github.com/0xPolybit/lattice/blob/main/scripts/BIRD.md).
 

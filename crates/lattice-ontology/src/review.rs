@@ -49,6 +49,7 @@ struct Proposal {
     support: usize,
     evidence: Vec<Evidence>,
     change: Change,
+    inverse: Option<String>,
 }
 
 /// More about a class or attribute of the draft, offered once that was accepted.
@@ -148,7 +149,12 @@ where
     let evidence = load_evidence(project_dir, &evidence_path)?;
     let mut proposals = make_proposals(&draft_schema, &evidence);
     // The proposals that support the most records come first.
-    proposals.sort_by_key(|proposal| std::cmp::Reverse(proposal.support));
+    proposals.sort_by_key(|proposal| {
+        (
+            proposal.inverse.is_some(),
+            std::cmp::Reverse(proposal.support),
+        )
+    });
     let details = make_details(&draft_schema, &evidence);
     if let Some(detail) = details.iter().find(|detail| detail.evidence.is_empty()) {
         return Err(ReviewError(format!(
@@ -276,6 +282,14 @@ where
                 ));
                 continue;
             }
+            if let (Some(target), Some(inverse)) = (target, &proposal.inverse) {
+                if !accepted_ids.contains(&format!("relation:{target}:{inverse}:{class}")) {
+                    say(&format!(
+                        "Skipping {description}: the forward link '{target}.{inverse}' was not accepted.\n"
+                    ));
+                    continue;
+                }
+            }
             let question = relation_question(&proposal.change, &questions);
             match choose(proposal, question, accept_all, input, &mut say)? {
                 Choice::Accept => {
@@ -283,6 +297,20 @@ where
                         .map_err(|error| {
                             ReviewError(format!("cannot apply {description}: {error}"))
                         })?;
+                    if let Some(inverse) = &proposal.inverse {
+                        updated = crate::edit::apply(
+                            &updated,
+                            &Edit::Set {
+                                path: ["classes", class, "relations", member_name, "inverse"]
+                                    .map(str::to_string)
+                                    .into(),
+                                value: serde_json::json!(inverse),
+                            },
+                        )
+                        .map_err(|error| {
+                            ReviewError(format!("cannot apply {description}: {error}"))
+                        })?;
+                    }
                     accepted_ids.insert(proposal_id(&proposal.change));
                     accepted.push(description);
                 }
@@ -706,9 +734,6 @@ fn check_reviewable_schema(schema: &Schema) -> Result<(), ReviewError> {
         }
         for relation in &class.relations {
             let member = format!("relation '{}.{}'", class_name, relation.name.value);
-            if relation.inverse.is_some() {
-                return Err(unsupported_field(&member, "inverse"));
-            }
             if relation.description.is_some() {
                 return Err(unsupported_field(&member, "description"));
             }
@@ -870,7 +895,7 @@ fn make_proposals(
                 .as_ref()
                 .map_or_else(String::new, |target| target.value.clone());
             let id = format!("relation:{class_name}:{name}:{target}");
-            proposals.push(make_proposal(
+            let mut proposal = make_proposal(
                 &id,
                 Change::Relation {
                     class: class_name.clone(),
@@ -882,7 +907,9 @@ fn make_proposals(
                     },
                 },
                 evidence_by_proposal,
-            ));
+            );
+            proposal.inverse = relation.inverse.as_ref().map(|name| name.value.clone());
+            proposals.push(proposal);
         }
     }
     proposals
@@ -1051,6 +1078,7 @@ fn make_proposal(
         support,
         evidence,
         change,
+        inverse: None,
     }
 }
 

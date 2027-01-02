@@ -86,12 +86,13 @@ pub(super) fn ontology_text(candidates: &[Candidate], provider: crate::model::Pr
             text.push_str("    relations:\n");
             for relation in relations {
                 text.push_str(&format!(
-                    "      # Supported by {} document(s); see evidence.jsonl.\n      {}: {{to: {}{}{}}}\n",
+                    "      # Supported by {} document(s); see evidence.jsonl.\n      {}: {{to: {}{}{}{}}}\n",
                     relation.documents.len(),
                     relation.name,
                     relation.target.as_deref().unwrap_or_default(),
                     if relation.many { ", many: true" } else { "" },
-                    if relation.required { ", required: true" } else { "" }
+                    if relation.required { ", required: true" } else { "" },
+                    relation.inverse.as_ref().map(|name| format!(", inverse: {name}")).unwrap_or_default()
                 ));
             }
         }
