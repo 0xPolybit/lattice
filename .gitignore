@@ -12,3 +12,7 @@ examples/*/.lattice/
 /.claude/skills/
 # Compiled Python files
 __pycache__/
+# Personal agent notes and settings, and the local code graph
+/CLAUDE.local.md
+/.claude/settings.local.json
+/graphify-out/

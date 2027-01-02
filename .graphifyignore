@@ -1,0 +1,7 @@
+# Built or generated files, which would hide the real code in the graph.
+crates/lattice-ontology/explorer/
+crates/lattice-ontology/tests/golden/
+package.json
+/.agents/
+/.claude/
+/floorplan/
